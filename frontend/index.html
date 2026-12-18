@@ -107,6 +107,7 @@
        <span class="chk"><input type="checkbox" id="filmmusic" checked><span>🎵 Music</span></span>
        <span class="chk"><input type="checkbox" id="filmsfx"><span>🔊 SFX</span></span>
        <span class="chk"><input type="checkbox" id="filmqc" checked><span>🧪 QC verify</span></span>
+       <span class="chk"><input type="checkbox" id="filmautofix" checked><span>🔁 Auto-fix</span></span>
      </div>
      <input type="text" id="filmmstyle" class="mt" placeholder="music style (blank = from each scene's mood)">
      <button class="go" id="planbtn" style="margin-top:14px">🧠 Generate Plan</button>
@@ -325,7 +326,7 @@ $("filmgo").onclick=async()=>{
   let fd=new FormData();
   fd.set("synopsis",$("filmsyn").value.trim());fd.set("plan_json",JSON.stringify(plan));fd.set("lang",$("filmlang").value);
   fd.set("narrate",$("filmnarrate").checked);fd.set("music",$("filmmusic").checked);fd.set("sfx",$("filmsfx").checked);
-  fd.set("qc_check",$("filmqc").checked);fd.set("musicstyle",$("filmmstyle").value);
+  fd.set("qc_check",$("filmqc").checked);fd.set("autofix",$("filmautofix").checked);fd.set("musicstyle",$("filmmstyle").value);
   fd.set("fmt",$("filmfmt").value);fd.set("cw",$("filmcw").value);fd.set("ch",$("filmch").value);
   fd.set("upscale",$("filmup").value);fd.set("imgmodel",$("filmimgmodel").value);
   let g=$("filmgo");g.disabled=true;g.textContent="Generating…";
@@ -348,7 +349,7 @@ function renderQC(qc){
   if(!qc||!qc.length)return;
   let col=m=>m==null?"var(--mut)":m>=70?"var(--ok)":m>=40?"var(--warn)":"var(--err)";
   let rows=qc.map(q=>`<div class="qcrow"><div style="display:flex;justify-content:space-between">
-      <b>Scene ${q.scene}</b><span>${q.match==null?"—":q.match+"/100"}</span></div>
+      <b>Scene ${q.scene}${q.regenerated?' <span class="tag">↻ regenerated</span>':''}</b><span>${q.match==null?"—":q.match+"/100"}</span></div>
       <div class="bar"><i style="width:${q.match||0}%;background:${col(q.match)}"></i></div>
       ${q.issues&&q.issues!=="none"?`<div class="qiss">⚠ ${esc(q.issues)}</div>`:`<div class="qiss" style="color:var(--ok)">✓ matches</div>`}
     </div>`).join("");

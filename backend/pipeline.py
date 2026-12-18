@@ -201,23 +201,32 @@ def frame_at(mp4, t, out_png):
     subprocess.run([FFMPEG,"-y","-ss",f"{max(0,t):.2f}","-i",str(mp4),"-frames:v","1",str(out_png)],capture_output=True)
     return out_png
 
+def render_one_scene(sc, start_name, w, h, imgmodel, tag, si, suffix=""):
+    """Render a single scene (chunked, chained) from start_name (first frame generated if None).
+    Returns (scene_clip, last_frame_name, used_start_name). suffix keeps regenerated files distinct."""
+    chunks=[]; prev=start_name; used=None
+    for ci,f in enumerate(chunk_frames(sc["frames"])):
+        start=prev or swarm_first_frame(sc["prompt"]+", cinematic, highly detailed", imgmodel, w, h, f"{tag}s{si}c{ci}{suffix}")
+        if ci==0: used=start
+        clip=comfy_i2v(start, sc["prompt"]+", cinematic, smooth motion, highly detailed", f, w, h)
+        loc=OUTDIR/f"{tag}_s{si}c{ci}{suffix}.mp4"; shutil.copy(clip, loc); chunks.append(loc)
+        prev=last_frame_to_input(loc, f"{tag}s{si}c{ci}{suffix}n")
+    scene_clip=OUTDIR/f"{tag}_scene{si}{suffix}.mp4"; concat_clips(chunks, scene_clip)
+    return scene_clip, prev, used
+
 def render_scene_clips(scene_defs, w, h, imgmodel, status, tag, on_scene=None):
-    """scene_defs: [{prompt,frames}]. One clip per scene (chunked+concatenated), chain preserved across scenes.
+    """scene_defs: [{prompt,frames}]. One clip per scene, chain preserved across scenes.
+    Returns (clips, starts): starts[i] = the input-frame each scene began from (reused for QC regenerate).
     on_scene(i, clip): called after each scene finishes (live progress)."""
-    clips=[]; prev_last=None
+    clips=[]; starts=[]; prev_last=None
     for si,sc in enumerate(scene_defs):
         status(f"Generating scene {si+1}/{len(scene_defs)}...")
-        chunks=[]
-        for ci,f in enumerate(chunk_frames(sc["frames"])):
-            start=prev_last or swarm_first_frame(sc["prompt"]+", cinematic, highly detailed", imgmodel, w, h, f"{tag}s{si}c{ci}")
-            clip=comfy_i2v(start, sc["prompt"]+", cinematic, smooth motion, highly detailed", f, w, h)
-            loc=OUTDIR/f"{tag}_s{si}c{ci}.mp4"; shutil.copy(clip, loc); chunks.append(loc)
-            prev_last=last_frame_to_input(loc, f"{tag}s{si}c{ci}n")
-        scene_clip=OUTDIR/f"{tag}_scene{si}.mp4"; concat_clips(chunks, scene_clip); clips.append(scene_clip)
+        clip, last, used = render_one_scene(sc, prev_last, w, h, imgmodel, tag, si)
+        clips.append(clip); starts.append(used); prev_last=last
         if on_scene:
-            try: on_scene(si, scene_clip)
+            try: on_scene(si, clip)
             except Exception: pass
-    return clips
+    return clips, starts
 
 def build_voice_track(items, total_dur, out):
     """items: [(wav|None, scene_seconds)] for all scenes in order. Place each narration at its scene offset; fit to total_dur. None if no audio."""
