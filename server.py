@@ -2,7 +2,7 @@
 Video (SwarmUI) + SFX/Müzik (SwarmUI'nin ComfyUI'si, ComfyBackendDirect) + Seslendirme (VoiceStudio) + birleştirme (ffmpeg)."""
 import sys, os, json, uuid, time, random, shutil, threading, urllib.request, urllib.error, subprocess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I/embedded python: script dizini path'te değil
-import planner
+import planner, qc
 from pathlib import Path
 from fastapi import FastAPI, Form
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
@@ -305,6 +305,11 @@ def upscale_video(src, out, target_h):
         "-c:v","libx264","-pix_fmt","yuv420p","-crf","17","-c:a","copy",str(out)],capture_output=True)
     return out if Path(out).exists() else src
 
+def frame_at(mp4, t, out_png):
+    """mp4'ten t saniyedeki kareyi png olarak çıkar (QC için)."""
+    subprocess.run([FFMPEG,"-y","-ss",f"{max(0,t):.2f}","-i",str(mp4),"-frames:v","1",str(out_png)],capture_output=True)
+    return out_png
+
 def render_scene_clips(scene_defs, w, h, imgmodel, status, tag):
     """scene_defs: [{prompt,frames}]. Sahne başına TEK klip (gerekiyorsa parçalardan birleştirilmiş), kare-zinciri sahneler arası korunur. Süre ölçümü için sahne-bazlı döner."""
     clips=[]; prev_last=None
@@ -375,14 +380,15 @@ def film_plan(synopsis:str=Form(...), scenes:int=Form(4)):
 @app.post("/film/create")
 def film_create(synopsis:str=Form(...), seconds_per:int=Form(3), music:bool=Form(False), musicstyle:str=Form(""),
         sfx:bool=Form(False), fmt:str=Form("Kare 1:1 (640²)"), cw:int=Form(0), ch:int=Form(0), upscale:str=Form("Yok"),
-        imgmodel:str=Form("z_image_turbo_bf16"), use_planner:bool=Form(True), scenes:int=Form(4), narrate:bool=Form(True)):
+        imgmodel:str=Form("z_image_turbo_bf16"), use_planner:bool=Form(True), scenes:int=Form(4), narrate:bool=Form(True),
+        qc_check:bool=Form(True)):
     fid=uuid.uuid4().hex[:12]; w,h=resolve_fmt(fmt,cw,ch)
-    JOBS[fid]={"status":"running","step":f"Film hazırlanıyor ({w}×{h})...","result":None,"error":None}
+    JOBS[fid]={"status":"running","step":f"Film hazırlanıyor ({w}×{h})...","result":None,"error":None,"qc":None}
     def work():
         j=JOBS[fid]
         try:
             plan=planner.plan_film(synopsis, max(1,min(8,int(scenes)))) if use_planner else None
-            scene_defs=[]; narr=[]  # narr: tüm sahneler için (wav|None, sahne_saniye) — anlatım yerleşimi için
+            scene_defs=[]; narr=[]; intents=[]  # narr:(wav|None,saniye); intents:(görsel,anlatım) QC için
             if plan:
                 style=plan.get("style",""); sc_list=plan["scenes"]
                 for i,sc in enumerate(sc_list):
@@ -390,7 +396,7 @@ def film_create(synopsis:str=Form(...), seconds_per:int=Form(3), music:bool=Form
                     if narrate and sc["narration"]:
                         j["step"]=f"Anlatım üretiliyor {i+1}/{len(sc_list)}..."
                         wav=g_voice(sc["narration"]); sec=max(sec, int(ff_dur(wav)+0.8))  # klip anlatımı kapsasın
-                    narr.append((wav,sec))
+                    narr.append((wav,sec)); intents.append((sc["visual"], sc["narration"]))
                     mv=MOTION_EN.get(sc["motion"],"")
                     pr=((style+", ") if style else "")+sc["visual"]+(f", {mv}" if mv else "")  # stil çapası her sahnede
                     scene_defs.append({"prompt":pr,"frames":sec*16+1})
@@ -399,7 +405,7 @@ def film_create(synopsis:str=Form(...), seconds_per:int=Form(3), music:bool=Form
                 scene_list=[s.strip() for s in synopsis.replace("\n",".").split(".") if s.strip()][:8] or [synopsis]
                 sec=max(2,int(seconds_per))
                 scene_defs=[{"prompt":sc,"frames":sec*16+1} for sc in scene_list]; narr=[(None,sec)]*len(scene_list)
-                music_prompt=musicstyle or synopsis
+                intents=[(sc,"") for sc in scene_list]; music_prompt=musicstyle or synopsis
             j["step"]=f"{len(scene_defs)} sahne. Video üretiliyor..."
             clips=render_scene_clips(scene_defs, w, h, imgmodel, lambda s:j.__setitem__("step",s), fid)
             narr=[(narr[i][0], ff_dur(c)) for i,c in enumerate(clips)]  # anlatım offset'leri GERÇEK sahne süresinden (kayma önlenir)
@@ -416,6 +422,13 @@ def film_create(synopsis:str=Form(...), seconds_per:int=Form(3), music:bool=Form
             if upscale and upscale!="Yok":
                 j["step"]=f"{upscale} yükseltiliyor..."; upscale_video(mixed, final, 2160 if "4K" in upscale else 1080)
             else: shutil.copy(mixed, final)
+            if qc_check:  # VLM doğrulama: her sahne karesi niyete uyuyor mu?
+                j["step"]="Sahneler doğrulanıyor (QC)..."; report=[]
+                for i,c in enumerate(clips):
+                    fr=frame_at(c, ff_dur(c)/2, OUTDIR/f"{fid}_qc{i}.png")
+                    v=qc.verify_scene(str(fr), intents[i][0], intents[i][1])
+                    report.append({"scene":i+1, **(v or {"match":None,"depicts":"","issues":"VLM erişilemedi"})})
+                j["qc"]=report
             j["result"]={"type":"video","file":final.name}; j["status"]="done"; j["step"]="Film hazır"
         except Exception as e:
             j["status"]="error"; j["error"]=str(e)[:600]
