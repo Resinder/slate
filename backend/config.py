@@ -12,7 +12,9 @@ VOICE = "http://127.0.0.1:3900"         # VoiceStudio TTS
 SWARM_OUT = Path(r"D:/AI-Studio/SwarmUI/Output")
 COMFY_OUT = Path(r"D:/AI-Studio/ComfyUI/ComfyUI_windows_portable/ComfyUI/output")
 COMFY_IN  = Path(r"D:/AI-Studio/ComfyUI/ComfyUI_windows_portable/ComfyUI/input")
-HERE   = Path(__file__).parent
+HERE       = Path(__file__).parent              # backend/
+FRONTEND   = HERE.parent / "frontend"           # frontend/ (UI)
+INDEX_HTML = FRONTEND / "index.html"
 OUTDIR = HERE / "outputs"; OUTDIR.mkdir(exist_ok=True)
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
 

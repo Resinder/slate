@@ -2,7 +2,7 @@
 Media engine in pipeline.py, planning in planner.py, verification in qc.py, config in config.py."""
 import sys, os, json, uuid, threading, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I/embedded python: script dir not on sys.path
-import planner, qc
+import planner, reviewer
 from config import *
 from pipeline import *
 from fastapi import FastAPI, Form
@@ -50,7 +50,7 @@ def run_job(jid, p):
         j["status"]="error"; j["error"]=str(e)[:600]
 
 @app.get("/", response_class=HTMLResponse)
-def index(): return (HERE/"index.html").read_text(encoding="utf-8")
+def index(): return INDEX_HTML.read_text(encoding="utf-8")
 
 @app.get("/options")
 def options():
@@ -161,7 +161,7 @@ def film_create(synopsis:str=Form(...), seconds_per:int=Form(3), music:bool=Form
                 j["step"]="Verifying scenes (QC)..."; report=[]
                 for i,c in enumerate(clips):
                     fr=frame_at(c, ff_dur(c)/2, OUTDIR/f"{fid}_qc{i}.png")
-                    v=qc.verify_scene(str(fr), intents[i][0], intents[i][1])
+                    v=reviewer.verify_scene(str(fr), intents[i][0], intents[i][1])
                     report.append({"scene":i+1, **(v or {"match":None,"depicts":"","issues":"VLM unavailable"})})
                 j["qc"]=report
             j["result"]={"type":"video","file":final.name}; j["status"]="done"; j["step"]="Film ready"

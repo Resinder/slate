@@ -51,10 +51,19 @@ logic (`chunk_frames`, `render_chain`).
 Model set and exact node install are documented per-engine; a bootstrap installer
 that pulls the right models and nodes is planned.
 
+## Project layout
+
+```
+backend/    Python: server.py (API), pipeline.py (media engine), planner.py,
+            reviewer.py (QC), config.py, tests
+frontend/   index.html (single-page UI)
+docs/       design docs & roadmap
+```
+
 ## Running
 
 ```
-python server.py        # serves the UI on http://127.0.0.1:7860
+python backend/server.py    # serves the UI on http://127.0.0.1:7860
 ```
 
 On Windows, `AI-Studio.bat` starts SwarmUI, VoiceStudio and the UI together.
