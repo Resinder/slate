@@ -108,7 +108,7 @@ def film_plan(synopsis:str=Form(...), scenes:int=Form(4), lang:str=Form("en"), m
 def film_create(synopsis:str=Form(...), seconds_per:int=Form(3), music:bool=Form(False), musicstyle:str=Form(""),
         sfx:bool=Form(False), fmt:str=Form("Square 1:1 (640²)"), cw:int=Form(0), ch:int=Form(0), upscale:str=Form("None"),
         imgmodel:str=Form("z_image_turbo_bf16"), use_planner:bool=Form(True), scenes:int=Form(4), narrate:bool=Form(True),
-        qc_check:bool=Form(True), plan_json:str=Form(""), lang:str=Form("en")):
+        qc_check:bool=Form(True), plan_json:str=Form(""), lang:str=Form("en"), autofix:bool=Form(True)):
     fid=uuid.uuid4().hex[:12]; w,h=resolve_fmt(fmt,cw,ch)
     JOBS[fid]={"status":"running","step":f"Preparing film ({w}×{h})...","result":None,"error":None,"qc":None,"scenes_done":[]}
     def work():
@@ -142,8 +142,23 @@ def film_create(synopsis:str=Form(...), seconds_per:int=Form(3), music:bool=Form
             def on_scene(i, clip):  # live progress: a thumbnail per finished scene
                 th=frame_at(clip, ff_dur(clip)/2, OUTDIR/f"{fid}_thumb{i}.png")
                 j["scenes_done"].append({"scene":i+1,"thumb":th.name})
-            clips=render_scene_clips(scene_defs, w, h, imgmodel, lambda s:j.__setitem__("step",s), fid, on_scene=on_scene)
-            narr=[(narr[i][0], ff_dur(c)) for i,c in enumerate(clips)]  # narration offsets from REAL scene durations (no drift)
+            clips,starts=render_scene_clips(scene_defs, w, h, imgmodel, lambda s:j.__setitem__("step",s), fid, on_scene=on_scene)
+            # QC + self-correct BEFORE stitching: re-render low-scoring scenes once, keep the better
+            if qc_check:
+                j["step"]="Verifying scenes (QC)..."; report=[]
+                for i,c in enumerate(clips):
+                    fr=frame_at(c, ff_dur(c)/2, OUTDIR/f"{fid}_qc{i}.png")
+                    report.append(reviewer.verify_scene(str(fr), intents[i][0], intents[i][1]) or {"match":None,"depicts":"","issues":"VLM unavailable"})
+                if autofix:
+                    for i,v in enumerate(report):
+                        if v.get("match") is not None and v["match"]<QC_REGEN_THRESHOLD:
+                            j["step"]=f"Improving scene {i+1} (QC {v['match']})..."
+                            cand,_,_=render_one_scene(scene_defs[i], starts[i], w, h, imgmodel, fid, i, suffix="r")
+                            fr=frame_at(cand, ff_dur(cand)/2, OUTDIR/f"{fid}_qc{i}r.png")
+                            cv=reviewer.verify_scene(str(fr), intents[i][0], intents[i][1])
+                            if cv and (cv.get("match") or 0)>v["match"]: clips[i]=cand; cv["regenerated"]=True; report[i]=cv
+                j["qc"]=[{"scene":i+1, **report[i]} for i in range(len(report))]
+            narr=[(narr[i][0], ff_dur(c)) for i,c in enumerate(clips)]  # durations from FINAL clips (post-regen); offsets from real scene length
             j["step"]="Stitching scenes..."
             silent=OUTDIR/f"{fid}_silent.mp4"; concat_clips(clips, silent); dur=ff_dur(silent)
             voice=mus=sfxp=None
@@ -157,13 +172,6 @@ def film_create(synopsis:str=Form(...), seconds_per:int=Form(3), music:bool=Form
             if upscale and upscale!="None":
                 j["step"]=f"Upscaling to {upscale}..."; upscale_video(mixed, final, 2160 if "4K" in upscale else 1080)
             else: shutil.copy(mixed, final)
-            if qc_check:  # VLM verification: does each scene frame match its intent?
-                j["step"]="Verifying scenes (QC)..."; report=[]
-                for i,c in enumerate(clips):
-                    fr=frame_at(c, ff_dur(c)/2, OUTDIR/f"{fid}_qc{i}.png")
-                    v=reviewer.verify_scene(str(fr), intents[i][0], intents[i][1])
-                    report.append({"scene":i+1, **(v or {"match":None,"depicts":"","issues":"VLM unavailable"})})
-                j["qc"]=report
             j["result"]={"type":"video","file":final.name}; j["status"]="done"; j["step"]="Film ready"
         except Exception as e:
             j["status"]="error"; j["error"]=str(e)[:600]
