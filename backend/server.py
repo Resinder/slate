@@ -33,6 +33,9 @@ def finalize(fid, clips, narr_wavs, synopsis, music_prompt, do_music, do_sfx, up
 def run_job(jid, p):
     j=JOBS[jid]
     try:
+        if p.get("imgmodel")=="auto" and p["kind"]!="music":  # AI picks the image model from the topic
+            j["step"]="AI picking model..."; p["imgmodel"]=planner.pick_model(p["topic"], image_models())
+            j["step"]=f"Model: {p['imgmodel']}"
         if p["kind"]=="music":
             j["step"]="Generating music (ACE-Step)..."
             a=g_music(p.get("musicstyle") or p["topic"], float(p.get("musicseconds") or 30))
@@ -78,11 +81,12 @@ def options():
         r=jpost(SWARM+"/API/ListModels",{"session_id":s,"path":"","depth":2,"subtype":"Stable-Diffusion"})
         models=[f["name"] for f in r.get("files",[])]
     except Exception: models=["z_image_turbo_bf16"]
-    return {"motions":list(MOTIONS.keys()),"models":models,"formats":list(FORMATS.keys())+["Custom"],"upscales":["None","1080p","4K"]}
+    return {"motions":list(MOTIONS.keys()),"models":models,"image_models":image_models(),
+            "formats":list(FORMATS.keys())+["Custom"],"upscales":["None","1080p","4K"]}
 
 @app.post("/generate")
 def generate(kind:str=Form("video"),topic:str=Form(...),motion:str=Form("Static (none)"),
-    frames:int=Form(49),width:int=Form(1024),height:int=Form(1024),imgmodel:str=Form("z_image_turbo_bf16"),
+    frames:int=Form(49),width:int=Form(1024),height:int=Form(1024),imgmodel:str=Form("auto"),
     sfx:bool=Form(False),music:bool=Form(False),musicstyle:str=Form(""),voice:bool=Form(False),voicetext:str=Form(""),
     musicseconds:float=Form(30),fmt:str=Form("Square 1:1 (640²)"),cw:int=Form(0),ch:int=Form(0),upscale:str=Form("None")):
     jid=uuid.uuid4().hex[:12]; vw,vh=resolve_fmt(fmt,cw,ch)
@@ -126,7 +130,7 @@ def film_plan(synopsis:str=Form(...), scenes:int=Form(4), lang:str=Form("en"), m
 @app.post("/film/create")
 def film_create(synopsis:str=Form(...), seconds_per:int=Form(3), music:bool=Form(False), musicstyle:str=Form(""),
         sfx:bool=Form(False), fmt:str=Form("Square 1:1 (640²)"), cw:int=Form(0), ch:int=Form(0), upscale:str=Form("None"),
-        imgmodel:str=Form("z_image_turbo_bf16"), use_planner:bool=Form(True), scenes:int=Form(4), narrate:bool=Form(True),
+        imgmodel:str=Form("auto"), use_planner:bool=Form(True), scenes:int=Form(4), narrate:bool=Form(True),
         qc_check:bool=Form(True), plan_json:str=Form(""), lang:str=Form("en"), autofix:bool=Form(True)):
     fid=uuid.uuid4().hex[:12]; w,h=resolve_fmt(fmt,cw,ch)
     JOBS[fid]={"status":"running","step":f"Preparing film ({w}×{h})...","result":None,"error":None,"qc":None,"scenes_done":[]}
@@ -157,11 +161,14 @@ def film_create(synopsis:str=Form(...), seconds_per:int=Form(3), music:bool=Form
                 sec=max(2,int(seconds_per))
                 scene_defs=[{"prompt":sc,"frames":sec*16+1} for sc in scene_list]; narr=[(None,sec)]*len(scene_list)
                 intents=[(sc,"") for sc in scene_list]; music_prompt=musicstyle or synopsis
+            mdl=imgmodel
+            if mdl=="auto":  # AI picks the image model from the film's style (Auto vs Analog)
+                j["step"]="AI picking model..."; mdl=planner.pick_model((plan.get("style","") if plan else "") or synopsis, image_models()); j["step"]=f"Model: {mdl}"
             j["step"]=f"{len(scene_defs)} scenes. Generating video..."
             def on_scene(i, clip):  # live progress: a thumbnail per finished scene
                 th=frame_at(clip, ff_dur(clip)/2, OUTDIR/f"{fid}_thumb{i}.png")
                 j["scenes_done"].append({"scene":i+1,"thumb":th.name})
-            clips,starts=render_scene_clips(scene_defs, w, h, imgmodel, lambda s:j.__setitem__("step",s), fid, on_scene=on_scene)
+            clips,starts=render_scene_clips(scene_defs, w, h, mdl, lambda s:j.__setitem__("step",s), fid, on_scene=on_scene)
             # QC + self-correct BEFORE stitching: re-render low-scoring scenes once, keep the better
             if qc_check:
                 j["step"]="Verifying scenes (QC)..."; report=[]
@@ -172,14 +179,14 @@ def film_create(synopsis:str=Form(...), seconds_per:int=Form(3), music:bool=Form
                     for i,v in enumerate(report):
                         if v.get("match") is not None and v["match"]<QC_REGEN_THRESHOLD:
                             j["step"]=f"Improving scene {i+1} (QC {v['match']})..."
-                            cand,_,_=render_one_scene(scene_defs[i], starts[i], w, h, imgmodel, fid, i, suffix="r")
+                            cand,_,_=render_one_scene(scene_defs[i], starts[i], w, h, mdl, fid, i, suffix="r")
                             fr=frame_at(cand, ff_dur(cand)/2, OUTDIR/f"{fid}_qc{i}r.png")
                             cv=reviewer.verify_scene(str(fr), intents[i][0], intents[i][1])
                             if cv and (cv.get("match") or 0)>v["match"]: clips[i]=cand; cv["regenerated"]=True; report[i]=cv
                 j["qc"]=[{"scene":i+1, **report[i]} for i in range(len(report))]
             narr_wavs=[w for w,_ in narr]
             STATE[fid]={"scene_defs":scene_defs,"starts":starts,"clips":clips,"intents":intents,"narr_wavs":narr_wavs,
-                "w":w,"h":h,"imgmodel":imgmodel,"synopsis":synopsis,"music_prompt":music_prompt,
+                "w":w,"h":h,"imgmodel":mdl,"synopsis":synopsis,"music_prompt":music_prompt,
                 "music":music,"sfx":sfx,"upscale":upscale,"qc":j.get("qc")}  # kept for per-scene regenerate
             fn=finalize(fid, clips, narr_wavs, synopsis, music_prompt, music, sfx, upscale)
             j["result"]={"type":"video","file":fn}; j["status"]="done"; j["step"]="Film ready"
@@ -219,7 +226,7 @@ def refresh():
         s=jpost(SWARM+"/API/GetNewSession",{})["session_id"]
         jpost(SWARM+"/API/TriggerRefresh",{"session_id":s})
         r=jpost(SWARM+"/API/ListModels",{"session_id":s,"path":"","depth":2,"subtype":"Stable-Diffusion"})
-        return {"ok":True,"models":[f["name"] for f in r.get("files",[])]}
+        return {"ok":True,"models":[f["name"] for f in r.get("files",[])],"image_models":image_models()}
     except Exception as e: return {"ok":False,"error":str(e)[:200]}
 
 @app.post("/update")
