@@ -45,3 +45,21 @@ def plan_film(synopsis, n_scenes, lang="English"):
         return _parse_plan(_llm_chat([{"role":"system","content":sysmsg},{"role":"user","content":usr}]))
     except Exception:
         return None
+
+def plan_ad(brief, n_scenes, lang="English", cta=""):
+    """Product/brief -> {style, scenes} tuned for a short commercial. Same shape as plan_film (reuses the render pipeline).
+    Scene 1 is a hook; the last scene delivers the call to action."""
+    sysmsg="You are a creative director for short video ads. Output ONLY valid JSON, no prose, no markdown fences."
+    cta_txt=f' The call to action is: "{cta}".' if cta.strip() else ""
+    usr=(f"Product / brief: {brief}\nCreate a punchy {n_scenes}-scene commercial. "
+         f"Scene 1 must be a strong hook; the final scene delivers the call to action.{cta_txt} "
+         "Keep it energetic and product-focused, short beats. "
+         "First define ONE consistent visual STYLE plus the product/brand look that stays identical across every scene. "
+         'Return a JSON object: {"style":"consistent visual style + product/brand look, English, reused in all scenes",'
+         '"scenes":[{"visual":"English cinematic ad-shot prompt for THIS scene only (do NOT repeat the style text)",'
+         '"motion":"one of: static, dolly in, dolly out, orbit, crane up, slow zoom, handheld",'
+         f'"seconds":3,"narration":"short punchy voiceover for this scene in {lang}","music_mood":"short English music style/mood"}}]}}')
+    try:
+        return _parse_plan(_llm_chat([{"role":"system","content":sysmsg},{"role":"user","content":usr}]))
+    except Exception:
+        return None
