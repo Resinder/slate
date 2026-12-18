@@ -8,7 +8,26 @@ from pipeline import *
 from fastapi import FastAPI, Form
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
 
-app = FastAPI(); JOBS = {}
+app = FastAPI(); JOBS = {}; STATE = {}  # STATE[fid]: render context kept after a film, for per-scene regenerate
+
+def finalize(fid, clips, narr_wavs, synopsis, music_prompt, do_music, do_sfx, upscale):
+    """Stitch scene clips + (narration/music/sfx) -> mastered final. Reused by initial render and regenerate."""
+    j=JOBS[fid]
+    narr=[(narr_wavs[i], ff_dur(c)) for i,c in enumerate(clips)]  # durations from current clips
+    j["step"]="Stitching scenes..."
+    silent=OUTDIR/f"{fid}_silent.mp4"; concat_clips(clips, silent); dur=ff_dur(silent)
+    voice=mus=sfxp=None
+    if any(narr_wavs):
+        j["step"]="Placing narration..."; voice=build_voice_track(narr, dur, OUTDIR/f"{fid}_voice.wav")
+    if do_sfx: j["step"]="Generating sound effects..."; sfxp=g_sfx(silent, synopsis, dur)
+    if do_music: j["step"]="Generating music..."; mus=g_music(music_prompt, dur)
+    j["step"]="Mixing audio (mastering)..."
+    mixed=OUTDIR/f"{fid}_mixed.mp4"; master_mix(silent, voice, mus, sfxp, mixed)
+    final=OUTDIR/f"{fid}.mp4"
+    if upscale and upscale!="None":
+        j["step"]=f"Upscaling to {upscale}..."; upscale_video(mixed, final, 2160 if "4K" in upscale else 1080)
+    else: shutil.copy(mixed, final)
+    return final.name
 
 # ================= SIMPLE MODES (video / image / music) =================
 def run_job(jid, p):
@@ -158,21 +177,36 @@ def film_create(synopsis:str=Form(...), seconds_per:int=Form(3), music:bool=Form
                             cv=reviewer.verify_scene(str(fr), intents[i][0], intents[i][1])
                             if cv and (cv.get("match") or 0)>v["match"]: clips[i]=cand; cv["regenerated"]=True; report[i]=cv
                 j["qc"]=[{"scene":i+1, **report[i]} for i in range(len(report))]
-            narr=[(narr[i][0], ff_dur(c)) for i,c in enumerate(clips)]  # durations from FINAL clips (post-regen); offsets from real scene length
-            j["step"]="Stitching scenes..."
-            silent=OUTDIR/f"{fid}_silent.mp4"; concat_clips(clips, silent); dur=ff_dur(silent)
-            voice=mus=sfxp=None
-            if any(w_ for w_,_ in narr):
-                j["step"]="Placing narration..."; voice=build_voice_track(narr, dur, OUTDIR/f"{fid}_voice.wav")
-            if sfx: j["step"]="Generating sound effects..."; sfxp=g_sfx(silent, synopsis, dur)
-            if music: j["step"]="Generating music..."; mus=g_music(music_prompt, dur)
-            j["step"]="Mixing audio (mastering)..."
-            mixed=OUTDIR/f"{fid}_mixed.mp4"; master_mix(silent, voice, mus, sfxp, mixed)
-            final=OUTDIR/f"{fid}.mp4"
-            if upscale and upscale!="None":
-                j["step"]=f"Upscaling to {upscale}..."; upscale_video(mixed, final, 2160 if "4K" in upscale else 1080)
-            else: shutil.copy(mixed, final)
-            j["result"]={"type":"video","file":final.name}; j["status"]="done"; j["step"]="Film ready"
+            narr_wavs=[w for w,_ in narr]
+            STATE[fid]={"scene_defs":scene_defs,"starts":starts,"clips":clips,"intents":intents,"narr_wavs":narr_wavs,
+                "w":w,"h":h,"imgmodel":imgmodel,"synopsis":synopsis,"music_prompt":music_prompt,
+                "music":music,"sfx":sfx,"upscale":upscale,"qc":j.get("qc")}  # kept for per-scene regenerate
+            fn=finalize(fid, clips, narr_wavs, synopsis, music_prompt, music, sfx, upscale)
+            j["result"]={"type":"video","file":fn}; j["status"]="done"; j["step"]="Film ready"
+        except Exception as e:
+            j["status"]="error"; j["error"]=str(e)[:600]
+    threading.Thread(target=work,daemon=True).start(); return {"job_id":fid}
+
+@app.post("/film/regenerate-scene")
+def regenerate_scene(fid:str=Form(...), scene:int=Form(...)):
+    """Re-render one scene of a finished film (new seed, same start frame), re-verify, re-stitch."""
+    st=STATE.get(fid)
+    if not st: return JSONResponse({"error":"film state not found (regenerate works only on the latest run)"},status_code=404)
+    i=int(scene)-1
+    if i<0 or i>=len(st["clips"]): return JSONResponse({"error":"bad scene index"},status_code=400)
+    j=JOBS.setdefault(fid,{}); j.update({"status":"running","step":f"Regenerating scene {scene}...","error":None})
+    def work():
+        try:
+            cand,_,_=render_one_scene(st["scene_defs"][i], st["starts"][i], st["w"], st["h"], st["imgmodel"], fid, i, suffix="m"+uuid.uuid4().hex[:4])
+            st["clips"][i]=cand
+            j["step"]=f"Verifying scene {scene} (QC)..."
+            fr=frame_at(cand, ff_dur(cand)/2, OUTDIR/f"{fid}_qc{i}m.png")
+            v=reviewer.verify_scene(str(fr), st["intents"][i][0], st["intents"][i][1]) or {"match":None,"depicts":"","issues":"VLM unavailable"}
+            v={"scene":scene, **v, "regenerated":True}
+            if not st.get("qc"): st["qc"]=[{"scene":k+1} for k in range(len(st["clips"]))]
+            st["qc"][i]=v; j["qc"]=st["qc"]
+            fn=finalize(fid, st["clips"], st["narr_wavs"], st["synopsis"], st["music_prompt"], st["music"], st["sfx"], st["upscale"])
+            j["result"]={"type":"video","file":fn}; j["status"]="done"; j["step"]="Film ready"
         except Exception as e:
             j["status"]="error"; j["error"]=str(e)[:600]
     threading.Thread(target=work,daemon=True).start(); return {"job_id":fid}
