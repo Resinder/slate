@@ -1,283 +1,321 @@
 <!doctype html><html lang="tr"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AI-Studio</title>
+<title>Slate Studio</title>
 <style>
- :root{--bg:#0b0d12;--card:#161a22;--line:#272e3b;--txt:#e9edf3;--mut:#8a93a6;--acc:#6ea8fe;--acc2:#2b6ef5;--ok:#3ad29f;--err:#ff6b6b}
- *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.55 system-ui,Segoe UI,Roboto,sans-serif}
- .wrap{max-width:720px;margin:0 auto;padding:30px 18px 80px}
- h1{font-size:27px;margin:0 0 2px;letter-spacing:-.5px} h1 span{color:var(--acc)}
- .sub{color:var(--mut);margin:0 0 20px;font-size:13px}
- .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:14px}
- label{display:block;font-weight:600;margin:0 0 6px;font-size:13px} .hint{color:var(--mut);font-weight:400;font-size:12px}
- textarea,input[type=text],input[type=number],select{width:100%;background:#0f1218;border:1px solid var(--line);color:var(--txt);border-radius:9px;padding:10px 12px;font:inherit;outline:none}
+ :root{--bg:#0a0c11;--bg2:#0f1218;--card:#141924;--card2:#1a2130;--line:#283040;--line2:#333d50;
+   --txt:#eef2f8;--mut:#8b94a7;--acc:#7cb3ff;--acc2:#2f6bf6;--grad:linear-gradient(90deg,#2f6bf6,#7cb3ff);
+   --ok:#39d9a3;--warn:#f5c451;--err:#ff6b6b}
+ *{box-sizing:border-box}
+ body{margin:0;background:radial-gradient(1200px 600px at 50% -200px,#141b2b 0%,var(--bg) 60%);color:var(--txt);
+   font:15px/1.55 system-ui,Segoe UI,Roboto,sans-serif;min-height:100vh}
+ .wrap{max-width:760px;margin:0 auto;padding:34px 18px 90px}
+ header{display:flex;align-items:center;gap:12px;margin-bottom:4px}
+ .logo{width:34px;height:34px;border-radius:9px;background:var(--grad);display:grid;place-items:center;font-weight:900;color:#fff;font-size:18px;box-shadow:0 4px 16px rgba(47,107,246,.4)}
+ h1{font-size:25px;margin:0;letter-spacing:-.4px;font-weight:800}
+ .sub{color:var(--mut);margin:6px 0 22px;font-size:13px}
+ .card{background:var(--card);border:1px solid var(--line);border-radius:15px;padding:18px;margin-bottom:14px}
+ .card h3{margin:0 0 14px;font-size:15px;font-weight:700;display:flex;align-items:center;gap:8px}
+ label{display:block;font-weight:600;margin:0 0 6px;font-size:12.5px;color:#cdd5e3}
+ .hint{color:var(--mut);font-weight:400;font-size:11.5px}
+ textarea,input[type=text],input[type=number],select{width:100%;background:var(--bg2);border:1px solid var(--line);
+   color:var(--txt);border-radius:10px;padding:10px 12px;font:inherit;outline:none;transition:border-color .15s}
  textarea:focus,input:focus,select:focus{border-color:var(--acc)} textarea{resize:vertical;min-height:62px}
- .tabs{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
- .tabs button{flex:1;min-width:80px;background:var(--card);border:1px solid var(--line);color:var(--mut);padding:12px;border-radius:11px;cursor:pointer;font:inherit;font-weight:700;font-size:14px}
- .tabs button.on{background:var(--acc2);border-color:var(--acc2);color:#fff}
- .row{display:flex;gap:12px} .row>*{flex:1}
- .chk{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px;margin-top:6px} .chk input{width:auto} .soft{color:var(--mut);font-weight:400}
- details{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:10px} summary{cursor:pointer;font-weight:600;font-size:13px}
- .go{width:100%;background:linear-gradient(90deg,var(--acc2),var(--acc));border:0;color:#fff;font-weight:800;font-size:16px;padding:15px;border-radius:12px;cursor:pointer;margin-top:4px}
- .go:disabled{opacity:.5}
- .mini{background:#223; border:1px solid var(--line); color:var(--txt); border-radius:8px;padding:8px 12px;cursor:pointer;font:inherit;font-weight:600;font-size:13px}
- .mini.alt{background:#2a2033}
- #prog,.edprog{display:none;align-items:center;gap:12px}
- .spin{width:18px;height:18px;border:3px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:s 1s linear infinite} @keyframes s{to{transform:rotate(360deg)}}
- #result video,#result img,#edvideo{width:100%;border-radius:11px;margin-top:4px;background:#000} #result audio{width:100%;margin-top:8px}
- a.dl{display:inline-block;margin-top:10px;color:var(--acc);text-decoration:none;font-weight:700}
- .ch{border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:10px}
- .ch h4{margin:0 0 8px;font-size:14px} .chrow{display:flex;gap:8px;margin-top:8px}
- .hb{font-size:12px;color:var(--mut);margin-top:10px} .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;background:var(--mut)} .dot.ok{background:var(--ok)} .dot.no{background:var(--err)}
- .err{color:var(--err)}
+ .tabs{display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap}
+ .tabs button{flex:1;min-width:84px;background:var(--card);border:1px solid var(--line);color:var(--mut);
+   padding:11px;border-radius:12px;cursor:pointer;font:inherit;font-weight:700;font-size:13.5px;transition:.15s}
+ .tabs button:hover{border-color:var(--line2);color:var(--txt)}
+ .tabs button.on{background:var(--acc2);border-color:var(--acc2);color:#fff;box-shadow:0 4px 14px rgba(47,107,246,.35)}
+ .row{display:flex;gap:12px;flex-wrap:wrap} .row>*{flex:1;min-width:150px} .mt{margin-top:11px}
+ .chk{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px} .chk input{width:auto;accent-color:var(--acc2)}
+ .opts{display:flex;gap:16px;flex-wrap:wrap;margin-top:4px}
+ details{border:1px solid var(--line);border-radius:11px;padding:11px 13px;margin-top:11px} summary{cursor:pointer;font-weight:600;font-size:13px}
+ .go{width:100%;background:var(--grad);border:0;color:#fff;font-weight:800;font-size:15.5px;padding:14px;border-radius:12px;cursor:pointer;margin-top:6px;transition:.15s}
+ .go:hover{filter:brightness(1.08)} .go:disabled{opacity:.5;cursor:default}
+ .go.sec{background:var(--card2);border:1px solid var(--line2);color:var(--txt)}
+ .mini{background:var(--card2);border:1px solid var(--line2);color:var(--txt);border-radius:9px;padding:8px 12px;cursor:pointer;font:inherit;font-weight:600;font-size:12.5px}
+ .mini:hover{border-color:var(--acc)} .mini.danger{color:var(--err)}
+ .prog{display:none;align-items:center;gap:12px;padding:4px 0}
+ .spin{width:18px;height:18px;border:3px solid var(--line2);border-top-color:var(--acc);border-radius:50%;animation:s 1s linear infinite;flex:none} @keyframes s{to{transform:rotate(360deg)}}
+ video,audio,img.out{width:100%;border-radius:12px;margin-top:6px;background:#000;display:block}
+ a.dl{display:inline-block;margin-top:10px;color:var(--acc);text-decoration:none;font-weight:700;font-size:13px}
+ .scene{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:13px;margin-top:11px}
+ .scene .sh{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px}
+ .badge{display:inline-grid;place-items:center;min-width:24px;height:24px;border-radius:7px;background:var(--acc2);color:#fff;font-weight:800;font-size:12px;padding:0 6px}
+ .qc{border:1px solid var(--line);border-radius:11px;padding:12px;margin-top:12px;background:var(--bg2)}
+ .qcrow{margin-top:9px;font-size:13px} .qcrow:first-child{margin-top:0}
+ .bar{height:7px;border-radius:5px;background:var(--line);overflow:hidden;margin:5px 0}
+ .bar>i{display:block;height:100%;border-radius:5px}
+ .qiss{color:var(--mut);font-size:12px}
+ .err{color:var(--err);font-size:13.5px}
+ .hb{font-size:12px;color:var(--mut);margin-top:16px;text-align:center}
+ .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;background:var(--mut)} .dot.ok{background:var(--ok)} .dot.no{background:var(--err)}
+ .tag{font-size:11px;color:var(--mut);background:var(--bg2);border:1px solid var(--line);border-radius:6px;padding:1px 7px}
 </style></head><body><div class="wrap">
- <h1>AI<span>-Studio</span></h1>
- <p class="sub">Görsel · Video (sinematik + ses) · Müzik · Editor (kanal kanal düzenle)</p>
+ <header><div class="logo">S</div><h1>Slate Studio</h1></header>
+ <p class="sub">Sinopsisten anlatımlı, müzikli, bütün bir film — tek GPU'da, yerelde.</p>
 
  <div class="tabs" id="tabs">
-   <button data-k="video" class="on">🎬 Video</button>
+   <button data-k="film" class="on">🎞️ Film</button>
+   <button data-k="video">🎬 Video</button>
    <button data-k="image">🖼️ Görsel</button>
    <button data-k="music">🎵 Müzik</button>
-   <button data-k="editor">✂️ Editor</button>
-   <button data-k="film">🎞️ Film</button>
  </div>
 
- <div class="card" id="topcard">
-   <label id="toplabel">Konu / Senaryo</label>
-   <textarea id="topic" placeholder="ne üretmek istiyorsun?"></textarea>
- </div>
-
- <div id="s-video">
+ <!-- ============ FİLM ============ -->
+ <section id="s-film">
    <div class="card">
-     <div class="row">
-       <div><label>Kamera hareketi</label><select id="motion"></select></div>
-       <div><label>Süre (sn) <span class="hint">1-6</span></label><input type="number" id="vsec" value="3" min="1" max="6" step="0.5"></div>
-     </div>
-     <div class="row" style="margin-top:10px">
-       <div><label>Görsel modeli (ilk kare)</label><select id="vimgmodel"></select></div>
-     </div>
-     <div class="row" style="margin-top:10px">
-       <div><label>Format</label><select id="vfmt" onchange="document.getElementById('vcustom').style.display=this.value==='Özel'?'flex':'none'"></select></div>
-       <div><label>Upscale (çıktı)</label><select id="vup"></select></div>
-     </div>
-     <div class="row" id="vcustom" style="display:none;margin-top:10px">
-       <div><label>Özel En</label><input type="number" id="vcw" value="832" step="16"></div>
-       <div><label>Özel Boy</label><input type="number" id="vch" value="480" step="16"></div>
-     </div>
-     <details style="margin-top:10px"><summary>🔊 Ses katmanları</summary>
-       <div class="chk"><input type="checkbox" id="sfx"><span>Ses efekti (SFX)</span></div>
-       <div class="chk"><input type="checkbox" id="music"><span>Müzik</span></div>
-       <input type="text" id="musicstyle" placeholder="müzik stili (boşsa konudan)" style="margin-top:8px">
-       <div class="chk" style="margin-top:10px"><input type="checkbox" id="voice"><span>Seslendirme</span></div>
-       <textarea id="voicetext" placeholder="okunacak metin" style="margin-top:8px"></textarea>
-     </details>
-   </div>
- </div>
-
- <div id="s-image" style="display:none">
-   <div class="card"><div class="row">
-     <div><label>Model</label><select id="imgmodel"></select></div>
-     <div><label>En×Boy</label><select id="imgdim"><option value="1024x1024">1024²</option><option value="1280x720">1280×720</option><option value="720x1280">720×1280</option></select></div>
-   </div></div>
- </div>
-
- <div id="s-music" style="display:none">
-   <div class="card"><div class="row">
-     <div><label>Müzik stili <span class="hint">(opsiyonel)</span></label><input type="text" id="mstyle" placeholder="örn: lofi chill, 90 BPM"></div>
-     <div><label>Süre (sn)</label><input type="number" id="msec" value="30" min="5" max="240"></div>
-   </div><p class="hint" style="margin:8px 0 0">Suno gibi: sadece ses üretir.</p></div>
- </div>
-
- <button class="go" id="go">Üret</button>
- <div class="card" id="pc" style="display:none">
-   <div id="prog"><div class="spin"></div><div id="ptxt">…</div></div>
-   <div id="result"></div>
- </div>
-
- <!-- EDITOR -->
- <div id="s-editor" style="display:none">
-   <div class="card" id="edcreate">
-     <label>Konu / Senaryo</label>
-     <textarea id="edtopic" placeholder="projenin videosu neyi anlatsın?"></textarea>
-     <div class="row" style="margin-top:10px">
-       <div><label>Kamera hareketi</label><select id="edmotion"></select></div>
-       <div><label>Süre</label><select id="edsec"><option value="49">~3 sn</option><option value="81">~5 sn</option><option value="33">~2 sn</option></select></div>
-     </div>
-     <button class="go" id="edgo" style="margin-top:12px">Proje Oluştur</button>
-   </div>
-   <div class="card" id="edproject" style="display:none">
-     <div class="edprog" id="edprog"><div class="spin"></div><div id="edptxt">…</div></div>
-     <video id="edvideo" controls loop></video>
-     <a class="dl" id="eddl" href="#" download>⬇ İndir</a>
-
-     <div class="ch"><h4>🎬 Video kanalı</h4>
-       <textarea id="ch-video" placeholder="videoyu değiştir: yeni sahne tarifi (boşsa aynı konu)"></textarea>
-       <div class="chrow"><button class="mini" onclick="edRegen('video')">Yeniden üret</button></div></div>
-
-     <div class="ch"><h4>🎵 Müzik kanalı</h4>
-       <input type="text" id="ch-music" placeholder="müzik stili (örn: epik orkestra)">
-       <div class="chrow"><button class="mini" onclick="edRegen('music')">Üret / Değiştir</button><button class="mini alt" onclick="edRegen('remove-music')">Kaldır</button></div></div>
-
-     <div class="ch"><h4>🔊 SFX kanalı</h4>
-       <input type="text" id="ch-sfx" placeholder="ses efekti tarifi (boşsa sahneden)">
-       <div class="chrow"><button class="mini" onclick="edRegen('sfx')">Üret / Değiştir</button><button class="mini alt" onclick="edRegen('remove-sfx')">Kaldır</button></div></div>
-
-     <div class="ch"><h4>🎙️ Seslendirme kanalı</h4>
-       <textarea id="ch-voice" placeholder="okunacak metin"></textarea>
-       <div class="chrow"><button class="mini" onclick="edRegen('voice')">Üret / Değiştir</button><button class="mini alt" onclick="edRegen('remove-voice')">Kaldır</button></div></div>
-
-     <div class="ch"><h4>🧪 Tutarlılık / QC kanalı</h4>
-       <p class="hint" style="margin:0 0 6px">AI inceleme (faz 2) — şimdilik: bir kanalı beğenmezsen üstten yeni tarifle yeniden üret.</p></div>
-   </div>
- </div>
-
- <!-- FİLM -->
- <div id="s-film" style="display:none">
-   <div class="card">
-     <label>Sinopsis <span class="hint">(her satır/cümle bir sahne — kareler zincirlenir, tutarlı uzun video)</span></label>
-     <textarea id="filmsyn" style="min-height:110px" placeholder="örn:&#10;Bir astronot kızıl çöl gezegenine iniyor.&#10;Yürüyerek dev bir kayaya yaklaşıyor.&#10;Kayanın ardında parlayan bir şehir beliriyor."></textarea>
-     <div class="row" style="margin-top:10px">
-       <div><label>Sahne süresi (sn) <span class="hint">1-6</span></label><input type="number" id="filmsec" value="3" min="1" max="6" step="0.5"></div>
+     <h3>🎞️ Film</h3>
+     <label>Sinopsis <span class="hint">— yapay zekâ sahnelere böler, stil/karakter tutarlı kalır</span></label>
+     <textarea id="filmsyn" style="min-height:92px" placeholder="örn: Küçük bir robot terk edilmiş bir şehirde bir çiçek bulur ve onu korur."></textarea>
+     <div class="row mt">
+       <div><label>Sahne sayısı <span class="hint">1-8</span></label><input type="number" id="filmscenes" value="4" min="1" max="8"></div>
        <div><label>Format</label><select id="filmfmt" onchange="document.getElementById('filmcustom').style.display=this.value==='Özel'?'flex':'none'"></select></div>
      </div>
-     <div class="row" style="margin-top:10px">
+     <div class="row mt">
        <div><label>Görsel modeli (ilk kare)</label><select id="filmimgmodel"></select></div>
        <div><label>Upscale (çıktı)</label><select id="filmup"></select></div>
      </div>
-     <div class="row" id="filmcustom" style="display:none;margin-top:10px">
+     <div class="row" id="filmcustom" style="display:none">
        <div><label>Özel En</label><input type="number" id="filmcw" value="832" step="16"></div>
        <div><label>Özel Boy</label><input type="number" id="filmch" value="480" step="16"></div>
      </div>
-     <div class="chk"><input type="checkbox" id="filmsfx"><span>🔊 Ses efekti (SFX)</span></div>
-     <div class="chk"><input type="checkbox" id="filmmusic"><span>🎵 Müzik</span></div>
-     <input type="text" id="filmmstyle" placeholder="müzik stili (opsiyonel)" style="margin-top:8px">
-     <button class="go" id="filmgo" style="margin-top:12px">🎬 Film Üret</button>
-     <p class="hint" style="margin:10px 0 0">⚠️ Her sahne ~2-4 dk. 3 sahne ≈ 10 dk. İlerleme aşağıda.</p>
+     <div class="opts mt">
+       <span class="chk"><input type="checkbox" id="filmnarrate" checked><span>🎙️ Anlatım</span></span>
+       <span class="chk"><input type="checkbox" id="filmmusic" checked><span>🎵 Müzik</span></span>
+       <span class="chk"><input type="checkbox" id="filmsfx"><span>🔊 SFX</span></span>
+       <span class="chk"><input type="checkbox" id="filmqc" checked><span>🧪 QC doğrula</span></span>
+     </div>
+     <input type="text" id="filmmstyle" class="mt" placeholder="müzik stili (boşsa sahne ruhundan)">
+     <button class="go" id="planbtn" style="margin-top:14px">🧠 Planı Oluştur</button>
+     <div class="prog mt" id="planprog"><div class="spin"></div><div>Sahne planı yazılıyor…</div></div>
+     <p class="err" id="planerr" style="display:none"></p>
    </div>
+
+   <!-- plan editor -->
+   <div class="card" id="plancard" style="display:none">
+     <h3>✏️ Planı düzenle <span class="tag">üretmeden önce</span></h3>
+     <label>Film stili / ana karakter <span class="hint">— her sahneye uygulanır</span></label>
+     <textarea id="planstyle" style="min-height:52px"></textarea>
+     <div id="scenes"></div>
+     <button class="mini mt" id="addscene">+ Sahne ekle</button>
+     <button class="go" id="filmgo" style="margin-top:14px">🎬 Filmi Üret</button>
+     <p class="hint mt">⚠️ Her sahne ~2-4 dk. Süre, anlatım uzunluğuna göre otomatik ayarlanır.</p>
+   </div>
+
    <div class="card" id="filmpc" style="display:none">
-     <div id="filmprog" style="display:flex;align-items:center;gap:12px"><div class="spin"></div><div id="filmptxt">…</div></div>
+     <div class="prog" id="filmprog" style="display:flex"><div class="spin"></div><div id="filmptxt">Başlatılıyor…</div></div>
      <div id="filmresult"></div>
+     <div id="filmqcreport"></div>
    </div>
+ </section>
+
+ <!-- ============ VIDEO / GÖRSEL / MÜZİK ============ -->
+ <section id="s-video" style="display:none">
+   <div class="card"><h3>🎬 Video</h3>
+     <label>Konu</label><textarea id="vtopic" placeholder="ne üretmek istiyorsun?"></textarea>
+     <div class="row mt">
+       <div><label>Kamera hareketi</label><select id="motion"></select></div>
+       <div><label>Süre (sn) <span class="hint">istediğin kadar — parçalanır</span></label><input type="number" id="vsec" value="5" min="1" max="60" step="1"></div>
+     </div>
+     <div class="row mt">
+       <div><label>Görsel modeli (ilk kare)</label><select id="vimgmodel"></select></div>
+       <div><label>Format</label><select id="vfmt" onchange="document.getElementById('vcustom').style.display=this.value==='Özel'?'flex':'none'"></select></div>
+     </div>
+     <div class="row mt">
+       <div><label>Upscale (çıktı)</label><select id="vup"></select></div><div></div>
+     </div>
+     <div class="row" id="vcustom" style="display:none">
+       <div><label>Özel En</label><input type="number" id="vcw" value="832" step="16"></div>
+       <div><label>Özel Boy</label><input type="number" id="vch" value="480" step="16"></div>
+     </div>
+     <details class="mt"><summary>🔊 Ses katmanları</summary>
+       <div class="opts mt">
+         <span class="chk"><input type="checkbox" id="sfx"><span>SFX</span></span>
+         <span class="chk"><input type="checkbox" id="music"><span>Müzik</span></span>
+         <span class="chk"><input type="checkbox" id="voice"><span>Seslendirme</span></span>
+       </div>
+       <input type="text" id="musicstyle" class="mt" placeholder="müzik stili (boşsa konudan)">
+       <textarea id="voicetext" class="mt" placeholder="seslendirilecek metin"></textarea>
+     </details>
+     <button class="go" id="vgo" style="margin-top:14px">Üret</button>
+   </div>
+ </section>
+
+ <section id="s-image" style="display:none">
+   <div class="card"><h3>🖼️ Görsel</h3>
+     <label>Konu</label><textarea id="itopic" placeholder="bir görsel tarif et"></textarea>
+     <div class="row mt">
+       <div><label>Model</label><select id="imgmodel"></select></div>
+       <div><label>En×Boy</label><select id="imgdim"><option value="1024x1024">1024²</option><option value="1280x720">1280×720</option><option value="720x1280">720×1280</option></select></div>
+     </div>
+     <button class="go" id="igo" style="margin-top:14px">Üret</button>
+   </div>
+ </section>
+
+ <section id="s-music" style="display:none">
+   <div class="card"><h3>🎵 Müzik</h3>
+     <label>Şarkı / konu fikri</label><textarea id="mtopic" placeholder="şarkı fikri"></textarea>
+     <div class="row mt">
+       <div><label>Müzik stili <span class="hint">(opsiyonel)</span></label><input type="text" id="mstyle" placeholder="örn: lofi chill, 90 BPM"></div>
+       <div><label>Süre (sn)</label><input type="number" id="msec" value="30" min="5" max="240"></div>
+     </div>
+     <button class="go" id="mgo" style="margin-top:14px">Üret</button>
+   </div>
+ </section>
+
+ <div class="card" id="simplepc" style="display:none">
+   <div class="prog" id="prog" style="display:flex"><div class="spin"></div><div id="ptxt">…</div></div>
+   <div id="result"></div>
  </div>
 
  <div class="card"><details><summary>⚙️ Bakım / Modeller</summary>
-   <p class="hint" style="margin:8px 0">Yeni model indirdiysen (SwarmUI Model indirici veya klasöre ekleyerek) "Yenile" de; listeye gelir. "Güncelle" arka uç bileşenlerini (SwarmUI + ComfyUI) günceller.</p>
-   <div class="chrow"><button class="mini" id="btnrefresh">🔄 Modelleri Yenile</button><button class="mini alt" id="btnupdate">⬆️ Bileşenleri Güncelle</button></div>
+   <p class="hint mt">Yeni model eklediysen "Yenile". "Güncelle" arka uç bileşenlerini (SwarmUI + ComfyUI) günceller.</p>
+   <div style="display:flex;gap:8px;margin-top:10px"><button class="mini" id="btnrefresh">🔄 Modelleri Yenile</button><button class="mini" id="btnupdate">⬆️ Bileşenleri Güncelle</button></div>
    <p class="hint" id="maintmsg" style="margin-top:8px"></p>
  </details></div>
 
  <div class="hb" id="hb">arka uç kontrol…</div>
 </div>
 <script>
-let kind="video",edpid=null,edtimer=null;
+const $=id=>document.getElementById(id);
+const MOTIONS_EN=["static","dolly in","dolly out","orbit","crane up","slow zoom","handheld"];
+let kind="film";
+
 async function load(){try{let o=await (await fetch("/options")).json();
-  let mo=o.motions.map(m=>`<option>${m}</option>`).join("");
-  document.getElementById("motion").innerHTML=mo; document.getElementById("edmotion").innerHTML=mo;
+  $("motion").innerHTML=(o.motions||[]).map(m=>`<option>${m}</option>`).join("");
   let mm=(o.models||["z_image_turbo_bf16"]).map(m=>`<option>${m.replace(/\.safetensors$/,"")}</option>`).join("");
-  ["imgmodel","vimgmodel","filmimgmodel"].forEach(id=>{let el=document.getElementById(id);if(el)el.innerHTML=mm;});
+  ["imgmodel","vimgmodel","filmimgmodel"].forEach(id=>{if($(id)){$(id).innerHTML=mm;
+    let z=[...$(id).options].find(o=>/z[_-]?image/i.test(o.value)); if(z)$(id).value=z.value;}});  // ilk kare için t2i varsayılanı
   let fo=(o.formats||["Kare 1:1 (640²)"]).map(f=>`<option>${f}</option>`).join("");
   let uo=(o.upscales||["Yok"]).map(u=>`<option>${u}</option>`).join("");
-  ["vfmt","filmfmt"].forEach(id=>document.getElementById(id).innerHTML=fo);
-  ["vup","filmup"].forEach(id=>document.getElementById(id).innerHTML=uo);
+  ["vfmt","filmfmt"].forEach(id=>$(id).innerHTML=fo);
+  ["vup","filmup"].forEach(id=>$(id).innerHTML=uo);
 }catch(e){}}
 load();
+
 document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{
   kind=b.dataset.k; document.querySelectorAll("#tabs button").forEach(x=>x.classList.toggle("on",x===b));
-  for(const k of ["video","image","music","editor","film"]) document.getElementById("s-"+k).style.display=(k===kind)?"block":"none";
-  let own=(kind==="editor"||kind==="film");
-  document.getElementById("topcard").style.display=own?"none":"block";
-  document.getElementById("go").style.display=own?"none":"block";
-  document.getElementById("pc").style.display="none";
-  document.getElementById("toplabel").textContent=kind==="music"?"Şarkı / konu fikri":"Konu / Senaryo";
+  for(const k of ["film","video","image","music"]) $("s-"+k).style.display=(k===kind)?"block":"none";
+  $("simplepc").style.display="none";
 });
+
 async function health(){try{let h=await (await fetch("/health")).json();let f=o=>`<span class="dot ${o?'ok':'no'}"></span>`;
-  document.getElementById("hb").innerHTML=`${f(h.swarmui)}SwarmUI (motor) &nbsp; ${f(h.voicestudio)}VoiceStudio (ses)`;}catch(e){}}
+  $("hb").innerHTML=`${f(h.swarmui)}SwarmUI (motor) &nbsp; ${f(h.voicestudio)}VoiceStudio (ses)`;}catch(e){}}
 health(); setInterval(health,15000);
 
-// --- basit modlar ---
-document.getElementById("go").onclick=async()=>{
-  let topic=document.getElementById("topic").value.trim(); if(!topic){alert("Konu yaz.");return;}
-  let fd=new FormData(); fd.set("kind",kind); fd.set("topic",topic);
-  if(kind==="video"){["motion","sfx","music","musicstyle","voice","voicetext"].forEach(id=>{});
-    fd.set("motion",document.getElementById("motion").value);
-    fd.set("frames",Math.max(17,Math.round(parseFloat(document.getElementById("vsec").value||3)*16)+1));
-    fd.set("imgmodel",document.getElementById("vimgmodel").value);
-    fd.set("sfx",document.getElementById("sfx").checked);fd.set("music",document.getElementById("music").checked);
-    fd.set("musicstyle",document.getElementById("musicstyle").value);fd.set("voice",document.getElementById("voice").checked);
-    fd.set("voicetext",document.getElementById("voicetext").value);
-    fd.set("fmt",document.getElementById("vfmt").value);fd.set("cw",document.getElementById("vcw").value);fd.set("ch",document.getElementById("vch").value);fd.set("upscale",document.getElementById("vup").value);}
-  if(kind==="image"){fd.set("imgmodel",document.getElementById("imgmodel").value);let[w,h]=document.getElementById("imgdim").value.split("x");fd.set("width",w);fd.set("height",h);}
-  if(kind==="music"){fd.set("musicstyle",document.getElementById("mstyle").value);fd.set("musicseconds",document.getElementById("msec").value);}
-  let go=document.getElementById("go");go.disabled=true;go.textContent="Üretiliyor…";
-  document.getElementById("pc").style.display="block";document.getElementById("prog").style.display="flex";
-  document.getElementById("result").innerHTML="";document.getElementById("ptxt").textContent="Başlatılıyor…";
-  let {job_id}=await (await fetch("/generate",{method:"POST",body:fd})).json();
+// ---------- basit modlar (video/görsel/müzik) ----------
+function esc(s){return (s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;");}
+function pollSimple(job_id,btn,label){
+  $("simplepc").style.display="block";$("prog").style.display="flex";$("result").innerHTML="";$("ptxt").textContent="Başlatılıyor…";
   let poll=setInterval(async()=>{let s=await (await fetch("/status/"+job_id)).json();
-    document.getElementById("ptxt").textContent=s.step||s.status;
-    if(s.status==="done"){clearInterval(poll);go.disabled=false;go.textContent="Üret";document.getElementById("prog").style.display="none";
+    $("ptxt").textContent=s.step||s.status;
+    if(s.status==="done"){clearInterval(poll);btn.disabled=false;btn.textContent=label;$("prog").style.display="none";
       let r=s.result,u="/outputs/"+r.file+"?t="+Date.now();
-      document.getElementById("result").innerHTML=r.type==="video"?`<video src="${u}" controls autoplay loop></video><a class="dl" href="${u}" download>⬇ İndir</a>`
+      $("result").innerHTML=r.type==="video"?`<video src="${u}" controls autoplay loop></video><a class="dl" href="${u}" download>⬇ İndir</a>`
         :r.type==="audio"?`<audio src="${u}" controls autoplay></audio><br><a class="dl" href="${u}" download>⬇ İndir</a>`
-        :`<img src="${u}"><a class="dl" href="${u}" download>⬇ İndir</a>`;}
-    else if(s.status==="error"){clearInterval(poll);go.disabled=false;go.textContent="Üret";document.getElementById("prog").style.display="none";
-      document.getElementById("result").innerHTML=`<div class="err">Hata: ${s.error}</div>`;}},2000);
-};
-
-// --- editor ---
-document.getElementById("edgo").onclick=async()=>{
-  let topic=document.getElementById("edtopic").value.trim(); if(!topic){alert("Konu yaz.");return;}
-  let fd=new FormData();fd.set("topic",topic);fd.set("motion",document.getElementById("edmotion").value);fd.set("frames",document.getElementById("edsec").value);
-  let r=await (await fetch("/editor/create",{method:"POST",body:fd})).json(); edpid=r.project_id;
-  document.getElementById("edproject").style.display="block"; document.getElementById("ch-video").value=topic;
-  edWatch();
-};
-function edWatch(){ if(edtimer)clearInterval(edtimer);
-  document.getElementById("edprog").style.display="flex";
-  edtimer=setInterval(async()=>{ let s=await (await fetch("/editor/"+edpid)).json();
-    document.getElementById("edptxt").textContent=s.step||s.status;
-    if(s.status==="done"){clearInterval(edtimer);edtimer=null;document.getElementById("edprog").style.display="none";
-      if(s.final){let u="/outputs/"+s.final+"?t="+Date.now();document.getElementById("edvideo").src=u;document.getElementById("eddl").href=u;}}
-    else if(s.status==="error"){clearInterval(edtimer);edtimer=null;document.getElementById("edprog").style.display="none";
-      document.getElementById("edptxt").innerHTML=`<span class="err">Hata: ${s.error}</span>`;}
-  },2500);
+        :`<img class="out" src="${u}"><br><a class="dl" href="${u}" download>⬇ İndir</a>`;}
+    else if(s.status==="error"){clearInterval(poll);btn.disabled=false;btn.textContent=label;$("prog").style.display="none";
+      $("result").innerHTML=`<div class="err">Hata: ${esc(s.error)}</div>`;}},2000);
 }
-// --- film ---
-document.getElementById("filmgo").onclick=async()=>{
-  let syn=document.getElementById("filmsyn").value.trim(); if(!syn){alert("Sinopsis yaz.");return;}
-  let fd=new FormData();fd.set("synopsis",syn);fd.set("seconds_per",document.getElementById("filmsec").value);
-  fd.set("music",document.getElementById("filmmusic").checked);fd.set("sfx",document.getElementById("filmsfx").checked);
-  fd.set("musicstyle",document.getElementById("filmmstyle").value);
-  fd.set("fmt",document.getElementById("filmfmt").value);fd.set("cw",document.getElementById("filmcw").value);fd.set("ch",document.getElementById("filmch").value);fd.set("upscale",document.getElementById("filmup").value);
-  fd.set("imgmodel",document.getElementById("filmimgmodel").value);
-  let g=document.getElementById("filmgo");g.disabled=true;g.textContent="Üretiliyor…";
-  document.getElementById("filmpc").style.display="block";document.getElementById("filmprog").style.display="flex";
-  document.getElementById("filmresult").innerHTML="";document.getElementById("filmptxt").textContent="Başlatılıyor…";
+$("vgo").onclick=async()=>{let t=$("vtopic").value.trim();if(!t)return alert("Konu yaz.");
+  let fd=new FormData();fd.set("kind","video");fd.set("topic",t);fd.set("motion",$("motion").value);
+  fd.set("frames",Math.max(17,Math.round(parseFloat($("vsec").value||5)*16)+1));
+  fd.set("imgmodel",$("vimgmodel").value);fd.set("sfx",$("sfx").checked);fd.set("music",$("music").checked);
+  fd.set("musicstyle",$("musicstyle").value);fd.set("voice",$("voice").checked);fd.set("voicetext",$("voicetext").value);
+  fd.set("fmt",$("vfmt").value);fd.set("cw",$("vcw").value);fd.set("ch",$("vch").value);fd.set("upscale",$("vup").value);
+  let b=$("vgo");b.disabled=true;b.textContent="Üretiliyor…";
+  let {job_id}=await (await fetch("/generate",{method:"POST",body:fd})).json();pollSimple(job_id,b,"Üret");};
+$("igo").onclick=async()=>{let t=$("itopic").value.trim();if(!t)return alert("Konu yaz.");
+  let fd=new FormData();fd.set("kind","image");fd.set("topic",t);fd.set("imgmodel",$("imgmodel").value);
+  let[w,h]=$("imgdim").value.split("x");fd.set("width",w);fd.set("height",h);
+  let b=$("igo");b.disabled=true;b.textContent="Üretiliyor…";
+  let {job_id}=await (await fetch("/generate",{method:"POST",body:fd})).json();pollSimple(job_id,b,"Üret");};
+$("mgo").onclick=async()=>{let t=$("mtopic").value.trim();if(!t)return alert("Fikir yaz.");
+  let fd=new FormData();fd.set("kind","music");fd.set("topic",t);fd.set("musicstyle",$("mstyle").value);fd.set("musicseconds",$("msec").value);
+  let b=$("mgo");b.disabled=true;b.textContent="Üretiliyor…";
+  let {job_id}=await (await fetch("/generate",{method:"POST",body:fd})).json();pollSimple(job_id,b,"Üret");};
+
+// ---------- FİLM: plan-önce akış ----------
+function sceneCard(sc,i){
+  let mo=MOTIONS_EN.map(m=>`<option ${m===sc.motion?"selected":""}>${m}</option>`).join("");
+  let d=document.createElement("div");d.className="scene";d.dataset.i=i;
+  d.innerHTML=`<div class="sh"><span class="badge">Sahne ${i+1}</span><button class="mini danger" data-rm>✕ sil</button></div>
+    <label>Görsel (İngilizce prompt)</label><textarea class="sc-vis">${esc(sc.visual)}</textarea>
+    <div class="row mt">
+      <div><label>Kamera</label><select class="sc-mot">${mo}</select></div>
+      <div><label>Süre (sn)</label><input type="number" class="sc-sec" value="${sc.seconds||5}" min="2" max="10"></div>
+    </div>
+    <label class="mt">Anlatım (TR)</label><textarea class="sc-nar">${esc(sc.narration)}</textarea>
+    <label class="mt">Müzik ruhu</label><input type="text" class="sc-mus" value="${esc(sc.music_mood)}">`;
+  d.querySelector("[data-rm]").onclick=()=>{d.remove();renumber();};
+  return d;
+}
+function renumber(){document.querySelectorAll("#scenes .scene").forEach((el,i)=>el.querySelector(".badge").textContent="Sahne "+(i+1));}
+function readPlan(){
+  let scenes=[...document.querySelectorAll("#scenes .scene")].map(el=>({
+    visual:el.querySelector(".sc-vis").value.trim(),
+    motion:el.querySelector(".sc-mot").value,
+    seconds:parseInt(el.querySelector(".sc-sec").value)||5,
+    narration:el.querySelector(".sc-nar").value.trim(),
+    music_mood:el.querySelector(".sc-mus").value.trim()
+  })).filter(s=>s.visual);
+  return {style:$("planstyle").value.trim(),scenes};
+}
+$("planbtn").onclick=async()=>{
+  let syn=$("filmsyn").value.trim();if(!syn)return alert("Sinopsis yaz.");
+  let b=$("planbtn");b.disabled=true;$("planprog").style.display="flex";$("planerr").style.display="none";$("plancard").style.display="none";
+  try{
+    let fd=new FormData();fd.set("synopsis",syn);fd.set("scenes",$("filmscenes").value);
+    let r=await fetch("/film/plan",{method:"POST",body:fd});
+    if(!r.ok){let e=await r.json();throw new Error(e.error||"plan başarısız");}
+    let p=await r.json();
+    $("planstyle").value=p.style||"";
+    let box=$("scenes");box.innerHTML="";p.scenes.forEach((sc,i)=>box.appendChild(sceneCard(sc,i)));
+    $("plancard").style.display="block";$("plancard").scrollIntoView({behavior:"smooth",block:"start"});
+  }catch(e){$("planerr").textContent="⚠️ "+e.message+" (yerel LLM/Ollama çalışıyor mu?)";$("planerr").style.display="block";}
+  finally{b.disabled=false;$("planprog").style.display="none";}
+};
+$("addscene").onclick=()=>{let box=$("scenes");box.appendChild(sceneCard({visual:"",motion:"static",seconds:5,narration:"",music_mood:""},box.children.length));};
+$("filmgo").onclick=async()=>{
+  let plan=readPlan();if(!plan.scenes.length)return alert("En az bir sahne gerekli.");
+  let fd=new FormData();
+  fd.set("synopsis",$("filmsyn").value.trim());fd.set("plan_json",JSON.stringify(plan));
+  fd.set("narrate",$("filmnarrate").checked);fd.set("music",$("filmmusic").checked);fd.set("sfx",$("filmsfx").checked);
+  fd.set("qc_check",$("filmqc").checked);fd.set("musicstyle",$("filmmstyle").value);
+  fd.set("fmt",$("filmfmt").value);fd.set("cw",$("filmcw").value);fd.set("ch",$("filmch").value);
+  fd.set("upscale",$("filmup").value);fd.set("imgmodel",$("filmimgmodel").value);
+  let g=$("filmgo");g.disabled=true;g.textContent="Üretiliyor…";
+  $("filmpc").style.display="block";$("filmprog").style.display="flex";$("filmresult").innerHTML="";$("filmqcreport").innerHTML="";$("filmptxt").textContent="Başlatılıyor…";
+  $("filmpc").scrollIntoView({behavior:"smooth",block:"start"});
   let {job_id}=await (await fetch("/film/create",{method:"POST",body:fd})).json();
   let poll=setInterval(async()=>{let s=await (await fetch("/status/"+job_id)).json();
-    document.getElementById("filmptxt").textContent=s.step||s.status;
-    if(s.status==="done"){clearInterval(poll);g.disabled=false;g.textContent="🎬 Film Üret";document.getElementById("filmprog").style.display="none";
+    $("filmptxt").textContent=s.step||s.status;
+    if(s.status==="done"){clearInterval(poll);g.disabled=false;g.textContent="🎬 Filmi Üret";$("filmprog").style.display="none";
       let u="/outputs/"+s.result.file+"?t="+Date.now();
-      document.getElementById("filmresult").innerHTML=`<video src="${u}" controls autoplay loop></video><a class="dl" href="${u}" download>⬇ İndir</a>`;}
-    else if(s.status==="error"){clearInterval(poll);g.disabled=false;g.textContent="🎬 Film Üret";document.getElementById("filmprog").style.display="none";
-      document.getElementById("filmresult").innerHTML=`<div class="err">Hata: ${s.error}</div>`;}
-  },3000);
+      $("filmresult").innerHTML=`<video src="${u}" controls autoplay loop></video><a class="dl" href="${u}" download>⬇ İndir</a>`;
+      renderQC(s.qc);}
+    else if(s.status==="error"){clearInterval(poll);g.disabled=false;g.textContent="🎬 Filmi Üret";$("filmprog").style.display="none";
+      $("filmresult").innerHTML=`<div class="err">Hata: ${esc(s.error)}</div>`;}
+  },2500);
 };
-document.getElementById("btnrefresh").onclick=async()=>{
-  let m=document.getElementById("maintmsg");m.textContent="Yenileniyor…";
+function renderQC(qc){
+  if(!qc||!qc.length)return;
+  let col=m=>m==null?"var(--mut)":m>=70?"var(--ok)":m>=40?"var(--warn)":"var(--err)";
+  let rows=qc.map(q=>`<div class="qcrow"><div style="display:flex;justify-content:space-between">
+      <b>Sahne ${q.scene}</b><span>${q.match==null?"—":q.match+"/100"}</span></div>
+      <div class="bar"><i style="width:${q.match||0}%;background:${col(q.match)}"></i></div>
+      ${q.issues&&q.issues!=="none"?`<div class="qiss">⚠ ${esc(q.issues)}</div>`:`<div class="qiss" style="color:var(--ok)">✓ uyumlu</div>`}
+    </div>`).join("");
+  $("filmqcreport").innerHTML=`<div class="qc"><b style="font-size:13px">🧪 QC — sahne/niyet uyumu</b>${rows}</div>`;
+}
+
+// ---------- bakım ----------
+$("btnrefresh").onclick=async()=>{let m=$("maintmsg");m.textContent="Yenileniyor…";
   try{let r=await (await fetch("/refresh",{method:"POST"})).json();
     if(r.ok){let mm=r.models.map(x=>`<option>${x.replace(/\.safetensors$/,"")}</option>`).join("");
-      ["imgmodel","vimgmodel","filmimgmodel"].forEach(id=>{let el=document.getElementById(id);if(el)el.innerHTML=mm;});
-      m.textContent=`✓ ${r.models.length} model listelendi.`;}
-    else m.textContent="Hata: "+r.error;}catch(e){m.textContent="Hata.";}
-};
-document.getElementById("btnupdate").onclick=async()=>{
-  if(!confirm("Arka uç (SwarmUI + ComfyUI) güncellenip yeniden başlatılacak (~1-2 dk). Devam?"))return;
-  let m=document.getElementById("maintmsg");m.textContent="Güncelleniyor, yeniden başlıyor…";
-  try{let r=await (await fetch("/update",{method:"POST"})).json();m.textContent=r.note||"Başladı.";}catch(e){m.textContent="Başladı (bağlantı koptu, normal).";}
-};
-async function edRegen(channel){ if(!edpid)return;
-  let map={video:"ch-video",music:"ch-music",sfx:"ch-sfx",voice:"ch-voice"};
-  let prompt=map[channel]?document.getElementById(map[channel]).value:"";
-  let fd=new FormData();fd.set("pid",edpid);fd.set("channel",channel);fd.set("prompt",prompt);
-  await fetch("/editor/regen",{method:"POST",body:fd}); edWatch();
-}
+      ["imgmodel","vimgmodel","filmimgmodel"].forEach(id=>{if($(id))$(id).innerHTML=mm;});
+      m.textContent=`✓ ${r.models.length} model listelendi.`;}else m.textContent="Hata: "+r.error;}catch(e){m.textContent="Hata.";}};
+$("btnupdate").onclick=async()=>{if(!confirm("Arka uç (SwarmUI + ComfyUI) güncellenip yeniden başlatılacak (~1-2 dk). Devam?"))return;
+  let m=$("maintmsg");m.textContent="Güncelleniyor, yeniden başlıyor…";
+  try{let r=await (await fetch("/update",{method:"POST"})).json();m.textContent=r.note||"Başladı.";}catch(e){m.textContent="Başladı (bağlantı koptu, normal).";}};
 </script></body></html>

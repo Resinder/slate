@@ -381,13 +381,18 @@ def film_plan(synopsis:str=Form(...), scenes:int=Form(4)):
 def film_create(synopsis:str=Form(...), seconds_per:int=Form(3), music:bool=Form(False), musicstyle:str=Form(""),
         sfx:bool=Form(False), fmt:str=Form("Kare 1:1 (640²)"), cw:int=Form(0), ch:int=Form(0), upscale:str=Form("Yok"),
         imgmodel:str=Form("z_image_turbo_bf16"), use_planner:bool=Form(True), scenes:int=Form(4), narrate:bool=Form(True),
-        qc_check:bool=Form(True)):
+        qc_check:bool=Form(True), plan_json:str=Form("")):
     fid=uuid.uuid4().hex[:12]; w,h=resolve_fmt(fmt,cw,ch)
     JOBS[fid]={"status":"running","step":f"Film hazırlanıyor ({w}×{h})...","result":None,"error":None,"qc":None}
     def work():
         j=JOBS[fid]
         try:
-            plan=planner.plan_film(synopsis, max(1,min(8,int(scenes)))) if use_planner else None
+            plan=None
+            if plan_json.strip():  # UI'dan düzenlenmiş plan geldiyse onu kullan (planlayıcıyı atla)
+                try: plan=planner.normalize_plan(json.loads(plan_json))
+                except Exception: plan=None
+            if plan is None and use_planner:
+                plan=planner.plan_film(synopsis, max(1,min(8,int(scenes))))
             scene_defs=[]; narr=[]; intents=[]  # narr:(wav|None,saniye); intents:(görsel,anlatım) QC için
             if plan:
                 style=plan.get("style",""); sc_list=plan["scenes"]
