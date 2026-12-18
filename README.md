@@ -1,8 +1,8 @@
-# Slate
+# Slate Studio
 
 **Turn a prompt or a synopsis into a finished, narrated film — locally, on a single GPU.**
 
-Slate is a thin orchestration layer that stitches together best-in-class local
+Slate Studio is a thin orchestration layer that stitches together best-in-class local
 models into one simple studio: text/image → video → sound effects → music →
 narration → a single mixed clip. It is built to run on consumer hardware
 (validated on a 16 GB RTX 5070 Ti) by generating long videos as **short chained
