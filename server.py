@@ -212,6 +212,20 @@ def status(jid:str): return JSONResponse(JOBS.get(jid,{"status":"unknown"}))
 @app.get("/outputs/{name}")
 def out(name:str):
     f=OUTDIR/name; return FileResponse(f) if f.exists() else JSONResponse({"error":"yok"},status_code=404)
+@app.get("/gallery")
+def gallery():
+    """Teslim edilen çıktılar (jid.ext — ara dosyalar _raw/_scene/_thumb vb. hariç), en yeni önce."""
+    VID={"mp4","webm"}; AUD={"wav","flac","mp3"}; IMG={"png","jpg","jpeg"}
+    def final(name):
+        stem,_,ext=name.rpartition("."); ext=ext.lower()
+        return len(stem)==12 and all(c in "0123456789abcdef" for c in stem) and ext in VID|AUD|IMG
+    items=[]
+    for f in sorted(OUTDIR.glob("*"), key=lambda p:p.stat().st_mtime, reverse=True):
+        if f.is_file() and final(f.name):
+            ext=f.suffix.lower().lstrip("."); t="video" if ext in VID else "audio" if ext in AUD else "image"
+            items.append({"file":f.name,"type":t});
+            if len(items)>=48: break
+    return {"items":items}
 # ================= FİLM MODU (uzun, kare-zincirli) =================
 COMFY_IN = Path(r"D:/AI-Studio/ComfyUI/ComfyUI_windows_portable/ComfyUI/input")
 
@@ -310,8 +324,9 @@ def frame_at(mp4, t, out_png):
     subprocess.run([FFMPEG,"-y","-ss",f"{max(0,t):.2f}","-i",str(mp4),"-frames:v","1",str(out_png)],capture_output=True)
     return out_png
 
-def render_scene_clips(scene_defs, w, h, imgmodel, status, tag):
-    """scene_defs: [{prompt,frames}]. Sahne başına TEK klip (gerekiyorsa parçalardan birleştirilmiş), kare-zinciri sahneler arası korunur. Süre ölçümü için sahne-bazlı döner."""
+def render_scene_clips(scene_defs, w, h, imgmodel, status, tag, on_scene=None):
+    """scene_defs: [{prompt,frames}]. Sahne başına TEK klip (parçalardan birleştirilmiş), kare-zinciri sahneler arası korunur.
+    on_scene(i, clip): her sahne bitince çağrılır (canlı ilerleme için)."""
     clips=[]; prev_last=None
     for si,sc in enumerate(scene_defs):
         status(f"Sahne {si+1}/{len(scene_defs)} üretiliyor...")
@@ -322,6 +337,9 @@ def render_scene_clips(scene_defs, w, h, imgmodel, status, tag):
             loc=OUTDIR/f"{tag}_s{si}c{ci}.mp4"; shutil.copy(clip, loc); chunks.append(loc)
             prev_last=last_frame_to_input(loc, f"{tag}s{si}c{ci}n")
         scene_clip=OUTDIR/f"{tag}_scene{si}.mp4"; concat_clips(chunks, scene_clip); clips.append(scene_clip)
+        if on_scene:
+            try: on_scene(si, scene_clip)
+            except Exception: pass
     return clips
 
 def build_voice_track(items, total_dur, out):
@@ -383,7 +401,7 @@ def film_create(synopsis:str=Form(...), seconds_per:int=Form(3), music:bool=Form
         imgmodel:str=Form("z_image_turbo_bf16"), use_planner:bool=Form(True), scenes:int=Form(4), narrate:bool=Form(True),
         qc_check:bool=Form(True), plan_json:str=Form("")):
     fid=uuid.uuid4().hex[:12]; w,h=resolve_fmt(fmt,cw,ch)
-    JOBS[fid]={"status":"running","step":f"Film hazırlanıyor ({w}×{h})...","result":None,"error":None,"qc":None}
+    JOBS[fid]={"status":"running","step":f"Film hazırlanıyor ({w}×{h})...","result":None,"error":None,"qc":None,"scenes_done":[]}
     def work():
         j=JOBS[fid]
         try:
@@ -412,7 +430,10 @@ def film_create(synopsis:str=Form(...), seconds_per:int=Form(3), music:bool=Form
                 scene_defs=[{"prompt":sc,"frames":sec*16+1} for sc in scene_list]; narr=[(None,sec)]*len(scene_list)
                 intents=[(sc,"") for sc in scene_list]; music_prompt=musicstyle or synopsis
             j["step"]=f"{len(scene_defs)} sahne. Video üretiliyor..."
-            clips=render_scene_clips(scene_defs, w, h, imgmodel, lambda s:j.__setitem__("step",s), fid)
+            def on_scene(i, clip):  # canlı ilerleme: her sahne bitince thumbnail
+                th=frame_at(clip, ff_dur(clip)/2, OUTDIR/f"{fid}_thumb{i}.png")
+                j["scenes_done"].append({"scene":i+1,"thumb":th.name})
+            clips=render_scene_clips(scene_defs, w, h, imgmodel, lambda s:j.__setitem__("step",s), fid, on_scene=on_scene)
             narr=[(narr[i][0], ff_dur(c)) for i,c in enumerate(clips)]  # anlatım offset'leri GERÇEK sahne süresinden (kayma önlenir)
             j["step"]="Sahneler birleştiriliyor..."
             silent=OUTDIR/f"{fid}_silent.mp4"; concat_clips(clips, silent); dur=ff_dur(silent)
