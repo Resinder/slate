@@ -325,7 +325,8 @@ def build_voice_track(items, total_dur, out):
     for wav,dur in items:
         if wav:
             cmd+=["-i",str(wav)]; ms=int(off*1000)
-            fc.append(f"[{k}:a]adelay={ms}|{ms}[a{k}]"); labels.append(f"[a{k}]"); k+=1
+            # anlatımı sahne süresine kırp (sonraki sahneye taşmasın), sonra sahne başına geciktir
+            fc.append(f"[{k}:a]atrim=0:{float(dur):.3f},asetpts=PTS-STARTPTS,adelay={ms}|{ms}[a{k}]"); labels.append(f"[a{k}]"); k+=1
         off+=float(dur)
     if k==0: return None
     mix=labels[0] if k==1 else "".join(labels)+f"amix=inputs={k}:duration=longest:normalize=0"
@@ -399,6 +400,7 @@ def film_create(synopsis:str=Form(...), seconds_per:int=Form(3), music:bool=Form
                 music_prompt=musicstyle or synopsis
             j["step"]=f"{len(scene_defs)} sahne. Video üretiliyor..."
             clips=render_scene_clips(scene_defs, w, h, imgmodel, lambda s:j.__setitem__("step",s), fid)
+            narr=[(narr[i][0], ff_dur(c)) for i,c in enumerate(clips)]  # anlatım offset'leri GERÇEK sahne süresinden (kayma önlenir)
             j["step"]="Sahneler birleştiriliyor..."
             silent=OUTDIR/f"{fid}_silent.mp4"; concat_clips(clips, silent); dur=ff_dur(silent)
             voice=mus=sfxp=None
