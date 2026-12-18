@@ -73,9 +73,15 @@
  <!-- ============ FILM ============ -->
  <section id="s-film">
    <div class="card">
-     <h3>🎞️ Film</h3>
-     <label>Synopsis <span class="hint">— AI splits it into scenes; style & characters stay consistent</span></label>
+     <h3 id="filmh3">🎞️ Film</h3>
+     <label>Type</label>
+     <select id="filmtype" onchange="toggleType()">
+       <option value="film" selected>🎞️ Narrative film</option>
+       <option value="ad">📣 Ad / commercial</option>
+     </select>
+     <label class="mt" id="filmsynlabel">Synopsis <span class="hint">— AI splits it into scenes; style & characters stay consistent</span></label>
      <textarea id="filmsyn" style="min-height:92px" placeholder="e.g. A small robot in an abandoned city finds a flower and protects it."></textarea>
+     <div id="filmctarow" class="mt" style="display:none"><label>Call to action <span class="hint">(optional)</span></label><input type="text" id="filmcta" placeholder="e.g. Download the app today"></div>
      <div class="row mt">
        <div><label>Scenes <span class="hint">1-8</span></label><input type="number" id="filmscenes" value="4" min="1" max="8"></div>
        <div><label>Narration language</label><select id="filmlang">
@@ -262,7 +268,17 @@ $("mgo").onclick=async()=>{let t=$("mtopic").value.trim();if(!t)return alert("En
   let b=$("mgo");b.disabled=true;b.textContent="Generating…";
   let {job_id}=await (await fetch("/generate",{method:"POST",body:fd})).json();pollSimple(job_id,b,"Generate");};
 
-// ---------- FILM: plan-first flow ----------
+// ---------- FILM / AD: plan-first flow ----------
+function toggleType(){
+  let ad=$("filmtype").value==="ad";
+  $("filmctarow").style.display=ad?"block":"none";
+  $("filmh3").textContent=ad?"📣 Ad / commercial":"🎞️ Film";
+  $("filmsynlabel").innerHTML=ad?'Product / brief <span class="hint">— what are we advertising?</span>'
+    :'Synopsis <span class="hint">— AI splits it into scenes; style & characters stay consistent</span>';
+  $("filmsyn").placeholder=ad?"e.g. EcoBrew — a reusable coffee cup that keeps drinks hot for 6 hours"
+    :"e.g. A small robot in an abandoned city finds a flower and protects it.";
+  if(ad){$("filmscenes").value=3;}  // ads are short/punchy
+}
 function sceneCard(sc,i){
   let mo=MOTIONS_EN.map(m=>`<option ${m===sc.motion?"selected":""}>${m}</option>`).join("");
   let d=document.createElement("div");d.className="scene";d.dataset.i=i;
@@ -293,6 +309,7 @@ $("planbtn").onclick=async()=>{
   let b=$("planbtn");b.disabled=true;$("planprog").style.display="flex";$("planerr").style.display="none";$("plancard").style.display="none";
   try{
     let fd=new FormData();fd.set("synopsis",syn);fd.set("scenes",$("filmscenes").value);fd.set("lang",$("filmlang").value);
+    fd.set("mode",$("filmtype").value);fd.set("cta",$("filmcta").value);
     let r=await fetch("/film/plan",{method:"POST",body:fd});
     if(!r.ok){let e=await r.json();throw new Error(e.error||"plan failed");}
     let p=await r.json();

@@ -391,9 +391,10 @@ def master_mix(video, voice, music, sfx, out):
     return out
 
 @app.post("/film/plan")
-def film_plan(synopsis:str=Form(...), scenes:int=Form(4), lang:str=Form("en")):
-    """Synopsis -> scene plan (for preview/editing before render). lang = narration language."""
-    p=planner.plan_film(synopsis, max(1,min(8,int(scenes))), LANG_NAMES.get(lang,"English"))
+def film_plan(synopsis:str=Form(...), scenes:int=Form(4), lang:str=Form("en"), mode:str=Form("film"), cta:str=Form("")):
+    """Synopsis/brief -> scene plan (for preview/editing before render). mode=film|ad; lang=narration language."""
+    ln=LANG_NAMES.get(lang,"English"); n=max(1,min(8,int(scenes)))
+    p=planner.plan_ad(synopsis, n, ln, cta) if mode=="ad" else planner.plan_film(synopsis, n, ln)
     if not p: return JSONResponse({"error":"planner failed (is the local LLM running?)"},status_code=502)
     return p  # {style, scenes}
 
