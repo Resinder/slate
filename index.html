@@ -50,6 +50,15 @@
  .hb{font-size:12px;color:var(--mut);margin-top:16px;text-align:center}
  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;background:var(--mut)} .dot.ok{background:var(--ok)} .dot.no{background:var(--err)}
  .tag{font-size:11px;color:var(--mut);background:var(--bg2);border:1px solid var(--line);border-radius:6px;padding:1px 7px}
+ .thumbs{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0} .thumbs:empty{display:none}
+ .thumbs .th{position:relative;width:88px;border-radius:8px;overflow:hidden;border:1px solid var(--line2)}
+ .thumbs .th img{width:100%;display:block;aspect-ratio:1;object-fit:cover}
+ .thumbs .th b{position:absolute;left:4px;top:4px;background:rgba(0,0,0,.6);border-radius:5px;font-size:10px;padding:1px 5px}
+ .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:12px}
+ .gitem{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--bg2);cursor:pointer;transition:.15s}
+ .gitem:hover{border-color:var(--acc)} .gitem video,.gitem img{width:100%;aspect-ratio:1;object-fit:cover;display:block;background:#000}
+ .gitem .gf{display:grid;place-items:center;aspect-ratio:1;font-size:30px} .gitem .gl{padding:6px 8px;font-size:11px;color:var(--mut);display:flex;justify-content:space-between;gap:6px}
+ .gitem .gl a{color:var(--acc);text-decoration:none}
 </style></head><body><div class="wrap">
  <header><div class="logo">S</div><h1>Slate Studio</h1></header>
  <p class="sub">Sinopsisten anlatımlı, müzikli, bütün bir film — tek GPU'da, yerelde.</p>
@@ -59,6 +68,7 @@
    <button data-k="video">🎬 Video</button>
    <button data-k="image">🖼️ Görsel</button>
    <button data-k="music">🎵 Müzik</button>
+   <button data-k="gallery">🗂️ Galeri</button>
  </div>
 
  <!-- ============ FİLM ============ -->
@@ -104,8 +114,17 @@
 
    <div class="card" id="filmpc" style="display:none">
      <div class="prog" id="filmprog" style="display:flex"><div class="spin"></div><div id="filmptxt">Başlatılıyor…</div></div>
+     <div id="filmlive" class="thumbs"></div>
      <div id="filmresult"></div>
      <div id="filmqcreport"></div>
+   </div>
+ </section>
+
+ <!-- ============ GALERİ ============ -->
+ <section id="s-gallery" style="display:none">
+   <div class="card"><h3>🗂️ Galeri <span class="tag" id="galcount"></span></h3>
+     <p class="hint">Ürettiğin filmler, videolar, görseller ve müzikler. Tıkla → oynat/indir.</p>
+     <div id="gallery" class="grid"></div>
    </div>
  </section>
 
@@ -195,8 +214,9 @@ load();
 
 document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{
   kind=b.dataset.k; document.querySelectorAll("#tabs button").forEach(x=>x.classList.toggle("on",x===b));
-  for(const k of ["film","video","image","music"]) $("s-"+k).style.display=(k===kind)?"block":"none";
+  for(const k of ["film","video","image","music","gallery"]) $("s-"+k).style.display=(k===kind)?"block":"none";
   $("simplepc").style.display="none";
+  if(kind==="gallery") loadGallery();
 });
 
 async function health(){try{let h=await (await fetch("/health")).json();let f=o=>`<span class="dot ${o?'ok':'no'}"></span>`;
@@ -290,7 +310,9 @@ $("filmgo").onclick=async()=>{
   let {job_id}=await (await fetch("/film/create",{method:"POST",body:fd})).json();
   let poll=setInterval(async()=>{let s=await (await fetch("/status/"+job_id)).json();
     $("filmptxt").textContent=s.step||s.status;
-    if(s.status==="done"){clearInterval(poll);g.disabled=false;g.textContent="🎬 Filmi Üret";$("filmprog").style.display="none";
+    if(s.scenes_done&&s.scenes_done.length)
+      $("filmlive").innerHTML=s.scenes_done.map(x=>`<div class="th"><b>${x.scene}</b><img src="/outputs/${x.thumb}"></div>`).join("");
+    if(s.status==="done"){clearInterval(poll);g.disabled=false;g.textContent="🎬 Filmi Üret";$("filmprog").style.display="none";$("filmlive").innerHTML="";
       let u="/outputs/"+s.result.file+"?t="+Date.now();
       $("filmresult").innerHTML=`<video src="${u}" controls autoplay loop></video><a class="dl" href="${u}" download>⬇ İndir</a>`;
       renderQC(s.qc);}
@@ -309,6 +331,26 @@ function renderQC(qc){
   $("filmqcreport").innerHTML=`<div class="qc"><b style="font-size:13px">🧪 QC — sahne/niyet uyumu</b>${rows}</div>`;
 }
 
+// ---------- galeri ----------
+async function loadGallery(){
+  let g=$("gallery");g.innerHTML=`<p class="hint">Yükleniyor…</p>`;
+  try{let d=await (await fetch("/gallery")).json();let it=d.items||[];
+    $("galcount").textContent=it.length?it.length+" çıktı":"";
+    if(!it.length){g.innerHTML=`<p class="hint">Henüz çıktı yok.</p>`;return;}
+    g.innerHTML=it.map(x=>{let u="/outputs/"+x.file;
+      let media=x.type==="video"?`<video src="${u}#t=0.5" preload="metadata" muted onmouseover="this.play()" onmouseout="this.pause()"></video>`
+        :x.type==="image"?`<img src="${u}">`:`<div class="gf">🎵</div>`;
+      return `<div class="gitem" onclick="openItem('${x.file}','${x.type}')">${media}<div class="gl"><span>${x.type}</span><a href="${u}" download onclick="event.stopPropagation()">⬇</a></div></div>`;
+    }).join("");
+  }catch(e){g.innerHTML=`<p class="err">Galeri yüklenemedi.</p>`;}
+}
+function openItem(file,type){let u="/outputs/"+file;
+  $("simplepc").style.display="block";$("prog").style.display="none";
+  $("result").innerHTML=type==="video"?`<video src="${u}" controls autoplay loop></video><a class="dl" href="${u}" download>⬇ İndir</a>`
+    :type==="audio"?`<audio src="${u}" controls autoplay></audio><br><a class="dl" href="${u}" download>⬇ İndir</a>`
+    :`<img class="out" src="${u}"><br><a class="dl" href="${u}" download>⬇ İndir</a>`;
+  $("simplepc").scrollIntoView({behavior:"smooth",block:"center"});
+}
 // ---------- bakım ----------
 $("btnrefresh").onclick=async()=>{let m=$("maintmsg");m.textContent="Yenileniyor…";
   try{let r=await (await fetch("/refresh",{method:"POST"})).json();
