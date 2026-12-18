@@ -15,17 +15,20 @@ def _llm_chat(messages, timeout=300):
         data=json.dumps(body).encode(),headers=h),timeout=timeout).read())
     return r["choices"][0]["message"]["content"]
 
-def _parse_plan(content):
-    """LLM metninden planı çıkar+normalize et (markdown fence/çevre metne dayanıklı). {style, scenes} veya boşsa None."""
-    plan=json.loads(re.search(r'\{.*\}', content, re.S).group(0))
+def normalize_plan(plan):
+    """Bir plan sözlüğünü doğrula+normalize et (LLM veya UI'dan düzenlenmiş). {style, scenes} veya boşsa None."""
     out=[]
-    for s in plan.get("scenes",[])[:8]:
+    for s in (plan.get("scenes") or [])[:8]:
         vis=str(s.get("visual","")).strip()
         if not vis: continue
         out.append({"visual":vis,"motion":str(s.get("motion","static")).lower().strip(),
             "seconds":max(2,min(10,int(float(s.get("seconds") or 5)))),
             "narration":str(s.get("narration","")).strip(),"music_mood":str(s.get("music_mood","")).strip()})
     return {"style":str(plan.get("style","")).strip(), "scenes":out} if out else None
+
+def _parse_plan(content):
+    """LLM metninden planı çıkar+normalize et (markdown fence/çevre metne dayanıklı)."""
+    return normalize_plan(json.loads(re.search(r'\{.*\}', content, re.S).group(0)))
 
 def plan_film(synopsis, n_scenes):
     """Sinopsis -> {style, scenes:[{visual,motion,seconds,narration,music_mood}]}. LLM erişilemezse None (çağıran naive bölmeye düşer).
