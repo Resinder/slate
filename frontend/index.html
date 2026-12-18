@@ -72,6 +72,11 @@
 
  <!-- ============ FILM ============ -->
  <section id="s-film">
+   <div class="card" id="resumecard" style="display:none;border-color:var(--warn)">
+     <b style="font-size:13px">⟳ Unfinished film</b>
+     <p class="hint" id="resumetxt" style="margin:6px 0"></p>
+     <button class="go sec" id="resumebtn" style="margin-top:0">Resume</button>
+   </div>
    <div class="card">
      <h3 id="filmh3">🎞️ Film</h3>
      <label>Type</label>
@@ -236,6 +241,14 @@ document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{
 async function health(){try{let h=await (await fetch("/health")).json();let f=o=>`<span class="dot ${o?'ok':'no'}"></span>`;
   $("hb").innerHTML=`${f(h.swarmui)}SwarmUI (engine) &nbsp; ${f(h.voicestudio)}VoiceStudio (voice)`;}catch(e){}}
 health(); setInterval(health,15000);
+
+let resumeFid=null;
+async function checkIncomplete(){try{let d=await (await fetch("/film/incomplete")).json();let it=(d.items||[])[0];
+  if(it){resumeFid=it.fid;$("resumetxt").textContent=`${it.done}/${it.total} scenes done — "${it.synopsis}"`;$("resumecard").style.display="block";}
+  else{$("resumecard").style.display="none";}}catch(e){}}
+checkIncomplete();
+$("resumebtn").onclick=async()=>{if(!resumeFid)return;$("resumecard").style.display="none";
+  await fetch("/film/resume",{method:"POST",body:new URLSearchParams({fid:resumeFid})});pollFilm(resumeFid);};
 
 // ---------- simple modes (video/image/music) ----------
 function esc(s){return (s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;");}
