@@ -1,6 +1,8 @@
 """AI-Studio Lite: basit arayüz, arka planda SwarmUI motoru.
 Video (SwarmUI) + SFX/Müzik (SwarmUI'nin ComfyUI'si, ComfyBackendDirect) + Seslendirme (VoiceStudio) + birleştirme (ffmpeg)."""
-import json, uuid, time, random, shutil, threading, urllib.request, urllib.error, subprocess
+import sys, os, json, uuid, time, random, shutil, threading, urllib.request, urllib.error, subprocess
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I/embedded python: script dizini path'te değil
+import planner
 from pathlib import Path
 from fastapi import FastAPI, Form
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
@@ -55,6 +57,12 @@ def jpost(url, obj, timeout=1800):
         headers={"Content-Type":"application/json"}), timeout=timeout).read())
 def jget(url, timeout=60):
     return json.loads(urllib.request.urlopen(url, timeout=timeout).read())
+
+# Planlama beyni ayrı modülde (planner.py). MOTION_EN render tarafı: planner'ın motion etiketi -> İngilizce kamera cümlesi.
+MOTION_EN = {"static":"","dolly in":"the camera slowly dollies in toward the subject",
+    "dolly out":"the camera slowly pulls back revealing the wider scene",
+    "orbit":"the camera smoothly orbits around the subject","crane up":"the camera cranes upward in a rising reveal",
+    "slow zoom":"slow subtle cinematic zoom in","handheld":"handheld camera, subtle natural shake"}
 
 # ---- SwarmUI (video/görsel) ----
 def swarm_gen(req):
@@ -297,31 +305,48 @@ def upscale_video(src, out, target_h):
         "-c:v","libx264","-pix_fmt","yuv420p","-crf","17","-c:a","copy",str(out)],capture_output=True)
     return out if Path(out).exists() else src
 
+@app.post("/film/plan")
+def film_plan(synopsis:str=Form(...), scenes:int=Form(4)):
+    """Sinopsis -> sahne planı (önizleme/düzenleme için; UI render'dan önce gösterir)."""
+    p=planner.plan_film(synopsis, max(1,min(8,int(scenes))))
+    if not p: return JSONResponse({"error":"planlayıcı başarısız (LLM erişilemedi mi?)"},status_code=502)
+    return {"scenes":p}
+
 @app.post("/film/create")
 def film_create(synopsis:str=Form(...), seconds_per:int=Form(3), music:bool=Form(False), musicstyle:str=Form(""),
         sfx:bool=Form(False), fmt:str=Form("Kare 1:1 (640²)"), cw:int=Form(0), ch:int=Form(0), upscale:str=Form("Yok"),
-        imgmodel:str=Form("z_image_turbo_bf16")):
+        imgmodel:str=Form("z_image_turbo_bf16"), use_planner:bool=Form(True), scenes:int=Form(4)):
     fid=uuid.uuid4().hex[:12]; w,h=resolve_fmt(fmt,cw,ch)
-    scenes=[s.strip() for s in synopsis.replace("\n",".").split(".") if s.strip()][:8] or [synopsis]
-    JOBS[fid]={"status":"running","step":f"Film planlandı: {len(scenes)} sahne ({w}×{h})","result":None,"error":None}
-    frames=max(17, int(seconds_per)*16+1)
+    JOBS[fid]={"status":"running","step":f"Film hazırlanıyor ({w}×{h})...","result":None,"error":None}
     def work():
         j=JOBS[fid]
         try:
-            segs=[]
-            for sc in scenes: segs+=[(sc,f) for f in chunk_frames(frames)]
+            plan=planner.plan_film(synopsis, max(1,min(8,int(scenes)))) if use_planner else None
+            if plan:
+                segs=[]
+                for sc in plan:
+                    mv=MOTION_EN.get(sc["motion"],""); pr=sc["visual"]+(f", {mv}" if mv else "")
+                    segs+=[(pr,f) for f in chunk_frames(int(sc["seconds"])*16+1)]
+                music_prompt=musicstyle or ", ".join(dict.fromkeys(s["music_mood"] for s in plan if s["music_mood"])) or synopsis
+                j["step"]=f"Plan hazır: {len(plan)} sahne (LLM). Üretiliyor..."
+            else:
+                scene_list=[s.strip() for s in synopsis.replace("\n",".").split(".") if s.strip()][:8] or [synopsis]
+                frames=max(17,int(seconds_per)*16+1); segs=[]
+                for sc in scene_list: segs+=[(sc,f) for f in chunk_frames(frames)]
+                music_prompt=musicstyle or synopsis
+                j["step"]=f"Film planlandı: {len(scene_list)} sahne (naive). Üretiliyor..."
             clips=render_chain(segs, w, h, imgmodel, lambda s:j.__setitem__("step",s), fid)
             j["step"]="Sahneler birleştiriliyor..."
             silent=OUTDIR/f"{fid}_silent.mp4"; concat_clips(clips, silent); dur=ff_dur(silent)
             tracks=[]
             if sfx: j["step"]="Ses efekti ekleniyor..."; tracks.append(g_sfx(silent, synopsis, dur))
-            if music: j["step"]="Müzik ekleniyor..."; tracks.append(g_music(musicstyle or synopsis, dur))
+            if music: j["step"]="Müzik ekleniyor..."; tracks.append(g_music(music_prompt, dur))
             mixed=OUTDIR/f"{fid}_mixed.mp4"; combine(silent, tracks, mixed)
             final=OUTDIR/f"{fid}.mp4"
             if upscale and upscale!="Yok":
                 j["step"]=f"{upscale} yükseltiliyor..."; upscale_video(mixed, final, 2160 if "4K" in upscale else 1080)
             else: shutil.copy(mixed, final)
-            j["result"]={"type":"video","file":final.name}; j["status"]="done"; j["step"]=f"Film hazır ({len(scenes)} sahne, {w}×{h}{' → '+upscale if upscale!='Yok' else ''})"
+            j["result"]={"type":"video","file":final.name}; j["status"]="done"; j["step"]="Film hazır"
         except Exception as e:
             j["status"]="error"; j["error"]=str(e)[:600]
     threading.Thread(target=work,daemon=True).start(); return {"job_id":fid}
