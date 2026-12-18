@@ -1,21 +1,21 @@
 @echo off
-title AI-Studio
-echo SwarmUI motoru baslatiliyor (arka planda, ~30-60 sn)...
+title Slate Studio
+echo Starting SwarmUI engine (background, ~30-60s)...
 start "SwarmUI Engine" /min cmd /c "cd /d D:\AI-Studio\SwarmUI && launch-windows.bat --launch_mode none"
 
-echo VoiceStudio baslatiliyor (seslendirme API :3900)...
+echo Starting VoiceStudio (voice API :3900)...
 start "VoiceStudio" /min "D:\AI-Studio\VoiceStudio\VoiceStudio.exe"
 
-echo AI-Studio arayuzu baslatiliyor...
+echo Starting Slate Studio UI...
 cd /d "D:\AI-Studio\ComfyUI\ComfyUI_windows_portable"
-start "AI-Studio UI" /min .\python_embeded\python.exe -I -s "D:\AI-Studio\ai-studio-ui\server.py"
+start "Slate Studio UI" /min .\python_embeded\python.exe -I -s "D:\AI-Studio\ai-studio-ui\backend\server.py"
 
-echo Tarayici aciliyor...
+echo Opening browser...
 timeout /t 8 >nul
 start "" http://127.0.0.1:7860
 
 echo.
-echo AI-Studio: http://127.0.0.1:7860
-echo Saglik isiklari yesile donunce hazir (motor ilk acilista biraz surer).
-echo Bu pencereyi kapatma; kapatirsan motorlar da durur.
+echo Slate Studio: http://127.0.0.1:7860
+echo Ready when the health lights turn green (the engine takes a moment on first launch).
+echo Keep this window open; closing it stops the engines.
 pause >nul

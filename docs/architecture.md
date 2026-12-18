@@ -1,5 +1,12 @@
 # Slate Studio — Architecture & modularity
 
+## Layout
+```
+backend/    config.py, pipeline.py, planner.py, reviewer.py, server.py, test_*.py
+frontend/   index.html
+docs/       roadmap & design docs
+```
+
 ## Modules (after the modularity refactor)
 - **config.py** — service URLs, paths, `FFMPEG`/`OUTDIR`, and lookup tables
   (`FORMATS`, `MOTIONS`, `MOTION_EN`, `LANG_NAMES`, `NEG_WAN`, `MAX_CLIP_FRAMES`).
@@ -11,7 +18,7 @@
   chunked frame-chained render (`chunk_frames`, `render_chain`, `render_scene_clips`).
 - **planner.py** — planning brain: `plan_film` / `plan_ad` → `{style, scenes}` via
   an OpenAI-compatible LLM (Ollama default; swappable via `SLATE_LLM_*`).
-- **qc.py** — VLM verification: `verify_scene(frame, intent)` → `{match, issues}`
+- **reviewer.py** — VLM verification: `verify_scene(frame, intent)` → `{match, issues}`
   (Ollama vision, `SLATE_VLM_*`).
 - **server.py** — HTTP layer only: FastAPI app, job dict/threads, endpoints;
   calls into `pipeline` + `planner` + `qc`. The dead `/editor/*` endpoints were
