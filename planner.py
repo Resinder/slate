@@ -16,7 +16,7 @@ def _llm_chat(messages, timeout=300):
     return r["choices"][0]["message"]["content"]
 
 def _parse_plan(content):
-    """LLM metninden sahne planını çıkar+normalize et (markdown fence/çevre metne dayanıklı). Boş -> None."""
+    """LLM metninden planı çıkar+normalize et (markdown fence/çevre metne dayanıklı). {style, scenes} veya boşsa None."""
     plan=json.loads(re.search(r'\{.*\}', content, re.S).group(0))
     out=[]
     for s in plan.get("scenes",[])[:8]:
@@ -25,13 +25,16 @@ def _parse_plan(content):
         out.append({"visual":vis,"motion":str(s.get("motion","static")).lower().strip(),
             "seconds":max(2,min(10,int(float(s.get("seconds") or 5)))),
             "narration":str(s.get("narration","")).strip(),"music_mood":str(s.get("music_mood","")).strip()})
-    return out or None
+    return {"style":str(plan.get("style","")).strip(), "scenes":out} if out else None
 
 def plan_film(synopsis, n_scenes):
-    """Sinopsis -> [{visual,motion,seconds,narration,music_mood}]. LLM erişilemezse None (çağıran naive bölmeye düşer)."""
+    """Sinopsis -> {style, scenes:[{visual,motion,seconds,narration,music_mood}]}. LLM erişilemezse None (çağıran naive bölmeye düşer).
+    style = sahneler arası sabit kalması gereken görsel stil + ana karakter/dünya çapası (her sahne promptuna eklenir)."""
     sysmsg="You are a film director. Output ONLY valid JSON, no prose, no markdown fences."
     usr=(f"Synopsis: {synopsis}\nBreak into exactly {n_scenes} scenes. "
-         'Return a JSON object: {"scenes":[{"visual":"English cinematic video prompt",'
+         "First define ONE consistent visual STYLE plus the recurring main CHARACTER/world description that must stay identical across every scene. "
+         'Return a JSON object: {"style":"consistent visual style + main character/world description, English, reused in all scenes",'
+         '"scenes":[{"visual":"English cinematic video prompt for THIS scene only (do NOT repeat the style text, it is added automatically)",'
          '"motion":"one of: static, dolly in, dolly out, orbit, crane up, slow zoom, handheld",'
          '"seconds":5,"narration":"Turkish narration line for this scene","music_mood":"short English music style/mood"}]}')
     try:

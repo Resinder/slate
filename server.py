@@ -370,7 +370,7 @@ def film_plan(synopsis:str=Form(...), scenes:int=Form(4)):
     """Sinopsis -> sahne planı (önizleme/düzenleme için; UI render'dan önce gösterir)."""
     p=planner.plan_film(synopsis, max(1,min(8,int(scenes))))
     if not p: return JSONResponse({"error":"planlayıcı başarısız (LLM erişilemedi mi?)"},status_code=502)
-    return {"scenes":p}
+    return p  # {style, scenes}
 
 @app.post("/film/create")
 def film_create(synopsis:str=Form(...), seconds_per:int=Form(3), music:bool=Form(False), musicstyle:str=Form(""),
@@ -384,15 +384,17 @@ def film_create(synopsis:str=Form(...), seconds_per:int=Form(3), music:bool=Form
             plan=planner.plan_film(synopsis, max(1,min(8,int(scenes)))) if use_planner else None
             scene_defs=[]; narr=[]  # narr: tüm sahneler için (wav|None, sahne_saniye) — anlatım yerleşimi için
             if plan:
-                for i,sc in enumerate(plan):
+                style=plan.get("style",""); sc_list=plan["scenes"]
+                for i,sc in enumerate(sc_list):
                     sec=int(sc["seconds"]); wav=None
                     if narrate and sc["narration"]:
-                        j["step"]=f"Anlatım üretiliyor {i+1}/{len(plan)}..."
+                        j["step"]=f"Anlatım üretiliyor {i+1}/{len(sc_list)}..."
                         wav=g_voice(sc["narration"]); sec=max(sec, int(ff_dur(wav)+0.8))  # klip anlatımı kapsasın
                     narr.append((wav,sec))
-                    mv=MOTION_EN.get(sc["motion"],""); pr=sc["visual"]+(f", {mv}" if mv else "")
+                    mv=MOTION_EN.get(sc["motion"],"")
+                    pr=((style+", ") if style else "")+sc["visual"]+(f", {mv}" if mv else "")  # stil çapası her sahnede
                     scene_defs.append({"prompt":pr,"frames":sec*16+1})
-                music_prompt=musicstyle or ", ".join(dict.fromkeys(s["music_mood"] for s in plan if s["music_mood"])) or synopsis
+                music_prompt=musicstyle or ", ".join(dict.fromkeys(s["music_mood"] for s in sc_list if s["music_mood"])) or synopsis
             else:
                 scene_list=[s.strip() for s in synopsis.replace("\n",".").split(".") if s.strip()][:8] or [synopsis]
                 sec=max(2,int(seconds_per))
