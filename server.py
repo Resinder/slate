@@ -305,6 +305,65 @@ def upscale_video(src, out, target_h):
         "-c:v","libx264","-pix_fmt","yuv420p","-crf","17","-c:a","copy",str(out)],capture_output=True)
     return out if Path(out).exists() else src
 
+def render_scene_clips(scene_defs, w, h, imgmodel, status, tag):
+    """scene_defs: [{prompt,frames}]. Sahne başına TEK klip (gerekiyorsa parçalardan birleştirilmiş), kare-zinciri sahneler arası korunur. Süre ölçümü için sahne-bazlı döner."""
+    clips=[]; prev_last=None
+    for si,sc in enumerate(scene_defs):
+        status(f"Sahne {si+1}/{len(scene_defs)} üretiliyor...")
+        chunks=[]
+        for ci,f in enumerate(chunk_frames(sc["frames"])):
+            start=prev_last or swarm_first_frame(sc["prompt"]+", cinematic, highly detailed", imgmodel, w, h, f"{tag}s{si}c{ci}")
+            clip=comfy_i2v(start, sc["prompt"]+", cinematic, smooth motion, highly detailed", f, w, h)
+            loc=OUTDIR/f"{tag}_s{si}c{ci}.mp4"; shutil.copy(clip, loc); chunks.append(loc)
+            prev_last=last_frame_to_input(loc, f"{tag}s{si}c{ci}n")
+        scene_clip=OUTDIR/f"{tag}_scene{si}.mp4"; concat_clips(chunks, scene_clip); clips.append(scene_clip)
+    return clips
+
+def build_voice_track(items, total_dur, out):
+    """items: [(wav|None, scene_seconds)] tüm sahneler sırayla. Her anlatımı sahne başlangıç offset'ine koy; total_dur'a sığdır. Ses yoksa None."""
+    cmd=[FFMPEG,"-y"]; fc=[]; labels=[]; off=0.0; k=0
+    for wav,dur in items:
+        if wav:
+            cmd+=["-i",str(wav)]; ms=int(off*1000)
+            fc.append(f"[{k}:a]adelay={ms}|{ms}[a{k}]"); labels.append(f"[a{k}]"); k+=1
+        off+=float(dur)
+    if k==0: return None
+    mix=labels[0] if k==1 else "".join(labels)+f"amix=inputs={k}:duration=longest:normalize=0"
+    fc.append(f"{mix},apad,atrim=0:{total_dur:.3f}[a]")
+    cmd+=["-filter_complex",";".join(fc),"-map","[a]","-c:a","pcm_s16le",str(out)]
+    subprocess.run(cmd,capture_output=True)
+    return out if Path(out).exists() else None
+
+def master_mix(video, voice, music, sfx, out):
+    """Film ses mastering: anlatım loudnorm (-16 LUFS), müzik anlatımın altına duck, amix + limiter. Hiç ses yoksa video kopyalanır."""
+    vdur=ff_dur(video); cmd=[FFMPEG,"-y","-i",str(video)]; idx={}; n=1
+    for key,path in (("voice",voice),("music",music),("sfx",sfx)):
+        if path: cmd+=["-i",str(path)]; idx[key]=n; n+=1
+    if not idx: shutil.copy(video,out); return out
+    fc=[]; mix=[]
+    if "voice" in idx:
+        if "music" in idx:
+            fc.append(f"[{idx['voice']}:a]loudnorm=I=-16:TP=-1.5:LRA=11,asplit=2[vmix][vsc]")
+        else:
+            fc.append(f"[{idx['voice']}:a]loudnorm=I=-16:TP=-1.5:LRA=11[vmix]")
+        mix.append("[vmix]")
+    if "music" in idx:
+        if "voice" in idx:
+            fc.append(f"[{idx['music']}:a]volume=0.6[m0];[m0][vsc]sidechaincompress=threshold=0.05:ratio=6:attack=20:release=300[m]")
+        else:
+            fc.append(f"[{idx['music']}:a]volume=0.85[m]")
+        mix.append("[m]")
+    if "sfx" in idx:
+        fc.append(f"[{idx['sfx']}:a]volume=0.7[s]"); mix.append("[s]")
+    if len(mix)==1:
+        fc.append(f"{mix[0]}alimiter=limit=0.95[a]")
+    else:
+        fc.append("".join(mix)+f"amix=inputs={len(mix)}:duration=longest:normalize=0,alimiter=limit=0.95[a]")
+    cmd+=["-filter_complex",";".join(fc),"-map","0:v:0","-map","[a]","-c:v","copy","-c:a","aac","-b:a","192k","-t",f"{vdur:.3f}",str(out)]
+    r=subprocess.run(cmd,capture_output=True,text=True)
+    if r.returncode!=0: raise RuntimeError("master ffmpeg: "+r.stderr[-400:])
+    return out
+
 @app.post("/film/plan")
 def film_plan(synopsis:str=Form(...), scenes:int=Form(4)):
     """Sinopsis -> sahne planı (önizleme/düzenleme için; UI render'dan önce gösterir)."""
@@ -315,33 +374,40 @@ def film_plan(synopsis:str=Form(...), scenes:int=Form(4)):
 @app.post("/film/create")
 def film_create(synopsis:str=Form(...), seconds_per:int=Form(3), music:bool=Form(False), musicstyle:str=Form(""),
         sfx:bool=Form(False), fmt:str=Form("Kare 1:1 (640²)"), cw:int=Form(0), ch:int=Form(0), upscale:str=Form("Yok"),
-        imgmodel:str=Form("z_image_turbo_bf16"), use_planner:bool=Form(True), scenes:int=Form(4)):
+        imgmodel:str=Form("z_image_turbo_bf16"), use_planner:bool=Form(True), scenes:int=Form(4), narrate:bool=Form(True)):
     fid=uuid.uuid4().hex[:12]; w,h=resolve_fmt(fmt,cw,ch)
     JOBS[fid]={"status":"running","step":f"Film hazırlanıyor ({w}×{h})...","result":None,"error":None}
     def work():
         j=JOBS[fid]
         try:
             plan=planner.plan_film(synopsis, max(1,min(8,int(scenes)))) if use_planner else None
+            scene_defs=[]; narr=[]  # narr: tüm sahneler için (wav|None, sahne_saniye) — anlatım yerleşimi için
             if plan:
-                segs=[]
-                for sc in plan:
+                for i,sc in enumerate(plan):
+                    sec=int(sc["seconds"]); wav=None
+                    if narrate and sc["narration"]:
+                        j["step"]=f"Anlatım üretiliyor {i+1}/{len(plan)}..."
+                        wav=g_voice(sc["narration"]); sec=max(sec, int(ff_dur(wav)+0.8))  # klip anlatımı kapsasın
+                    narr.append((wav,sec))
                     mv=MOTION_EN.get(sc["motion"],""); pr=sc["visual"]+(f", {mv}" if mv else "")
-                    segs+=[(pr,f) for f in chunk_frames(int(sc["seconds"])*16+1)]
+                    scene_defs.append({"prompt":pr,"frames":sec*16+1})
                 music_prompt=musicstyle or ", ".join(dict.fromkeys(s["music_mood"] for s in plan if s["music_mood"])) or synopsis
-                j["step"]=f"Plan hazır: {len(plan)} sahne (LLM). Üretiliyor..."
             else:
                 scene_list=[s.strip() for s in synopsis.replace("\n",".").split(".") if s.strip()][:8] or [synopsis]
-                frames=max(17,int(seconds_per)*16+1); segs=[]
-                for sc in scene_list: segs+=[(sc,f) for f in chunk_frames(frames)]
+                sec=max(2,int(seconds_per))
+                scene_defs=[{"prompt":sc,"frames":sec*16+1} for sc in scene_list]; narr=[(None,sec)]*len(scene_list)
                 music_prompt=musicstyle or synopsis
-                j["step"]=f"Film planlandı: {len(scene_list)} sahne (naive). Üretiliyor..."
-            clips=render_chain(segs, w, h, imgmodel, lambda s:j.__setitem__("step",s), fid)
+            j["step"]=f"{len(scene_defs)} sahne. Video üretiliyor..."
+            clips=render_scene_clips(scene_defs, w, h, imgmodel, lambda s:j.__setitem__("step",s), fid)
             j["step"]="Sahneler birleştiriliyor..."
             silent=OUTDIR/f"{fid}_silent.mp4"; concat_clips(clips, silent); dur=ff_dur(silent)
-            tracks=[]
-            if sfx: j["step"]="Ses efekti ekleniyor..."; tracks.append(g_sfx(silent, synopsis, dur))
-            if music: j["step"]="Müzik ekleniyor..."; tracks.append(g_music(music_prompt, dur))
-            mixed=OUTDIR/f"{fid}_mixed.mp4"; combine(silent, tracks, mixed)
+            voice=mus=sfxp=None
+            if any(w_ for w_,_ in narr):
+                j["step"]="Anlatım yerleştiriliyor..."; voice=build_voice_track(narr, dur, OUTDIR/f"{fid}_voice.wav")
+            if sfx: j["step"]="Ses efekti üretiliyor..."; sfxp=g_sfx(silent, synopsis, dur)
+            if music: j["step"]="Müzik üretiliyor..."; mus=g_music(music_prompt, dur)
+            j["step"]="Ses miksleniyor (mastering)..."
+            mixed=OUTDIR/f"{fid}_mixed.mp4"; master_mix(silent, voice, mus, sfxp, mixed)
             final=OUTDIR/f"{fid}.mp4"
             if upscale and upscale!="Yok":
                 j["step"]=f"{upscale} yükseltiliyor..."; upscale_video(mixed, final, 2160 if "4K" in upscale else 1080)
