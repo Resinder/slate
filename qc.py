@@ -1,0 +1,29 @@
+"""Slate QC: üretilen sahne karesinin niyete (görsel + anlatım bağlamı) uyduğunu VLM ile doğrular.
+Yerel Ollama vision (gemma4:12b) varsayılan; SLATE_VLM_* ile değiştirilebilir. Sadece stdlib."""
+import os, re, json, base64, urllib.request
+
+VLM_BASE  = os.getenv("SLATE_VLM_BASE", "http://127.0.0.1:11434")  # Ollama native API
+VLM_MODEL = os.getenv("SLATE_VLM_MODEL", "gemma4:12b")
+
+def _parse_verdict(content):
+    """VLM metninden kararı çıkar+normalize et. {match 0-100, depicts, issues}."""
+    d=json.loads(re.search(r'\{.*\}', content, re.S).group(0))
+    return {"match":max(0,min(100,int(float(d.get("match",0) or 0)))),
+            "depicts":str(d.get("depicts","")).strip()[:200],
+            "issues":str(d.get("issues","")).strip()[:200]}
+
+def verify_scene(frame_path, intended_visual, narration=""):
+    """Kare niyete uyuyor mu? {match 0-100, depicts, issues} veya None (VLM erişilemezse)."""
+    try:
+        img=base64.b64encode(open(frame_path,"rb").read()).decode()
+        prompt=("Intended scene: "+intended_visual
+                +("\nNarration (context for this scene): "+narration if narration else "")
+                +'\nDoes the image match the intended scene and its context? Reply ONLY JSON '
+                 '{"match":0-100,"depicts":"what you actually see, short","issues":"mismatch vs intended, or none"}')
+        body={"model":VLM_MODEL,"stream":False,"keep_alive":0,
+              "messages":[{"role":"user","content":prompt,"images":[img]}]}
+        r=json.loads(urllib.request.urlopen(urllib.request.Request(VLM_BASE+"/api/chat",
+            data=json.dumps(body).encode(),headers={"Content-Type":"application/json"}),timeout=300).read())
+        return _parse_verdict(r["message"]["content"])
+    except Exception:
+        return None
