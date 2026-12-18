@@ -216,9 +216,9 @@ let kind="film";
 
 async function load(){try{let o=await (await fetch("/options")).json();
   $("motion").innerHTML=(o.motions||[]).map(m=>`<option>${m}</option>`).join("");
-  let mm=(o.models||["z_image_turbo_bf16"]).map(m=>`<option>${m.replace(/\.safetensors$/,"")}</option>`).join("");
-  ["imgmodel","vimgmodel","filmimgmodel"].forEach(id=>{if($(id)){$(id).innerHTML=mm;
-    let z=[...$(id).options].find(o=>/z[_-]?image/i.test(o.value)); if(z)$(id).value=z.value;}});  // default t2i for first frame
+  let ims=o.image_models||["z_image_turbo_bf16"];
+  let mm=`<option value="auto">🤖 Auto (AI picks)</option>`+ims.map(m=>`<option>${m}</option>`).join("");  // Auto = AI decides by style; or pick one (analog)
+  ["imgmodel","vimgmodel","filmimgmodel"].forEach(id=>{if($(id))$(id).innerHTML=mm;});
   let fo=(o.formats||["Square 1:1 (640²)"]).map(f=>`<option>${f}</option>`).join("");
   let uo=(o.upscales||["None"]).map(u=>`<option>${u}</option>`).join("");
   ["vfmt","filmfmt"].forEach(id=>$(id).innerHTML=fo);
@@ -390,9 +390,9 @@ function openItem(file,type){let u="/outputs/"+file;
 // ---------- maintenance ----------
 $("btnrefresh").onclick=async()=>{let m=$("maintmsg");m.textContent="Refreshing…";
   try{let r=await (await fetch("/refresh",{method:"POST"})).json();
-    if(r.ok){let mm=r.models.map(x=>`<option>${x.replace(/\.safetensors$/,"")}</option>`).join("");
+    if(r.ok){let ims=r.image_models||[];let mm=`<option value="auto">🤖 Auto (AI picks)</option>`+ims.map(x=>`<option>${x}</option>`).join("");
       ["imgmodel","vimgmodel","filmimgmodel"].forEach(id=>{if($(id))$(id).innerHTML=mm;});
-      m.textContent=`✓ ${r.models.length} models listed.`;}else m.textContent="Error: "+r.error;}catch(e){m.textContent="Error.";}};
+      m.textContent=`✓ ${ims.length} image models.`;}else m.textContent="Error: "+r.error;}catch(e){m.textContent="Error.";}};
 $("btnupdate").onclick=async()=>{if(!confirm("Backend (SwarmUI + ComfyUI) will update and restart (~1-2 min). Continue?"))return;
   let m=$("maintmsg");m.textContent="Updating and restarting…";
   try{let r=await (await fetch("/update",{method:"POST"})).json();m.textContent=r.note||"Started.";}catch(e){m.textContent="Started (connection dropped, expected).";}};

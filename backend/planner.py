@@ -46,6 +46,19 @@ def plan_film(synopsis, n_scenes, lang="English"):
     except Exception:
         return None
 
+def pick_model(hint, candidates):
+    """Pick the best image model for the given style/brief from candidates. Trivial if 0-1; LLM chooses otherwise."""
+    cands=[c for c in (candidates or []) if c]
+    if not cands: return "z_image_turbo_bf16"
+    if len(cands)==1: return cands[0]
+    try:
+        c=_llm_chat([{"role":"system","content":"You choose the best text-to-image model for a style. Reply with ONLY the exact model name from the list, nothing else."},
+                     {"role":"user","content":f"Style/brief: {hint}\nAvailable models: {cands}\nWhich one best fits this style? Reply only the name."}], timeout=120)
+        name=c.strip().strip('"').splitlines()[0].strip()
+        return name if name in cands else cands[0]
+    except Exception:
+        return cands[0]
+
 def plan_ad(brief, n_scenes, lang="English", cta=""):
     """Product/brief -> {style, scenes} tuned for a short commercial. Same shape as plan_film (reuses the render pipeline).
     Scene 1 is a hook; the last scene delivers the call to action."""

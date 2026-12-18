@@ -32,6 +32,21 @@ def swarm_gen(req):
 def swarm_file(view_path):
     rel = view_path.split("View/",1)[-1] if "View/" in view_path else view_path
     return SWARM_OUT / rel
+def list_models():
+    """All Stable-Diffusion-subtype model names from SwarmUI (raw, with extension)."""
+    try:
+        s=jpost(SWARM+"/API/GetNewSession",{})["session_id"]
+        r=jpost(SWARM+"/API/ListModels",{"session_id":s,"path":"","depth":2,"subtype":"Stable-Diffusion"})
+        return [f["name"] for f in r.get("files",[])]
+    except Exception:
+        return ["z_image_turbo_bf16.safetensors"]
+def image_models():
+    """Just the text-to-image (first-frame) models, extension stripped (excludes video/audio models)."""
+    out=[]
+    for m in list_models():
+        if any(x in m.lower() for x in IMG_EXCLUDE): continue
+        out.append(m[:-12] if m.lower().endswith(".safetensors") else m)
+    return out or ["z_image_turbo_bf16"]
 
 # ---- ComfyUI (audio graphs) via ComfyBackendDirect ----
 def comfy_run(graph, timeout=1200):
