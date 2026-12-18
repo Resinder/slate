@@ -30,16 +30,17 @@ def _parse_plan(content):
     """LLM metninden planı çıkar+normalize et (markdown fence/çevre metne dayanıklı)."""
     return normalize_plan(json.loads(re.search(r'\{.*\}', content, re.S).group(0)))
 
-def plan_film(synopsis, n_scenes):
-    """Sinopsis -> {style, scenes:[{visual,motion,seconds,narration,music_mood}]}. LLM erişilemezse None (çağıran naive bölmeye düşer).
-    style = sahneler arası sabit kalması gereken görsel stil + ana karakter/dünya çapası (her sahne promptuna eklenir)."""
+def plan_film(synopsis, n_scenes, lang="English"):
+    """Synopsis -> {style, scenes:[{visual,motion,seconds,narration,music_mood}]}. None if the LLM is unreachable.
+    style = one visual style + recurring main character/world, kept identical across scenes (prepended to every scene prompt).
+    lang = language for the narration lines (visual prompts stay English for the image/video model)."""
     sysmsg="You are a film director. Output ONLY valid JSON, no prose, no markdown fences."
     usr=(f"Synopsis: {synopsis}\nBreak into exactly {n_scenes} scenes. "
          "First define ONE consistent visual STYLE plus the recurring main CHARACTER/world description that must stay identical across every scene. "
          'Return a JSON object: {"style":"consistent visual style + main character/world description, English, reused in all scenes",'
          '"scenes":[{"visual":"English cinematic video prompt for THIS scene only (do NOT repeat the style text, it is added automatically)",'
          '"motion":"one of: static, dolly in, dolly out, orbit, crane up, slow zoom, handheld",'
-         '"seconds":5,"narration":"Turkish narration line for this scene","music_mood":"short English music style/mood"}]}')
+         f'"seconds":5,"narration":"narration line for this scene in {lang}","music_mood":"short English music style/mood"}}]}}')
     try:
         return _parse_plan(_llm_chat([{"role":"system","content":sysmsg},{"role":"user","content":usr}]))
     except Exception:

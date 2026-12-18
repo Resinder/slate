@@ -29,15 +29,15 @@ def base_params(model, w, h):
         b.update({"steps":8,"cfgscale":1,"sampler":"res_multistep","scheduler":"simple"})
     return b
 FORMATS = {  # 16GB'a uygun, Wan için 16'nın katı
-    "Kare 1:1 (640²)": (640,640),
+    "Square 1:1 (640²)": (640,640),
     "YouTube 16:9 (832×480)": (832,480),
-    "YouTube HD 16:9 (1280×720) — ağır": (1280,720),
+    "YouTube HD 16:9 (1280×720) — heavy": (1280,720),
     "Shorts 9:16 (480×832)": (480,832),
-    "Shorts HD 9:16 (720×1280) — ağır": (720,1280),
-    "Sinema 21:9 (960×416)": (960,416),
+    "Shorts HD 9:16 (720×1280) — heavy": (720,1280),
+    "Cinematic 21:9 (960×416)": (960,416),
 }
 def resolve_fmt(fmt, cw=0, ch=0):
-    if fmt=="Özel" and int(cw)>0 and int(ch)>0:
+    if fmt=="Custom" and int(cw)>0 and int(ch)>0:
         r=lambda x:max(16,(int(x)//16)*16); return r(cw),r(ch)
     return FORMATS.get(fmt, (640,640))
 
@@ -59,6 +59,8 @@ def jget(url, timeout=60):
     return json.loads(urllib.request.urlopen(url, timeout=timeout).read())
 
 # Planlama beyni ayrı modülde (planner.py). MOTION_EN render tarafı: planner'ın motion etiketi -> İngilizce kamera cümlesi.
+LANG_NAMES = {"en":"English","tr":"Turkish","es":"Spanish","de":"German","fr":"French",
+    "it":"Italian","pt":"Portuguese","ru":"Russian","ja":"Japanese","zh":"Chinese","ar":"Arabic","hi":"Hindi"}
 MOTION_EN = {"static":"","dolly in":"the camera slowly dollies in toward the subject",
     "dolly out":"the camera slowly pulls back revealing the wider scene",
     "orbit":"the camera smoothly orbits around the subject","crane up":"the camera cranes upward in a rising reveal",
@@ -115,7 +117,7 @@ def g_sfx(video_path, prompt, seconds):
        "save":{"class_type":"SaveAudio","inputs":{"audio":["samp",0],"filename_prefix":"lite_sfx"}}}
     return comfy_run(g)
 
-def g_voice(text, lang="tr"):
+def g_voice(text, lang="en"):
     bnd="----lite"+uuid.uuid4().hex
     body="".join(f"--{bnd}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n"
                  for k,v in [("text",text),("language",lang),("engine","omnivoice")])
@@ -151,12 +153,12 @@ def run_job(jid, p):
     j=JOBS[jid]
     try:
         if p["kind"]=="music":
-            j["step"]="Müzik üretiliyor (ACE-Step)..."
+            j["step"]="Generating music (ACE-Step)..."
             a=g_music(p.get("musicstyle") or p["topic"], float(p.get("musicseconds") or 30))
             dst=OUTDIR/f"{jid}{a.suffix}"; shutil.copy(a,dst)
             j["result"]={"type":"audio","file":dst.name}
         elif p["kind"]=="image":
-            j["step"]="Görsel üretiliyor..."
+            j["step"]="Generating image..."
             imgs=swarm_gen({"images":1,"prompt":p["topic"],"model":p["imgmodel"],"steps":8,"cfgscale":1,
                 "sampler":"res_multistep","scheduler":"simple","width":p["width"],"height":p["height"]})
             src=swarm_file(imgs[-1]); dst=OUTDIR/f"{jid}.png"; shutil.copy(src,dst)
@@ -164,24 +166,24 @@ def run_job(jid, p):
         else:
             m=MOTIONS.get(p["motion"],""); bp=p["topic"]+(f", {m}" if m else "")
             segs=[(bp,f) for f in chunk_frames(p["frames"])]
-            j["step"]=f"Video üretiliyor ({p['motion']}) — {p['vw']}×{p['vh']}, {len(segs)} parça, 32fps..."
+            j["step"]=f"Generating video ({p['motion']}) — {p['vw']}×{p['vh']}, {len(segs)} clips, 32fps..."
             clips=render_chain(segs,p["vw"],p["vh"],p.get("imgmodel") or "z_image_turbo_bf16",
                                lambda s:j.__setitem__("step",s),jid)
             video=OUTDIR/f"{jid}_raw.mp4"; concat_clips(clips,video)
             vdur=ff_dur(video); tracks=[]
             if p["sfx"]:
-                j["step"]="Ses efekti üretiliyor (MMAudio)..."; tracks.append(g_sfx(video,p["topic"],vdur))
+                j["step"]="Generating sound effects (MMAudio)..."; tracks.append(g_sfx(video,p["topic"],vdur))
             if p["music"]:
-                j["step"]="Müzik üretiliyor (ACE-Step)..."; tracks.append(g_music(p.get("musicstyle") or p["topic"],vdur))
+                j["step"]="Generating music (ACE-Step)..."; tracks.append(g_music(p.get("musicstyle") or p["topic"],vdur))
             if p["voice"] and p.get("voicetext"):
-                j["step"]="Seslendirme üretiliyor..."; tracks.append(g_voice(p["voicetext"]))
-            j["step"]="Birleştiriliyor..."; mixed=OUTDIR/f"{jid}_mixed.mp4"; combine(video,tracks,mixed)
+                j["step"]="Generating voiceover..."; tracks.append(g_voice(p["voicetext"]))
+            j["step"]="Combining..."; mixed=OUTDIR/f"{jid}_mixed.mp4"; combine(video,tracks,mixed)
             dst=OUTDIR/f"{jid}.mp4"
-            if p.get("upscale") and p["upscale"]!="Yok":
-                j["step"]=f"{p['upscale']} yükseltiliyor..."; upscale_video(mixed,dst,2160 if '4K' in p['upscale'] else 1080)
+            if p.get("upscale") and p["upscale"]!="None":
+                j["step"]=f"Upscaling to {p['upscale']}..."; upscale_video(mixed,dst,2160 if '4K' in p['upscale'] else 1080)
             else: shutil.copy(mixed,dst)
             j["result"]={"type":"video","file":dst.name}
-        j["status"]="done"; j["step"]="Tamamlandı"
+        j["status"]="done"; j["step"]="Done"
     except Exception as e:
         j["status"]="error"; j["error"]=str(e)[:600]
 
@@ -194,15 +196,15 @@ def options():
         r=jpost(SWARM+"/API/ListModels",{"session_id":s,"path":"","depth":2,"subtype":"Stable-Diffusion"})
         models=[f["name"] for f in r.get("files",[])]
     except Exception: models=["z_image_turbo_bf16"]
-    return {"motions":list(MOTIONS.keys()),"models":models,"formats":list(FORMATS.keys())+["Özel"],"upscales":["Yok","1080p","4K"]}
+    return {"motions":list(MOTIONS.keys()),"models":models,"formats":list(FORMATS.keys())+["Custom"],"upscales":["None","1080p","4K"]}
 @app.post("/generate")
 def generate(kind:str=Form("video"),topic:str=Form(...),motion:str=Form("Düz (hareketsiz)"),
     frames:int=Form(49),width:int=Form(1024),height:int=Form(1024),imgmodel:str=Form("z_image_turbo_bf16"),
     sfx:bool=Form(False),music:bool=Form(False),musicstyle:str=Form(""),voice:bool=Form(False),voicetext:str=Form(""),
-    musicseconds:float=Form(30),fmt:str=Form("Kare 1:1 (640²)"),cw:int=Form(0),ch:int=Form(0),upscale:str=Form("Yok")):
+    musicseconds:float=Form(30),fmt:str=Form("Square 1:1 (640²)"),cw:int=Form(0),ch:int=Form(0),upscale:str=Form("None")):
     jid=uuid.uuid4().hex[:12]
     vw,vh=resolve_fmt(fmt,cw,ch)
-    JOBS[jid]={"status":"running","step":"Başlatılıyor...","result":None,"error":None}
+    JOBS[jid]={"status":"running","step":"Starting...","result":None,"error":None}
     threading.Thread(target=run_job,args=(jid,dict(kind=kind,topic=topic,motion=motion,frames=frames,
         width=width,height=height,imgmodel=imgmodel,sfx=sfx,music=music,musicstyle=musicstyle,
         voice=voice,voicetext=voicetext,musicseconds=musicseconds,vw=vw,vh=vh,upscale=upscale)),daemon=True).start()
@@ -307,7 +309,7 @@ def render_chain(segments, w, h, imgmodel, status, tag):
     """segments: [(prompt,frames)]. Kesintisiz kare-zinciri (klip N'in son karesi N+1'in başı). Klip yollarını döner."""
     clips=[]; prev_last=None
     for i,(prompt,frames) in enumerate(segments):
-        status(f"Parça {i+1}/{len(segments)} üretiliyor...")
+        status(f"Generating clip {i+1}/{len(segments)}...")
         start=prev_last or swarm_first_frame(prompt+", cinematic, highly detailed", imgmodel, w, h, f"{tag}s{i}")
         clip=comfy_i2v(start, prompt+", cinematic, smooth motion, highly detailed", frames, w, h)
         loc=OUTDIR/f"{tag}_clip{i}.mp4"; shutil.copy(clip, loc); clips.append(loc)
@@ -329,7 +331,7 @@ def render_scene_clips(scene_defs, w, h, imgmodel, status, tag, on_scene=None):
     on_scene(i, clip): her sahne bitince çağrılır (canlı ilerleme için)."""
     clips=[]; prev_last=None
     for si,sc in enumerate(scene_defs):
-        status(f"Sahne {si+1}/{len(scene_defs)} üretiliyor...")
+        status(f"Generating scene {si+1}/{len(scene_defs)}...")
         chunks=[]
         for ci,f in enumerate(chunk_frames(sc["frames"])):
             start=prev_last or swarm_first_frame(sc["prompt"]+", cinematic, highly detailed", imgmodel, w, h, f"{tag}s{si}c{ci}")
@@ -389,19 +391,19 @@ def master_mix(video, voice, music, sfx, out):
     return out
 
 @app.post("/film/plan")
-def film_plan(synopsis:str=Form(...), scenes:int=Form(4)):
-    """Sinopsis -> sahne planı (önizleme/düzenleme için; UI render'dan önce gösterir)."""
-    p=planner.plan_film(synopsis, max(1,min(8,int(scenes))))
-    if not p: return JSONResponse({"error":"planlayıcı başarısız (LLM erişilemedi mi?)"},status_code=502)
+def film_plan(synopsis:str=Form(...), scenes:int=Form(4), lang:str=Form("en")):
+    """Synopsis -> scene plan (for preview/editing before render). lang = narration language."""
+    p=planner.plan_film(synopsis, max(1,min(8,int(scenes))), LANG_NAMES.get(lang,"English"))
+    if not p: return JSONResponse({"error":"planner failed (is the local LLM running?)"},status_code=502)
     return p  # {style, scenes}
 
 @app.post("/film/create")
 def film_create(synopsis:str=Form(...), seconds_per:int=Form(3), music:bool=Form(False), musicstyle:str=Form(""),
-        sfx:bool=Form(False), fmt:str=Form("Kare 1:1 (640²)"), cw:int=Form(0), ch:int=Form(0), upscale:str=Form("Yok"),
+        sfx:bool=Form(False), fmt:str=Form("Square 1:1 (640²)"), cw:int=Form(0), ch:int=Form(0), upscale:str=Form("None"),
         imgmodel:str=Form("z_image_turbo_bf16"), use_planner:bool=Form(True), scenes:int=Form(4), narrate:bool=Form(True),
-        qc_check:bool=Form(True), plan_json:str=Form("")):
+        qc_check:bool=Form(True), plan_json:str=Form(""), lang:str=Form("en")):
     fid=uuid.uuid4().hex[:12]; w,h=resolve_fmt(fmt,cw,ch)
-    JOBS[fid]={"status":"running","step":f"Film hazırlanıyor ({w}×{h})...","result":None,"error":None,"qc":None,"scenes_done":[]}
+    JOBS[fid]={"status":"running","step":f"Preparing film ({w}×{h})...","result":None,"error":None,"qc":None,"scenes_done":[]}
     def work():
         j=JOBS[fid]
         try:
@@ -410,15 +412,15 @@ def film_create(synopsis:str=Form(...), seconds_per:int=Form(3), music:bool=Form
                 try: plan=planner.normalize_plan(json.loads(plan_json))
                 except Exception: plan=None
             if plan is None and use_planner:
-                plan=planner.plan_film(synopsis, max(1,min(8,int(scenes))))
+                plan=planner.plan_film(synopsis, max(1,min(8,int(scenes))), LANG_NAMES.get(lang,"English"))
             scene_defs=[]; narr=[]; intents=[]  # narr:(wav|None,saniye); intents:(görsel,anlatım) QC için
             if plan:
                 style=plan.get("style",""); sc_list=plan["scenes"]
                 for i,sc in enumerate(sc_list):
                     sec=int(sc["seconds"]); wav=None
                     if narrate and sc["narration"]:
-                        j["step"]=f"Anlatım üretiliyor {i+1}/{len(sc_list)}..."
-                        wav=g_voice(sc["narration"]); sec=max(sec, int(ff_dur(wav)+0.8))  # klip anlatımı kapsasın
+                        j["step"]=f"Generating narration {i+1}/{len(sc_list)}..."
+                        wav=g_voice(sc["narration"], lang); sec=max(sec, int(ff_dur(wav)+0.8))  # clip must cover narration
                     narr.append((wav,sec)); intents.append((sc["visual"], sc["narration"]))
                     mv=MOTION_EN.get(sc["motion"],"")
                     pr=((style+", ") if style else "")+sc["visual"]+(f", {mv}" if mv else "")  # stil çapası her sahnede
@@ -429,33 +431,33 @@ def film_create(synopsis:str=Form(...), seconds_per:int=Form(3), music:bool=Form
                 sec=max(2,int(seconds_per))
                 scene_defs=[{"prompt":sc,"frames":sec*16+1} for sc in scene_list]; narr=[(None,sec)]*len(scene_list)
                 intents=[(sc,"") for sc in scene_list]; music_prompt=musicstyle or synopsis
-            j["step"]=f"{len(scene_defs)} sahne. Video üretiliyor..."
+            j["step"]=f"{len(scene_defs)} scenes. Generating video..."
             def on_scene(i, clip):  # canlı ilerleme: her sahne bitince thumbnail
                 th=frame_at(clip, ff_dur(clip)/2, OUTDIR/f"{fid}_thumb{i}.png")
                 j["scenes_done"].append({"scene":i+1,"thumb":th.name})
             clips=render_scene_clips(scene_defs, w, h, imgmodel, lambda s:j.__setitem__("step",s), fid, on_scene=on_scene)
             narr=[(narr[i][0], ff_dur(c)) for i,c in enumerate(clips)]  # anlatım offset'leri GERÇEK sahne süresinden (kayma önlenir)
-            j["step"]="Sahneler birleştiriliyor..."
+            j["step"]="Stitching scenes..."
             silent=OUTDIR/f"{fid}_silent.mp4"; concat_clips(clips, silent); dur=ff_dur(silent)
             voice=mus=sfxp=None
             if any(w_ for w_,_ in narr):
-                j["step"]="Anlatım yerleştiriliyor..."; voice=build_voice_track(narr, dur, OUTDIR/f"{fid}_voice.wav")
-            if sfx: j["step"]="Ses efekti üretiliyor..."; sfxp=g_sfx(silent, synopsis, dur)
-            if music: j["step"]="Müzik üretiliyor..."; mus=g_music(music_prompt, dur)
+                j["step"]="Placing narration..."; voice=build_voice_track(narr, dur, OUTDIR/f"{fid}_voice.wav")
+            if sfx: j["step"]="Generating sound effects..."; sfxp=g_sfx(silent, synopsis, dur)
+            if music: j["step"]="Generating music..."; mus=g_music(music_prompt, dur)
             j["step"]="Ses miksleniyor (mastering)..."
             mixed=OUTDIR/f"{fid}_mixed.mp4"; master_mix(silent, voice, mus, sfxp, mixed)
             final=OUTDIR/f"{fid}.mp4"
-            if upscale and upscale!="Yok":
-                j["step"]=f"{upscale} yükseltiliyor..."; upscale_video(mixed, final, 2160 if "4K" in upscale else 1080)
+            if upscale and upscale!="None":
+                j["step"]=f"Upscaling to {upscale}..."; upscale_video(mixed, final, 2160 if "4K" in upscale else 1080)
             else: shutil.copy(mixed, final)
             if qc_check:  # VLM doğrulama: her sahne karesi niyete uyuyor mu?
-                j["step"]="Sahneler doğrulanıyor (QC)..."; report=[]
+                j["step"]="Verifying scenes (QC)..."; report=[]
                 for i,c in enumerate(clips):
                     fr=frame_at(c, ff_dur(c)/2, OUTDIR/f"{fid}_qc{i}.png")
                     v=qc.verify_scene(str(fr), intents[i][0], intents[i][1])
-                    report.append({"scene":i+1, **(v or {"match":None,"depicts":"","issues":"VLM erişilemedi"})})
+                    report.append({"scene":i+1, **(v or {"match":None,"depicts":"","issues":"VLM unavailable"})})
                 j["qc"]=report
-            j["result"]={"type":"video","file":final.name}; j["status"]="done"; j["step"]="Film hazır"
+            j["result"]={"type":"video","file":final.name}; j["status"]="done"; j["step"]="Film ready"
         except Exception as e:
             j["status"]="error"; j["error"]=str(e)[:600]
     threading.Thread(target=work,daemon=True).start(); return {"job_id":fid}
