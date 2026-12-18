@@ -330,9 +330,15 @@ $("filmgo").onclick=async()=>{
   fd.set("fmt",$("filmfmt").value);fd.set("cw",$("filmcw").value);fd.set("ch",$("filmch").value);
   fd.set("upscale",$("filmup").value);fd.set("imgmodel",$("filmimgmodel").value);
   let g=$("filmgo");g.disabled=true;g.textContent="Generating…";
-  $("filmpc").style.display="block";$("filmprog").style.display="flex";$("filmresult").innerHTML="";$("filmqcreport").innerHTML="";$("filmlive").innerHTML="";$("filmptxt").textContent="Starting…";
-  $("filmpc").scrollIntoView({behavior:"smooth",block:"start"});
+  $("filmqcreport").innerHTML="";$("filmresult").innerHTML="";$("filmlive").innerHTML="";
   let {job_id}=await (await fetch("/film/create",{method:"POST",body:fd})).json();
+  pollFilm(job_id);
+};
+let lastFilmJob=null;
+function pollFilm(job_id){
+  lastFilmJob=job_id; let g=$("filmgo");
+  $("filmpc").style.display="block";$("filmprog").style.display="flex";$("filmptxt").textContent="Starting…";
+  $("filmpc").scrollIntoView({behavior:"smooth",block:"start"});
   let poll=setInterval(async()=>{let s=await (await fetch("/status/"+job_id)).json();
     $("filmptxt").textContent=s.step||s.status;
     if(s.scenes_done&&s.scenes_done.length)
@@ -344,7 +350,11 @@ $("filmgo").onclick=async()=>{
     else if(s.status==="error"){clearInterval(poll);g.disabled=false;g.textContent="🎬 Generate Film";$("filmprog").style.display="none";
       $("filmresult").innerHTML=`<div class="err">Error: ${esc(s.error)}</div>`;}
   },2500);
-};
+}
+async function regenScene(scene){ if(!lastFilmJob)return;
+  await fetch("/film/regenerate-scene",{method:"POST",body:new URLSearchParams({fid:lastFilmJob,scene})});
+  pollFilm(lastFilmJob);
+}
 function renderQC(qc){
   if(!qc||!qc.length)return;
   let col=m=>m==null?"var(--mut)":m>=70?"var(--ok)":m>=40?"var(--warn)":"var(--err)";
@@ -352,6 +362,7 @@ function renderQC(qc){
       <b>Scene ${q.scene}${q.regenerated?' <span class="tag">↻ regenerated</span>':''}</b><span>${q.match==null?"—":q.match+"/100"}</span></div>
       <div class="bar"><i style="width:${q.match||0}%;background:${col(q.match)}"></i></div>
       ${q.issues&&q.issues!=="none"?`<div class="qiss">⚠ ${esc(q.issues)}</div>`:`<div class="qiss" style="color:var(--ok)">✓ matches</div>`}
+      <button class="mini" style="margin-top:6px" onclick="regenScene(${q.scene})">↻ Regenerate</button>
     </div>`).join("");
   $("filmqcreport").innerHTML=`<div class="qc"><b style="font-size:13px">🧪 QC — scene / intent match</b>${rows}</div>`;
 }
