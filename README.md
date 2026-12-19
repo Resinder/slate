@@ -68,6 +68,27 @@ python backend/server.py    # serves the UI on http://127.0.0.1:7860
 
 On Windows, `AI-Studio.bat` starts SwarmUI, VoiceStudio and the UI together.
 
+### Keep it running (recommended)
+
+`start-slate.bat` is a **supervisor**: it starts all three services detached and
+restarts any that die (crash / OOM) within ~25s. Run it **outside** any tool that
+might reap background processes:
+
+```
+double-click  D:\AI-Studio\ai-studio-ui\start-slate.bat
+```
+
+To launch it automatically at every login (fully permanent), register a logon task
+once (run in your own terminal):
+
+```
+schtasks /Create /SC ONLOGON /TN "SlateStudio" /TR "D:\AI-Studio\ai-studio-ui\start-slate.bat" /RL LIMITED /F
+schtasks /Run /TN "SlateStudio"
+```
+
+Then the studio is always up at http://127.0.0.1:7860, independent of any editor
+or agent session. Remove it with `schtasks /Delete /TN "SlateStudio" /F`.
+
 ## Roadmap
 
 - Portable configuration (no hardcoded paths)
