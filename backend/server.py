@@ -169,15 +169,15 @@ def render_film(fid, ctx):
             fr=frame_at(c, ff_dur(c)/2, OUTDIR/f"{fid}_qc{i}.png")
             report.append(reviewer.verify_scene(str(fr), intents[i][0], intents[i][1]) or {"match":None,"depicts":"","issues":"VLM unavailable"})
         if ctx["autofix"]:
-            for i,v in enumerate(report):
-                if v.get("match") is not None and v["match"]<QC_REGEN_THRESHOLD:
-                    j["step"]=f"Improving scene {i+1} (QC {v['match']})..."
-                    try: cand,_,_=render_one_scene(scene_defs[i], starts[i], ctx["w"],ctx["h"],ctx["mdl"], fid, i, suffix="r")
-                    except Exception: cand=None
-                    if cand:
-                        fr=frame_at(cand, ff_dur(cand)/2, OUTDIR/f"{fid}_qc{i}r.png")
-                        cv=reviewer.verify_scene(str(fr), intents[i][0], intents[i][1])
-                        if cv and (cv.get("match") or 0)>v["match"]: clips[i]=cand; scenes[i]["clip"]=str(cand); cv["regenerated"]=True; report[i]=cv
+            threshold=ctx.get("qc_threshold",QC_REGEN_THRESHOLD); retries=ctx.get("qc_retries",1)  # .get: older manifests
+            for i in range(len(report)):
+                def attempt(n):
+                    j["step"]=f"Improving scene {i+1} (QC {report[i]['match']}, attempt {n}/{retries})..."
+                    cand,_,_=render_one_scene(scene_defs[i], starts[i], ctx["w"],ctx["h"],ctx["mdl"], fid, i, suffix=f"r{n}")
+                    fr=frame_at(cand, ff_dur(cand)/2, OUTDIR/f"{fid}_qc{i}r{n}.png")
+                    return cand, reviewer.verify_scene(str(fr), intents[i][0], intents[i][1])
+                cand,report[i]=reviewer.improve(report[i], threshold, retries, attempt)
+                if cand: clips[i]=cand; scenes[i]["clip"]=str(cand)
             save_ctx(ctx)
         j["qc"]=[{"scene":i+1, **report[i]} for i in range(len(report))]; ctx["qc"]=j["qc"]
     narr_wavs=[s.get("narr_wav") for s in scenes]
@@ -192,7 +192,8 @@ def render_film(fid, ctx):
 def film_create(synopsis:str=Form(...), seconds_per:int=Form(3), music:bool=Form(False), musicstyle:str=Form(""),
         sfx:bool=Form(False), fmt:str=Form("Square 1:1 (640²)"), cw:int=Form(0), ch:int=Form(0), upscale:str=Form("None"),
         imgmodel:str=Form("auto"), use_planner:bool=Form(True), scenes:int=Form(4), narrate:bool=Form(True),
-        qc_check:bool=Form(True), plan_json:str=Form(""), lang:str=Form("en"), autofix:bool=Form(True)):
+        qc_check:bool=Form(True), plan_json:str=Form(""), lang:str=Form("en"), autofix:bool=Form(True),
+        qc_threshold:int=Form(QC_REGEN_THRESHOLD), qc_retries:int=Form(1)):
     fid=uuid.uuid4().hex[:12]; w,h=resolve_fmt(fmt,cw,ch)
     JOBS[fid]={"status":"running","step":f"Preparing film ({w}×{h})...","result":None,"error":None,"qc":None,"scenes_done":[]}
     def work():
@@ -224,6 +225,7 @@ def film_create(synopsis:str=Form(...), seconds_per:int=Form(3), music:bool=Form
                 music_prompt=musicstyle or synopsis
             ctx={"fid":fid,"w":w,"h":h,"mdl":mdl,"synopsis":synopsis,"music_prompt":music_prompt,
                 "music":music,"sfx":sfx,"upscale":upscale,"narrate":narrate,"lang":lang,"qc_check":qc_check,"autofix":autofix,
+                "qc_threshold":max(0,min(100,qc_threshold)),"qc_retries":max(1,min(QC_MAX_RETRIES,qc_retries)),
                 "scenes":scenes_meta,"status":"running"}
             save_ctx(ctx); render_film(fid, ctx)
         except Exception as e:
@@ -233,6 +235,7 @@ def film_create(synopsis:str=Form(...), seconds_per:int=Form(3), music:bool=Form
 @app.post("/film/resume")
 def film_resume(fid:str=Form(...)):
     """Resume an interrupted film from its disk manifest (completed scenes + narrations are reused)."""
+    if JOBS.get(fid,{}).get("status")=="running": return {"job_id":fid}  # already rendering: attach, never start twice
     ctx=load_ctx(fid)
     if not ctx: return JSONResponse({"error":"no saved film to resume"},status_code=404)
     if ctx.get("status")=="done" and (OUTDIR/f"{fid}.mp4").exists(): return {"job_id":fid,"already":True}
@@ -250,7 +253,7 @@ def film_incomplete():
         try: c=json.loads(p.read_text(encoding="utf-8"))
         except Exception: continue
         if c.get("status")!="done":
-            out.append({"fid":c.get("fid"),"done":sum(1 for s in c.get("scenes",[]) if s.get("clip")),
+            out.append({"fid":c.get("fid"),"running":JOBS.get(c.get("fid"),{}).get("status")=="running","done":sum(1 for s in c.get("scenes",[]) if s.get("clip")),
                 "total":len(c.get("scenes",[])),"synopsis":(c.get("synopsis") or "")[:80]})
         if len(out)>=5: break
     return {"items":out}
