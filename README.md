@@ -18,7 +18,9 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
 - **Video** — any requested duration, split into safe chunks and chained for continuity, interpolated to 32 fps.
 - **Image** — single still, choice of model.
 - **Music** — text-to-music (ACE-Step), standalone or layered under a video.
-- **Film** — multi-scene synopsis → chained scenes → one continuous film.
+- **Film and ad** — a synopsis or brief becomes a storyboard you can edit, then one narrated film with music. Every
+  scene is checked against its description, and weak ones are redone. Regenerate one scene, keep every take, undo,
+  and continue after a restart.
 - **Sound effects** — video-conditioned SFX (MMAudio).
 - **Narration** — text-to-speech with voice cloning (VoiceStudio / OmniVoice).
 - Final mux of video + SFX + music + narration via ffmpeg.
@@ -26,7 +28,7 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
 ## Architecture
 
 ```
-Browser UI (index.html)
+Browser UI (frontend/)
         │
    server.py  (FastAPI, :7860)  ── orchestrates everything
         ├── SwarmUI (:7801) ─────────── image / first frames / model mgmt
@@ -36,8 +38,9 @@ Browser UI (index.html)
 ```
 
 The heavy lifting is done by external, independently-installed engines; Slate is
-the glue and the UX. See `server.py` for the ComfyUI graphs and the chunk/chain
-logic (`chunk_frames`, `render_chain`).
+the glue and the UX. See `pipeline.py` for the ComfyUI graphs and the chunk/chain
+logic (`chunk_frames`, `render_one_scene`), and [docs/architecture.md](docs/architecture.md)
+for the whole picture.
 
 ## Requirements (current)
 
@@ -54,9 +57,9 @@ that pulls the right models and nodes is planned.
 ## Project layout
 
 ```
-backend/    Python: server.py (API), pipeline.py (media engine), planner.py,
-            reviewer.py (QC), config.py, tests
-frontend/   index.html (single-page UI)
+backend/    Python: server.py (API), film.py (film projects), pipeline.py (media
+            engine), planner.py, reviewer.py (QC), config.py, tests
+frontend/   index.html, app.js, app.css (no build step)
 docs/       design docs & roadmap
 ```
 
@@ -91,13 +94,10 @@ or agent session. Remove it with `schtasks /Delete /TN "SlateStudio" /F`.
 
 ## Roadmap
 
-- Portable configuration (no hardcoded paths)
-- One-command install that pulls engines + models
-- LLM scene planner (synopsis → structured scene plan: visuals, camera, duration, narration, music mood)
-- Narration-driven pacing + a film-wide audio mastering pass (loudness normalize + music ducking)
-- Per-scene retry / resume so one failed scene never loses a whole film
-- Per-scene preview & regenerate
+See [docs/ROADMAP.md](docs/ROADMAP.md), and [docs/needs-analysis.md](docs/needs-analysis.md) for the reasons behind it.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+Slate's code is MIT, see [LICENSE](LICENSE). The models have their own licences. **OmniVoice (narration) and MMAudio
+(sound effects) are non-commercial**: leave both off in a film for commercial use. Details are in the
+[needs analysis](docs/needs-analysis.md).

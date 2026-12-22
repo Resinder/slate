@@ -1,34 +1,50 @@
-# Slate Studio — Architecture & modularity
+# Slate Studio — Architecture
 
 ## Layout
 ```
-backend/    config.py, pipeline.py, planner.py, reviewer.py, server.py, test_*.py
-frontend/   index.html
-docs/       roadmap & design docs
+backend/    config.py, pipeline.py, planner.py, reviewer.py, film.py, server.py, test_*.py
+frontend/   index.html, app.js, app.css   (plain JavaScript, no build step)
+docs/       roadmap, needs analysis and design docs
 ```
 
-## Modules (after the modularity refactor)
-- **config.py** — service URLs, paths, `FFMPEG`/`OUTDIR`, and lookup tables
-  (`FORMATS`, `MOTIONS`, `MOTION_EN`, `LANG_NAMES`, `NEG_WAN`, `MAX_CLIP_FRAMES`).
-  First stop toward #1 (portable config).
-- **pipeline.py** — the media engine: SwarmUI/ComfyBackendDirect calls
-  (`swarm_gen`, `comfy_run`, `comfy_i2v`, first-frame), generators
-  (`g_music`/`g_sfx`/`g_voice`), ffmpeg helpers (`ff_dur`, `combine`, `master_mix`,
-  `build_voice_track`, `concat_clips`, `upscale_video`, `frame_at`), and the
-  chunked frame-chained render (`chunk_frames`, `render_chain`, `render_scene_clips`).
-- **planner.py** — planning brain: `plan_film` / `plan_ad` → `{style, scenes}` via
-  an OpenAI-compatible LLM (Ollama default; swappable via `SLATE_LLM_*`).
-- **reviewer.py** — VLM verification: `verify_scene(frame, intent)` → `{match, issues}`
-  (Ollama vision, `SLATE_VLM_*`).
-- **server.py** — HTTP layer only: FastAPI app, job dict/threads, endpoints;
-  calls into `pipeline` + `planner` + `qc`. The dead `/editor/*` endpoints were
-  removed here.
-- **index.html** — single-page UI (vanilla JS).
+## Modules
+- **config.py**: service URLs, paths, limits and lookup tables (formats, camera moves, languages).
+- **pipeline.py**: the media engine. SwarmUI and ComfyUI calls (`swarm_gen`, `comfy_run`, `comfy_i2v`), generators
+  (`g_music`, `g_sfx`, `g_voice`), ffmpeg helpers (`concat_clips`, `upscale_video`, `build_track`, `master_mix`), and
+  `render_one_scene`, which splits a long scene into chained clips. `STOP` cancels the running job.
+- **planner.py**: writes the storyboard (`plan_film`, `plan_ad`) through an OpenAI-compatible LLM. Ollama by default,
+  changeable with `SLATE_LLM_*`.
+- **reviewer.py**: scores a frame against its description (`verify_scene`) and decides about retries (`improve`).
+  Ollama vision model, changeable with `SLATE_VLM_*`.
+- **film.py**: film projects, see below.
+- **server.py**: HTTP only. Jobs, one GPU lock, endpoints, and a middleware that refuses cross-site requests.
 
-**Principle:** planning, verification, media engine, config and transport are
-separate modules; new capabilities (e.g. ad mode) extend the right module, not
-`server.py`.
+## Film projects
+Each film is one manifest, `outputs/<id>.job.json`. It is the only source of truth, so nothing depends on the server's
+memory.
 
-## Next
-- Move the remaining literal model/node names out of `pipeline.py` graphs into
-  `config.py` (finishes #1 portable config).
+- **Edit**: the UI sends the whole storyboard (`POST /film/{id}`); a removed scene stays on disk, so undo can bring it
+  back.
+- **Takes**: every render of a scene is kept, and `take` says which one is in the film. Changing the picture, camera,
+  length or look of a rendered scene marks it *stale*.
+- **Status** is derived, never stored. `signature` lists what the finished file depends on; if it differs from the one
+  saved with the file, the film is out of date.
+- **Render** (`POST /film/{id}/render`) brings the film up to date and redoes only stale scenes. `what` is one of:
+  - `film`: everything that is stale, then the mix
+  - `stills`: preview pictures only
+  - `take`, `animate`, `image`: one scene with a new picture, with the same picture, or only a new picture
+  - `rest`: one scene and those that continue its shot
+- **Continuous shots**: a take records which clip it follows. When that clip is replaced, the join is *broken* and the
+  UI offers a repair.
+- **Narration**: recorded once per text, language and voice. If no voice is chosen, later scenes copy the voice of the
+  film's first recording.
+- `migrate` reads films made before this format.
+
+## Frontend
+`app.js` has three pages: `#/`, `#/film/<id>` and `#/quick`. `paint()` draws what the server derives and `paintFields()`
+draws the form, so a refresh during a render never disturbs typing. Edits save themselves. If the server is away, they
+wait and are sent when it returns.
+
+## Principle
+Planning, checking, media engine, film projects and HTTP are separate modules. A new capability extends the right one,
+not `server.py`.
