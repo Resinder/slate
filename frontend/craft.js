@@ -1,0 +1,93 @@
+"use strict";
+// Choosing by example: what a shot, a light or a camera move looks like, and what a voice sounds like.
+// The files in examples/ are made with Slate itself, from the words the models get (config.py).
+const CHOICES={ // field of a scene -> its list in /options, name, question, what an empty value means
+  shot:{list:"shots",icon:"frame",name:"Shot size",ask:"How much do we see?",none:"Automatic"},
+  angle:{list:"angles",icon:"camera",name:"Camera angle",ask:"Where does the camera stand?",none:"Automatic"},
+  lens:{list:"lenses",icon:"lens",name:"Lens",ask:"Which lens?",none:"Automatic"},
+  light:{list:"lights",icon:"sun",name:"Light",ask:"What light is it in?",none:"Automatic"},
+  motion:{list:"cameras",icon:"motion",name:"Camera move",ask:"How does the camera move?",clip:true},
+  enter:{list:"transitions",icon:"cut",name:"Starts with",ask:"How does this scene begin?",none:"A cut",clip:true},
+  look:{list:"looks",icon:"look",name:"Look",ask:"What should it look like?",none:"Automatic"},
+};
+const WHY={
+  shot:{"extreme wide":"The place is the story; people are tiny","wide":"The person and where they are","full":"Head to feet: posture and clothes","medium":"From the waist up: the usual shot for talking","close-up":"The face: what someone feels",
+    "extreme close-up":"One detail fills the picture","over the shoulder":"Two people talking, seen past one of them","two shot":"Both people in one picture","point of view":"What the character sees","insert":"A thing that matters: a key, a letter, your product"},
+  angle:{"eye level":"Neutral, as if you stood there","low":"Looking up: strong, heroic","high":"Looking down: small, vulnerable","overhead":"Straight down, like a map","ground":"From the floor: fast and close","dutch":"Tilted: something is wrong",
+    "profile":"From the side","from behind":"We follow them","three-quarter":"Half turned: natural for portraits"},
+  lens:{"ultra wide":"Everything in, edges stretched","wide 24mm":"Landscapes and rooms","natural 35mm":"Close to what the eye sees","portrait 85mm":"Flattering faces, soft background","telephoto 200mm":"The background comes close",
+    "macro":"Tiny things, very large","fisheye":"Round and playful","anamorphic":"Wide cinema with light streaks","tilt-shift":"The world as a miniature"},
+  motion:{"static":"The camera stands; the scene moves","dolly in":"Moves closer: more tension","dolly out":"Moves back: shows where we are","slow zoom":"Closer, hardly noticed","zoom out":"The view opens up","crash zoom":"Sudden and funny, or a shock",
+    "pan left":"Turns to the left","pan right":"Turns to the right","whip pan":"Very fast turn, blurred","tilt up":"Looks up","tilt down":"Looks down","truck left":"Slides to the left","truck right":"Slides to the right",
+    "crane up":"Rises above the scene","crane down":"Comes down to the scene","orbit":"Circles around the subject","bullet time":"Time stands still while we circle","tracking":"Goes along with the subject","leading":"Goes ahead of the subject",
+    "fpv":"Fast flight, like a drone race","aerial":"Seen from high above","handheld":"Slightly shaky, like a documentary","rack focus":"Sharpness moves from near to far"},
+};
+const NAMES={static:"Still camera",fpv:"FPV drone",dutch:"Tilted","from behind":"From behind"};
+const nameOf=(k,v)=>v?NAMES[v]||cap(v):CHOICES[k].none||"";
+const slug=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+const calm=matchMedia("(prefers-reduced-motion:reduce)");
+const example=(k,v,play)=>{const f=`/static/examples/${CHOICES[k].list}/${slug(v)}`;
+  return CHOICES[k].clip?`<video src="${f}.mp4#t=0.1" muted loop playsinline ${play&&!calm.matches?"autoplay":`preload="metadata"`}></video>`:`<img src="${f}.webp" alt="" loading="lazy">`;};
+const choice=(k,cur,more="")=>`<button type="button" class="choice" data-act="choose" data-k="c${k}" data-v="${k}" data-now="${esc(cur)}"${more}><span class="ex">${cur?example(k,cur):icon(CHOICES[k].icon)}</span><span class="txt"><small>${CHOICES[k].name}</small>${esc(nameOf(k,cur))}</span></button>`;
+let chosen=null;
+function chooser(k,cur,done){
+  const c=CHOICES[k], list=Array.isArray(O[c.list])?O[c.list]:Object.keys(O[c.list]), d=$("#dialog"); chosen=done; d.className="choices"; d.onclose=()=>d.innerHTML="";
+  const tile=v=>`<div class="tile"><button class="open" data-act="chosen" data-v="${esc(v)}" aria-pressed="${v===cur}"><span class="pic">${v?example(k,v,true):icon(CHOICES[k].icon)}</span><h3>${esc(nameOf(k,v))}</h3>${v?WHY[k]?.[v]?`<p class="dust small">${WHY[k][v]}</p>`:"":k==="enter"?"":`<p class="dust small">The AI decides from your words</p>`}</button></div>`;
+  d.innerHTML=`<div class="shead"><h2>${c.ask}</h2><form method="dialog"><button class="icon quiet" aria-label="Close">${icon("x")}</button></form></div><div class="grid">${(c.none?["",...list]:list).map(tile).join("")}</div>`;
+  d.showModal(); d.querySelector("[aria-pressed=true]")?.focus();
+}
+
+// ---- listening: one sound at a time ----
+const player=new Audio(); let playing="";
+const listen=(file,label="Listen")=>`<button type="button" class="quiet icon hear" data-act="hear" data-f="${esc(file)}" title="${label}" aria-label="${label}" aria-pressed="${file===playing}">${icon("play")}${icon("pause")}</button>`;
+function hear(file){
+  playing=file===playing?"":file; if(playing){player.src=url(playing); player.play().catch(()=>hear(playing));} else player.pause();
+  document.querySelectorAll("[data-act=hear]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.f===playing));
+}
+player.onended=()=>playing&&hear(playing);
+
+// ---- finding a voice for the narrator or a character: describe it, listen, use it ----
+const LINES={en:"Every evening, just before the lamps are lit, somebody comes down to the quay and waits.",tr:"Her akşam, lambalar yanmadan hemen önce, biri rıhtıma iner ve bekler.",de:"Jeden Abend, kurz bevor die Lampen angehen, kommt jemand zum Kai und wartet.",
+  fr:"Chaque soir, juste avant qu'on allume les lampes, quelqu'un descend sur le quai et attend.",es:"Cada tarde, justo antes de que se enciendan las lámparas, alguien baja al muelle y espera."};
+const VOX={way:"design",voice:"",gender:"female",age:"",pitch:"",accent:"",style:""}; let tries=[], trying=false, voxFor="", voxText="";
+const instruct=v=>["gender","age","pitch","accent","style"].map(k=>v[k]).filter(Boolean).join(", ");
+const plain=w=>cap(w.replace(/ (pitch|accent)$/,"").replace(/^(american|british|australian|canadian|indian|chinese|japanese|korean|portuguese|russian)$/,cap));
+function voiceDialog(member){ // member: a cast member's id, or "" for the narrator
+  const c=F.cast.find(c=>c.id===member), line=F.scenes.find(s=>s.speaker===member&&s.narration)?.narration;
+  if(voxFor!==F.fid+member){voxFor=F.fid+member; tries=[]; voxText=line||LINES[F.settings.lang]||""; VOX.voice=c?c.voice:F.settings.voice;}
+  const d=$("#dialog"); d.className="vox"; d.dataset.member=member; d.onclose=()=>{d.innerHTML=""; if(playing) hear(playing);}; paintVoice(); d.showModal();
+}
+function paintVoice(){
+  const d=$("#dialog"), c=F.cast.find(c=>c.id===d.dataset.member), v=VOX;
+  const chips=(k,name,list)=>`<div class="field"><span class="lab">${name}</span><div class="chips" role="group" aria-label="${name}">${["",...list].map(w=>`<button type="button" class="chip" data-act="vox" data-f="${k}" data-v="${w}" aria-pressed="${v[k]===w}">${w?plain(w):"Any"}</button>`).join("")}</div></div>`, vd=O.voice_design;
+  d.innerHTML=`<div class="shead"><h2>${c?`A voice for ${esc(c.name||"this person")}`:"The narrator's voice"}</h2><form method="dialog"><button class="icon quiet" aria-label="Close">${icon("x")}</button></form></div>
+    <div class="seg" role="group" aria-label="Where the voice comes from">${[["design","Describe a voice"],["saved","Saved voices"]].map(([w,n])=>`<button type="button" data-act="vox" data-f="way" data-v="${w}" aria-pressed="${v.way===w}">${n}</button>`).join("")}</div>`
+    +(v.way==="design"?chips("gender","Voice",vd.gender)+chips("age","Age",vd.age)+chips("pitch","Tone",vd.pitch)+(F.settings.lang==="en"?chips("accent","Accent",vd.accent):"")+chips("style","Manner",vd.style).replace(">Any<",">Normal<")
+      :M.voices.length?`<div class="field"><span class="lab">Your voices in VoiceStudio</span><div class="chips">${M.voices.map(x=>`<button type="button" class="chip" data-act="vox" data-f="voice" data-v="${esc(x.id)}" aria-pressed="${v.voice===x.id}">${esc(x.name)}</button>`).join("")}</div></div>`:`<p class="note">There are no saved voices yet. Describe one, or close this and add a recording.</p>`)
+    +field("What it says, to try it",`<textarea data-v="say">${esc(voxText)}</textarea>`)
+    +`<div class="btnrow"><button type="button" class="primary" data-act="try"${trying||v.way==="saved"&&!v.voice?" disabled":""}>${icon("play")}${trying?"Speaking…":tries.length?"Try again":"Listen"}</button>${v.way==="saved"&&v.voice?`<button type="button" data-act="usevoice">Use this voice</button>`:""}</div>`
+    +(tries.length?`<ul class="tries" aria-label="Voices you tried">${tries.map((t,n)=>`<li>${listen(t.file)}<span>${esc(t.name)}</span>${t.voice?"":`<button type="button" data-act="usevoice" data-n="${n}">Use this voice</button>`}</li>`).join("")}</ul>`:v.way==="design"?`<p class="dust small">Every try gives a new voice. Keep trying until you hear the right one; it then stays the same in the whole film.</p>`:"");
+}
+async function tryVoice(){
+  if(trying||!voxText.trim()) return; const saved=VOX.way==="saved", words=saved?"":instruct(VOX), voice=saved?VOX.voice:"", from=voxFor; trying=true; paintVoice();
+  try{
+    const {job_id}=await api("/voice/try",{text:voxText,lang:F.settings.lang,voice,instruct:words,speed:1}); let j;
+    do{await new Promise(r=>setTimeout(r,500)); j=await api("/status/"+job_id);}while(j.status==="running");
+    if(j.status!=="done") throw new Error(j.error||"The voice engine did not answer.");
+    if(from===voxFor&&page==="film"){tries.unshift({file:j.result,voice,text:voxText,name:saved?M.voices.find(v=>v.id===voice)?.name||"Saved voice":words.split(", ").map(plain).join(", ")||"Any voice"}); tries=tries.slice(0,8); if($("#dialog").className==="vox"&&$("#dialog").open){playing=""; hear(j.result);}}
+  }catch(e){oops(e);}
+  trying=false; if($("#dialog").open&&$("#dialog").className==="vox") paintVoice();
+}
+async function useVoice(n){
+  const d=$("#dialog"), member=d.dataset.member, c=F.cast.find(c=>c.id===member), t=tries[n];
+  if(!t){d.close(); return change(()=>{if(c) c.voice=VOX.voice; else F.settings.voice=VOX.voice;});}
+  try{await settle(); const v=await api(`/film/${F.fid}/voice`,{file:t.file,member,text:t.text}); d.close(); F=v; past=[]; paint(); paintFields(); toast(c?`${c.name||"This person"} has a new voice.`:"The narrator has a new voice.");}catch(e){oops(e);}
+}
+const craftActs={
+  choose:b=>{const k=b.dataset.v, again=()=>document.querySelector(`[data-k="c${k}"]`)?.focus(); chooser(k,b.dataset.now,v=>{
+    if(page==="quick"){Q[k]=v; b.outerHTML=choice(k,v);} else if(page==="films"){DRAFT.look=v; paintBrief();}
+    else if(k==="look"){if(v) change(()=>F.style=O.looks[v]);} else change(()=>scene()[k]=v); again();});},
+  chosen:b=>{$("#dialog").close(); chosen(b.dataset.v);},
+  hear:b=>hear(b.dataset.f), voice:b=>voiceDialog(b.dataset.id||""), vox:b=>{VOX[b.dataset.f]=b.dataset.v; paintVoice(); document.querySelector(`#dialog [data-f="${b.dataset.f}"][data-v="${b.dataset.v}"]`)?.focus();},
+  try:tryVoice, usevoice:b=>useVoice(b.dataset.n),
+};

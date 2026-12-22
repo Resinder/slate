@@ -34,7 +34,7 @@ function paintTab(){
   $("#mbody")._html=null; if(Z.tab==="mine") return paintMine();
   $("#mbody").innerHTML=`<form id="find" role="search"></form><div id="found"></div>${keysBox()}`; paintFind(); if(Z.items) paintFound(); else find();
 }
-const KIND={picture:"picture",lora:"spark",video:"motion",music:"music",effects:"sound"};
+const KIND={picture:"picture",lora:"spark",video:"motion",music:"music",effects:"sound",references:"person",lips:"lips"};
 const pic=c=>`<div class="pic">${c.images?.length?`<img src="${esc(c.images[0])}" alt="" loading="lazy" referrerpolicy="no-referrer">`:icon(KIND[c.kind]||(c.type==="LORA"?"spark":"picture"))}</div>`;
 const tile=(c,from,n,line,extra="")=>`<article class="tile"><button class="open" data-act="model" data-from="${from}" data-n="${n}">${pic(c)}<h3>${esc(c.name||c.file)}</h3><p class="dust small">${line}</p>${tags(c)}</button>${extra}</article>`;
 const shelf=(title,note,tiles)=>`<div class="shelf"><h2>${title}</h2><span class="dust small">${note}</span></div><div class="grid">${tiles}</div>`;
