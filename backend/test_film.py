@@ -1,11 +1,11 @@
 """Self-check for film projects through the HTTP API, with fake engines and real ffmpeg clips. Run: python test_film.py"""
-import sys, os, json, shutil, tempfile, threading, time, urllib.request, urllib.error
+import sys, os, json, shutil, subprocess, tempfile, threading, time, urllib.request, urllib.error
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config
 TMP=Path(tempfile.mkdtemp()); config.OUTDIR=TMP/"out"; config.COMFY_IN=TMP/"in"; config.OUTDIR.mkdir(); config.COMFY_IN.mkdir()  # before the imports below copy them
 import film, pipeline as P, planner, reviewer, server, uvicorn
-PORT=7863; OUT=config.OUTDIR; CALLS=[]; SCORES=[]; LIKE=[]; HOLD=threading.Event(); HOLD.set()
+PORT=7863; OUT=config.OUTDIR; CALLS=[]; SCORES=[]; LIKE=[]; MUSIC=[]; HOLD=threading.Event(); HOLD.set()
 
 def fake_engines():
     n=iter(range(10**6)); hue=lambda: f"hue=h={next(n)*47%360}"
@@ -15,13 +15,13 @@ def fake_engines():
     def clip(start,prompt,frames,w,h):
         while not HOLD.is_set(): P.check_stop(); time.sleep(0.02)
         P.check_stop(); CALLS.append(("clip",start)); f=TMP/f"clip{next(n)}.mp4"
-        P.ff("-loop","1","-i",config.COMFY_IN/start,"-vf",f"scale={w}:{h}","-r","32","-frames:v",str(frames*2),"-pix_fmt","yuv420p",f); return f
+        P.ff("-loop","1","-i",config.COMFY_IN/start,"-vf",f"scale={w}:{h},setsar=1","-r","32","-frames:v",str(frames*2),"-pix_fmt","yuv420p",f); return f
     def tone(kind,sec):
         CALLS.append(kind); f=OUT/f"voice_{next(n)}.wav" if kind=="voice" else TMP/f"{kind}{next(n)}.wav"
         P.ff("-f","lavfi","-i",f"sine=frequency={300+next(n)}:duration={sec}",f); return f
     P.swarm_first_frame=image; P.comfy_i2v=clip; P.image_models=lambda:["m"]
-    P.g_voice=lambda text,lang="en",profile="",like=None: LIKE.append(like and like[1]) or tone("voice",len(text)/15)
-    P.g_music=lambda tags,sec: tone("music",sec); P.g_sfx=lambda v,p,sec: tone("sfx",sec)
+    P.g_voice=lambda text,lang="en",profile="",like=None: LIKE.append(like and (like[1] or like[0].name)) or tone("voice",len(text)/15)
+    P.g_music=lambda tags,sec,song=None,change=None: MUSIC.append((song and round(P.ff_dur(song)),change)) or tone("music",sec); P.g_sfx=lambda v,p,sec: tone("sfx",sec)
     reviewer.verify_scene=lambda *a: {"match":SCORES.pop(0) if SCORES else 90,"depicts":"x","issues":"none"}
     plan={"title":"Robot","style":"ink","scenes":[{"visual":"a robot","seconds":2,"narration":"Hello there."},
         {"visual":"it walks","seconds":2,"narration":"","continues":True},{"visual":"a flower","seconds":2,"narration":""}]}
@@ -38,6 +38,17 @@ def wait(fid, ok=True):
         if v["status"]!="running": assert not (ok and v["error"]),v["error"]; return v
         time.sleep(0.1)
     raise AssertionError("render hangs")
+def send(path, data, fail=None, **fields):
+    form="".join(f'--B\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{x}\r\n' for k,x in fields.items())+'--B\r\nContent-Disposition: form-data; name="file"; filename="mine"\r\n\r\n'
+    r=urllib.request.Request(f"http://127.0.0.1:{PORT}{path}",data=form.encode()+data+b"\r\n--B--\r\n",headers={"Content-Type":"multipart/form-data; boundary=B"})
+    try: d=json.loads(urllib.request.urlopen(r,timeout=30).read())
+    except urllib.error.HTTPError as e: assert e.code==fail,(path,e.code,e.read()); return None
+    assert not fail,(path,d); return d
+def media(name, *args): f=TMP/name; P.ff(*args,f); return f.read_bytes()
+def loud(name, a, b):
+    """Peak volume in dB of a file between two seconds."""
+    t=subprocess.run([P.FFMPEG,"-ss",str(a),"-t",str(b-a),"-i",str(OUT/name),"-af","volumedetect","-f","null","-"],capture_output=True,text=True).stderr
+    return float(t.split("max_volume: ")[1].split(" dB")[0])
 def edit(v, **e): return api("POST",f"/film/{v['fid']}",e)
 def run(v, what="film", scene=""): CALLS.clear(); api("POST",f"/film/{v['fid']}/render",{"what":what,"scene":scene}); return wait(v["fid"])
 def states(v): return [s["state"] for s in v["scenes"]]
@@ -104,12 +115,9 @@ def test_film():
 
     # the user's own picture is a scene's start image, also when the scene is regenerated
     img=(OUT/v["scenes"][0]["image"]).read_bytes(); sid=v["scenes"][0]["id"]
-    def upload(data): return urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{PORT}/film/{fid}/image/{sid}",
-        data=b'--B\r\nContent-Disposition: form-data; name="file"; filename="a.png"\r\n\r\n'+data+b"\r\n--B--\r\n", headers={"Content-Type":"multipart/form-data; boundary=B"}))
-    v=json.loads(upload(img).read()); mine=v["scenes"][0]["image"]; assert v["scenes"][0]["own"] and states(v)[0]=="stale", v
+    v=send(f"/film/{fid}/upload",img,scene=sid); mine=v["scenes"][0]["image"]; assert v["scenes"][0]["own"] and states(v)[0]=="stale", v
     v=run(v,"take",sid); assert v["scenes"][0]["image"]==mine and "image" not in CALLS, CALLS
-    try: upload(b"not a picture"); raise AssertionError("accepted")
-    except urllib.error.HTTPError as e: assert e.code==400
+    send(f"/film/{fid}/upload",b"not a picture",fail=400,scene=sid); send(f"/film/{fid}/upload",img,fail=400,scene=sid,use="music"); send(f"/film/{fid}/upload",img,fail=404,scene="ffffff")
     assert api("GET",f"/film/{fid}")["scenes"][0]["image"]==mine
 
     # bad input
@@ -117,6 +125,49 @@ def test_film():
     b=api("POST","/film",{"blank":True}); assert len(b["scenes"])==1; api("POST",f"/film/{b['fid']}/render",{},fail=400)
     assert {x["fid"] for x in api("GET","/films")["items"]}=={fid,b["fid"]}
     assert api("DELETE",f"/item/{fid}")["ok"] and not list(OUT.glob(f"{fid}*")), list(OUT.glob(f"{fid}*"))
+
+def test_uploads():
+    """A film made from the user's own video, picture, narration, voice and music."""
+    v=api("POST","/film",{"blank":True,"settings":{"fmt":"Custom","cw":64,"ch":64,"music":False}}); fid=v["fid"]; up=f"/film/{fid}/upload"
+    video=media("own.mp4","-f","lavfi","-i","testsrc=s=160x90:d=3:r=25","-f","lavfi","-i","sine=d=3","-pix_fmt","yuv420p","-shortest"); photo=media("own.jpg","-f","lavfi","-i","testsrc=s=300x200","-frames:v","1")
+    v=send(up,video); s=v["scenes"][0]; t=s["takes"][0]; assert len(v["scenes"])==1 and (s["state"],t["size"],v["estimate"])==("ok",[64,64],0) and 2.9<t["sec"]<3.1, v  # the empty scene is used
+    v=run(v); assert v["status"]=="done" and not CALLS and loud(v["file"],0,3)>-30, (v,CALLS)      # no AI at all, and its sound is kept
+    s=v["scenes"]; s[0]["mute"]=True; v=edit(v,scenes=s); assert v["status"]=="changed"; v=run(v); assert " Audio:" not in subprocess.run([P.FFMPEG,"-i",str(OUT/v["file"])],capture_output=True,text=True).stderr
+    s=v["scenes"]; s[0]["mute"]=False; s[0]["visual"]="my dog"; v=edit(v,scenes=s,style="ink"); assert states(v)==["ok"] and v["status"]=="changed", v   # a description does not change the user's video
+    SCORES[:]=[1]; v=run(v); assert SCORES==[1] and len(v["scenes"][0]["takes"])==1 and v["status"]=="done", v; SCORES.clear()      # it is not scored or redone
+
+    # a scene that continues it survives another format and longer narration, without a new render of the video
+    s=v["scenes"]+[{"visual":"the dog flies","seconds":2,"continues":True}]; v=run(edit(v,scenes=s)); assert len(clips())==1 and v["scenes"][1]["takes"][0]["follows"]==v["scenes"][0]["takes"][0]["clip"], v
+    rec=media("own.mp3","-f","lavfi","-i","sine=f=200:d=5"); v=send(up,rec,use="recording",scene=v["scenes"][0]["id"]); assert v["scenes"][0]["recording"]=="mine" and v["status"]=="changed", v
+    v=run(v); t=v["scenes"][0]["takes"][0]; assert not CALLS and 5.4<t["sec"]<5.6 and v["status"]=="done" and not v["scenes"][1]["broken"] and loud(v["file"],3.5,5)>-30, (v,CALLS)
+    s=v["scenes"]; s[0]["recording"]=False; v=run(edit(v,scenes=s)); assert v["scenes"][0]["recording"] is None and 2.9<v["scenes"][0]["takes"][0]["sec"]<3.1, v     # and back to its own length
+    v=edit(v,settings={"cw":96}); v=run(v); assert v["scenes"][0]["takes"][0]["size"]==[96,64] and len(v["scenes"][0]["takes"])==1 and len(clips())==1 and v["status"]=="done", v
+    v=run(v,"take",v["scenes"][0]["id"]); assert "image" not in CALLS and len(clips())==1 and not v["scenes"][0]["takes"][1].get("source"), v   # an AI version, from its first picture
+    s=v["scenes"]; s[0]["take"]=0; v=run(edit(v,scenes=s)); assert v["status"]=="done" and not clips(), v
+    v=send(up,photo); assert len(v["scenes"])==3 and v["scenes"][2]["own"] and v["scenes"][2]["state"]=="new", v; v=run(v); assert len(clips())==1 and "image" not in CALLS and v["status"]=="done", v
+
+    # music: as it is (repeated until the film ends), then remixed; removing it brings the composed music back
+    v=send(up,media("song.wav","-f","lavfi","-i","sine=d=2"),use="music"); assert v["song"]=="mine" and v["settings"]["music"] and v["status"]=="changed"
+    MUSIC.clear(); v=run(v); n=P.ff_dur(OUT/v["file"]); assert not MUSIC and v["status"]=="done" and loud(v["file"],n-3,n-2)>-30, v
+    v=run(edit(v,settings={"remix":0.5})); assert MUSIC==[(round(n),0.5)], (MUSIC,n)
+    v=edit(v,title="x"); assert v["song"] and v["status"]=="done"; v=run(edit(v,song=False)); assert v["song"] is None and MUSIC[-1]==(None,None), MUSIC
+    # the narrator copies the user's voice, unless a saved voice is chosen
+    s=v["scenes"]; s[1]["narration"]="Hi there."; v=edit(v,scenes=s); LIKE.clear(); v=run(send(up,rec,use="voice")); assert v["narrator"]=="mine" and LIKE[0].endswith("_voice.wav") and v["status"]=="done", (v,LIKE)
+    v=run(edit(v,settings={"voice":"p1"})); assert LIKE[-1] is None, LIKE
+    api("POST",f"/film/{fid}/upload",fail=422); send(up,rec,fail=400); send(up,rec,fail=400,use="x")
+    assert api("DELETE",f"/item/{fid}")["ok"] and not list(OUT.glob(f"{fid}*"))
+
+    # Quick create from a file
+    def quick(data,fail=None,**f):
+        r=send("/generate",data,fail,topic="a dog",fmt="Custom",cw=64,ch=64,**f)
+        while r and (j:=api("GET",f"/status/{r['job_id']}"))["status"]=="running" or r and list(OUT.glob(f"{r['job_id']}_*")): time.sleep(0.05)
+        return r and (j["error"] or j["result"])
+    CALLS.clear(); out=quick(video,kind="video"); assert not CALLS and 2.9<P.ff_dur(OUT/out)<3.1 and loud(out,0,3)>-30, (out,CALLS)
+    out=quick(photo,kind="video",seconds=1); assert "image" not in CALLS and len(clips())==1 and out.endswith(".mp4"), (out,CALLS)
+    MUSIC.clear(); quick(rec,kind="music",musicseconds=8,change=0.3); assert MUSIC==[(8,0.3)], MUSIC
+    sent=[]; P.base_params=lambda *a: {}; P.swarm_gen=lambda p: sent.append(p) or ["x"]; P.swarm_file=lambda x: TMP/"own.jpg"
+    assert quick(photo,kind="image",change=0.7).endswith(".jpg") and sent[0]["initimagecreativity"]==0.7 and sent[0]["initimage"].startswith("data:image/png;base64,iVBOR"), sent[0].keys()
+    quick(video,400,kind="image"); quick(b"nothing",400,kind="video"); quick(photo,400,kind="music"); assert not list(OUT.glob("*_upload")), list(OUT.glob("*_upload"))
 
 def test_migrate():
     """A manifest from before film projects, with a scene that was redone but never reached the film."""
@@ -131,4 +182,4 @@ def test_migrate():
     assert [len(x["takes"]) for x in v["scenes"]]==[1,2,0] and b["take"]==1 and not b["broken"] and c["state"]=="new", v
 
 if __name__ == "__main__":
-    test_film(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")
+    test_film(); test_uploads(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")

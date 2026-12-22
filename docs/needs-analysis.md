@@ -17,12 +17,12 @@ SwarmUI is MIT, so its code may be reused with its notice.
 
 | Stage | Covered | Missing |
 |---|---|---|
-| Idea → storyboard | AI writer for films and ads, blank storyboard, edit, reorder, undo | Rewrite one scene with AI (#45), saved styles (#32) |
-| Look | One style text for all scenes, own picture per scene, preview pictures | Same face or product in every scene (#31), colour match between scenes (#44) |
+| Idea → storyboard | AI writer for films and ads, blank storyboard, edit, reorder, undo | Rewrite one scene with AI (#45), saved styles (#32), a storyboard from uploaded files (#54) |
+| Look | One style text for all scenes, own picture or video per scene, preview pictures | Same face or product in every scene (#31), colour match between scenes (#44), restyling an uploaded video (#53) |
 | Motion | Any length, continuous shots, camera moves, takes | Newer video models (#46), trimming and transitions (#30) |
 | Checking | Score per scene, automatic redo, keep the best take | Check the picture *before* animating it (#43), check the joins between scenes |
-| Voice | 12 languages, saved voices, the same narrator in every scene | A licence for commercial use (#42), cloning inside Slate (#37) |
-| Music and effects | Music in the film's mood, effects from the picture, ducking, loudness | A licence for commercial use for effects (#42), volume controls (#30) |
+| Voice | 12 languages, saved voices, the same narrator in every scene, own recording or voice sample | A licence for commercial use (#42), saving a cloned voice for other films (#37) |
+| Music and effects | Music in the film's mood or your own, reworked by AI if wanted, effects from the picture, ducking, loudness | A licence for commercial use for effects (#42), volume controls (#30), lower music under speech in an uploaded video (#55) |
 | Publishing | 16:9, 9:16, 1:1, 21:9, 1080p and 4K | Real AI upscale (#47), subtitles (#35), end card and logo (#36), export for a video editor (#48) |
 | Running it | Survives restarts and failures, clear engine status, stop and continue | Simple install (#1, #2), disk cleanup (#49), automatic tests (#50) |
 

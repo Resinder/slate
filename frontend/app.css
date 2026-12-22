@@ -34,6 +34,12 @@ fieldset{border:0;margin:0;padding:0;min-width:0} fieldset:disabled{opacity:.6}
 .check{display:flex;gap:10px;align-items:flex-start;color:var(--chalk);font-size:15px;margin-bottom:12px;cursor:pointer}
 .check input{accent-color:var(--yellow);width:17px;height:17px;margin:3px 0 0;flex:none}
 .check small{display:block;color:var(--dust);font-size:13px;line-height:1.4}
+button.mine{width:100%;margin-bottom:14px}
+.mine>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+div.mine{display:flex;align-items:center;gap:10px;border:1px solid var(--line2);border-left:3px solid var(--yellow);border-radius:4px;padding:5px 6px 5px 10px;margin-bottom:14px}
+.mine button{min-height:30px;padding:2px 10px;font-size:13px}
+input[type=file]{width:100%;font:inherit;font-size:13px;color:var(--dust);border:1px dashed var(--line2);border-radius:4px;padding:6px}
+input::file-selector-button{font:inherit;color:var(--chalk);background:var(--board2);border:1px solid var(--line2);border-radius:4px;padding:5px 10px;margin-right:10px;cursor:pointer}
 .seg{display:inline-flex;border:1px solid var(--line2);border-radius:4px;overflow:hidden}
 .seg button{border:0;border-radius:0;background:none;color:var(--dust)} .seg button[aria-pressed=true]{background:var(--chalk);color:var(--ink)}
 .seg button:focus-visible{outline-offset:-3px}

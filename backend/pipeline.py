@@ -1,7 +1,7 @@
 """Slate Studio — media engine: SwarmUI/ComfyUI calls, generators (music/SFX/voice),
 ffmpeg helpers, and the chunked frame-chained render. Pure orchestration; no HTTP layer.
 Transport lives in server.py, planning in planner.py, verification in reviewer.py."""
-import json, uuid, time, random, shutil, subprocess, threading, urllib.request, urllib.error
+import base64, json, re, uuid, time, random, shutil, subprocess, threading, urllib.request, urllib.error
 from pathlib import Path
 from config import *
 
@@ -84,7 +84,8 @@ def comfy_run(graph, timeout=1200):
         time.sleep(1.5)
     raise TimeoutError("ComfyUI generation timeout")
 
-def g_music(tags, seconds):
+def g_music(tags, seconds, song=None, change=0.5):
+    """Music from a description. With song (a file as long as wanted), change says how far to move away from it (0-1)."""
     seed=random.randint(1,2**31)
     g={"ck":{"class_type":"CheckpointLoaderSimple","inputs":{"ckpt_name":"ace_step_v1_3.5b.safetensors"}},
        "te":{"class_type":"TextEncodeAceStepAudio","inputs":{"clip":["ck",1],"tags":tags,"lyrics":"","lyrics_strength":0.99}},
@@ -94,6 +95,9 @@ def g_music(tags, seconds):
        "ks":{"class_type":"KSampler","inputs":{"model":["ms",0],"positive":["te",0],"negative":["zo",0],"latent_image":["la",0],"seed":seed,"steps":50,"cfg":5.0,"sampler_name":"euler","scheduler":"simple","denoise":1.0}},
        "da":{"class_type":"VAEDecodeAudio","inputs":{"samples":["ks",0],"vae":["ck",2]}},
        "sa":{"class_type":"SaveAudio","inputs":{"audio":["da",0],"filename_prefix":"lite_music"}}}
+    if song:
+        g["lo"]={"class_type":"LoadAudio","inputs":{"audio":to_input(song,"song")}}
+        g["la"]={"class_type":"VAEEncodeAudio","inputs":{"audio":["lo",0],"vae":["ck",2]}}; g["ks"]["inputs"]["denoise"]=float(change)
     return comfy_run(g)
 
 def g_sfx(video_path, prompt, seconds):
@@ -112,7 +116,7 @@ def g_voice(text, lang="en", profile="", like=None):
     bnd="----lite"+uuid.uuid4().hex
     body="".join(f"--{bnd}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n"
                  for k,v in [("text",text),("language",lang),("engine","omnivoice")]+([("profile_id",profile)] if profile else [])
-                 +([("ref_text",like[1])] if like and ff_dur(like[0])<=15 else [])).encode("utf-8")  # it refuses the text of a longer sample
+                 +([("ref_text",like[1])] if like and like[1] and ff_dur(like[0])<=15 else [])).encode("utf-8")  # it refuses the text of a longer sample
     if like: body+=f'--{bnd}\r\nContent-Disposition: form-data; name="ref_audio"; filename="voice.wav"\r\nContent-Type: audio/wav\r\n\r\n'.encode()+Path(like[0]).read_bytes()+b"\r\n"
     body+=f"--{bnd}--\r\n".encode()
     out=OUTDIR/f"voice_{uuid.uuid4().hex}.wav"
@@ -133,6 +137,44 @@ def ff_dur(p):
         if "Duration" in ln:
             h,m,s=ln.split("Duration:")[1].split(",")[0].strip().split(":"); return int(h)*3600+int(m)*60+float(s)
     raise RuntimeError(f"cannot read media file: {p}")
+
+# ---- the user's own files ----
+def probe(path):
+    """("image"|"video"|"audio"|None, has sound) of any file."""
+    t=subprocess.run([FFMPEG,"-i",str(path)],capture_output=True).stderr.decode("utf-8","replace")
+    if "Tile Grid" in t: raise RuntimeError("HEIC pictures are not supported")  # ffmpeg would return one tile of it
+    sound=" Audio: " in t; m=re.search(r"Duration: (\d+):(\d+):([\d.]+)",t)
+    if not any(" Video: " in l and "attached pic" not in l for l in t.splitlines()): return ("audio" if sound else None), sound  # a cover is not a video
+    sec=int(m[1])*3600+int(m[2])*60+float(m[3]) if m else None
+    still=re.search(r"Input #0, (image2|\w+_pipe|mov,)",t) if sec is None else sec<=0.1  # a browser recording has no duration either
+    return ("image" if still else "video"), sound
+
+def fill(w, h): return f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1"  # as Wan does with a start image
+
+def own_photo(src, out):
+    """Also turns a phone photo upright. Smaller than the camera's: nothing here renders above 1920."""
+    ff("-i",src,"-vf","scale=w='min(2048,iw)':h='min(2048,ih)':force_original_aspect_ratio=decrease","-frames:v","1",out)
+    return out
+
+def own_clip(src, w, h, out, sec=0):
+    """The user's video as a scene clip: the film's size, 32 fps, no sound. Holds its last frame until sec."""
+    # shortcut: HDR phone video is not tone-mapped and can look flat; add zscale+tonemap when that comes up
+    enc=["-an","-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","18",out]
+    ff("-i",src,"-map","0:v:0","-vf",fill(w,h)+",fps=32",*enc); d=ff_dur(out)
+    if sec>d: ff("-i",src,"-map","0:v:0","-vf",fill(w,h)+f",fps=32,tpad=stop_mode=clone:stop_duration={sec-d:.3f}",*enc)
+    return out
+
+def own_sound(src, out, sec=None, loop=False):
+    """The sound of the user's file as a wav: the first sec seconds, with loop repeated to fill them."""
+    ff(*(["-stream_loop","-1"] if loop else []),"-i",src,"-map","0:a:0","-ac","2","-ar","44100",*(["-t",f"{sec:.3f}"] if sec else []),out)
+    return out
+
+def redraw_params(src, w, h, change):
+    """SwarmUI parameters that make it redraw the user's picture; change (0-1) is how far it may move away from it."""
+    png=OUTDIR/f"redraw_{uuid.uuid4().hex}.png"
+    try: ff("-i",src,"-vf",fill(w,h),"-frames:v","1",png); b=base64.b64encode(png.read_bytes()).decode()
+    finally: png.unlink(missing_ok=True)
+    return {"initimage":"data:image/png;base64,"+b,"initimagecreativity":change}
 
 # ---- first frames ----
 def to_input(src, tag):

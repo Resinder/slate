@@ -11,7 +11,8 @@ docs/       roadmap, needs analysis and design docs
 - **config.py**: service URLs, paths, limits and lookup tables (formats, camera moves, languages).
 - **pipeline.py**: the media engine. SwarmUI and ComfyUI calls (`swarm_gen`, `comfy_run`, `comfy_i2v`), generators
   (`g_music`, `g_sfx`, `g_voice`), ffmpeg helpers (`concat_clips`, `upscale_video`, `build_track`, `master_mix`), and
-  `render_one_scene`, which splits a long scene into chained clips. `STOP` cancels the running job.
+  `render_one_scene`, which splits a long scene into chained clips. `probe` and the `own_*` helpers turn an uploaded
+  file into a picture, clip or sound the rest of the pipeline can use. `STOP` cancels the running job.
 - **planner.py**: writes the storyboard (`plan_film`, `plan_ad`) through an OpenAI-compatible LLM. Ollama by default,
   changeable with `SLATE_LLM_*`.
 - **reviewer.py**: scores a frame against its description (`verify_scene`) and decides about retries (`improve`).
@@ -38,6 +39,13 @@ memory.
   UI offers a repair.
 - **Narration**: recorded once per text, language and voice. If no voice is chosen, later scenes copy the voice of the
   film's first recording.
+- **Uploads** (`POST /film/{id}/upload`): `use` says what the file is for.
+  - `picture`: a picture becomes the scene's start picture. A video becomes a take with a `source`; it is never scored
+    or redone, and is refitted from its source when the format or the narration changes. Without `scene`, a new scene
+    is added.
+  - `recording`: replaces the scene's narration.
+  - `music`: the film's music, looped or cut to length. With `remix` above 0, the music model reworks it.
+  - `voice`: the sample the narrator's voice is copied from.
 - `migrate` reads films made before this format.
 
 ## Frontend

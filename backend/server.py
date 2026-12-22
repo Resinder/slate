@@ -29,7 +29,7 @@ app.mount("/static", StaticFiles(directory=FRONTEND))
 GPU = threading.Lock()
 def running(jid): j=JOBS.get(jid); return j if j and j["status"]=="running" else None
 
-def start_job(jid, fn, failed=lambda msg:None, **extra):
+def start_job(jid, fn, failed=lambda msg:None, done=lambda:None, **extra):
     j=JOBS[jid]={"status":"running","step":"Waiting for the current job to finish","result":None,"error":None,"active":False,"cancel":False,**extra}
     def work():
         with GPU:
@@ -40,7 +40,7 @@ def start_job(jid, fn, failed=lambda msg:None, **extra):
             except P.Cancelled: j["status"]="cancelled"
             except Exception as e:
                 traceback.print_exc(); j["error"]=str(e)[:600] or repr(e); failed(j["error"]); j["status"]="error"
-            finally: j["active"]=False
+            finally: j["active"]=False; done()
     threading.Thread(target=work,daemon=True).start()
     return {"job_id":jid}
 
@@ -55,25 +55,37 @@ def cancel(jid:str):
 @app.get("/status/{jid}")
 def status(jid:str): return JOBS.get(jid) or {"status":"unknown"}
 
+def receive(file, tag):
+    raw=OUTDIR/f"{tag}_{uuid.uuid4().hex[:6]}_upload"
+    with raw.open("wb") as f: shutil.copyfileobj(file.file,f)
+    return raw
+
 # ================= QUICK CREATE (video / image / music) =================
 def run_job(j, jid, p):
-    if p["imgmodel"]=="auto" and p["kind"]!="music":  # AI picks the image model from the topic
+    src=p["src"]
+    if p["imgmodel"]=="auto" and (p["kind"]=="image" or p["kind"]=="video" and not src):  # AI picks the image model from the topic
         j["step"]="Choosing an image model"; p["imgmodel"]=planner.pick_model(p["topic"], P.image_models())
     if p["kind"]=="music":
-        j["step"]="Composing music"
-        a=P.g_music(p["musicstyle"] or p["topic"], p["musicseconds"]); dst=OUTDIR/f"{jid}{a.suffix}"; shutil.copy(a,dst)
+        j["step"]="Remixing your music" if src else "Composing music"; args=[]
+        if src: args=[P.own_sound(src,OUTDIR/f"{jid}_song.wav",p["musicseconds"],loop=True),p["change"]]
+        a=P.g_music(p["musicstyle"] or p["topic"], p["musicseconds"], *args); dst=OUTDIR/f"{jid}{a.suffix}"; shutil.copy(a,dst)
     elif p["kind"]=="image":
         j["step"]=f"Drawing with {p['imgmodel']}"
-        imgs=P.swarm_gen({"images":1,"prompt":p["topic"],**P.base_params(p["imgmodel"],p["w"],p["h"])})
-        src=P.swarm_file(imgs[-1]); dst=OUTDIR/f"{jid}{src.suffix}"; shutil.copy(src,dst)
+        imgs=P.swarm_gen({"images":1,"prompt":p["topic"],**P.base_params(p["imgmodel"],p["w"],p["h"]),**(P.redraw_params(src,p["w"],p["h"],p["change"]) if src else {})})
+        pic=P.swarm_file(imgs[-1]); dst=OUTDIR/f"{jid}{pic.suffix}"; shutil.copy(pic,dst)
     else:
         w,h=p["w"],p["h"]; frames=int(p["seconds"]*16)+1; m=MOTIONS.get(p["motion"],""); bp=p["topic"]+(f", {m}" if m else "")
-        voice=sfx=music=None; tmp=[]
+        voice=sfx=music=None; tmp=[]; clip=src and P.probe(src)[0]=="video"
         if p["voicetext"].strip():
             j["step"]="Recording narration"; voice=P.g_voice(p["voicetext"],p["lang"],p["voice"]); tmp.append(voice)
             frames=max(frames, int((P.ff_dur(voice)+0.5)*16)+2)  # the picture must cover the narration
-        j["step"]="Drawing the first image"; start=P.swarm_first_frame(bp,p["imgmodel"],w,h,jid)
-        video=P.render_one_scene(bp,frames,start,w,h,f"{jid}_raw",lambda part:j.__setitem__("step","Animating"+(f", {part}" if part else "")))
+        if clip:  # the user's video is kept; it gets the sound asked for
+            j["step"]="Fitting your video"; video=P.own_clip(src,w,h,OUTDIR/f"{jid}_raw.mp4",P.ff_dur(voice)+0.5 if voice else 0)
+            if P.probe(src)[1] and not p["sfx"]: sfx=P.own_sound(src,OUTDIR/f"{jid}_sound.wav")
+        else:
+            if src: start=P.to_input(P.own_photo(src,OUTDIR/f"{jid}_start.png"),jid)
+            else: j["step"]="Drawing the first image"; start=P.swarm_first_frame(bp,p["imgmodel"],w,h,jid)
+            video=P.render_one_scene(bp,frames,start,w,h,f"{jid}_raw",lambda part:j.__setitem__("step","Animating"+(f", {part}" if part else "")))
         dur=P.ff_dur(video); tmp.append(video)
         if p["sfx"]: j["step"]="Making sound effects"; sfx=P.g_sfx(video,p["topic"],dur)
         if p["music"]: j["step"]="Composing music"; music=P.g_music(p["musicstyle"] or p["topic"],dur)
@@ -88,11 +100,21 @@ def run_job(j, jid, p):
 @app.post("/generate")
 def generate(kind:str=Form("video"),topic:str=Form(...),motion:str=Form("Static (none)"),seconds:float=Form(5),imgmodel:str=Form("auto"),
     sfx:bool=Form(False),music:bool=Form(False),musicstyle:str=Form(""),voicetext:str=Form(""),lang:str=Form("en"),voice:str=Form(""),
-    musicseconds:float=Form(30),fmt:str=Form("Square 1:1 (640²)"),cw:int=Form(0),ch:int=Form(0),upscale:str=Form("None")):
-    jid=uuid.uuid4().hex[:12]; w,h=P.resolve_fmt(fmt,cw,ch)
+    musicseconds:float=Form(30),fmt:str=Form("Square 1:1 (640²)"),cw:int=Form(0),ch:int=Form(0),upscale:str=Form("None"),
+    file:UploadFile=File(None),change:float=Form(0.5)):
+    """file: the user's own picture (image, video), video (video) or song (music) to start from; change: how far a redraw or remix may go."""
+    jid=uuid.uuid4().hex[:12]; w,h=P.resolve_fmt(fmt,cw,ch); src=None
+    if file and file.filename:
+        src=receive(file,jid)
+        try: got,sound=P.probe(src)
+        except RuntimeError: got=sound=None
+        if not (sound if kind=="music" else got=="image" or kind=="video" and got=="video"):
+            src.unlink(); raise HTTPException(400,f"This file is not {'music' if kind=='music' else 'a picture' if kind=='image' else 'a picture or video'} Slate can read.")
     p=dict(kind=kind,topic=topic,motion=motion,seconds=max(1,min(60,seconds)),imgmodel=imgmodel,sfx=sfx,music=music,musicstyle=musicstyle,
-        voicetext=voicetext,lang=lang,voice=voice,musicseconds=max(5,min(240,musicseconds)),w=w,h=h,upscale=upscale)
-    return start_job(jid, lambda j: run_job(j,jid,p))
+        voicetext=voicetext,lang=lang,voice=voice,musicseconds=max(5,min(240,musicseconds)),w=w,h=h,upscale=upscale,src=src,change=max(0.05,min(1,change)))
+    def clean():
+        for f in OUTDIR.glob(f"{jid}_*"): f.unlink(missing_ok=True)  # the upload and what was made from it, also after a stop
+    return start_job(jid, lambda j: run_job(j,jid,p), done=clean)
 
 # ================= OUTPUT FILES =================
 KINDS = {"mp4":"video","webm":"video","wav":"audio","flac":"audio","mp3":"audio","png":"image","jpg":"image","jpeg":"image","webp":"image"}
@@ -173,26 +195,27 @@ def film_render(fid:str, what:str=Body("film"), scene:str=Body("")):
         else: todo=[s for s in ctx["scenes"] if s["id"]==scene]
         if not todo: raise HTTPException(400,"There is no scene to render.")
         for i,s in enumerate(ctx["scenes"]):
-            if s in todo and not s["visual"] and not film.take(ctx,s): raise HTTPException(400,f"Scene {i+1} has no description yet.")
+            if s in todo and not (s["visual"] or s["own"] and what!="image" or what in ("film","stills") and (film.own_take(s) or film.take(ctx,s))): raise HTTPException(400,f"Scene {i+1} has no description yet.")
         ctx["error"]=None; film.save(ctx)
         def failed(msg):
             c=film.load(fid); c["error"]=msg; film.save(c)
         start_job(fid, lambda j: film.render(j,ctx,what,scene), failed, what=what, scene=scene or None)
     return show(ctx)
 
-@app.post("/film/{fid}/image/{sid}")
-def film_image(fid:str, sid:str, file:UploadFile=File(...)):
-    """Use the user's own picture as a scene's start image."""
+@app.post("/film/{fid}/upload")
+def film_upload(fid:str, file:UploadFile=File(...), use:str=Form("picture"), scene:str=Form("")):
+    """The user's own file. use: picture (or video) or recording for a scene, music or voice (a sample of the narrator) for the film."""
+    if use not in ("picture","recording","music","voice"): raise HTTPException(400,"unknown use")
+    idle(fid); ctx=get_film(fid); raw=receive(file,fid)
+    try: new=film.prepare(ctx,use,raw,file.filename)
+    except ValueError as e: raise HTTPException(400,str(e))
+    except RuntimeError as e: print("upload:",e); raise HTTPException(400,"Slate cannot read this file. Save it as JPG, PNG, MP4, MP3 or WAV and try again.")
+    finally: raw.unlink(missing_ok=True)
     with film.lock:
-        idle(fid); ctx=get_film(fid); s=next((s for s in ctx["scenes"] if s["id"]==sid),None)
-        if not s: raise HTTPException(404,"This scene does not exist any more.")
-        raw=OUTDIR/f"{fid}_{sid}_upload"; img=OUTDIR/f"{fid}_{sid}_{uuid.uuid4().hex[:6]}.png"
-        try:
-            with raw.open("wb") as f: shutil.copyfileobj(file.file,f)
-            P.ff("-i",raw,"-frames:v","1",img)  # also proves that it is a picture
-        except RuntimeError: raise HTTPException(400,"This file is not a picture Slate can read.")
-        finally: raw.unlink(missing_ok=True)
-        s["image"]=img.name; s["own"]=True; film.image_changed(s); film.save(ctx)
+        idle(fid); ctx=get_film(fid)
+        try: film.attach(ctx,use,scene,new)
+        except KeyError: raise HTTPException(404,"This scene does not exist any more.")
+        film.save(ctx)
     return show(ctx)
 
 # ================= APP =================
