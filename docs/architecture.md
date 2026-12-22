@@ -2,8 +2,8 @@
 
 ## Layout
 ```
-backend/    config.py, pipeline.py, planner.py, reviewer.py, film.py, server.py, test_*.py
-frontend/   index.html, app.js, app.css   (plain JavaScript, no build step)
+backend/    config.py, pipeline.py, planner.py, reviewer.py, film.py, models.py, server.py, test_*.py
+frontend/   index.html, app.js, models.js, icons.js, app.css, fonts/   (plain JavaScript, no build step)
 docs/       roadmap, needs analysis and design docs
 ```
 
@@ -14,10 +14,13 @@ docs/       roadmap, needs analysis and design docs
   `render_one_scene`, which splits a long scene into chained clips. `probe` and the `own_*` helpers turn an uploaded
   file into a picture, clip or sound the rest of the pipeline can use. `STOP` cancels the running job.
 - **planner.py**: writes the storyboard (`plan_film`, `plan_ad`) through an OpenAI-compatible LLM. Ollama by default,
-  changeable with `SLATE_LLM_*`.
+  changeable with `SLATE_LLM_*`. The style goes into every picture prompt, so it holds no characters: their looks are
+  added to the scenes that show them.
 - **reviewer.py**: scores a frame against its description (`verify_scene`) and decides about retries (`improve`).
   Ollama vision model, changeable with `SLATE_VLM_*`.
 - **film.py**: film projects, see below.
+- **models.py**: the Models page. Finds what is installed, searches Civitai and Hugging Face, downloads (resumable, checked)
+  and says what fits this computer's graphics card and memory. `MODEL_SETS` in `config.py` lists what Slate itself needs.
 - **server.py**: HTTP only. Jobs, one GPU lock, endpoints, and a middleware that refuses cross-site requests.
 
 ## Film projects
@@ -30,7 +33,9 @@ memory.
   length or look of a rendered scene marks it *stale*.
 - **Status** is derived, never stored. `signature` lists what the finished file depends on; if it differs from the one
   saved with the file, the film is out of date.
-- **Render** (`POST /film/{id}/render`) brings the film up to date and redoes only stale scenes. `what` is one of:
+- **Render** (`POST /film/{id}/render`) brings the film up to date and redoes only stale scenes. Work is done in stages
+  (narration, pictures, motion, checks, effects, music, mix), because every change of engine reloads gigabytes.
+  `estimate` says how long the rest takes. `what` is one of:
   - `film`: everything that is stale, then the mix
   - `stills`: preview pictures only
   - `take`, `animate`, `image`: one scene with a new picture, with the same picture, or only a new picture
@@ -51,9 +56,18 @@ memory.
 - `migrate` reads films made before this format.
 
 ## Frontend
-`app.js` has three pages: `#/`, `#/film/<id>` and `#/quick`. `paint()` draws what the server derives and `paintFields()`
+`app.js` has the pages `#/`, `#/film/<id>` and `#/quick`; `models.js` adds `#/models`. `paint()` draws what the server derives and `paintFields()`
 draws the form, so a refresh during a render never disturbs typing. Edits save themselves. If the server is away, they
 wait and are sent when it returns.
+
+## Engines: where this is going
+Today three programs run beside Slate. Only one of them is really needed (#60):
+
+- **ComfyUI stays.** It runs the picture, video, music and effect models and manages their memory. Slate should install
+  and start it, so that the user never sees it.
+- **SwarmUI goes.** It draws the stills with that same ComfyUI, names a model's family and starts ComfyUI. Slate can do
+  all three itself.
+- **VoiceStudio becomes optional.** Only its speech model is used, and that one is not licensed for ads (#42).
 
 ## Principle
 Planning, checking, media engine, film projects and HTTP are separate modules. A new capability extends the right one,

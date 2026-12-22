@@ -9,7 +9,7 @@ PORT=7863; OUT=config.OUTDIR; CALLS=[]; SCORES=[]; LIKE=[]; MUSIC=[]; HOLD=threa
 
 def fake_engines():
     n=iter(range(10**6)); hue=lambda: f"hue=h={next(n)*47%360}"
-    def image(prompt,model,w,h,tag):
+    def image(prompt,model,w,h,tag,*lora):
         P.check_stop(); CALLS.append("image"); f=config.COMFY_IN/f"{tag}_{next(n)}.png"
         P.ff("-f","lavfi","-i",f"testsrc=s={w}x{h}:d=1","-vf",hue(),"-frames:v","1",f); return f.name
     def clip(start,prompt,frames,w,h):
@@ -20,7 +20,7 @@ def fake_engines():
         CALLS.append(kind); f=OUT/f"voice_{next(n)}.wav" if kind=="voice" else TMP/f"{kind}{next(n)}.wav"
         P.ff("-f","lavfi","-i",f"sine=frequency={300+next(n)}:duration={sec}",f); return f
     P.release=lambda engine: None; reviewer.unload=lambda: None  # the real engines may be running
-    P.swarm_first_frame=image; P.comfy_i2v=clip; P.image_models=lambda:["m"]
+    P.swarm_first_frame=image; P.comfy_i2v=clip; P.image_models=lambda lora="":["m"]
     P.g_voice=lambda text,lang="en",profile="",like=None: LIKE.append(like and (like[1] or like[0].name)) or tone("voice",len(text)/15)
     P.g_music=lambda tags,sec,song=None,change=None: MUSIC.append((song and round(P.ff_dur(song)),change)) or tone("music",sec); P.g_sfx=lambda v,p,sec: tone("sfx",sec)
     reviewer.verify_scene=lambda *a: {"match":SCORES.pop(0) if SCORES else 90,"depicts":"x","issues":"none"}
@@ -112,6 +112,7 @@ def test_film():
 
     # stop, then continue: what is finished stays; a failure is reported and does not cost the film
     s=v["scenes"]; s[0]["visual"]="a cat"; v=edit(v,scenes=s); HOLD.clear(); api("POST",f"/film/{fid}/render",{"what":"film"})
+    assert api("GET",f"/film/{fid}")["job"]["eta"]>0
     api("POST",f"/film/{fid}",{"title":"x"},fail=409); api("POST",f"/film/{fid}/render",{},fail=409); api("DELETE",f"/item/{fid}",fail=409)
     assert api("POST",f"/cancel/{fid}")["ok"]; v=wait(fid); HOLD.set(); assert v["status"]=="changed" and v["file"] and not v["error"], v
     good=P.comfy_i2v
@@ -172,7 +173,7 @@ def test_uploads():
     CALLS.clear(); out=quick(video,kind="video"); assert not CALLS and 2.9<P.ff_dur(OUT/out)<3.1 and loud(out,0,3)>-30, (out,CALLS)
     out=quick(photo,kind="video",seconds=1); assert "image" not in CALLS and len(clips())==1 and out.endswith(".mp4"), (out,CALLS)
     MUSIC.clear(); quick(rec,kind="music",musicseconds=8,change=0.3); assert MUSIC==[(8,0.3)], MUSIC
-    sent=[]; P.base_params=lambda *a: {}; P.swarm_gen=lambda p: sent.append(p) or ["x"]; P.swarm_file=lambda x: TMP/"own.jpg"
+    sent=[]; P.base_params=lambda *a: {}; P.swarm_gen=lambda p: sent.append(p) or ["x"]; P.swarm_file=lambda x,dst: shutil.copy(TMP/"own.jpg",dst.with_suffix(".jpg"))
     assert quick(photo,kind="image",change=0.7).endswith(".jpg") and sent[0]["initimagecreativity"]==0.7 and sent[0]["initimage"].startswith("data:image/png;base64,iVBOR"), sent[0].keys()
     quick(video,400,kind="image"); quick(b"nothing",400,kind="video"); quick(photo,400,kind="music"); assert not list(OUT.glob("*_upload")), list(OUT.glob("*_upload"))
 

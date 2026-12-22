@@ -1,9 +1,10 @@
 """Slate Studio — media engine: SwarmUI/ComfyUI calls, generators (music/SFX/voice),
 ffmpeg helpers, and the chunked frame-chained render. Pure orchestration; no HTTP layer.
 Transport lives in server.py, planning in planner.py, verification in reviewer.py."""
-import base64, json, re, uuid, time, random, shutil, subprocess, threading, urllib.request, urllib.error
+import base64, json, re, uuid, time, random, shutil, subprocess, threading, urllib.request, urllib.error, urllib.parse
 from pathlib import Path
 from config import *
+import models
 
 # ---- HTTP helpers ----
 def jpost(url, obj, timeout=1800):
@@ -32,12 +33,14 @@ def release(engine):
             time.sleep(0.5)
     except Exception as e: print("release:", engine, repr(e)[:200])  # slower without it, not broken
 
-def base_params(model, w, h):
-    """Base/first-frame image params. Special-cased for z-image turbo; SwarmUI defaults otherwise."""
-    b={"model":model,"width":int(w),"height":int(h)}
-    if "z_image" in model or "z-image" in model:
-        b.update({"steps":8,"cfgscale":1,"sampler":"res_multistep","scheduler":"simple"})
-    return b
+def base_params(model, w, h, lora="", weight=0.8):
+    """Base/first-frame image params: the settings of the model's family; SwarmUI defaults when it is not known."""
+    base=models.known(model).get("base") or ("ZImageTurbo" if re.search("z[_-]image",model) else ""); own=BASES.get(base,{})
+    if own is SDXL and re.search("lightning|hyper|turbo|dmd|lcm",model,re.I): own={"steps":8,"cfgscale":2}  # made for few steps
+    return {"model":model,"width":int(w),"height":int(h),**own,**({"loras":lora,"loraweights":str(weight)} if lora else {})}
+def trigger(lora):
+    """What a prompt has to say to wake the LoRA up, as its page tells it."""
+    w=(models.known(lora,("loras",)).get("words") or [""])[0].strip(" ,"); return ", "+w[:200] if w else ""
 def resolve_fmt(fmt, cw=0, ch=0):
     if fmt=="Custom" and int(cw)>0 and int(ch)>0:
         r=lambda x:max(16,(int(x)//16)*16); return r(cw),r(ch)
@@ -50,23 +53,32 @@ def swarm_gen(req):
     r = jpost(SWARM+"/API/GenerateText2Image", req)
     if r.get("error"): raise RuntimeError("SwarmUI: "+str(r["error"]))
     return r.get("images", [])
-def swarm_file(view_path):
-    rel = view_path.split("View/",1)[-1] if "View/" in view_path else view_path
-    return SWARM_OUT / rel
-def list_models():
-    """All Stable-Diffusion-subtype model names from SwarmUI (raw, with extension)."""
-    try:
-        s=jpost(SWARM+"/API/GetNewSession",{})["session_id"]
-        r=jpost(SWARM+"/API/ListModels",{"session_id":s,"path":"","depth":2,"subtype":"Stable-Diffusion"})
-        return [f["name"] for f in r.get("files",[])]
-    except Exception:
-        return ["z_image_turbo_bf16.safetensors"]
-def image_models():
-    """Just the text-to-image (first-frame) models, extension stripped (excludes video/audio models)."""
+def swarm_file(view_path, dst):
+    """Save a picture SwarmUI made; dst gets its extension. Over HTTP: SwarmUI answers before the file is on the disk."""
+    dst=dst.with_suffix(Path(view_path).suffix)
+    with urllib.request.urlopen(f"{SWARM}/{urllib.parse.quote(view_path.lstrip('/'))}",timeout=60) as r: dst.write_bytes(r.read())
+    return dst
+def list_models(subtype="Stable-Diffusion"):
+    """{name without extension: family}, as SwarmUI knows them. A LoRA only works with models of its own family."""
+    s=jpost(SWARM+"/API/GetNewSession",{})["session_id"]
+    r=jpost(SWARM+"/API/ListModels",{"session_id":s,"path":"","depth":3,"subtype":subtype})
+    return {f["name"].removesuffix(".safetensors"):f.get("compat_class") for f in r.get("files",[])}
+def loras():
+    """Style add-ons for the user to choose from: [{id, name, words}]."""
+    mine={Path(p).stem for s in MODEL_SETS for _,p,folder,_ in s["files"] if folder=="loras"}; fits=set(list_models().get(m) for m in image_models())
+    known={n:models.known(n,("loras",)) for n,family in list_models("LoRA").items() if n not in mine and family in fits}
+    return [{"id":n,"name":i.get("name") or n,"words":i.get("words") or []} for n,i in known.items()]
+def image_models(lora=""):
+    """Just the text-to-image (first-frame) models (excludes video/audio models); with lora only those it works with."""
     out=[]
-    for m in list_models():
-        if any(x in m.lower() for x in IMG_EXCLUDE): continue
-        out.append(m[:-12] if m.lower().endswith(".safetensors") else m)
+    try: found=list_models(); family=lora and list_models("LoRA").get(lora)
+    except Exception: found={}; family=None
+    for m in found:
+        if lora and found[m]!=family: continue
+        info=models.known(m)
+        if models.kind("checkpoints/"+m,info)!="picture" or info.get("base") not in BASES and any(x in m.lower() for x in IMG_EXCLUDE): continue
+        out.append(m)
+    if lora and not out: raise RuntimeError(f"No installed picture model works with the style add-on “{lora}”. Download one from the same family on the Models page, or choose another add-on.")
     return out or ["z_image_turbo_bf16"]
 
 # ---- ComfyUI (audio graphs) via ComfyBackendDirect ----
@@ -144,9 +156,10 @@ def g_voice(text, lang="en", profile="", like=None):
 
 # ---- ffmpeg helpers ----
 def ff(*args):
-    """Run ffmpeg (overwriting the output); raise with its message when it fails."""
-    r=subprocess.run([FFMPEG,"-nostdin","-y",*map(str,args)],capture_output=True)
-    if r.returncode: raise RuntimeError("ffmpeg: "+r.stderr.decode("utf-8","replace")[-300:])
+    """Run ffmpeg (overwriting the output) and return what it says; raise with its message when it fails."""
+    r=subprocess.run([FFMPEG,"-nostdin","-y",*map(str,args)],capture_output=True); said=r.stderr.decode("utf-8","replace")
+    if r.returncode: raise RuntimeError("ffmpeg: "+said[-300:])
+    return said
 
 def ff_dur(p):
     r=subprocess.run([FFMPEG,"-i",str(p)],capture_output=True)
@@ -198,11 +211,11 @@ def to_input(src, tag):
     """Copy an image into ComfyUI's input folder, return its name there."""
     dst=COMFY_IN/f"film_{tag}_{uuid.uuid4().hex[:6]}{Path(src).suffix}"; shutil.copy(src,dst); return dst.name
 
-def swarm_first_frame(prompt, model, w, h, tag):
+def swarm_first_frame(prompt, model, w, h, tag, lora="", weight=0.8):
     """Generate the first frame with SwarmUI (selected model) -> image in ComfyUI input, return filename."""
-    imgs=swarm_gen({"images":1,"prompt":prompt+", cinematic, highly detailed",**base_params(model,w,h)})
+    imgs=swarm_gen({"images":1,"prompt":prompt+trigger(lora)+", cinematic, highly detailed",**base_params(model,w,h,lora,weight)})
     pics=[x for x in imgs if not x.lower().endswith((".mp4",".webm"))] or imgs
-    return to_input(swarm_file(pics[-1]), tag)
+    return swarm_file(pics[-1], COMFY_IN/f"film_{tag}_{uuid.uuid4().hex[:6]}.png").name
 
 def comfy_i2v(start_name, prompt, frames, w=640, h=640):
     """Wan 2.2 i2v (4-step lightning) + RIFE 32fps. start_name: a png in ComfyUI input."""
@@ -293,7 +306,8 @@ def build_track(items, total_dur, out):
     return out
 
 def master_mix(video, voice, music, sfx, out):
-    """Film audio master: loudnorm narration (-16 LUFS), duck music under narration, amix + limiter. Copies video if no audio."""
+    """Film audio master: loudnorm narration, duck music under it, then bring the whole mix to -14 LUFS, the level of
+    streaming sites, with peaks under -1.5 dB. Copies video if no audio."""
     vdur=ff_dur(video); cmd=["-i",video]; idx={}; n=1
     for key,path in (("voice",voice),("music",music),("sfx",sfx)):
         if path: cmd+=["-i",str(path)]; idx[key]=n; n+=1
@@ -314,10 +328,11 @@ def master_mix(video, voice, music, sfx, out):
         mix.append("[m]")
     if "sfx" in idx:
         fc.append(f"[{idx['sfx']}:a]volume=0.7[s]"); mix.append("[s]")
-    if len(mix)==1:
-        fc.append(f"{mix[0]}alimiter=limit=0.95[a]")
-    else:
-        fc.append("".join(mix)+f"amix=inputs={len(mix)}:duration=longest:normalize=0,alimiter=limit=0.95[a]")
+    fc.append("".join(mix)+f"amix=inputs={len(mix)}:duration=longest:normalize=0"); gain=0
+    if "voice" in idx or "music" in idx:  # effects alone keep their level: a quiet scene stays quiet
+        lufs=float(re.findall(r"I:\s+(\S+) LUFS",ff(*cmd,"-filter_complex",";".join(fc)+",ebur128[a]","-map","[a]","-t",f"{vdur:.3f}","-f","null","-"))[-1])
+        if lufs>-50: gain=max(-12,min(12,-14-lufs))
+    fc[-1]+=f",volume={gain:.2f}dB,alimiter=limit=0.84:level=0,aresample=48000[a]"  # level=0: the limiter would push the peaks back up to 0 dB
     cmd+=["-filter_complex",";".join(fc),"-map","0:v:0","-map","[a]","-c:v","copy","-c:a","aac","-b:a","192k","-t",f"{vdur:.3f}",out]
     ff(*cmd)
     return out

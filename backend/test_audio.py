@@ -1,6 +1,6 @@
 """build_track + master_mix ffmpeg filtregraf'ları için self-check (model gerekmez, sadece ffmpeg).
 pipeline.py'yi import eder (bu makinede ffmpeg/yollar hazır). Çalıştır: python test_audio.py"""
-import sys, os, shutil, subprocess, tempfile
+import sys, os, re, shutil, subprocess, tempfile
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config; config.OUTDIR=Path(tempfile.mkdtemp())  # before pipeline copies it: never the user's films
@@ -35,6 +35,9 @@ def test_audio():
     assert mixed.exists() and 5.5 < server.ff_dur(mixed) <= 6.2, ("mixed dur", server.ff_dur(mixed))
     r=subprocess.run([F,"-i",str(mixed)], capture_output=True, text=True)
     assert "Audio:" in r.stderr, "mixed çıktıda ses akışı yok"
+
+    said=server.ff("-i",mixed,"-af","ebur128=peak=true","-f","null","-"); lufs,peak=(float(re.findall(x,said)[-1]) for x in (r"I:\s+(\S+) LUFS",r"Peak:\s+(\S+) dBFS"))
+    assert abs(lufs+14)<1.5 and peak<-0.9 and "48000 Hz" in said, (lufs,peak)
 
     # Ses yoksa video kopyalanır (sessiz)
     m2=server.master_mix(vid, None, None, None, OUT/"_t_m2.mp4")

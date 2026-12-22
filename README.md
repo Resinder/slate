@@ -21,6 +21,8 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
 - **Film and ad** — a synopsis or brief becomes a storyboard you can edit, then one narrated film with music. Every
   scene is checked against its description, and weak ones are redone. Regenerate one scene, keep every take, undo,
   and continue after a restart.
+- **Models** — find picture models and style add-ons from Civitai and Hugging Face, see what each one is for and whether it
+  fits your graphics card, and download them in the app.
 - **Your own files** — upload pictures, videos, music, a recorded narration or a voice sample. Pictures are animated,
   videos become scenes, music can be reworked by AI, and the narrator can speak with the sampled voice.
 - **Sound effects** — video-conditioned SFX (MMAudio).
@@ -60,8 +62,8 @@ that pulls the right models and nodes is planned.
 
 ```
 backend/    Python: server.py (API), film.py (film projects), pipeline.py (media
-            engine), planner.py, reviewer.py (QC), config.py, tests
-frontend/   index.html, app.js, app.css (no build step)
+            engine), planner.py, reviewer.py (QC), models.py (Models page), config.py, tests
+frontend/   index.html, app.js, models.js, icons.js, app.css (no build step)
 docs/       design docs & roadmap
 ```
 
@@ -100,6 +102,7 @@ See [docs/ROADMAP.md](docs/ROADMAP.md), and [docs/needs-analysis.md](docs/needs-
 
 ## License
 
-Slate's code is MIT, see [LICENSE](LICENSE). The models have their own licences. **OmniVoice (narration) and MMAudio
+Slate's code is MIT, see [LICENSE](LICENSE). The font Instrument Sans is under the SIL Open Font License
+([OFL.txt](frontend/fonts/OFL.txt)). The models have their own licences. **OmniVoice (narration) and MMAudio
 (sound effects) are non-commercial**: leave both off in a film for commercial use. Details are in the
 [needs analysis](docs/needs-analysis.md).

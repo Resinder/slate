@@ -1,0 +1,105 @@
+"""Self-check for models.py. A small local server plays Civitai and Hugging Face: python test_models.py"""
+import hashlib, json, sys, tempfile, threading, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).parent)); import config
+TMP=Path(tempfile.mkdtemp()); config.DATA=TMP/"data"; config.MODELS=TMP/"models"; config.MODELS.mkdir()
+import models as M
+
+def tensors(*names, title=""):
+    head=json.dumps({"__metadata__":{"modelspec.title":title},**{n:{"dtype":"U8","shape":[1],"data_offsets":[i,i+1]} for i,n in enumerate(names)}}).encode()
+    return len(head).to_bytes(8,"little")+head+b"\0"*len(names)
+LORA=tensors("lora_unet_a.lora_down.weight")+b"\0"*3_000_000; SHA=hashlib.sha256(LORA).hexdigest()
+FILES={"lora":LORA,"bad":LORA,"page":b"<html>","pickle":b"\x80\x04"*50}
+def version(id, file, sha=SHA, **more):
+    return {"id":id,"name":"v1","modelId":7,"baseModel":"ZImageTurbo","trainedWords":["grainy film, "],"images":[{"url":"https://x/a.jpg","nsfwLevel":1},{"url":"https://x/b.jpg","nsfwLevel":8}],
+        "files":[{"name":file+".safetensors","type":"Model","sizeKB":len(FILES[file])/1024,"hashes":{"SHA256":sha.upper()},"downloadUrl":f"{M.CIVITAI}/api/download/{file}"}],**more}
+def model(**more): return {"id":7,"name":"Film Grain","type":"LORA","creator":{"username":"ann"},"description":"<p>Old <b>film</b>.</p><script>x()</script>","allowCommercialUse":["Image"],"tags":[],"modelVersions":[version(1,"lora")],**more}
+seen=[]; cut=[True]  # requests as (path, Range, Authorization); cut: break the first download off
+class Site(BaseHTTPRequestHandler):
+    def log_message(self,*a): pass
+    def send(self, body, status=200, **head):
+        self.send_response(status)
+        for k,v in {"Content-Length":len(body),**head}.items(): self.send_header(k.replace("_","-"),str(v))
+        self.end_headers(); return body
+    def do_GET(self):
+        p,_,q=self.path.partition("?"); rng=self.headers.get("Range"); seen.append((p,rng,self.headers.get("Authorization")))
+        if p.startswith("/api/download/"):
+            if p.endswith("page"): return self.wfile.write(self.send(b"<html>",Content_Type="text/html"))
+            return self.send(b"",302,Location=f"http://localhost:{PORT}/store/"+p.rsplit("/",1)[1])
+        if p.startswith("/store/"):
+            b=FILES[p[7:]]; at=int(rng[6:-1]) if rng else 0; b=self.send(b[at:],206 if rng else 200)
+            if p.endswith("lora") and cut[0]: cut[0]=False; b=b[:1_500_000]; self.close_connection=True
+            return self.wfile.write(b)
+        d={"/api/v1/models":{"items":[model(),model(id=8,nsfw=True),model(id=9,tags=["hentai"]),model(id=10,modelVersions=[version(2,"lora",availability="EarlyAccess")])],"metadata":{"nextCursor":"2|x"}},
+           "/api/v1/models/7":model(),"/api/v1/model-versions/1":version(1,"lora"),"/api/v1/model-versions/3":version(3,"bad","0"*64),"/api/v1/model-versions/4":version(4,"page"),
+           "/api/v1/model-versions/5":version(5,"pickle",hashlib.sha256(FILES["pickle"]).hexdigest()),
+           "/api/models/a/b/tree/main":[{"type":"file","path":"split/x.safetensors","size":5,"lfs":{"oid":"s"}},{"type":"file","path":"m-00001-of-00002.safetensors","size":5},{"type":"file","path":"x.ckpt","size":5}]}.get(p)
+        self.wfile.write(self.send(json.dumps(d or {}).encode(),200 if d else 404))
+web=ThreadingHTTPServer(("127.0.0.1",0),Site); PORT=web.server_port; threading.Thread(target=web.serve_forever,daemon=True).start()
+M.CIVITAI=M.HUGGING=f"http://127.0.0.1:{PORT}"; M.SITES={"civitai":M.CIVITAI,"huggingface":M.HUGGING}; M.hardware=lambda: {"gpu":"card","vram":16*M.GB,"ram":32*M.GB}
+
+def get(id, file):
+    M.DOWNLOADS.clear(); M.download("civitai",id,file+".safetensors")
+    for _ in range(300):
+        d=M.downloads()["items"][0]
+        if d["status"] not in ("waiting","running"): return d
+        time.sleep(0.05)
+    raise AssertionError("the download hangs")
+
+def main():
+    # what fits: nothing is hidden, only labelled
+    hw=M.hardware(); assert [M.fit(n*M.GB,hw) for n in (6,14,20,60)]==["fits","fits","slow","large"] and M.fit(1,{"vram":0,"ram":0})=="unknown"
+
+    # search: adult models, early access and explicit pictures are left out; descriptions become text
+    r=M.search("civitai","grain","lora"); c,=r["items"]
+    assert r["next"]=="2|x" and c["about"]=="Old film." and c["images"]==["https://x/a.jpg"] and c["ads"] and c["versions"][0]["files"][0]["fit"]=="fits"
+    assert [f["name"] for f in M.hugging_files("a/b")]==["split/x.safetensors"]
+    try: M.hugging_files("../../etc"); assert False
+    except M.Problem: pass
+    card=M.hugging_card({"id":"a/z-image-turbo-x","cardData":{"license":"cc-by-nc-4.0"},"tags":["lora"]},"---\nx: y\n---\n# T\n\n[A](u) | [B](u)\n\n![p](img/1.png)\n\nThis add-on gives **pictures** the look of old film, with grain and faded colours everywhere.\n")
+    assert card["ads"] is False and card["base"]=="ZImageTurbo" and card["about"].startswith("This add-on gives pictures") and card["images"]==[f"{M.HUGGING}/a/z-image-turbo-x/resolve/main/img/1.png"]
+
+    # the folder comes from the tensors
+    for keys,folder in ((["lora_unet_x.lora_down.weight"],"loras"),(["model.diffusion_model.a","first_stage_model.b"],"checkpoints"),(["model.diffusion_model.a"],"diffusion_models"),
+        (["double_blocks.0"],"diffusion_models"),(["model.layers.0.a"],"text_encoders"),(["encoder.a","decoder.b"],"vae")): assert M.folder_of(keys)==folder,(keys,M.folder_of(keys))
+    assert M.safe_name("..\\..\\a,b:c.safetensors")=="a_b_c.safetensors"
+    try: M.safe_name("run.exe"); assert False
+    except M.Problem: pass
+
+    # a download that breaks off goes on from there, is checked, and lands in the right folder with what is known about it
+    M.set_keys({"civitai":" secret ","other":"x"}); assert M.has_keys()=={"civitai":True,"huggingface":False}
+    M.time.sleep,nap=lambda s: nap(min(s,0.05)),time.sleep
+    d=get(1,"lora"); assert d["status"]=="done",d
+    f=config.MODELS/"loras/lora.safetensors"; assert f.read_bytes()==LORA and M.known("lora",("loras",))["words"]==["grainy film, "]
+    store=[s for s in seen if s[0]=="/store/lora"]; assert len(store)==2 and store[1][1].startswith("bytes=") and all(s[2] is None for s in store),store  # the key stays with its site
+    assert any(s[0]=="/api/download/lora" and s[2]=="Bearer secret" for s in seen)
+    assert get(1,"lora")["file"]!="lora.safetensors" and f.read_bytes()==LORA  # the same name again does not overwrite
+
+    # damaged, not a model, and a login page instead of the file: words for the user and nothing left behind
+    for id,file,word in ((3,"bad","damaged"),(5,"pickle","valid safetensors"),(4,"page","API key")):
+        d=get(id,file); assert d["status"]=="error" and word in d["error"],d
+    assert not list(config.MODELS.rglob("*.part")) and len(list(config.MODELS.rglob("*.safetensors")))==2
+    M.stop(M.downloads()["items"][0]["id"]); assert not M.downloads()["items"]
+
+    # installed: a file copied in by hand is looked up; one that Civitai does not know keeps its own title
+    (config.MODELS/"checkpoints").mkdir(); (config.MODELS/"checkpoints/mine.safetensors").write_bytes(tensors("model.diffusion_model.a","vae.b",title="My model")+b"\0"*2_000_000)
+    for s in config.MODEL_SETS: M.remember("set:"+s["id"],{"name":"","about":"","ads":True})
+    M.installed()
+    for _ in range(100):
+        if not M.scan.now: break
+        nap(0.05)
+    i=M.installed(); mine={x["file"]:x for x in i["items"]}
+    assert mine["mine.safetensors"]["name"]=="My model" and mine["mine.safetensors"]["kind"]=="picture" and mine["lora.safetensors"]["kind"]=="lora" and not i["scanning"]
+    assert all(s["missing"]==s["size"] for s in i["sets"]) and [s["ads"] for s in i["sets"]]==[True,True,True,False]
+    # delete: only what the user added
+    (config.MODELS/"vae").mkdir(); (config.MODELS/"vae/part.safetensors").write_bytes(b"\0"*2_000_000)
+    for path in ("vae/part.safetensors","../models.json","checkpoints/none.safetensors"):
+        try: M.delete(path); assert False,path
+        except M.Problem: pass
+    M.busy=lambda: True
+    try: M.delete("checkpoints/mine.safetensors"); assert False
+    except M.Problem: M.busy=lambda: False
+    M.delete("checkpoints/mine.safetensors"); assert not (config.MODELS/"checkpoints/mine.safetensors").exists() and "checkpoints/mine.safetensors" not in M.stored("models.json")
+    print("ok: fit, search, folders, resumed and refused downloads, keys, lookup")
+main()

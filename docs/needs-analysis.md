@@ -13,18 +13,30 @@ path short and put control behind it, not in front of it.
 Both projects are GPL-3.0. Ideas may be taken from them, code may not: Slate is MIT and may be closed later.
 SwarmUI is MIT, so its code may be reused with its notice.
 
+## Why people use it
+
+To have a finished film or ad without learning an editor or a node graph, without paying per clip and without sending
+the material to someone else. From that follows what matters most, in this order:
+
+1. **It finishes.** A render never freezes the computer, survives a restart and says honestly how long it takes.
+2. **The film tells the story.** The right character in the right scene, and the same face in all of them.
+3. **Everything can be changed.** One scene, one line, one sound, without starting over.
+4. **It may be used.** For an ad, every model needs a licence that allows it.
+5. **It is easy to start.** One installer, no other programs to know about.
+
 ## What each stage needs
 
 | Stage | Covered | Missing |
 |---|---|---|
 | Idea → storyboard | AI writer for films and ads, blank storyboard, edit, reorder, undo | Rewrite one scene with AI (#45), saved styles (#32), a storyboard from uploaded files (#54) |
 | Look | One style text for all scenes, own picture or video per scene, preview pictures | Same face or product in every scene (#31), colour match between scenes (#44), restyling an uploaded video (#53) |
+| Models | Search and download from Civitai and Hugging Face, advice for this computer, style add-ons | Newer video and music models in the pipeline (#46) |
 | Motion | Any length, continuous shots, camera moves, takes | Newer video models (#46), trimming and transitions (#30) |
 | Checking | Score per scene, automatic redo, keep the best take, the picture is checked before it is animated | Check the joins between scenes |
 | Voice | 12 languages, saved voices, the same narrator in every scene, own recording or voice sample | A licence for commercial use (#42), saving a cloned voice for other films (#37) |
 | Music and effects | Music in the film's mood or your own, reworked by AI if wanted, effects from the picture, ducking, loudness | A licence for commercial use for effects (#42), volume controls (#30), lower music under speech in an uploaded video (#55) |
 | Publishing | 16:9, 9:16, 1:1, 21:9, 1080p and 4K | Real AI upscale (#47), subtitles (#35), end card and logo (#36), export for a video editor (#48) |
-| Running it | Survives restarts and failures, clear engine status, stop and continue | Simple install (#1, #2), disk cleanup (#49), automatic tests (#50) |
+| Running it | Survives restarts and failures, clear engine status, stop and continue, time estimate | Simple install (#1, #2), fewer engines (#60), disk cleanup (#49), automatic tests (#50) |
 
 ## The most important findings
 
@@ -60,6 +72,9 @@ non-commercial. How well Qwen Image Edit fits in 16 GB still has to be measured.
 **4. Newer video models deserve a test, not a switch.** LTX-2 files are already installed, and it makes sound together
 with the picture. MiniMax H3 accepts reference pictures and sound, but according to Video Producer's README its
 licence excludes the EU, the UK, the US and South Korea. Compare one fixed storyboard on time, memory and check score.
+
+**5. Two of the three engines can go.** SwarmUI only passes work on to ComfyUI, and of VoiceStudio only the speech model
+is used. ComfyUI is worth keeping. The reasons and the steps are in #60 and in [architecture.md](architecture.md).
 
 ## Not planned
 
