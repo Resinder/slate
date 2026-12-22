@@ -241,7 +241,7 @@ function paintFields(){
     +`<div class="pair">${field("Camera",`<select data-f="motion">${O.cameras.map(c=>opt(c,cap(c),s.motion)).join("")}</select>`)}${field("Seconds",`<input type="number" data-f="seconds" min="2" max="30" value="${s.seconds}">`)}</div>`
     +(F.scenes[0]===s?"":check(`data-f="continues"`,s.continues,"Continue the previous shot","No cut: this scene starts from the last frame of the one before."))
     +field("Music mood",`<input type="text" data-f="music_mood" value="${esc(s.music_mood)}" placeholder="for example: hopeful piano">`);
-  else el.innerHTML={look:()=>field("Look and characters, used in every scene",`<textarea data-g="style" placeholder="Style, main character, world. English works best.">${esc(F.style)}</textarea>`)
+  else el.innerHTML={look:()=>field("Look, used in every scene",`<textarea data-g="style" placeholder="Medium, light, colours. Describe people in the scenes that show them. English works best.">${esc(F.style)}</textarea>`)
     +`<span class="lab">Format</span>${shapes(st.fmt,true)}<div class="field"></div>`
     +(st.fmt==="Custom"?`<div class="pair">${field("Width",`<input type="number" data-s="cw" min="256" max="1920" step="16" value="${st.cw}">`)}${field("Height",`<input type="number" data-s="ch" min="256" max="1920" step="16" value="${st.ch}">`)}</div>`:"")
     +(F.scenes.some(s=>s.takes.length)?`<p class="note small">Another format or look means rendering the scenes again. Your takes are kept if you switch back.</p>`:"")

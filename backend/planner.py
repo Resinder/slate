@@ -1,6 +1,6 @@
-"""Slate planlama beyni: sinopsis -> yapısal sahne planı.
-OpenAI-uyumlu sohbet API'si; backend değiştirilebilir (yerel Ollama varsayılan, Magnitude/Claude için sadece env).
-Sadece stdlib kullanır (ComfyUI gömülü python -I -s altında çalışır)."""
+"""Writes the storyboard: synopsis -> scenes.
+Any OpenAI-compatible chat API works (local Ollama by default, others through SLATE_LLM_*).
+Standard library only, because it runs in ComfyUI's embedded Python."""
 import os, re, json, urllib.request
 
 LLM_BASE  = os.getenv("SLATE_LLM_BASE", "http://127.0.0.1:11434/v1")
@@ -10,6 +10,12 @@ LLM_KEY   = os.getenv("SLATE_LLM_KEY", "")
 # a scene that continues starts from the previous scene's last frame; any other scene gets a first frame of its own
 CONTINUES=('"continues":"true ONLY if this is the same uninterrupted shot as the previous scene (same place, same subject already in view), '
            'false when the place, time, subject or framing changes"')
+
+# The picture model draws whatever the text names, so a character described in the style turns up in every scene, also instead of another one.
+LOOK=('"style":"the visual style only: medium, light, colours, lens, period. Name NO person, animal, object or place here, it is added to every scene",'
+      '"cast":[{"name":"short name as the scenes use it","look":"what this recurring character or product looks like: age, build, hair, clothes, material, colours; under 20 words"}]')
+SCENE=('"visual":"what the camera sees in THIS scene, English, present tense: who is there, one clear action, the place, the time of day. Do NOT repeat the style or the looks, they are added automatically",'
+       '"cast":["names from the cast above that are visible in this scene; whoever is named here must have an entry with a look above"],"motion":"one of: static, dolly in, dolly out, orbit, crane up, slow zoom, handheld"')
 
 def _llm_chat(messages, timeout=300):
     body={"model":LLM_MODEL,"messages":messages,"stream":False,"temperature":0.7}
@@ -29,14 +35,21 @@ def normalize_scene(s):
         "continues":str(s.get("continues","")).lower()=="true"}
 
 def normalize_plan(plan):
-    """Bir plan sözlüğünü doğrula+normalize et (LLM veya UI'dan düzenlenmiş). {style, scenes} veya boşsa None."""
-    out=[s for s in map(normalize_scene, plan.get("scenes") or []) if s["visual"]]
+    """Check and complete what the writer made: {title, style, scenes}, or None when there is no scene in it.
+    The look of a cast member goes into the scenes that show it, so it is the same everywhere and can be edited there."""
+    looks={str(c.get("name","")).strip().lower():str(c.get("look","")).strip(" .") for c in plan.get("cast") or [] if isinstance(c,dict)}; out=[]
+    for raw in plan.get("scenes") or []:
+        s=normalize_scene(raw)
+        if not s["visual"]: continue
+        for name in dict.fromkeys(str(n).strip() for n in raw.get("cast") or []):
+            if looks.get(name.lower()): s["visual"]=f"{s['visual'].rstrip(' .')}. {name[:1].upper()+name[1:]}: {looks[name.lower()]}"
+        out.append(s)
     if not out: return None
     out[0]["continues"]=False
     return {"title":str(plan.get("title","")).strip()[:80], "style":str(plan.get("style","")).strip(), "scenes":out}
 
 def _parse_plan(content):
-    """LLM metninden planı çıkar+normalize et (markdown fence/çevre metne dayanıklı)."""
+    """The plan in the model's answer, also when there is other text or a code fence around it."""
     return normalize_plan(json.loads(re.search(r'\{.*\}', content, re.S).group(0)))
 
 def _plan(sysmsg, usr):
@@ -46,15 +59,14 @@ def _plan(sysmsg, usr):
 
 def plan_film(synopsis, n_scenes, lang="English"):
     """Synopsis -> {style, scenes:[{visual,motion,seconds,narration,music_mood}]}. None if the LLM is unreachable.
-    style = one visual style + recurring main character/world, kept identical across scenes (prepended to every scene prompt).
+    style = the visual style, put in front of every scene's prompt. Characters are described in the scenes that show them.
     lang = language for the narration lines (visual prompts stay English for the image/video model)."""
     sysmsg="You are a film director. Output ONLY valid JSON, no prose, no markdown fences."
     usr=(f"Synopsis: {synopsis}\nBreak into exactly {n_scenes} scenes. "
-         "First define ONE consistent visual STYLE plus the recurring main CHARACTER/world description that must stay identical across every scene. "
-         'Return a JSON object: {"title":"short film title, 2-5 words","style":"consistent visual style + main character/world description, English, reused in all scenes",'
-         '"scenes":[{"visual":"English cinematic video prompt for THIS scene only (do NOT repeat the style text, it is added automatically)",'
-         '"motion":"one of: static, dolly in, dolly out, orbit, crane up, slow zoom, handheld",'
-         f'"seconds":5,"narration":"narration line for this scene in {lang}","music_mood":"short English music style/mood",{CONTINUES}}}]}}')
+         "First define ONE visual style and the CAST: one entry for EACH character, creature or important object that appears in more than one scene, not only the hero. "
+         f'Return a JSON object: {{"title":"short film title, 2-5 words",{LOOK},'
+         f'"scenes":[{{{SCENE},'
+         f'"seconds":5,"narration":"narration line for this scene in {lang}, 8-14 words, telling the story instead of describing the picture, never repeating an earlier line","music_mood":"short English music style/mood",{CONTINUES}}}]}}')
     return _plan(sysmsg, usr)
 
 def pick_model(hint, candidates):
@@ -78,9 +90,8 @@ def plan_ad(brief, n_scenes, lang="English", cta=""):
     usr=(f"Product / brief: {brief}\nCreate a punchy {n_scenes}-scene commercial. "
          f"Scene 1 must be a strong hook; the final scene delivers the call to action.{cta_txt} "
          "Keep it energetic and product-focused, short beats. "
-         "First define ONE consistent visual STYLE plus the product/brand look that stays identical across every scene. "
-         'Return a JSON object: {"title":"short ad title, 2-5 words","style":"consistent visual style + product/brand look, English, reused in all scenes",'
-         '"scenes":[{"visual":"English cinematic ad-shot prompt for THIS scene only (do NOT repeat the style text)",'
-         '"motion":"one of: static, dolly in, dolly out, orbit, crane up, slow zoom, handheld",'
-         f'"seconds":3,"narration":"short punchy voiceover for this scene in {lang}","music_mood":"short English music style/mood",{CONTINUES}}}]}}')
+         "First define ONE visual style and the CAST: the product, and every person who appears in more than one scene. "
+         f'Return a JSON object: {{"title":"short ad title, 2-5 words",{LOOK},'
+         f'"scenes":[{{{SCENE},'
+         f'"seconds":3,"narration":"punchy voiceover for this scene in {lang}, 4-9 words, never repeating an earlier line","music_mood":"short English music style/mood",{CONTINUES}}}]}}')
     return _plan(sysmsg, usr)

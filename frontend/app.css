@@ -147,6 +147,7 @@ main:has(.page){overflow:clip auto;z-index:0;position:relative}
 .tracks{flex:1;display:flex;flex-direction:column;gap:6px;min-width:max-content} .lane{display:flex;gap:6px}
 .col{position:relative;display:flex;flex-direction:column;gap:6px} .col.on .shot::after{content:"";position:absolute;top:0;bottom:0;left:calc(var(--at,0)*100%);width:2px;background:var(--chalk);box-shadow:0 0 8px #000}
 .say,.score{height:26px;border-radius:7px;background:var(--s2);color:var(--dust);font-size:12px;line-height:26px;padding:0 9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+.say{width:0;min-width:100%} /* a long line must not make its scene wider */
 .say:empty{background:none;border:1px dashed var(--line)}
 .say.on{background:color-mix(in srgb,var(--ok) 17%,var(--s2));color:#cfeed6}
 .score{width:100%;min-height:0;border:0;display:flex;align-items:center;justify-content:flex-start;gap:8px;background:color-mix(in srgb,var(--yellow) 14%,var(--s2));color:#f1dfae;font-weight:400} .score.off{background:none;border:1px dashed var(--line);color:var(--dust)} .score .i{width:14px;height:14px}
