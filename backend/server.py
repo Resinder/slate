@@ -73,7 +73,7 @@ def run_job(j, jid, p):
     elif p["kind"]=="image":
         j["step"]=f"Drawing with {p['imgmodel']}"
         imgs=P.swarm_gen({"images":1,"prompt":p["topic"]+P.trigger(p["lora"]),**P.base_params(p["imgmodel"],p["w"],p["h"],p["lora"]),**(P.redraw_params(src,p["w"],p["h"],p["change"]) if src else {})})
-        pic=P.swarm_file(imgs[-1]); dst=OUTDIR/f"{jid}{pic.suffix}"; shutil.copy(pic,dst)
+        dst=P.swarm_file(imgs[-1],OUTDIR/f"{jid}.png")
     else:
         w,h=p["w"],p["h"]; frames=int(p["seconds"]*16)+1; m=MOTIONS.get(p["motion"],""); bp=p["topic"]+(f", {m}" if m else "")
         voice=sfx=music=None; tmp=[]; clip=src and P.probe(src)[0]=="video"
@@ -272,6 +272,8 @@ def models_download(site:str=Body(...), id:str|int=Body(...), file:str=Body(""))
 def models_stop(did:str): M.stop(did); return M.downloads()
 @app.post("/models/again/{did}")
 def models_again(did:str): M.again(did); return M.downloads()
+@app.post("/models/delete")
+def models_delete(path:str=Body(...,embed=True)): ask_site(M.delete,path); refresh(); return M.installed()
 @app.post("/models/keys")
 def models_keys(keys:dict=Body(...)): M.set_keys(keys); return M.has_keys()
 

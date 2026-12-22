@@ -207,6 +207,15 @@ def installed():
     start_scan(have,mine)
     return {"hardware":{**hw,"free":shutil.disk_usage(MODELS).free if MODELS.is_dir() else 0},"sets":sets,"items":items,"scanning":scan.now,"keys":has_keys(),"folder":str(MODELS)}
 
+def delete(path):
+    """Delete a model the user added. Not Slate's own models, and not parts: other models may need those."""
+    item=next((i for i in installed()["items"] if i["path"]==path),None)
+    if not item or item["mine"] or item["kind"]=="part": raise Problem("Slate cannot delete this file.")
+    if busy(): raise Problem("A render is running and may need this model. Try again when it is finished.")
+    try: (MODELS/path).unlink()
+    except OSError: raise Problem("The file is in use. Close the engines, then try again.")
+    with lock: d=stored("models.json"); d.pop(path,None); store("models.json",d)
+
 def hashes(path):
     """SHA256 of the file, and of its tensors only: SwarmUI writes a title into files, which changes the first one."""
     whole,data=hashlib.sha256(),hashlib.sha256()

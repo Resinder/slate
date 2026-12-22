@@ -41,11 +41,12 @@ const shelf=(title,note,tiles)=>`<div class="shelf"><h2>${title}</h2><span class
 
 function paintMine(){
   if(!I) return put($("#mbody"),`<p class="dust" style="margin-top:22px">Looking at your model folder…</p>`);
-  const rows=k=>I.items.map((i,n)=>[i,n]).filter(([i])=>i.kind===k&&!i.mine), own=(k,title,note)=>{const r=rows(k); return r.length?shelf(title,note,r.map(([i,n])=>tile(i,"mine",n,[i.base,gb(i.size)].filter(Boolean).map(esc).join(", "))).join("")):"";};
+  const rows=k=>I.items.map((i,n)=>[i,n]).filter(([i])=>i.kind===k&&!i.mine), has=bases(), works=i=>!i.base||has.has(i.base), own=(k,title,note,only=()=>true)=>{const r=rows(k).filter(([i])=>only(i)); return r.length?shelf(title,note,r.map(([i,n])=>tile(i,"mine",n,[i.base,gb(i.size)].filter(Boolean).map(esc).join(", "))).join("")):"";};
   const parts=rows("part"), left=s=>loads.some(d=>(d.status==="waiting"||d.status==="running")&&s.files.some(f=>f.file===d.file));
   put($("#mbody"),(I.scanning?`<p class="note small" style="margin:18px 0 0">Asking Civitai and Hugging Face what your models are: ${esc(I.scanning)}</p>`:"")
     +`<div class="chain">${I.sets.map((s,n)=>`<article class="tile"><button class="open" data-act="model" data-from="set" data-n="${n}">${icon(KIND[s.id])}<h3>${esc(s.name)}</h3><p class="dust small">${esc(s.job)}</p>${s.missing?"":tags(s)}</button>${s.missing?`<div class="btnrow"><button class="primary" data-act="getset" data-id="${s.id}"${left(s)?" disabled":""}>${left(s)?"Downloading…":"Download "+gb(s.missing)}</button></div>`:""}</article>`).join("")}</div>`
-    +own("picture","Your picture models","Choose one in a film's settings, or let Auto decide")+own("lora","Your style add-ons","Choose one in a film's settings")
+    +own("picture","Your picture models","Choose one in a film's settings, or let Auto decide")+own("lora","Your style add-ons","Choose one in a film's settings",works)
+    +own("lora","Add-ons without a model","None of your picture models works with these",i=>!works(i))
     +own("video","Other video models","Slate does not use these yet")+own("music","Other music models","Slate does not use these yet")
     +(parts.length?`<details style="margin-top:42px"><summary>${parts.length} other file${parts.length===1?"":"s"}, for example text encoders and VAEs</summary><table class="parts">${parts.map(([i])=>`<tr><td>${esc(i.path)}</td><td>${gb(i.size)}</td></tr>`).join("")}</table></details>`:"")
     +`<p class="dust small" style="margin-top:26px">You can also copy model files into ${esc(I.folder)} yourself. <button class="quiet" data-act="rescan">Look for new files</button></p>`);
@@ -94,7 +95,7 @@ function paintModel(){
       :(c.versions?.length>1?field("Version",`<select data-z="version">${c.versions.map((x,n)=>opt(n,x.name+(x.base&&x.base!==c.versions[0].base?` (${x.base})`:""),card.v)).join("")}</select>`):"")
       +(card.error?`<p class="err">${esc(card.error)}</p>`:!files?`<p class="dust">Asking which files there are…</p>`:files.length?files.map((f,n)=>{const s=state(f); return `<div class="file"><div><b>${esc(f.name)}</b><div class="tags">${`<span class="dust">${gb(f.size)}${f.note?", "+esc(f.note):""}</span>`}${FIT[f.fit]?`<span class="${FIT[f.fit][0]}" title="${FITNOTE[f.fit]||""}">${FIT[f.fit][1]}</span>`:""}</div></div><button data-act="get" data-n="${n}"${s?" disabled":f.fit==="fits"&&n===files.findIndex(x=>x.fit==="fits")?` class="primary"`:""}>${s||"Download"}</button></div>`;}).join("")
         :`<p class="dust">There is no single file here that Slate can use.</p>`))
-    +`<form method="dialog" class="end">${c.url?`<a class="btn" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">Open on ${c.site==="civitai"?"Civitai":"Hugging Face"}</a>`:""}${set&&c.missing?`<button type="button" class="primary" data-act="getset" data-id="${c.id}">Download ${gb(c.missing)}</button>`:""}<button>Close</button></form>`;
+    +`<form method="dialog" class="end">${own?`<button type="button" class="quiet" data-act="delmodel" data-path="${esc(c.path)}" data-title="${esc(c.name||c.file)}" data-size="${gb(c.size)}">Delete</button>`:""}${c.url?`<a class="btn" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">Open on ${c.site==="civitai"?"Civitai":"Hugging Face"}</a>`:""}${set&&c.missing?`<button type="button" class="primary" data-act="getset" data-id="${c.id}">Download ${gb(c.missing)}</button>`:""}<button>Close</button></form>`;
 }
 async function openModel(from,n){
   const me=card={c:{mine:I?.items,set:I?.sets,found:Z.items}[from][n],own:from==="mine",set:from==="set",v:0};
@@ -149,6 +150,8 @@ Object.assign(acts,{
   get:b=>{const {c,v,files}=card, n=+b.dataset.n; b.disabled=true; queue(c.versions?{site:"civitai",id:c.versions[v].id,file:c.versions[v].files[n].name}:{site:"huggingface",id:c.id,file:files[n].name});},
   getset:b=>{b.disabled=true; queue({site:"set",id:b.dataset.id,file:""});},
   unload:b=>api("/models/stop/"+b.dataset.id,{}).then(got,oops), again:b=>api("/models/again/"+b.dataset.id,{}).then(got,oops),
+  delmodel:async b=>{const {path,title,size}=b.dataset; $("#dialog").close(); if(!await ask("Delete this model?",`“${title}” will be deleted from your disk. That frees ${size}.`,"Delete")) return;
+    try{I=await api("/models/delete",{path}); toast(`${title} is deleted.`); if(page==="models"&&Z.tab==="mine") paintMine(); M=await api("/models");}catch(e){oops(e);}},
   rescan:async b=>{b.disabled=true; try{const r=await api("/refresh",{}); if(!r.ok) throw new Error("SwarmUI does not answer, so it does not know about new files yet."); M=await api("/models");}catch(e){oops(e);} await loadMine(); b.disabled=false;},
   nokeys:()=>sendKeys({civitai:"",huggingface:""},"The saved keys are deleted."),
 });

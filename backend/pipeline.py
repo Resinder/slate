@@ -1,7 +1,7 @@
 """Slate Studio — media engine: SwarmUI/ComfyUI calls, generators (music/SFX/voice),
 ffmpeg helpers, and the chunked frame-chained render. Pure orchestration; no HTTP layer.
 Transport lives in server.py, planning in planner.py, verification in reviewer.py."""
-import base64, json, re, uuid, time, random, shutil, subprocess, threading, urllib.request, urllib.error
+import base64, json, re, uuid, time, random, shutil, subprocess, threading, urllib.request, urllib.error, urllib.parse
 from pathlib import Path
 from config import *
 import models
@@ -53,9 +53,11 @@ def swarm_gen(req):
     r = jpost(SWARM+"/API/GenerateText2Image", req)
     if r.get("error"): raise RuntimeError("SwarmUI: "+str(r["error"]))
     return r.get("images", [])
-def swarm_file(view_path):
-    rel = view_path.split("View/",1)[-1] if "View/" in view_path else view_path
-    return SWARM_OUT / rel
+def swarm_file(view_path, dst):
+    """Save a picture SwarmUI made; dst gets its extension. Over HTTP: SwarmUI answers before the file is on the disk."""
+    dst=dst.with_suffix(Path(view_path).suffix)
+    with urllib.request.urlopen(f"{SWARM}/{urllib.parse.quote(view_path.lstrip('/'))}",timeout=60) as r: dst.write_bytes(r.read())
+    return dst
 def list_models(subtype="Stable-Diffusion"):
     """{name without extension: family}, as SwarmUI knows them. A LoRA only works with models of its own family."""
     s=jpost(SWARM+"/API/GetNewSession",{})["session_id"]
@@ -212,7 +214,7 @@ def swarm_first_frame(prompt, model, w, h, tag, lora="", weight=0.8):
     """Generate the first frame with SwarmUI (selected model) -> image in ComfyUI input, return filename."""
     imgs=swarm_gen({"images":1,"prompt":prompt+trigger(lora)+", cinematic, highly detailed",**base_params(model,w,h,lora,weight)})
     pics=[x for x in imgs if not x.lower().endswith((".mp4",".webm"))] or imgs
-    return to_input(swarm_file(pics[-1]), tag)
+    return swarm_file(pics[-1], COMFY_IN/f"film_{tag}_{uuid.uuid4().hex[:6]}.png").name
 
 def comfy_i2v(start_name, prompt, frames, w=640, h=640):
     """Wan 2.2 i2v (4-step lightning) + RIFE 32fps. start_name: a png in ComfyUI input."""

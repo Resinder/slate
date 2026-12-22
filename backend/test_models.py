@@ -92,5 +92,14 @@ def main():
     i=M.installed(); mine={x["file"]:x for x in i["items"]}
     assert mine["mine.safetensors"]["name"]=="My model" and mine["mine.safetensors"]["kind"]=="picture" and mine["lora.safetensors"]["kind"]=="lora" and not i["scanning"]
     assert all(s["missing"]==s["size"] for s in i["sets"]) and [s["ads"] for s in i["sets"]]==[True,True,True,False]
+    # delete: only what the user added
+    (config.MODELS/"vae").mkdir(); (config.MODELS/"vae/part.safetensors").write_bytes(b"\0"*2_000_000)
+    for path in ("vae/part.safetensors","../models.json","checkpoints/none.safetensors"):
+        try: M.delete(path); assert False,path
+        except M.Problem: pass
+    M.busy=lambda: True
+    try: M.delete("checkpoints/mine.safetensors"); assert False
+    except M.Problem: M.busy=lambda: False
+    M.delete("checkpoints/mine.safetensors"); assert not (config.MODELS/"checkpoints/mine.safetensors").exists() and "checkpoints/mine.safetensors" not in M.stored("models.json")
     print("ok: fit, search, folders, resumed and refused downloads, keys, lookup")
 main()

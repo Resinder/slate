@@ -9,7 +9,6 @@ COMFY = SWARM + "/ComfyBackendDirect"   # ComfyUI managed by SwarmUI (audio grap
 VOICE = "http://127.0.0.1:3900"         # VoiceStudio TTS
 
 # --- paths ---
-SWARM_OUT = Path(r"D:/AI-Studio/SwarmUI/Output")
 COMFY_OUT = Path(r"D:/AI-Studio/ComfyUI/ComfyUI_windows_portable/ComfyUI/output")
 COMFY_IN  = Path(r"D:/AI-Studio/ComfyUI/ComfyUI_windows_portable/ComfyUI/input")
 HERE       = Path(__file__).parent              # backend/

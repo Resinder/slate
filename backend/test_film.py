@@ -173,7 +173,7 @@ def test_uploads():
     CALLS.clear(); out=quick(video,kind="video"); assert not CALLS and 2.9<P.ff_dur(OUT/out)<3.1 and loud(out,0,3)>-30, (out,CALLS)
     out=quick(photo,kind="video",seconds=1); assert "image" not in CALLS and len(clips())==1 and out.endswith(".mp4"), (out,CALLS)
     MUSIC.clear(); quick(rec,kind="music",musicseconds=8,change=0.3); assert MUSIC==[(8,0.3)], MUSIC
-    sent=[]; P.base_params=lambda *a: {}; P.swarm_gen=lambda p: sent.append(p) or ["x"]; P.swarm_file=lambda x: TMP/"own.jpg"
+    sent=[]; P.base_params=lambda *a: {}; P.swarm_gen=lambda p: sent.append(p) or ["x"]; P.swarm_file=lambda x,dst: shutil.copy(TMP/"own.jpg",dst.with_suffix(".jpg"))
     assert quick(photo,kind="image",change=0.7).endswith(".jpg") and sent[0]["initimagecreativity"]==0.7 and sent[0]["initimage"].startswith("data:image/png;base64,iVBOR"), sent[0].keys()
     quick(video,400,kind="image"); quick(b"nothing",400,kind="video"); quick(photo,400,kind="music"); assert not list(OUT.glob("*_upload")), list(OUT.glob("*_upload"))
 
