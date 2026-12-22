@@ -7,8 +7,18 @@ from config import *
 from pipeline import *
 from fastapi import FastAPI, Form
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 
 app = FastAPI(); JOBS = {}; STATE = {}  # STATE[fid]: render context kept after a film, for per-scene regenerate
+
+@app.middleware("http")
+async def same_origin_only(request, call_next):
+    # any web page can POST a form to 127.0.0.1; only our own page may start renders or updates
+    origin=request.headers.get("origin")
+    if request.method!="GET" and origin and origin.split("://",1)[-1]!=request.headers.get("host"):
+        return JSONResponse({"error":"cross-site request refused"},status_code=403)
+    return await call_next(request)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1","localhost"])  # blocks DNS rebinding
 
 def finalize(fid, clips, narr_wavs, synopsis, music_prompt, do_music, do_sfx, upscale):
     """Stitch scene clips + (narration/music/sfx) -> mastered final. Reused by initial render and regenerate."""
@@ -101,7 +111,8 @@ def status(jid:str): return JSONResponse(JOBS.get(jid,{"status":"unknown"}))
 
 @app.get("/outputs/{name}")
 def out(name:str):
-    f=OUTDIR/name; return FileResponse(f) if f.exists() else JSONResponse({"error":"not found"},status_code=404)
+    f=(OUTDIR/name).resolve()  # "..\x" escapes the folder on Windows
+    return FileResponse(f) if f.parent==OUTDIR.resolve() and f.is_file() else JSONResponse({"error":"not found"},status_code=404)
 
 @app.get("/gallery")
 def gallery():
