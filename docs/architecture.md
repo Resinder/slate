@@ -35,6 +35,8 @@ memory.
   - `stills`: preview pictures only
   - `take`, `animate`, `image`: one scene with a new picture, with the same picture, or only a new picture
   - `rest`: one scene and those that continue its shot
+- **Checking**: a new start picture is checked and redrawn before it is animated, then the clip is checked. A picture
+  the user has already seen (previewed or uploaded) is never replaced.
 - **Continuous shots**: a take records which clip it follows. When that clip is replaced, the join is *broken* and the
   UI offers a repair.
 - **Narration**: recorded once per text, language and voice. If no voice is chosen, later scenes copy the voice of the

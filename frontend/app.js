@@ -228,7 +228,7 @@ function paintFields(){
       +(!F.song||st.remix?field("Music style",`<input type="text" data-s="musicstyle" value="${esc(st.musicstyle)}" placeholder="From the scenes' moods">`):""):"")
     +check(`data-s="sfx"`,st.sfx,"Sound effects","Made to match each scene's picture.")
     +`<h3>Quality</h3>`+check(`data-s="qc_check"`,st.qc_check,"Check every scene","Compares the picture with your description and scores it.")
-    +(st.qc_check?check(`data-s="autofix"`,st.autofix,"Redo weak scenes by itself","Each try costs one more render. The best take is kept."):"")
+    +(st.qc_check?check(`data-s="autofix"`,st.autofix,"Redo weak scenes by itself","A weak picture is redrawn before it is animated, a weak take is rendered again. The best one is kept."):"")
     +(st.qc_check&&st.autofix?`<div class="pair">${field("Redo below (0-100)",`<input type="number" data-s="qc_threshold" min="0" max="100" value="${st.qc_threshold}">`)}${field("Tries per scene",`<input type="number" data-s="qc_retries" min="1" max="3" value="${st.qc_retries}">`)}</div>`:"")
     +`<h3>Story</h3>`+field(F.mode==="ad"?"Brief":"Synopsis",`<textarea data-g="synopsis">${esc(F.synopsis)}</textarea>`);
 }

@@ -236,9 +236,25 @@ def narration(j, ctx, s):
         n=s["narr"]={"key":key,"wav":wav.name,"sec":P.ff_dur(wav)}; save(ctx)
     return OUTDIR/n["wav"], n["sec"]
 
-def still(j, ctx, s):
-    """The scene's start image: the user's own, the one already made, or a new one."""
+def still(j, ctx, s, vet=False):
+    """The scene's start image: the user's own, the one already made, or a new one.
+    vet: check a new one and redraw it while it is weak, because drawing takes seconds and animating takes minutes."""
     if s["image"] and (OUTDIR/s["image"]).is_file(): return s["image"]
+    st=ctx["settings"]; made=[draw(j,ctx,s)]; img=made[0]
+    if vet and st["qc_check"] and st["autofix"] and s["visual"]:
+        def look(name):
+            P.check_stop(); j["step"]="Checking the picture before animating it"
+            return reviewer.verify_scene(str(OUTDIR/name), s["visual"], s["narration"])
+        def again(n): made.append(draw(j,ctx,s)); return made[-1], look(made[-1])
+        q=look(img)
+        if q: img=reviewer.improve(q, st["qc_threshold"], st["qc_retries"], again)[0] or img
+    for name in made:
+        if name!=img: (OUTDIR/name).unlink(missing_ok=True)
+    s["image"]=img; s["own"]=False; save(ctx)
+    return img
+
+def draw(j, ctx, s):
+    """Draw a new start image for the scene; returns its file name."""
     st=ctx["settings"]; mdl=st["imgmodel"]
     if mdl=="auto":
         if not ctx.get("auto_model"):
@@ -247,7 +263,6 @@ def still(j, ctx, s):
     j["step"]="Drawing the first image"
     src=COMFY_IN/_retry(lambda: P.swarm_first_frame(prompt(ctx,s), mdl, *frame_size(ctx), f"{ctx['fid']}{s['id']}"))
     img=OUTDIR/f"{ctx['fid']}_{s['id']}_{uuid.uuid4().hex[:6]}{src.suffix}"; shutil.copy(src,img)
-    s["image"]=img.name; s["own"]=False; save(ctx)
     return img.name
 
 def image_changed(s):
@@ -264,7 +279,7 @@ def new_take(j, ctx, i, chain=True):
     frames=max(s["seconds"]*16+1, int((wsec+0.5)*16)+2)  # the picture must cover the narration
     if chain and s["continues"] and prev_clip(ctx,i):
         follows=prev_clip(ctx,i); start=P.last_frame_to_input(OUTDIR/follows, name)
-    else: image=still(j,ctx,s); start=P.to_input(OUTDIR/image, name)
+    else: image=still(j,ctx,s,vet=True); start=P.to_input(OUTDIR/image, name)
     t0=time.time(); step=lambda part: j.__setitem__("step","Animating"+(f", {part}" if part else ""))
     clip=_retry(lambda: P.render_one_scene(prompt(ctx,s), frames, start, w, h, name, step))
     RATE=(time.time()-t0)/(frames*w*h/1e6); sec=P.ff_dur(clip); thumb=P.frame_at(clip, sec/2, OUTDIR/f"{name}.jpg")

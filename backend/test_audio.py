@@ -1,7 +1,9 @@
 """build_track + master_mix ffmpeg filtregraf'ları için self-check (model gerekmez, sadece ffmpeg).
 pipeline.py'yi import eder (bu makinede ffmpeg/yollar hazır). Çalıştır: python test_audio.py"""
-import sys, os, subprocess
+import sys, os, shutil, subprocess, tempfile
+from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import config; config.OUTDIR=Path(tempfile.mkdtemp())  # before pipeline copies it: never the user's films
 import pipeline as server
 F, OUT = server.FFMPEG, server.OUTDIR
 
@@ -71,4 +73,4 @@ def test_probe():
     f.write_text("hello"); assert server.probe(f)==(None,False); f.unlink(); jpg.unlink()
 
 if __name__=="__main__":
-    test_audio()
+    test_audio(); shutil.rmtree(OUT,ignore_errors=True)
