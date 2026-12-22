@@ -150,7 +150,8 @@ Object.assign(acts,{
   get:b=>{const {c,v,files}=card, n=+b.dataset.n; b.disabled=true; queue(c.versions?{site:"civitai",id:c.versions[v].id,file:c.versions[v].files[n].name}:{site:"huggingface",id:c.id,file:files[n].name});},
   getset:b=>{b.disabled=true; queue({site:"set",id:b.dataset.id,file:""});},
   unload:b=>api("/models/stop/"+b.dataset.id,{}).then(got,oops), again:b=>api("/models/again/"+b.dataset.id,{}).then(got,oops),
-  delmodel:async b=>{const {path,title,size}=b.dataset; $("#dialog").close(); if(!await ask("Delete this model?",`“${title}” will be deleted from your disk. That frees ${size}.`,"Delete")) return;
+  delmodel:async b=>{const {path,title,size}=b.dataset; await new Promise(ok=>{const d=$("#dialog"); d.onclose=()=>{card=null; ok();}; d.close();});  // its close event comes late and would answer the question
+    if(!await ask("Delete this model?",`“${title}” will be deleted from your disk. That frees ${size}.`,"Delete")) return;
     try{I=await api("/models/delete",{path}); toast(`${title} is deleted.`); if(page==="models"&&Z.tab==="mine") paintMine(); M=await api("/models");}catch(e){oops(e);}},
   rescan:async b=>{b.disabled=true; try{const r=await api("/refresh",{}); if(!r.ok) throw new Error("SwarmUI does not answer, so it does not know about new files yet."); M=await api("/models");}catch(e){oops(e);} await loadMine(); b.disabled=false;},
   nokeys:()=>sendKeys({civitai:"",huggingface:""},"The saved keys are deleted."),

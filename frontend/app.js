@@ -298,8 +298,9 @@ function poll(){
   const id=F.fid;
   pollTimer=setTimeout(async()=>{
     try{const v=await api("/film/"+id); if(page!=="film"||F.fid!==id) return;
-      F=v; paint();
+      const was=F.job; F=v; paint();
       if(!busy()){
+        goal||=was?.what||""; stopping||=was?.step==="Stopping";  // started or stopped in another window, or before a reload
         if(goal==="film"&&!v.error&&!stopping){board=false; paint();}
         paintFields(); $("#info [aria-pressed=true]")?.scrollIntoView({block:"nearest",inline:"nearest"});
         const jump=F.scenes.findIndex(s=>s.broken)+1, done=goal==="image"||goal==="stills"?"The pictures are ready.":goal==="film"||!goal?"Your film is ready.":F.file?"The new take is in the film.":"The new take is ready.";
