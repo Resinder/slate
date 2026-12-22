@@ -156,9 +156,10 @@ def g_voice(text, lang="en", profile="", like=None):
 
 # ---- ffmpeg helpers ----
 def ff(*args):
-    """Run ffmpeg (overwriting the output); raise with its message when it fails."""
-    r=subprocess.run([FFMPEG,"-nostdin","-y",*map(str,args)],capture_output=True)
-    if r.returncode: raise RuntimeError("ffmpeg: "+r.stderr.decode("utf-8","replace")[-300:])
+    """Run ffmpeg (overwriting the output) and return what it says; raise with its message when it fails."""
+    r=subprocess.run([FFMPEG,"-nostdin","-y",*map(str,args)],capture_output=True); said=r.stderr.decode("utf-8","replace")
+    if r.returncode: raise RuntimeError("ffmpeg: "+said[-300:])
+    return said
 
 def ff_dur(p):
     r=subprocess.run([FFMPEG,"-i",str(p)],capture_output=True)
@@ -305,7 +306,8 @@ def build_track(items, total_dur, out):
     return out
 
 def master_mix(video, voice, music, sfx, out):
-    """Film audio master: loudnorm narration (-16 LUFS), duck music under narration, amix + limiter. Copies video if no audio."""
+    """Film audio master: loudnorm narration, duck music under it, then bring the whole mix to -14 LUFS, the level of
+    streaming sites, with peaks under -1.5 dB. Copies video if no audio."""
     vdur=ff_dur(video); cmd=["-i",video]; idx={}; n=1
     for key,path in (("voice",voice),("music",music),("sfx",sfx)):
         if path: cmd+=["-i",str(path)]; idx[key]=n; n+=1
@@ -326,10 +328,11 @@ def master_mix(video, voice, music, sfx, out):
         mix.append("[m]")
     if "sfx" in idx:
         fc.append(f"[{idx['sfx']}:a]volume=0.7[s]"); mix.append("[s]")
-    if len(mix)==1:
-        fc.append(f"{mix[0]}alimiter=limit=0.95[a]")
-    else:
-        fc.append("".join(mix)+f"amix=inputs={len(mix)}:duration=longest:normalize=0,alimiter=limit=0.95[a]")
+    fc.append("".join(mix)+f"amix=inputs={len(mix)}:duration=longest:normalize=0"); gain=0
+    if "voice" in idx or "music" in idx:  # effects alone keep their level: a quiet scene stays quiet
+        lufs=float(re.findall(r"I:\s+(\S+) LUFS",ff(*cmd,"-filter_complex",";".join(fc)+",ebur128[a]","-map","[a]","-t",f"{vdur:.3f}","-f","null","-"))[-1])
+        if lufs>-50: gain=max(-12,min(12,-14-lufs))
+    fc[-1]+=f",volume={gain:.2f}dB,alimiter=limit=0.84:level=0,aresample=48000[a]"  # level=0: the limiter would push the peaks back up to 0 dB
     cmd+=["-filter_complex",";".join(fc),"-map","0:v:0","-map","[a]","-c:v","copy","-c:a","aac","-b:a","192k","-t",f"{vdur:.3f}",out]
     ff(*cmd)
     return out
