@@ -19,6 +19,7 @@ def fake_engines():
     def tone(kind,sec):
         CALLS.append(kind); f=OUT/f"voice_{next(n)}.wav" if kind=="voice" else TMP/f"{kind}{next(n)}.wav"
         P.ff("-f","lavfi","-i",f"sine=frequency={300+next(n)}:duration={sec}",f); return f
+    P.release=lambda engine: None; reviewer.unload=lambda: None  # the real engines may be running
     P.swarm_first_frame=image; P.comfy_i2v=clip; P.image_models=lambda:["m"]
     P.g_voice=lambda text,lang="en",profile="",like=None: LIKE.append(like and (like[1] or like[0].name)) or tone("voice",len(text)/15)
     P.g_music=lambda tags,sec,song=None,change=None: MUSIC.append((song and round(P.ff_dur(song)),change)) or tone("music",sec); P.g_sfx=lambda v,p,sec: tone("sfx",sec)

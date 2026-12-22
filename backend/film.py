@@ -236,29 +236,44 @@ def narration(j, ctx, s):
         n=s["narr"]={"key":key,"wav":wav.name,"sec":P.ff_dur(wav)}; save(ctx)
     return OUTDIR/n["wav"], n["sec"]
 
-def still(j, ctx, s, vet=False):
-    """The scene's start image: the user's own, the one already made, or a new one.
-    vet: check a new one and redraw it while it is weak, because drawing takes seconds and animating takes minutes."""
-    if s["image"] and (OUTDIR/s["image"]).is_file(): return s["image"]
-    st=ctx["settings"]; made=[draw(j,ctx,s)]; img=made[0]
-    if vet and st["qc_check"] and st["autofix"] and s["visual"]:
-        def look(name):
-            P.check_stop(); j["step"]="Checking the picture before animating it"
-            return reviewer.verify_scene(str(OUTDIR/name), s["visual"], s["narration"])
-        def again(n): made.append(draw(j,ctx,s)); return made[-1], look(made[-1])
-        q=look(img)
-        if q: img=reviewer.improve(q, st["qc_threshold"], st["qc_retries"], again)[0] or img
-    for name in made:
-        if name!=img: (OUTDIR/name).unlink(missing_ok=True)
-    s["image"]=img; s["own"]=False; save(ctx)
-    return img
+def narrations(j, ctx, scenes):
+    """narration() of several scenes; the voice engine leaves the memory once they are recorded."""
+    old=[s.get("narr") for s in scenes]; out=[]
+    for s in scenes: j["scene"]=s["id"]; out.append(narration(j,ctx,s))
+    if any(s.get("narr") is not o for s,o in zip(scenes,old)): P.release("voice")
+    return out
+
+def look(j, ctx, s, name, step, more=False):
+    """The checker's verdict on a picture of this scene, or None. more: other pictures follow it."""
+    P.check_stop(); j["scene"]=s["id"]; j["step"]=step; P.release("comfy")
+    return reviewer.verify_scene(str(OUTDIR/name), s["visual"], s["narration"], more)
+
+def stills(j, ctx, scenes, vet=False):
+    """Give each of these scenes a start image: the user's own, the one already made, or a new one.
+    vet: check the new ones and redraw the weak, because drawing takes seconds and animating takes minutes.
+    All are drawn before any is checked: loading the two models in turn takes longer than using them."""
+    st=ctx["settings"]; new=[s for s in scenes if not (s["image"] and (OUTDIR/s["image"]).is_file())]; score={}
+    for s in new: s["image"]=draw(j,ctx,s); s["own"]=False; save(ctx)
+    if not (vet and st["qc_check"] and st["autofix"]): return
+    new=[s for s in new if s["visual"]]; pics=[s["image"] for s in new]
+    for n in range(1+st["qc_retries"]):
+        if n:
+            try: pics=[draw(j,ctx,s) for s in new]
+            except Exception as e: print("redraw:", repr(e)[:300]); return  # the first pictures are still there
+        for s,name in zip(new,pics):
+            q=look(j,ctx,s,name,"Checking the picture before animating it",more=s is not new[-1]); m=q["match"] if q else -1 if n else 100
+            drop=name
+            if not n or m>score[s["id"]]: drop=s["image"]; s["image"]=name; score[s["id"]]=m; save(ctx)
+            if drop!=s["image"]: (OUTDIR/drop).unlink(missing_ok=True)
+        new=[s for s in new if score[s["id"]]<st["qc_threshold"]]
 
 def draw(j, ctx, s):
     """Draw a new start image for the scene; returns its file name."""
+    P.check_stop(); j["scene"]=s["id"]
     st=ctx["settings"]; mdl=st["imgmodel"]
     if mdl=="auto":
         if not ctx.get("auto_model"):
-            j["step"]="Choosing an image model"; ctx["auto_model"]=planner.pick_model(ctx["style"] or ctx["synopsis"], P.image_models())
+            j["step"]="Choosing an image model"; P.release("comfy"); ctx["auto_model"]=planner.pick_model(ctx["style"] or ctx["synopsis"], P.image_models())
         mdl=ctx["auto_model"]
     j["step"]="Drawing the first image"
     src=COMFY_IN/_retry(lambda: P.swarm_first_frame(prompt(ctx,s), mdl, *frame_size(ctx), f"{ctx['fid']}{s['id']}"))
@@ -275,32 +290,33 @@ def new_take(j, ctx, i, chain=True):
     global RATE
     s=ctx["scenes"][i]; n=len(s["takes"]); w,h=frame_size(ctx); name=f"{ctx['fid']}_{s['id']}_t{n}"; follows=image=None
     j["scene"]=s["id"]; j["eta"]=time.time()+cost(ctx,s)+sum(cost(ctx,x) for x in (j["rest"] if "rest" in j else ctx["scenes"] if j["what"]=="film" else []) if x is not s and ("rest" in j or to_render(ctx,x)))
-    _,wsec=narration(j,ctx,s)
+    [(_,wsec)]=narrations(j,ctx,[s])
     frames=max(s["seconds"]*16+1, int((wsec+0.5)*16)+2)  # the picture must cover the narration
     if chain and s["continues"] and prev_clip(ctx,i):
         follows=prev_clip(ctx,i); start=P.last_frame_to_input(OUTDIR/follows, name)
-    else: image=still(j,ctx,s,vet=True); start=P.to_input(OUTDIR/image, name)
+    else: stills(j,ctx,[s],vet=True); image=s["image"]; start=P.to_input(OUTDIR/image, name)
     t0=time.time(); step=lambda part: j.__setitem__("step","Animating"+(f", {part}" if part else ""))
     clip=_retry(lambda: P.render_one_scene(prompt(ctx,s), frames, start, w, h, name, step))
     RATE=(time.time()-t0)/(frames*w*h/1e6); sec=P.ff_dur(clip); thumb=P.frame_at(clip, sec/2, OUTDIR/f"{name}.jpg")
     s["takes"].append({"clip":clip.name,"thumb":thumb.name,"image":image,"follows":follows,"size":[w,h],"sec":sec,"qc":None})
     s["take"]=n; s["stale"]=False; save(ctx)
 
-def check(j, ctx, i, fix):
+def unchecked(ctx, s):
+    t=take(ctx,s); return ctx["settings"]["qc_check"] and t and not t["qc"] and not t.get("source") and s["visual"]
+
+def check(j, ctx, i, fix, more=False):
     """QC a scene's take unless that is done; with fix, redo a low score from a new image and keep the best take."""
     s=ctx["scenes"][i]; t=take(ctx,s); st=ctx["settings"]
-    if not st["qc_check"] or not t or t["qc"] or t.get("source") or not s["visual"]: return
-    def look(t):
-        P.check_stop(); j["scene"]=s["id"]; j["step"]="Checking the picture against the script"
-        t["qc"]=reviewer.verify_scene(str(OUTDIR/t["thumb"]), s["visual"], s["narration"]); save(ctx)
-        return t["qc"]
-    q=look(t)
-    if not (q and fix and st["autofix"]): return
+    if not unchecked(ctx,s): return
+    def verdict(t, more=False): t["qc"]=look(j,ctx,s,t["thumb"],"Checking the picture against the script",more); save(ctx); return t["qc"]
+    q=verdict(t,more)
+    if not (q and fix and st["autofix"]) or q["match"]>=st["qc_threshold"]: return
+    if more: reviewer.unload()
     first=s["take"]
     def attempt(n):
         if not s["own"]: s["image"]=None
         new_take(j,ctx,i,chain=False)
-        return s["take"], look(s["takes"][s["take"]])
+        return s["take"], verdict(s["takes"][s["take"]])
     try: reviewer.improve(q, st["qc_threshold"], st["qc_retries"], attempt)
     finally:  # also when the user stops it half-way: the film keeps the best take, not the last one
         s["take"]=max(range(first,len(s["takes"])), key=lambda k:(s["takes"][k]["qc"] or {"match":-1})["match"])
@@ -312,7 +328,9 @@ def render(j, ctx, what="film", sid=None):
     """film: render what is missing or edited, check, mix. take (new image) / animate (same image) / image: one scene.
     rest: this scene and those that continue its shot. stills: preview images."""
     scenes=ctx["scenes"]
-    if what=="film":
+    if what=="film":  # each kind of work for all scenes at once, as far as the scenes allow: every change of engine reloads gigabytes
+        said=narrations(j,ctx,scenes)
+        stills(j,ctx,[s for i,s in enumerate(scenes) if not (i and s["continues"]) and (to_render(ctx,s) or not own_take(s) and said[i][1]>take(ctx,s)["sec"])],vet=True)
         for i,s in enumerate(scenes):
             t=take(ctx,s)
             if own_take(s) and not s["stale"]:  # another format, or narration that is longer than the video
@@ -320,14 +338,13 @@ def render(j, ctx, what="film", sid=None):
                 if not t or abs(sec-t["sec"])>0.1: j["scene"]=s["id"]; j["step"]="Fitting your video"; P.check_stop(); fit(ctx,own,OUTDIR/own["source"],sec); save(ctx)
             elif not t or s["stale"] or narration(j,ctx,s)[1]>t["sec"]: new_take(j,ctx,i)
             if i+1<len(scenes) and scenes[i+1]["continues"]: check(j,ctx,i,fix=True)  # settle it before the next one starts from it
-        for i in range(len(scenes)): check(j,ctx,i,fix=True)
+        todo=[i for i,s in enumerate(scenes) if unchecked(ctx,s)]
+        for i in todo: check(j,ctx,i,fix=True,more=i!=todo[-1])
     elif what=="stills":
-        for i,s in enumerate(scenes):
-            if not take(ctx,s) and not (i and s["continues"]): j["scene"]=s["id"]; still(j,ctx,s)
-        return
+        stills(j,ctx,[s for i,s in enumerate(scenes) if not take(ctx,s) and not (i and s["continues"])]); return
     else:
         i=next(k for k,s in enumerate(scenes) if s["id"]==sid); s=scenes[i]; j["scene"]=sid
-        if what=="image": s["image"]=None; still(j,ctx,s); image_changed(s); save(ctx); return
+        if what=="image": s["image"]=None; stills(j,ctx,[s]); image_changed(s); save(ctx); return
         if what=="take" and not s["own"]: s["image"]=None
         end=i+1
         while what=="rest" and end<len(scenes) and scenes[end]["continues"]: end+=1
@@ -341,7 +358,7 @@ def mix(j, ctx):
     takes=[take(ctx,s) for s in ctx["scenes"]]; clips=[OUTDIR/t["clip"] for t in takes]
     secs=[t["sec"]-(1/32 if i else 0) for i,t in enumerate(takes)]  # concat drops the shared first frame
     def out(name): tmp.append(OUTDIR/f"{fid}_{name}"); return tmp[-1]
-    voices=[narration(j,ctx,s)[0] for s in ctx["scenes"]]
+    voices=[wav for wav,_ in narrations(j,ctx,ctx["scenes"])]; j["scene"]=None
     j["step"]="Joining the scenes"; silent=P.concat_clips(clips, out("silent.mp4")); dur=P.ff_dur(silent)
     voice=P.build_track(list(zip(voices,secs)), dur, out("voice.wav")); music=None
     if st["sfx"]:
@@ -364,7 +381,7 @@ def mix(j, ctx):
             m=ctx["score"]={"tags":tags,"wav":dst.name,"sec":P.ff_dur(dst)}; save(ctx)
         music=OUTDIR/m["wav"]
     P.check_stop(); j["step"]="Mixing the sound"; mixed=P.master_mix(silent, voice, music, sfx, out("mixed.mp4"))
-    final=OUTDIR/f"{fid}_film{uuid.uuid4().hex[:4]}.mp4"  # a new name each time: the browser may still be playing the old file
+    final=OUTDIR/f"{fid}_film{uuid.uuid4().hex[:8]}.mp4"  # a new name each time: the browser may still be playing the old file
     if st["upscale"]!="None": j["step"]=f"Upscaling to {st['upscale']}"; P.upscale_video(mixed, final, 2160 if st["upscale"]=="4K" else 1080)
     else: shutil.copy(mixed, final)
     old=ctx.get("file"); ctx["file"]=final.name; ctx["built"]=signature(ctx); save(ctx)

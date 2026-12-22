@@ -22,6 +22,16 @@ STOP = threading.Event()  # set by /cancel; one GPU job runs at a time, so one f
 def check_stop():
     if STOP.is_set(): raise Cancelled()
 
+def release(engine):
+    """Take an engine's models out of memory: the next step uses another engine, and 16 GB does not hold both."""
+    url,body={"comfy":(COMFY+"/free",{"unload_models":True,"free_memory":True}),"voice":(VOICE+"/model/unload/tts",{})}[engine]
+    try:
+        jpost(url, body, timeout=30)
+        for _ in range(20 if engine=="comfy" else 0):  # ComfyUI only notes the wish and frees a moment later
+            if jget(COMFY+"/system_stats", 10)["devices"][0]["torch_vram_total"]<1e9: break
+            time.sleep(0.5)
+    except Exception as e: print("release:", engine, repr(e)[:200])  # slower without it, not broken
+
 def base_params(model, w, h):
     """Base/first-frame image params. Special-cased for z-image turbo; SwarmUI defaults otherwise."""
     b={"model":model,"width":int(w),"height":int(h)}
@@ -100,7 +110,14 @@ def g_music(tags, seconds, song=None, change=0.5):
         g["la"]={"class_type":"VAEEncodeAudio","inputs":{"audio":["lo",0],"vae":["ck",2]}}; g["ks"]["inputs"]["denoise"]=float(change)
     return comfy_run(g)
 
+SFX_MIN = 6.5  # seconds
 def g_sfx(video_path, prompt, seconds):
+    """Sound for a clip; for a short clip it is longer than the clip (the mix cuts it)."""
+    # Clips under 5.9 s make cuDNN ask for a 19 GB block in MMAudio's first convolution: minutes of swapping, or a frozen PC
+    if seconds<SFX_MIN:
+        loop=OUTDIR/f"{Path(video_path).stem}_loop.mp4"; ff("-stream_loop",-1,"-i",video_path,"-t",SFX_MIN+0.2,"-an","-pix_fmt","yuv420p",loop)
+        try: return g_sfx(loop,prompt,SFX_MIN)
+        finally: loop.unlink(missing_ok=True)
     # 512 px wide: MMAudio looks at 384 px anyway, and full-size frames of a long clip fill the RAM
     seed=random.randint(1,2**31)
     g={"load":{"class_type":"VHS_LoadVideoPath","inputs":{"video":str(video_path).replace("\\","/"),"force_rate":25,"custom_width":512,"custom_height":0,"frame_load_cap":0,"skip_first_frames":0,"select_every_nth":1}},
