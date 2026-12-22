@@ -49,7 +49,7 @@ async function health(){
   H=h;
   const lamp=(on,name)=>`<span><i class="lamp ${on?"on":"off"}"></i>${name}</span>`;
   put($("#lights"),lamp(h?.engine,"Picture")+lamp(h?.voice,"Voice")+lamp(h?.writer,"Writer"));
-  const msg=!h?"<b>Slate has stopped.</b> Start Slate Studio from your desktop. This page reconnects by itself and your film is saved."
+  const msg=!h?"<b>Slate has stopped.</b> Start Slate Studio from your desktop. This page reconnects by itself and then saves what you typed."
     :!h.engine?"<b>The picture engine is not ready.</b> It takes a minute or two to start. You can write and edit in the meantime."
     :!h.voice?"<b>The voice engine is not ready.</b> Films with narration have to wait for it."
     :!h.writer?"<b>The writer (Ollama) is not running.</b> You can still start with a blank storyboard; pictures will not be checked.":"";
@@ -59,16 +59,20 @@ async function health(){
   healthTimer=setTimeout(health,msg?5000:20000);
 }
 async function reconnect(){
-  const first=!O;
-  try{if(first) O=await api("/options"); M=await api("/models");}catch{return;}
-  if(first) route(); else if(page==="film"){if(pending) flush().catch(oops); paintFields();} else if(page==="films") fillVoices();
+  try{
+    if(!O){O=await api("/options"); route();}
+    else if(page==="film"&&pending) flush().catch(oops);
+    M=await api("/models");  // slow while the engines start, so nothing waits for it
+  }catch{return;}
+  for(const [name,list] of [["voice",voices],["imgmodel",models]])
+    app.querySelectorAll(`[name=${name}],[data-s=${name}],[data-d=${name}]`).forEach(e=>{if(e!==document.activeElement) e.innerHTML=list(e.value);});
 }
 
 // ================= form pieces =================
 const opt=(v,name,cur)=>`<option value="${esc(v)}"${v===cur?" selected":""}>${esc(name)}</option>`;
 const opts=(list,cur)=>(cur&&!list.includes(cur)?[cur,...list]:list).map(v=>opt(v,v,cur)).join("");
 const langs=cur=>Object.entries(O.langs).map(([k,v])=>opt(k,v,cur)).join("");
-const models=cur=>opt("auto","Auto: picked to fit the style",cur)+opts(M.image_models,cur==="auto"?"":cur);
+const models=cur=>opt("auto","Auto",cur)+opts(M.image_models,cur==="auto"?"":cur);
 const voices=cur=>opt("","Default voice",cur)+M.voices.map(v=>opt(v.id,v.name,cur)).join("")+(cur&&!M.voices.some(v=>v.id===cur)?opt(cur,"Saved voice",cur):"");
 const formats=cur=>opts([...O.formats.map(f=>f.name),"Custom"],cur);
 let uid=0;
@@ -101,7 +105,6 @@ function paintBrief(s={...O.defaults,...DRAFT.settings}){
     <button type="button" data-act="blank"${writing?" disabled":""}>Start blank</button>
     <span class="dust small">${writing?"The writer loads first, so this can take a minute.":"Nothing is rendered until you say so."}</span></div>`;
 }
-function fillVoices(){const v=$("#c4"); if(v&&document.activeElement!==v) v.innerHTML=voices(v.value);}
 async function newFilm(blank){
   if(writing) return; if(!blank&&!DRAFT.synopsis.trim()){$("#synopsis").focus();return toast("Describe your film first.");}
   writing=true; paintBrief();
@@ -312,8 +315,8 @@ function paintJob(){
 let library=[];
 async function paintLibrary(){
   try{library=(await api("/gallery")).items;}catch{return;}
-  put($("#library"),library.length?`<div class="grid">`+library.map((x,i)=>`<article class="tile"><button class="open" data-act="open" data-n="${i}"><div class="pic">${x.type==="video"?`<video src="${url(x.file)}#t=0.5" preload="metadata" muted></video>`:x.type==="image"?`<img src="${url(x.file)}" alt="" loading="lazy">`:"Music"}</div>
-    <h3>${esc(x.title||"Untitled "+x.type)}</h3></button><button class="icon" data-act="remove" data-id="${x.id}" data-title="${esc((x.title||"this "+x.type).slice(0,60))}" title="Delete" aria-label="Delete">✕</button></article>`).join("")+`</div>`
+  put($("#library"),library.length?`<div class="shelf"><h2>Your library</h2><span class="dust small">${library.length}</span></div><div class="grid">`+library.map((x,i)=>`<article class="tile"><button class="open" data-act="open" data-n="${i}"><div class="pic">${x.type==="video"?`<video src="${url(x.file)}#t=0.5" preload="metadata" muted></video>`:x.type==="image"?`<img src="${url(x.file)}" alt="" loading="lazy">`:"Music"}</div>
+    <h3>${esc(x.title||"Untitled "+(x.type==="audio"?"music":x.type))}</h3></button><button class="icon" data-act="remove" data-id="${x.id}" data-title="${esc((x.title||"this "+x.type).slice(0,60))}" title="Delete" aria-label="Delete">✕</button></article>`).join("")+`</div>`
     :`<p class="dust">Clips, pictures and music you make here are kept in this library.</p>`);
 }
 
@@ -399,7 +402,7 @@ document.addEventListener("dragend",()=>{dragged=null; document.querySelectorAll
 window.addEventListener("beforeunload",e=>{if(pending||saving){settle().catch(()=>{}); e.preventDefault();}});
 
 async function route(){
-  if(page==="film"&&(pending||saving)) await settle().catch(oops);
+  if(page==="film"&&(pending||saving)) try{await settle();}catch(e){oops(e); if(pending){location.hash="#/film/"+F.fid; return;}}  // stay: leaving would lose the edit
   clearTimeout(pollTimer);
   if(!O){page=""; app.innerHTML=`<p class="page dust">Starting…</p>`; return;}  // health() calls again when Slate answers
   const h=location.hash, m=h.match(/^#\/film\/([0-9a-f]{12})$/);
@@ -407,4 +410,4 @@ async function route(){
   if(m) await filmPage(m[1]); else if(h==="#/quick") quickPage(); else filmsPage();
 }
 window.addEventListener("hashchange",route);
-route(); health();
+route(); reconnect(); health();

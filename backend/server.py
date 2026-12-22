@@ -2,6 +2,7 @@
 Film projects in film.py, media engine in pipeline.py, planning in planner.py, verification in reviewer.py, config in config.py."""
 import sys, os, json, re, shutil, uuid, threading, traceback, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I/embedded python: script dir not on sys.path
+from concurrent.futures import ThreadPoolExecutor
 import film, planner, reviewer
 import pipeline as P
 from config import *
@@ -233,7 +234,8 @@ def health():
     def ok(u):
         try: urllib.request.urlopen(u,timeout=3); return True
         except Exception: return False
-    return {"engine":ok(COMFY+"/system_stats"),"voice":ok(VOICE+"/.well-known/voicestudio-speech"),"writer":ok(planner.LLM_BASE+"/models")}
+    with ThreadPoolExecutor(3) as ex:  # a dead port takes seconds to refuse on Windows
+        return dict(zip(("engine","voice","writer"), ex.map(ok,(COMFY+"/system_stats",VOICE+"/.well-known/voicestudio-speech",planner.LLM_BASE+"/models"))))
 
 if __name__=="__main__":
     import uvicorn; uvicorn.run(app,host="127.0.0.1",port=7860)
