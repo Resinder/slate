@@ -22,6 +22,16 @@ STOP = threading.Event()  # set by /cancel; one GPU job runs at a time, so one f
 def check_stop():
     if STOP.is_set(): raise Cancelled()
 
+def release(engine):
+    """Take an engine's models out of memory: the next step uses another engine, and 16 GB does not hold both."""
+    url,body={"comfy":(COMFY+"/free",{"unload_models":True,"free_memory":True}),"voice":(VOICE+"/model/unload/tts",{})}[engine]
+    try:
+        jpost(url, body, timeout=30)
+        for _ in range(20 if engine=="comfy" else 0):  # ComfyUI only notes the wish and frees a moment later
+            if jget(COMFY+"/system_stats", 10)["devices"][0]["torch_vram_total"]<1e9: break
+            time.sleep(0.5)
+    except Exception as e: print("release:", engine, repr(e)[:200])  # slower without it, not broken
+
 def base_params(model, w, h):
     """Base/first-frame image params. Special-cased for z-image turbo; SwarmUI defaults otherwise."""
     b={"model":model,"width":int(w),"height":int(h)}

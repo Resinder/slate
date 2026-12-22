@@ -174,7 +174,9 @@ def film_create(synopsis:str=Body(""), mode:str=Body("film"), cta:str=Body(""), 
     film.save(ctx); return show(ctx)
 
 @app.get("/film/{fid}")
-def film_get(fid:str): return show(get_film(fid))
+def film_get(fid:str):
+    j=running(fid)  # before the film is read: a job that ends in between would show the film from before its last step
+    return film.view(get_film(fid), j)
 
 @app.post("/film/{fid}")
 def film_edit(fid:str, edit:dict=Body(...)):

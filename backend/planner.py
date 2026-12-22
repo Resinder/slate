@@ -12,11 +12,14 @@ CONTINUES=('"continues":"true ONLY if this is the same uninterrupted shot as the
            'false when the place, time, subject or framing changes"')
 
 def _llm_chat(messages, timeout=300):
-    body={"model":LLM_MODEL,"messages":messages,"stream":False,"keep_alive":0,"options":{"temperature":0.7}}
+    body={"model":LLM_MODEL,"messages":messages,"stream":False,"temperature":0.7}
     h={"Content-Type":"application/json"}
     if LLM_KEY: h["Authorization"]="Bearer "+LLM_KEY
-    r=json.loads(urllib.request.urlopen(urllib.request.Request(LLM_BASE+"/chat/completions",
-        data=json.dumps(body).encode(),headers=h),timeout=timeout).read())
+    post=lambda url,body,timeout: urllib.request.urlopen(urllib.request.Request(url,data=json.dumps(body).encode(),headers=h),timeout=timeout).read()
+    r=json.loads(post(LLM_BASE+"/chat/completions",body,timeout))
+    if ":11434" in LLM_BASE:  # Ollama ignores keep_alive on this endpoint, and would keep the model on the GPU for 5 minutes
+        try: post(LLM_BASE.removesuffix("/v1")+"/api/generate",{"model":LLM_MODEL,"keep_alive":0},30)
+        except Exception as e: print("unload:", repr(e)[:200])
     return r["choices"][0]["message"]["content"]
 
 def normalize_scene(s):

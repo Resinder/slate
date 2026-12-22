@@ -23,8 +23,13 @@ def improve(verdict, threshold, retries, attempt):
         if v and (v.get("match") or 0)>verdict["match"]: best,verdict=clip,{**v,"regenerated":True}
     return best,verdict
 
-def verify_scene(frame_path, intended_visual, narration=""):
-    """Kare niyete uyuyor mu? {match 0-100, depicts, issues} veya None (VLM erişilemezse)."""
+def unload():
+    try: urllib.request.urlopen(urllib.request.Request(VLM_BASE+"/api/generate",data=json.dumps({"model":VLM_MODEL,"keep_alive":0}).encode()),timeout=30).read()
+    except Exception as e: print("unload:", repr(e)[:200])
+
+def verify_scene(frame_path, intended_visual, narration="", more=False):
+    """Kare niyete uyuyor mu? {match 0-100, depicts, issues} veya None (VLM erişilemezse).
+    more: another picture follows, so the model stays loaded for it."""
     try:
         img=base64.b64encode(open(frame_path,"rb").read()).decode()
         prompt=("Intended scene: "+intended_visual
@@ -33,7 +38,7 @@ def verify_scene(frame_path, intended_visual, narration=""):
                  'and do not lower the score for camera movement or action over time, which a still cannot show.'
                  '\nDoes the image match the intended scene and its context? Reply ONLY JSON '
                  '{"match":0-100,"depicts":"what you actually see, short","issues":"mismatch vs intended, or none"}')
-        body={"model":VLM_MODEL,"stream":False,"keep_alive":0,
+        body={"model":VLM_MODEL,"stream":False,"keep_alive":60 if more else 0,
               "messages":[{"role":"user","content":prompt,"images":[img]}]}
         r=json.loads(urllib.request.urlopen(urllib.request.Request(VLM_BASE+"/api/chat",
             data=json.dumps(body).encode(),headers={"Content-Type":"application/json"}),timeout=300).read())
