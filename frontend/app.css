@@ -38,7 +38,7 @@ select option{background:var(--s2)}
 textarea{resize:vertical;min-height:72px;display:block;field-sizing:content;max-height:320px}
 ::placeholder{color:#85827c}
 fieldset{border:0;margin:0;padding:0;min-width:0} fieldset:disabled{opacity:.55} fieldset:disabled :disabled{opacity:1}
-.field{margin-bottom:16px} .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.field{margin-bottom:16px} .pair{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
 .check{display:flex;gap:12px;align-items:flex-start;color:var(--chalk);font-size:15px;margin-bottom:14px;cursor:pointer}
 .check span{flex:1} .check small{display:block;color:var(--dust);font-size:13px;line-height:1.4}
 .check input{order:2;appearance:none;width:38px;height:22px;margin:0;flex:none;border-radius:11px;background:var(--s3);position:relative;cursor:pointer;transition:background .15s}

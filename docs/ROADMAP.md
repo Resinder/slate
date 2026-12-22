@@ -29,18 +29,25 @@ Feature design docs live beside this file in `docs/`.
 - Models page: search and download picture models and style add-ons, with what fits this computer (#58)
 - Redesign: storyboard, layered timeline, render stages with a time estimate for the whole film
 - The writer keeps characters out of the style, so they no longer turn up in the wrong scenes
+- Cast: people, places and things keep their look in every scene (#31)
+- Direction by example: shot, angle, lens, light, look, camera moves, positions, last picture, transitions (#30, first part)
+- Characters who speak, each with their own voice, and lips that follow the words
+- Voice designer: describe a voice, listen, keep it
+- Music: genre, tempo, key, time, lyrics, versions to compare (ACE-Step 1.5); sound mix
+- Change a picture with words
+- 24 (default), 25, 30 and 60 pictures per second
 
 ## Prioritized backlog
 The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
 
 **P1 — trust and quality (next)**
 - #42 Narration and sound effects that may be used commercially (needed for ads)
+- #62 Camera moves that really move the camera: most of the 23 are too weak today
 - #60 One engine instead of three: drop SwarmUI, make VoiceStudio optional
-- #31 Same character or product in every scene
 - #44 Match colours between scenes
 
 **P2 — creative control**
-- #30 Trim, transitions and volume
+- #30 Trim a scene (transitions and volume are done)
 - #45 Rewrite one scene with AI
 - #32 Saved styles and presets
 - #37 Save a cloned narrator voice for other films

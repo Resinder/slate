@@ -1,6 +1,6 @@
 # Slate Studio — Needs and improvements
 
-Written 2026-12-22. What someone needs to get from an idea to a published film or ad, what Slate covers,
+Written 2026-12-22, updated 2026-12-23. What someone needs to get from an idea to a published film or ad, what Slate covers,
 and what is worth building next. Priorities live in [ROADMAP.md](ROADMAP.md).
 
 ## Where Slate stands
@@ -12,6 +12,10 @@ path short and put control behind it, not in front of it.
 
 Both projects are GPL-3.0. Ideas may be taken from them, code may not: Slate is MIT and may be closed later.
 SwarmUI is MIT, so its code may be reused with its notice.
+
+Paid platforms show what people expect to control. **Higgsfield** leads with camera presets, light, a character that stays the
+same and talking pictures. **LTX Studio** and **Katalist** build a film from a cast, with shot size and angle per
+panel. Slate now has these controls too, locally. They all start on *Automatic*, so the short path stays short.
 
 ## Why people use it
 
@@ -29,12 +33,12 @@ the material to someone else. From that follows what matters most, in this order
 | Stage | Covered | Missing |
 |---|---|---|
 | Idea → storyboard | AI writer for films and ads, blank storyboard, edit, reorder, undo | Rewrite one scene with AI (#45), saved styles (#32), a storyboard from uploaded files (#54) |
-| Look | One style text for all scenes, own picture or video per scene, preview pictures | Same face or product in every scene (#31), colour match between scenes (#44), restyling an uploaded video (#53) |
+| Look | Ready looks or your own words, a cast that keeps its face, shot, angle, lens and light, positions, own picture or video per scene, changing a picture with words | Colour match between scenes (#44), restyling an uploaded video (#53) |
 | Models | Search and download from Civitai and Hugging Face, advice for this computer, style add-ons | Newer video and music models in the pipeline (#46) |
-| Motion | Any length, continuous shots, camera moves, takes | Newer video models (#46), trimming and transitions (#30) |
+| Motion | Any length, continuous shots, camera moves, a chosen last picture, transitions, 24 to 60 pictures per second, takes | Newer video models (#46), trimming (#30) |
 | Checking | Score per scene, automatic redo, keep the best take, the picture is checked before it is animated | Check the joins between scenes |
-| Voice | 12 languages, saved voices, the same narrator in every scene, own recording or voice sample | A licence for commercial use (#42), saving a cloned voice for other films (#37) |
-| Music and effects | Music in the film's mood or your own, reworked by AI if wanted, effects from the picture, ducking, loudness | A licence for commercial use for effects (#42), volume controls (#30), lower music under speech in an uploaded video (#55) |
+| Voice | 12 languages, a voice made from a description and tried first, saved voices, characters with their own voice and moving lips, own recording or voice sample | A licence for commercial use (#42), saving a cloned voice for other films (#37) |
+| Music and effects | Genre, tempo, key, time and lyrics, versions to compare, your own song, effects from the picture, volumes, ducking, loudness | A licence for commercial use for effects (#42), lower music under speech in an uploaded video (#55) |
 | Publishing | 16:9, 9:16, 1:1, 21:9, 1080p and 4K | Real AI upscale (#47), subtitles (#35), end card and logo (#36), export for a video editor (#48) |
 | Running it | Survives restarts and failures, clear engine status, stop and continue, time estimate | Simple install (#1, #2), fewer engines (#60), disk cleanup (#49), automatic tests (#50) |
 
@@ -48,10 +52,11 @@ commercial film should use neither.
 |---|---|---|---|
 | Wan 2.2 I2V 14B | video | Apache-2.0 | yes |
 | Z-Image Turbo | pictures | Apache-2.0 | yes |
-| ACE-Step v1 3.5B | music | Apache-2.0 | yes |
+| FLUX.2 klein 4B | the cast, changing pictures | Apache-2.0 | yes |
+| ACE-Step 1.5 (or v1) | music | MIT (v1: Apache-2.0) | yes |
 | OmniVoice | narration | CC-BY-NC, plus tokenizer terms | **no** |
 | MMAudio | sound effects | CC-BY-NC-4.0 | **no** |
-| LTX-2 (installed, not used) | video with sound | LTX-2 community licence | conditions apply: read it first |
+| LTX-2 | moving lips | LTX-2 community licence | yes, below 10 million US dollars of revenue a year; read it first |
 
 Sources: the model cards, and VoiceStudio's `model_licenses.json`. Not checked: RIFE, the writer and checker
 models, and other picture models you select. Flux dev, for example, is non-commercial. This is a reading of the licences, not legal advice.
@@ -64,13 +69,12 @@ from the picture, so effects will follow the action less closely.
 minutes. Most failures (a wrong or missing subject) are already visible in the still. Check and redraw the still, and
 animate only one that passes.
 
-**3. Consistency is the biggest quality gap.** Scenes share only a text description, so a character's face changes
-at every cut. The route to try first: draw each start picture from a reference picture with an edit model, then
-animate it as now. Nothing changes in the video step. Qwen Image Edit is Apache-2.0; Flux Kontext dev is
-non-commercial. How well Qwen Image Edit fits in 16 GB still has to be measured.
+**3. Consistency was the biggest quality gap (built, #31).** Scenes shared only a text description, so a face changed at
+every cut. Now each cast member has one picture, and FLUX.2 klein draws the scenes from it, in 7 to 8 seconds per
+picture on an RTX 5070 Ti. The video step did not change.
 
-**4. Newer video models deserve a test, not a switch.** LTX-2 files are already installed, and it makes sound together
-with the picture. MiniMax H3 accepts reference pictures and sound, but according to Video Producer's README its
+**4. Newer video models deserve a test, not a switch.** LTX-2 is already used for moving lips, and
+it makes sound together with the picture. MiniMax H3 accepts reference pictures and sound, but according to Video Producer's README its
 licence excludes the EU, the UK, the US and South Korea. Compare one fixed storyboard on time, memory and check score.
 
 **5. Two of the three engines can go.** SwarmUI only passes work on to ComfyUI, and of VoiceStudio only the speech model

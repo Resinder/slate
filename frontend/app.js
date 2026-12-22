@@ -425,5 +425,5 @@ async function route(){
   document.querySelectorAll("nav a").forEach(a=>a.dataset.nav===({"#/quick":"quick","#/models":"models"}[h]||"films")?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"));
   if(m) await filmPage(m[1]); else if(h==="#/quick") quickPage(); else if(h==="#/models") modelsPage(); else filmsPage();
 }
-window.addEventListener("hashchange",route);
+window.addEventListener("hashchange",()=>{$("#dialog").close(); route();});  // Back leaves the page, so its dialog goes too
 window.addEventListener("load",()=>{route(); reconnect(); health();});  // models.js is there by then
