@@ -335,7 +335,7 @@ def concat_clips(clips, out, fps=32, enter=(), fade=False):
     if len(clips)==1 and not fade: shutil.copy(clips[0],out); return out
     cmd=[]; parts=[]; groups=[]; same=f"fps={fps},settb=1/{fps},format=yuv420p"  # groups: clips joined by cuts, [transition, labels, seconds]
     for i,c in enumerate(clips):
-        cmd+=["-i",c]; parts.append(f"[{i}:v]{'trim=start_frame=1,' if i else ''}setpts=PTS-STARTPTS,{same}[v{i}]")
+        cmd+=["-i",c]; parts.append(f"[{i}:v]{f'fps={fps},trim=start_frame=1,' if i else ''}setpts=PTS-STARTPTS,{same}[v{i}]")
         blend=enter[i] if i and i<len(enter) else ""
         if blend or not i: groups.append([blend,"",0.0])
         groups[-1][1]+=f"[v{i}]"; groups[-1][2]+=ff_dur(c)-(1/fps if i else 0)

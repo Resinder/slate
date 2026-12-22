@@ -69,27 +69,34 @@ def run_job(j, jid, p):
     if p["kind"]=="music":
         j["step"]="Remixing your music" if src else "Composing music"; args=[]
         if src: args=[P.own_sound(src,OUTDIR/f"{jid}_song.wav",p["musicseconds"],loop=True),p["change"]]
-        a=P.g_music(p["musicstyle"] or p["topic"], p["musicseconds"], *args); dst=OUTDIR/f"{jid}{a.suffix}"; shutil.copy(a,dst)
+        a=P.g_music(p["musicstyle"] or p["topic"], p["musicseconds"], *args, **p["song"]); dst=OUTDIR/f"{jid}{a.suffix}"; shutil.copy(a,dst)
+    elif p["kind"]=="voice":
+        j["step"]="Speaking"; a=P.g_voice(p["topic"],p["lang"],p["voice"],**p["speech"]); dst=OUTDIR/f"{jid}.wav"; os.replace(a,dst); P.release("voice")
+    elif p["kind"]=="image" and p["refs"]:
+        j["step"]="Drawing from your pictures"; a=P.klein(p["scene"],[P.own_photo(f,f.with_suffix(".png")) for f in p["refs"]],p["w"],p["h"]); dst=OUTDIR/f"{jid}{a.suffix}"; shutil.copy(a,dst)
     elif p["kind"]=="image":
         j["step"]=f"Drawing with {p['imgmodel']}"
-        imgs=P.swarm_gen({"images":1,"prompt":p["topic"]+P.trigger(p["lora"]),**P.base_params(p["imgmodel"],p["w"],p["h"],p["lora"]),**(P.redraw_params(src,p["w"],p["h"],p["change"]) if src else {})})
+        imgs=P.swarm_gen({"images":1,"prompt":p["scene"]+P.trigger(p["lora"]),**P.base_params(p["imgmodel"],p["w"],p["h"],p["lora"]),**(P.redraw_params(src,p["w"],p["h"],p["change"]) if src else {})})
         dst=P.swarm_file(imgs[-1],OUTDIR/f"{jid}.png")
     else:
-        w,h=p["w"],p["h"]; frames=int(p["seconds"]*16)+1; m=MOTIONS.get(p["motion"],""); bp=p["topic"]+(f", {m}" if m else "")
+        w,h,fps=p["w"],p["h"],p["fps"]; rate=base_rate(fps); frames=int(p["seconds"]*rate)+1; m=MOTION_EN[p["motion"]]; bp=p["scene"]+(f", {m}" if m else "")
         voice=sfx=music=None; tmp=[]; clip=src and P.probe(src)[0]=="video"
         if p["voicetext"].strip():
-            j["step"]="Recording narration"; voice=P.g_voice(p["voicetext"],p["lang"],p["voice"]); tmp.append(voice)
-            frames=max(frames, int((P.ff_dur(voice)+0.5)*16)+2)  # the picture must cover the narration
+            j["step"]="Recording narration"; voice=P.g_voice(p["voicetext"],p["lang"],p["voice"],**p["speech"]); P.release("voice"); tmp.append(voice)
+            frames=max(frames, int((P.ff_dur(voice)+0.5)*rate)+2)  # the picture must cover the narration
         if clip:  # the user's video is kept; it gets the sound asked for
-            j["step"]="Fitting your video"; video=P.own_clip(src,w,h,OUTDIR/f"{jid}_raw.mp4",P.ff_dur(voice)+0.5 if voice else 0)
+            j["step"]="Fitting your video"; video=P.own_clip(src,w,h,OUTDIR/f"{jid}_raw.mp4",P.ff_dur(voice)+0.5 if voice else 0,fps)
             if P.probe(src)[1] and not p["sfx"]: sfx=P.own_sound(src,OUTDIR/f"{jid}_sound.wav")
         else:
             if src: start=P.to_input(P.own_photo(src,OUTDIR/f"{jid}_start.png"),jid)
-            else: j["step"]="Drawing the first image"; start=P.swarm_first_frame(bp,p["imgmodel"],w,h,jid,p["lora"])
-            video=P.render_one_scene(bp,frames,start,w,h,f"{jid}_raw",lambda part:j.__setitem__("step","Animating"+(f", {part}" if part else "")))
+            else: j["step"]="Drawing the first image"; start=P.swarm_first_frame(p["scene"],p["imgmodel"],w,h,jid,p["lora"])
+            if voice and p["lips"]:
+                j["step"]="Animating, the lips follow the voice"; video=P.talk(start,voice,f'{bp}. The person speaks, the lips clearly forming the words: "{p["voicetext"]}"',p["seconds"],w,h,OUTDIR/f"{jid}_raw.mp4",fps)
+                voice=P.build_track([(None,P.LEAD),(voice,P.ff_dur(video))],P.ff_dur(video),OUTDIR/f"{jid}_said.wav"); tmp.append(voice)
+            else: video=P.render_one_scene(bp,frames,start,w,h,f"{jid}_raw",lambda part:j.__setitem__("step","Animating"+(f", {part}" if part else "")),fps)
         dur=P.ff_dur(video); tmp.append(video)
         if p["sfx"]: j["step"]="Making sound effects"; sfx=P.g_sfx(video,p["topic"],dur)
-        if p["music"]: j["step"]="Composing music"; music=P.g_music(p["musicstyle"] or p["topic"],dur)
+        if p["music"]: j["step"]="Composing music"; music=P.g_music(p["musicstyle"] or p["topic"],dur,**p["song"])
         j["step"]="Mixing the sound"; mixed=P.master_mix(video,voice,music,sfx,OUTDIR/f"{jid}_mixed.mp4"); tmp.append(mixed)
         dst=OUTDIR/f"{jid}.mp4"
         if p["upscale"]!="None": j["step"]=f"Upscaling to {p['upscale']}"; P.upscale_video(mixed,dst,2160 if p["upscale"]=="4K" else 1080)
@@ -98,12 +105,24 @@ def run_job(j, jid, p):
     (OUTDIR/f"{jid}.json").write_text(json.dumps({"title":p["topic"][:200]}),encoding="utf-8")
     return dst.name
 
+def speech(voice, instruct, speed, effect, seed):
+    """The voice settings of a request, as g_voice takes them. instruct: a designed voice, in the words of VOICE_DESIGN."""
+    words={w for group in VOICE_DESIGN.values() for w in group}
+    if any(w not in words for w in filter(None,instruct.split(", "))) or effect not in ("",*VOICE_EFFECTS): raise HTTPException(400,"unknown voice")
+    return {"instruct":"" if voice else instruct,"speed":0 if speed==1 else max(0.5,min(1.5,speed)),"effect_preset":effect,"seed":seed}
+
 @app.post("/generate")
-def generate(kind:str=Form("video"),topic:str=Form(...),motion:str=Form("Static (none)"),seconds:float=Form(5),imgmodel:str=Form("auto"),lora:str=Form(""),
+def generate(kind:str=Form("video"),topic:str=Form(...),motion:str=Form("static"),seconds:float=Form(5),imgmodel:str=Form("auto"),lora:str=Form(""),
     sfx:bool=Form(False),music:bool=Form(False),musicstyle:str=Form(""),voicetext:str=Form(""),lang:str=Form("en"),voice:str=Form(""),
     musicseconds:float=Form(30),fmt:str=Form("Square 1:1 (640²)"),cw:int=Form(0),ch:int=Form(0),upscale:str=Form("None"),
-    file:UploadFile=File(None),change:float=Form(0.5)):
-    """file: the user's own picture (image, video), video (video) or song (music) to start from; change: how far a redraw or remix may go."""
+    file:UploadFile=File(None),change:float=Form(0.5),refs:list[UploadFile]=File([]),look:str=Form(""),shot:str=Form(""),angle:str=Form(""),lens:str=Form(""),light:str=Form(""),fps:int=Form(24),lips:bool=Form(False),
+    tempo:int=Form(0),key:str=Form(""),beat:str=Form("4"),lyrics:str=Form(""),lyrics_lang:str=Form("en"),instruct:str=Form(""),speed:float=Form(1.0),effect:str=Form(""),seed:int=Form(0)):
+    """file: the user's own picture (image, video), video (video) or song (music) to start from; change: how far a redraw or remix may go.
+    refs: pictures to draw a new one from, called image 1, image 2, ... in the topic. kind voice: the topic is spoken."""
+    if fps not in FPS or motion not in MOTION_EN or beat not in ("2","3","4","6") or key not in ("",*KEYS): raise HTTPException(400,"unknown choice")
+    said=speech(voice,instruct,speed,effect,seed); refs=[f for f in refs if f.filename][:4]
+    if refs and not M.has("references"): raise HTTPException(400,"Drawing from pictures needs FLUX.2 klein. You can download it on the Models page.")
+    if lips and not M.has("lips"): raise HTTPException(400,"Lip sync needs LTX-2. You can download it on the Models page.")
     jid=uuid.uuid4().hex[:12]; w,h=P.resolve_fmt(fmt,cw,ch); src=None
     if file and file.filename:
         src=receive(file,jid)
@@ -112,7 +131,16 @@ def generate(kind:str=Form("video"),topic:str=Form(...),motion:str=Form("Static 
         if not (sound if kind=="music" else got=="image" or kind=="video" and got=="video"):
             src.unlink(); raise HTTPException(400,f"This file is not {'music' if kind=='music' else 'a picture' if kind=='image' else 'a picture or video'} Slate can read.")
     p=dict(kind=kind,topic=topic,motion=motion,seconds=max(1,min(60,seconds)),imgmodel=imgmodel,lora=lora,sfx=sfx,music=music,musicstyle=musicstyle,
-        voicetext=voicetext,lang=lang,voice=voice,musicseconds=max(5,min(240,musicseconds)),w=w,h=h,upscale=upscale,src=src,change=max(0.05,min(1,change)))
+        voicetext=voicetext,lang=lang,voice=voice,musicseconds=max(5,min(240,musicseconds)),w=w,h=h,upscale=upscale,src=src,change=max(0.05,min(1,change)),
+        fps=fps,lips=lips,scene=", ".join(x for x in (LOOKS.get(look),SHOTS.get(shot),ANGLES.get(angle),topic.rstrip(" ,"),LIGHTS.get(light),LENSES.get(lens)) if x),refs=[receive(f,jid) for f in refs] if kind=="image" else [],
+        song={k:v for k,v in (("tempo",tempo and max(40,min(220,tempo))),("key",key),("beat",beat if beat!="4" else ""),("lyrics",lyrics.strip()[:4000]),("language",lyrics_lang if lyrics.strip() else "")) if v},
+        speech=said)
+    for f in p["refs"]:
+        try: ok=P.probe(f)[0]=="image"
+        except RuntimeError: ok=False
+        if not ok:
+            for x in OUTDIR.glob(f"{jid}_*"): x.unlink(missing_ok=True)
+            raise HTTPException(400,"One of these files is not a picture Slate can read.")
     def clean():
         for f in OUTDIR.glob(f"{jid}_*"): f.unlink(missing_ok=True)  # the upload and what was made from it, also after a stop
     return start_job(jid, lambda j: run_job(j,jid,p), done=clean)
@@ -168,7 +196,7 @@ def film_create(synopsis:str=Body(""), mode:str=Body("film"), cta:str=Body(""), 
     else:
         if not synopsis.strip(): raise HTTPException(400,"Describe the film first.")
         ln=LANG_NAMES.get(settings.get("lang"),"English"); n=max(1,min(MAX_SCENES,scenes))
-        plan=planner.plan_ad(synopsis,n,ln,cta) if mode=="ad" else planner.plan_film(synopsis,n,ln)
+        talk=settings.get("dialogue") is True; plan=planner.plan_ad(synopsis,n,ln,cta,talk) if mode=="ad" else planner.plan_film(synopsis,n,ln,talk)
         if not plan: raise HTTPException(502,"The writer (Ollama) did not answer with a storyboard. Check that Ollama is running, or start with a blank storyboard.")
     try: ctx=film.create(synopsis.strip(), mode, cta, settings, plan)
     except (ValueError,TypeError) as e: raise HTTPException(400,f"bad settings: {e}")
@@ -184,31 +212,39 @@ def film_edit(fid:str, edit:dict=Body(...)):
     with film.lock:
         idle(fid); ctx=get_film(fid)
         try: film.edit(ctx, edit)
-        except (ValueError,TypeError,AttributeError) as e: raise HTTPException(400,f"bad edit: {e}")
+        except (ValueError,TypeError,AttributeError,StopIteration) as e: raise HTTPException(400,f"bad edit: {e}")
         film.save(ctx)
     return show(ctx)
 
 @app.post("/film/{fid}/render")
-def film_render(fid:str, what:str=Body("film"), scene:str=Body("")):
-    """what: film (everything missing or edited, then the mix), take / animate / image (one scene), rest (it and the scenes that continue its shot), stills (preview images)."""
+def film_render(fid:str, what:str=Body("film"), scene:str=Body(""), text:str=Body("")):
+    """what: film (everything missing or edited, then the mix), take / animate / image (one scene), rest (it and the scenes that continue its shot), stills (preview images);
+    end / voice / score / cast / retouch: see film.render. scene: also the id of a cast member, for cast and retouch."""
     with film.lock:
         idle(fid); ctx=get_film(fid)
-        if what not in ("film","stills","take","animate","image","rest"): raise HTTPException(400,"unknown render")
-        if what in ("film","stills"): todo=ctx["scenes"]
+        if what not in ("film","stills","take","animate","image","rest","end","voice","score","cast","retouch"): raise HTTPException(400,"unknown render")
+        if what in ("end","cast","retouch") and not M.has("references"): raise HTTPException(400,"This needs FLUX.2 klein. You can download it on the Models page.")
+        someone=next((c for c in ctx["cast"] if c["id"]==scene),None) if what in ("cast","retouch") else None; one=next((s for s in ctx["scenes"] if s["id"]==scene),None)
+        if what=="retouch" and not (text.strip() and ((someone or one or {}).get("image"))): raise HTTPException(400,"Say what should change, in a picture that exists.")
+        if what=="voice" and not (one and one["narration"]): raise HTTPException(400,"There is no line to say yet.")
+        if what=="end" and not (one and one["ending"]): raise HTTPException(400,"Describe first how the scene ends.")
+        if what=="cast" and not (someone["look"] if someone else not scene and any(c["look"] for c in ctx["cast"])): raise HTTPException(400,"Describe first how they look.")
+        if what in ("voice","score","cast") or someone: todo=[]
+        elif what in ("film","stills"): todo=ctx["scenes"]
         else: todo=[s for s in ctx["scenes"] if s["id"]==scene]
-        if not todo: raise HTTPException(400,"There is no scene to render.")
+        if not todo and not (what in ("voice","score","cast") or someone): raise HTTPException(400,"There is no scene to render.")
         for i,s in enumerate(ctx["scenes"]):
-            if s in todo and not (s["visual"] or s["own"] and what!="image" or what in ("film","stills") and (film.own_take(s) or film.take(ctx,s))): raise HTTPException(400,f"Scene {i+1} has no description yet.")
+            if s in todo and not (s["visual"] or s["own"] and what!="image" or what=="retouch" or what in ("film","stills") and (film.own_take(s) or film.take(ctx,s))): raise HTTPException(400,f"Scene {i+1} has no description yet.")
         ctx["error"]=None; film.save(ctx)
         def failed(msg):
             c=film.load(fid); c["error"]=msg; film.save(c)
-        start_job(fid, lambda j: film.render(j,ctx,what,scene), failed, what=what, scene=scene or None)
+        start_job(fid, lambda j: film.render(j,ctx,what,scene,text[:1000]), failed, what=what, scene=scene or None)
     return show(ctx)
 
 @app.post("/film/{fid}/upload")
 def film_upload(fid:str, file:UploadFile=File(...), use:str=Form("picture"), scene:str=Form("")):
-    """The user's own file. use: picture (or video) or recording for a scene, music or voice (a sample of the narrator) for the film."""
-    if use not in ("picture","recording","music","voice"): raise HTTPException(400,"unknown use")
+    """The user's own file. use: see film.prepare. scene: a scene, or for cast and voice a cast member."""
+    if use not in ("picture","end","cast","recording","music","voice"): raise HTTPException(400,"unknown use")
     idle(fid); ctx=get_film(fid); raw=receive(file,fid)
     try: new=film.prepare(ctx,use,raw,file.filename)
     except ValueError as e: raise HTTPException(400,str(e))
@@ -221,6 +257,31 @@ def film_upload(fid:str, file:UploadFile=File(...), use:str=Form("picture"), sce
         film.save(ctx)
     return show(ctx)
 
+@app.post("/film/{fid}/voice")
+def film_voice(fid:str, file:str=Body(...), member:str=Body(""), text:str=Body("")):
+    """Give the narrator, or a cast member, a voice that was tried out (see /voice/try)."""
+    src=OUTDIR/file
+    if not re.fullmatch(r"try_[0-9a-f]{12}\.wav",file) or not src.is_file(): raise HTTPException(404,"This voice is not there any more. Try it out once more.")
+    with film.lock:
+        idle(fid); ctx=get_film(fid); dst=OUTDIR/f"{fid}_{uuid.uuid4().hex[:6]}_voice.wav"; shutil.copy(src,dst)
+        try: film.attach(ctx,"voice",member,{"wav":dst.name,"name":"Designed voice","text":text[:1000],"sec":P.ff_dur(dst)})
+        except KeyError: dst.unlink(); raise HTTPException(404,"This cast member does not exist any more.")
+        film.save(ctx)
+    return show(ctx)
+
+@app.post("/voice/try")
+def voice_try(text:str=Body(...), lang:str=Body("en"), voice:str=Body(""), instruct:str=Body(""), speed:float=Body(1.0), effect:str=Body(""), seed:int=Body(0)):
+    """Say something in a voice, to hear it before it is used."""
+    if not text.strip(): raise HTTPException(400,"Write something to say.")
+    said=speech(voice,instruct,speed,effect,seed); jid=uuid.uuid4().hex[:12]
+    def work(j):
+        j["step"]="Speaking"; old=sorted(OUTDIR.glob("try_*.wav"),key=lambda p:p.stat().st_mtime)[:-9]
+        out=P.g_voice(text[:500],lang,voice,None,**said)
+        dst=OUTDIR/f"try_{jid}.wav"; os.replace(out,dst); P.release("voice")
+        for f in old: film.discard(f.name)
+        return dst.name
+    return start_job(jid,work)
+
 # ================= APP =================
 @app.get("/", response_class=HTMLResponse)
 def index(): return INDEX_HTML.read_text(encoding="utf-8")
@@ -231,14 +292,15 @@ def voices():
 
 @app.get("/options")
 def options():
-    return {"motions":list(MOTIONS),"cameras":list(MOTION_EN),"formats":[{"name":k,"w":w,"h":h} for k,(w,h) in FORMATS.items()],
+    return {"cameras":list(MOTION_EN),"shots":list(SHOTS),"angles":list(ANGLES),"lenses":list(LENSES),"lights":list(LIGHTS),"looks":LOOKS,"transitions":list(TRANSITIONS),
+            "fps":[{"fps":k,"about":v} for k,v in FPS_ABOUT.items()],"voice_design":VOICE_DESIGN,"voice_effects":VOICE_EFFECTS,"keys":KEYS,"kinds":planner.KINDS,"formats":[{"name":k,"w":w,"h":h} for k,(w,h) in FORMATS.items()],
             "upscales":["None","1080p","4K"],"langs":LANG_NAMES,"defaults":film.DEFAULTS,"max_scenes":MAX_SCENES}
 
 @app.get("/models")
 def models():  # asks the engines: slow while they start
     try: loras=P.loras()
     except Exception: loras=[]
-    return {"image_models":P.image_models(),"loras":loras,"voices":voices()}
+    return {"image_models":P.image_models(),"loras":loras,"voices":voices(),"can":{k:M.has(k) for k in ("references","lips","music","effects")}}
 
 @app.post("/refresh")
 def refresh():
