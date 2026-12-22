@@ -20,7 +20,7 @@ SwarmUI is MIT, so its code may be reused with its notice.
 | Idea → storyboard | AI writer for films and ads, blank storyboard, edit, reorder, undo | Rewrite one scene with AI (#45), saved styles (#32), a storyboard from uploaded files (#54) |
 | Look | One style text for all scenes, own picture or video per scene, preview pictures | Same face or product in every scene (#31), colour match between scenes (#44), restyling an uploaded video (#53) |
 | Motion | Any length, continuous shots, camera moves, takes | Newer video models (#46), trimming and transitions (#30) |
-| Checking | Score per scene, automatic redo, keep the best take | Check the picture *before* animating it (#43), check the joins between scenes |
+| Checking | Score per scene, automatic redo, keep the best take, the picture is checked before it is animated | Check the joins between scenes |
 | Voice | 12 languages, saved voices, the same narrator in every scene, own recording or voice sample | A licence for commercial use (#42), saving a cloned voice for other films (#37) |
 | Music and effects | Music in the film's mood or your own, reworked by AI if wanted, effects from the picture, ducking, loudness | A licence for commercial use for effects (#42), volume controls (#30), lower music under speech in an uploaded video (#55) |
 | Publishing | 16:9, 9:16, 1:1, 21:9, 1080p and 4K | Real AI upscale (#47), subtitles (#35), end card and logo (#36), export for a video editor (#48) |
@@ -48,7 +48,7 @@ VoiceStudio already has engines for Apache-2.0 replacements. For speech, VoxCPM2
 and needs about 8 GB of VRAM. For effects there is MOSS-SoundEffect v2, a 10.5 GB download. It works from text, not
 from the picture, so effects will follow the action less closely.
 
-**2. Checking the picture first saves the most time.** A check takes 9 to 18 seconds; animating a scene takes
+**2. Checking the picture first saves the most time (built, #43).** A check takes 9 to 18 seconds; animating a scene takes
 minutes. Most failures (a wrong or missing subject) are already visible in the still. Check and redraw the still, and
 animate only one that passes.
 

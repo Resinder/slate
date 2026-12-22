@@ -101,7 +101,13 @@ def test_film():
 
     # auto-fix keeps the best take
     s=v["scenes"]; s[2]["visual"]="a bird"; v=edit(v,scenes=s,settings={"qc_threshold":60,"qc_retries":2}); n=len(v["scenes"][2]["takes"])
-    SCORES[:]=[30,50,20]; v=run(v); t=v["scenes"][2]; assert len(t["takes"])==n+3 and t["take"]==n+1 and t["image"]==t["takes"][n+1]["image"], t
+    SCORES[:]=[90,30,90,50,90,20]; v=run(v);  # each take: its picture, then its clip
+    t=v["scenes"][2]; assert len(t["takes"])==n+3 and t["take"]==n+1 and t["image"]==t["takes"][n+1]["image"], t
+
+    # a weak picture is redrawn before it is animated, and the best one is used; one that was previewed is left alone
+    s=v["scenes"]; s[2]["visual"]="a fish"; v=edit(v,scenes=s); pics=len(list(OUT.glob(f"{fid}_{s[2]['id']}_*.png"))); SCORES[:]=[10,40,30,90]; v=run(v)
+    assert CALLS.count("image")==3 and len(clips())==1 and not SCORES and len(list(OUT.glob(f"{fid}_{s[2]['id']}_*.png")))==pics+1, (CALLS,SCORES)
+    s=v["scenes"]; s[2]["visual"]="a frog"; v=edit(v,scenes=s); v=run(v,"image",s[2]["id"]); pic=v["scenes"][2]["image"]; SCORES[:]=[90]; v=run(v); assert "image" not in CALLS and not SCORES and v["scenes"][2]["image"]==pic, CALLS
 
     # stop, then continue: what is finished stays; a failure is reported and does not cost the film
     s=v["scenes"]; s[0]["visual"]="a cat"; v=edit(v,scenes=s); HOLD.clear(); api("POST",f"/film/{fid}/render",{"what":"film"})

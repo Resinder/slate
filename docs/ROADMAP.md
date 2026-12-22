@@ -24,13 +24,13 @@ Feature design docs live beside this file in `docs/`.
   drag to reorder (#39)
 - One narrator through the whole film
 - Upload your own pictures, videos, music, narration and voice sample (#52)
+- Check a scene's picture before animating it (#43)
 
 ## Prioritized backlog
 The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
 
 **P1 — trust and quality (next)**
 - #42 Narration and sound effects that may be used commercially (needed for ads)
-- #43 Check a scene's picture before animating it
 - #31 Same character or product in every scene
 - #44 Match colours between scenes
 
