@@ -10,6 +10,16 @@ F, OUT = server.FFMPEG, server.OUTDIR
 def _mk(args, out):
     subprocess.run([F,"-y",*args,str(out)], capture_output=True); return out
 
+def test_short_sfx():
+    """MMAudio must never see a clip under 5.9 s: it freezes the PC."""
+    seen=[]; real=server.comfy_run
+    server.comfy_run=lambda g: seen.append((g["samp"]["inputs"]["duration"],server.ff_dur(g["load"]["inputs"]["video"])))
+    try:
+        for sec in (1.5,5,8):
+            clip=_mk(["-f","lavfi","-i",f"testsrc=size=64x64:rate=32:duration={sec}","-pix_fmt","yuv420p"], OUT/"_t_short.mp4"); server.g_sfx(clip,"wind",server.ff_dur(clip)); clip.unlink()
+    finally: server.comfy_run=real
+    assert [d for d,_ in seen]==[6.5,6.5,8.0] and all(have>=d for d,have in seen) and not list(OUT.glob("*_loop.mp4")), seen
+
 def test_audio():
     vid=_mk(["-f","lavfi","-i","testsrc=size=320x240:rate=32:duration=6","-pix_fmt","yuv420p"], OUT/"_t_vid.mp4")
     w1 =_mk(["-f","lavfi","-i","sine=frequency=440:duration=2"], OUT/"_t_v1.wav")
@@ -36,7 +46,7 @@ def test_audio():
     for n in (17,81,98,200,481):  # never shorter than asked for: a short clip cuts its narration off
         c=server.chunk_frames(n); got=sum(c)-len(c)+1
         assert n<=got<=n+4*len(c) and all(x%4==1 and x<=server.MAX_CLIP_FRAMES for x in c), (n,c)
-    test_voice_sample(); test_probe()
+    test_voice_sample(); test_probe(); test_short_sfx()
     print("audio self-check OK")
 
 def test_voice_sample():
