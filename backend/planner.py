@@ -7,6 +7,10 @@ LLM_BASE  = os.getenv("SLATE_LLM_BASE", "http://127.0.0.1:11434/v1")
 LLM_MODEL = os.getenv("SLATE_LLM_MODEL", "huihui_ai/qwen2.5-abliterate:14b")
 LLM_KEY   = os.getenv("SLATE_LLM_KEY", "")
 
+# a scene that continues starts from the previous scene's last frame; any other scene gets a first frame of its own
+CONTINUES=('"continues":"true ONLY if this is the same uninterrupted shot as the previous scene (same place, same subject already in view), '
+           'false when the place, time, subject or framing changes"')
+
 def _llm_chat(messages, timeout=300):
     body={"model":LLM_MODEL,"messages":messages,"stream":False,"keep_alive":0,"options":{"temperature":0.7}}
     h={"Content-Type":"application/json"}
@@ -15,20 +19,27 @@ def _llm_chat(messages, timeout=300):
         data=json.dumps(body).encode(),headers=h),timeout=timeout).read())
     return r["choices"][0]["message"]["content"]
 
+def normalize_scene(s):
+    return {"visual":str(s.get("visual","")).strip(),"motion":str(s.get("motion","static")).lower().strip(),
+        "seconds":max(2,min(30,int(float(s.get("seconds") or 5)))),
+        "narration":str(s.get("narration","")).strip(),"music_mood":str(s.get("music_mood","")).strip(),
+        "continues":str(s.get("continues","")).lower()=="true"}
+
 def normalize_plan(plan):
     """Bir plan sözlüğünü doğrula+normalize et (LLM veya UI'dan düzenlenmiş). {style, scenes} veya boşsa None."""
-    out=[]
-    for s in (plan.get("scenes") or [])[:8]:
-        vis=str(s.get("visual","")).strip()
-        if not vis: continue
-        out.append({"visual":vis,"motion":str(s.get("motion","static")).lower().strip(),
-            "seconds":max(2,min(10,int(float(s.get("seconds") or 5)))),
-            "narration":str(s.get("narration","")).strip(),"music_mood":str(s.get("music_mood","")).strip()})
-    return {"style":str(plan.get("style","")).strip(), "scenes":out} if out else None
+    out=[s for s in map(normalize_scene, plan.get("scenes") or []) if s["visual"]]
+    if not out: return None
+    out[0]["continues"]=False
+    return {"title":str(plan.get("title","")).strip()[:80], "style":str(plan.get("style","")).strip(), "scenes":out}
 
 def _parse_plan(content):
     """LLM metninden planı çıkar+normalize et (markdown fence/çevre metne dayanıklı)."""
     return normalize_plan(json.loads(re.search(r'\{.*\}', content, re.S).group(0)))
+
+def _plan(sysmsg, usr):
+    for _ in range(2):  # a local model now and then returns broken JSON
+        try: return _parse_plan(_llm_chat([{"role":"system","content":sysmsg},{"role":"user","content":usr}]))
+        except Exception as e: print("planner:", repr(e)[:200])
 
 def plan_film(synopsis, n_scenes, lang="English"):
     """Synopsis -> {style, scenes:[{visual,motion,seconds,narration,music_mood}]}. None if the LLM is unreachable.
@@ -37,14 +48,11 @@ def plan_film(synopsis, n_scenes, lang="English"):
     sysmsg="You are a film director. Output ONLY valid JSON, no prose, no markdown fences."
     usr=(f"Synopsis: {synopsis}\nBreak into exactly {n_scenes} scenes. "
          "First define ONE consistent visual STYLE plus the recurring main CHARACTER/world description that must stay identical across every scene. "
-         'Return a JSON object: {"style":"consistent visual style + main character/world description, English, reused in all scenes",'
+         'Return a JSON object: {"title":"short film title, 2-5 words","style":"consistent visual style + main character/world description, English, reused in all scenes",'
          '"scenes":[{"visual":"English cinematic video prompt for THIS scene only (do NOT repeat the style text, it is added automatically)",'
          '"motion":"one of: static, dolly in, dolly out, orbit, crane up, slow zoom, handheld",'
-         f'"seconds":5,"narration":"narration line for this scene in {lang}","music_mood":"short English music style/mood"}}]}}')
-    try:
-        return _parse_plan(_llm_chat([{"role":"system","content":sysmsg},{"role":"user","content":usr}]))
-    except Exception:
-        return None
+         f'"seconds":5,"narration":"narration line for this scene in {lang}","music_mood":"short English music style/mood",{CONTINUES}}}]}}')
+    return _plan(sysmsg, usr)
 
 def pick_model(hint, candidates):
     """Pick the best image model for the given style/brief from candidates. Trivial if 0-1; LLM chooses otherwise."""
@@ -68,11 +76,8 @@ def plan_ad(brief, n_scenes, lang="English", cta=""):
          f"Scene 1 must be a strong hook; the final scene delivers the call to action.{cta_txt} "
          "Keep it energetic and product-focused, short beats. "
          "First define ONE consistent visual STYLE plus the product/brand look that stays identical across every scene. "
-         'Return a JSON object: {"style":"consistent visual style + product/brand look, English, reused in all scenes",'
+         'Return a JSON object: {"title":"short ad title, 2-5 words","style":"consistent visual style + product/brand look, English, reused in all scenes",'
          '"scenes":[{"visual":"English cinematic ad-shot prompt for THIS scene only (do NOT repeat the style text)",'
          '"motion":"one of: static, dolly in, dolly out, orbit, crane up, slow zoom, handheld",'
-         f'"seconds":3,"narration":"short punchy voiceover for this scene in {lang}","music_mood":"short English music style/mood"}}]}}')
-    try:
-        return _parse_plan(_llm_chat([{"role":"system","content":sysmsg},{"role":"user","content":usr}]))
-    except Exception:
-        return None
+         f'"seconds":3,"narration":"short punchy voiceover for this scene in {lang}","music_mood":"short English music style/mood",{CONTINUES}}}]}}')
+    return _plan(sysmsg, usr)

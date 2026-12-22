@@ -15,8 +15,8 @@ def test_hardening(port=7862):
         except OSError: time.sleep(0.2)
     assert req("GET", "/outputs/ok.txt")==200
     assert req("GET", "/outputs/..%5Csecret.txt")==404          # traversal
-    assert req("POST", "/film/resume", Origin="https://evil.example")==403
-    assert req("POST", "/film/resume", Origin=f"http://127.0.0.1:{port}")==422  # own page gets through (missing form field)
+    assert req("POST", "/generate", Origin="https://evil.example")==403
+    assert req("POST", "/generate", Origin=f"http://127.0.0.1:{port}")==422  # own page gets through (missing form field)
     assert req("GET", "/", Host="evil.example")==400            # DNS rebinding
     print("server self-check OK")
 

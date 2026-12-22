@@ -1,16 +1,26 @@
 """Slate Studio — media engine: SwarmUI/ComfyUI calls, generators (music/SFX/voice),
 ffmpeg helpers, and the chunked frame-chained render. Pure orchestration; no HTTP layer.
-Transport lives in server.py, planning in planner.py, verification in qc.py."""
-import json, uuid, time, random, shutil, subprocess, urllib.request
+Transport lives in server.py, planning in planner.py, verification in reviewer.py."""
+import json, uuid, time, random, shutil, subprocess, threading, urllib.request, urllib.error
 from pathlib import Path
 from config import *
 
 # ---- HTTP helpers ----
 def jpost(url, obj, timeout=1800):
-    return json.loads(urllib.request.urlopen(urllib.request.Request(url, data=json.dumps(obj).encode(),
-        headers={"Content-Type":"application/json"}), timeout=timeout).read())
+    try:
+        r=urllib.request.urlopen(urllib.request.Request(url, data=json.dumps(obj).encode(),
+            headers={"Content-Type":"application/json"}), timeout=timeout).read()
+    except urllib.error.HTTPError as e:  # the engine's own explanation is in the body
+        raise RuntimeError(f"engine error {e.code}: {e.read().decode('utf-8','replace')[:300]}")
+    return json.loads(r) if r else {}
 def jget(url, timeout=60):
     return json.loads(urllib.request.urlopen(url, timeout=timeout).read())
+
+class Cancelled(BaseException):
+    """The user stopped the job. BaseException, so retry and auto-fix loops (except Exception) let it through."""
+STOP = threading.Event()  # set by /cancel; one GPU job runs at a time, so one flag is enough
+def check_stop():
+    if STOP.is_set(): raise Cancelled()
 
 def base_params(model, w, h):
     """Base/first-frame image params. Special-cased for z-image turbo; SwarmUI defaults otherwise."""
@@ -25,6 +35,7 @@ def resolve_fmt(fmt, cw=0, ch=0):
 
 # ---- SwarmUI (video/image) ----
 def swarm_gen(req):
+    check_stop()
     req["session_id"] = jpost(SWARM+"/API/GetNewSession", {})["session_id"]
     r = jpost(SWARM+"/API/GenerateText2Image", req)
     if r.get("error"): raise RuntimeError("SwarmUI: "+str(r["error"]))
@@ -50,13 +61,18 @@ def image_models():
 
 # ---- ComfyUI (audio graphs) via ComfyBackendDirect ----
 def comfy_run(graph, timeout=1200):
-    pid = jpost(COMFY+"/prompt", {"prompt":graph})["prompt_id"]
+    check_stop(); pid = jpost(COMFY+"/prompt", {"prompt":graph})["prompt_id"]
     t0 = time.time()
     while time.time()-t0 < timeout:
+        if STOP.is_set():
+            for url,body in (("/queue",{"delete":[pid]}),("/interrupt",{"prompt_id":pid})):
+                try: jpost(COMFY+url, body, timeout=10)
+                except Exception as e: print("interrupt:", repr(e)[:200])
+            raise Cancelled()
         h = jget(COMFY+f"/history/{pid}")
         if pid in h:
             st = h[pid].get("status",{})
-            if st.get("status_str")=="error": raise RuntimeError("ComfyUI audio: "+json.dumps(st)[:300])
+            if st.get("status_str")=="error": raise RuntimeError("ComfyUI: "+json.dumps(st)[:300])
             if st.get("completed") or st.get("status_str")=="success":
                 for _,o in h[pid].get("outputs",{}).items():
                     for v in o.values():
@@ -64,9 +80,9 @@ def comfy_run(graph, timeout=1200):
                             for it in v:
                                 if isinstance(it,dict) and it.get("filename"):
                                     return COMFY_OUT/it.get("subfolder","")/it["filename"]
-                return None
+                raise RuntimeError("ComfyUI finished without producing a file")
         time.sleep(1.5)
-    raise TimeoutError("audio generation timeout")
+    raise TimeoutError("ComfyUI generation timeout")
 
 def g_music(tags, seconds):
     seed=random.randint(1,2**31)
@@ -81,18 +97,20 @@ def g_music(tags, seconds):
     return comfy_run(g)
 
 def g_sfx(video_path, prompt, seconds):
+    # 512 px wide: MMAudio looks at 384 px anyway, and full-size frames of a long clip fill the RAM
     seed=random.randint(1,2**31)
-    g={"load":{"class_type":"VHS_LoadVideoPath","inputs":{"video":str(video_path).replace("\\","/"),"force_rate":25,"custom_width":0,"custom_height":0,"frame_load_cap":0,"skip_first_frames":0,"select_every_nth":1}},
+    g={"load":{"class_type":"VHS_LoadVideoPath","inputs":{"video":str(video_path).replace("\\","/"),"force_rate":25,"custom_width":512,"custom_height":0,"frame_load_cap":0,"skip_first_frames":0,"select_every_nth":1}},
        "mm":{"class_type":"MMAudioModelLoader","inputs":{"mmaudio_model":"mmaudio_large_44k_v2_fp16.safetensors","base_precision":"fp16"}},
        "feat":{"class_type":"MMAudioFeatureUtilsLoader","inputs":{"vae_model":"mmaudio_vae_44k_fp16.safetensors","synchformer_model":"mmaudio_synchformer_fp16.safetensors","clip_model":"apple_DFN5B-CLIP-ViT-H-14-384_fp16.safetensors","mode":"44k","precision":"fp16"}},
        "samp":{"class_type":"MMAudioSampler","inputs":{"mmaudio_model":["mm",0],"feature_utils":["feat",0],"duration":float(seconds),"steps":25,"cfg":4.5,"seed":seed,"prompt":prompt,"negative_prompt":"music, speech, voice","mask_away_clip":False,"force_offload":True,"images":["load",0]}},
        "save":{"class_type":"SaveAudio","inputs":{"audio":["samp",0],"filename_prefix":"lite_sfx"}}}
     return comfy_run(g)
 
-def g_voice(text, lang="en"):
+def g_voice(text, lang="en", profile=""):
+    """Narration wav. profile: a VoiceStudio voice profile id (blank = the engine's default voice)."""
     bnd="----lite"+uuid.uuid4().hex
     body="".join(f"--{bnd}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n"
-                 for k,v in [("text",text),("language",lang),("engine","omnivoice")])
+                 for k,v in [("text",text),("language",lang),("engine","omnivoice")]+([("profile_id",profile)] if profile else []))
     body=(body+f"--{bnd}--\r\n").encode("utf-8")
     out=OUTDIR/f"voice_{uuid.uuid4().hex}.wav"
     with urllib.request.urlopen(urllib.request.Request(VOICE+"/generate",data=body,
@@ -101,48 +119,28 @@ def g_voice(text, lang="en"):
     return out
 
 # ---- ffmpeg helpers ----
+def ff(*args):
+    """Run ffmpeg (overwriting the output); raise with its message when it fails."""
+    r=subprocess.run([FFMPEG,"-nostdin","-y",*map(str,args)],capture_output=True)
+    if r.returncode: raise RuntimeError("ffmpeg: "+r.stderr.decode("utf-8","replace")[-300:])
+
 def ff_dur(p):
-    r=subprocess.run([FFMPEG,"-i",str(p)],capture_output=True,text=True)
-    for ln in r.stderr.splitlines():
+    r=subprocess.run([FFMPEG,"-i",str(p)],capture_output=True)
+    for ln in r.stderr.decode("utf-8","replace").splitlines():
         if "Duration" in ln:
             h,m,s=ln.split("Duration:")[1].split(",")[0].strip().split(":"); return int(h)*3600+int(m)*60+float(s)
-    return 0.0
-
-def combine(video, tracks, out):
-    vdur=ff_dur(video); cmd=[FFMPEG,"-y","-i",str(video)]
-    for a in tracks: cmd+=["-i",str(a)]
-    n=len(tracks)
-    if n==0: shutil.copy(video,out); return out
-    if n==1: cmd+=["-map","0:v:0","-map","1:a:0"]
-    else:
-        inp="".join(f"[{i+1}:a]" for i in range(n))
-        cmd+=["-filter_complex",f"{inp}amix=inputs={n}:duration=longest:normalize=0[a]","-map","0:v:0","-map","[a]"]
-    cmd+=["-c:v","copy","-c:a","aac","-b:a","192k","-t",f"{vdur:.3f}",str(out)]
-    r=subprocess.run(cmd,capture_output=True,text=True)
-    if r.returncode!=0: raise RuntimeError("ffmpeg: "+r.stderr[-300:])
-    return out
+    raise RuntimeError(f"cannot read media file: {p}")
 
 # ---- first frames ----
-def comfy_first_frame(prompt, tag, w=640, h=640):
-    """Generate the first frame with z-image -> write png to ComfyUI input, return filename."""
-    seed=random.randint(1,2**31)
-    g={"u":{"class_type":"UNETLoader","inputs":{"unet_name":"z_image_turbo_bf16.safetensors","weight_dtype":"default"}},
-       "m":{"class_type":"ModelSamplingAuraFlow","inputs":{"model":["u",0],"shift":3.0}},
-       "c":{"class_type":"CLIPLoader","inputs":{"clip_name":"qwen_3_4b.safetensors","type":"lumina2","device":"default"}},
-       "p":{"class_type":"CLIPTextEncode","inputs":{"clip":["c",0],"text":prompt}},
-       "z":{"class_type":"ConditioningZeroOut","inputs":{"conditioning":["p",0]}},
-       "l":{"class_type":"EmptySD3LatentImage","inputs":{"width":int(w),"height":int(h),"batch_size":1}},
-       "k":{"class_type":"KSampler","inputs":{"model":["m",0],"positive":["p",0],"negative":["z",0],"latent_image":["l",0],"seed":seed,"steps":8,"cfg":1.0,"sampler_name":"res_multistep","scheduler":"simple","denoise":1.0}},
-       "v":{"class_type":"VAELoader","inputs":{"vae_name":"ae.safetensors"}},
-       "d":{"class_type":"VAEDecode","inputs":{"samples":["k",0],"vae":["v",0]}},
-       "s":{"class_type":"SaveImage","inputs":{"images":["d",0],"filename_prefix":f"film_{tag}_frame"}}}
-    img=comfy_run(g); dst=COMFY_IN/f"film_{tag}_{uuid.uuid4().hex[:6]}.png"; shutil.copy(img,dst); return dst.name
+def to_input(src, tag):
+    """Copy an image into ComfyUI's input folder, return its name there."""
+    dst=COMFY_IN/f"film_{tag}_{uuid.uuid4().hex[:6]}{Path(src).suffix}"; shutil.copy(src,dst); return dst.name
 
 def swarm_first_frame(prompt, model, w, h, tag):
-    """Generate the first frame with SwarmUI (selected model) -> png to ComfyUI input, return filename."""
-    imgs=swarm_gen({"images":1,"prompt":prompt,**base_params(model,w,h)})
+    """Generate the first frame with SwarmUI (selected model) -> image in ComfyUI input, return filename."""
+    imgs=swarm_gen({"images":1,"prompt":prompt+", cinematic, highly detailed",**base_params(model,w,h)})
     pics=[x for x in imgs if not x.lower().endswith((".mp4",".webm"))] or imgs
-    src=swarm_file(pics[-1]); dst=COMFY_IN/f"film_{tag}_{uuid.uuid4().hex[:6]}.png"; shutil.copy(src,dst); return dst.name
+    return to_input(swarm_file(pics[-1]), tag)
 
 def comfy_i2v(start_name, prompt, frames, w=640, h=640):
     """Wan 2.2 i2v (4-step lightning) + RIFE 32fps. start_name: a png in ComfyUI input."""
@@ -170,98 +168,71 @@ def comfy_i2v(start_name, prompt, frames, w=640, h=640):
 def last_frame_to_input(mp4, tag):
     """Extract the exact last frame of mp4 as a png in ComfyUI input (for chaining continuity)."""
     name=f"film_{tag}_{uuid.uuid4().hex[:6]}.png"; dst=COMFY_IN/name
-    subprocess.run([FFMPEG,"-y","-sseof","-1","-i",str(mp4),"-update","1",str(dst)],capture_output=True)
-    if not dst.exists():
-        subprocess.run([FFMPEG,"-y","-i",str(mp4),"-update","1",str(dst)],capture_output=True)
+    try: ff("-sseof","-1","-i",mp4,"-update","1",dst)
+    except RuntimeError: pass
+    if not dst.exists(): ff("-i",mp4,"-update","1",dst)
     return name
 
 def concat_clips(clips, out):
     """Concat clips; drop the first (shared/duplicate) frame of every clip after the first."""
     if len(clips)==1: shutil.copy(clips[0],out); return out
-    cmd=[FFMPEG,"-y"]
-    for c in clips: cmd+=["-i",str(c)]
+    cmd=[]
+    for c in clips: cmd+=["-i",c]
     parts=[]
     for i in range(len(clips)):
         trim="" if i==0 else "trim=start_frame=1,"
         parts.append(f"[{i}:v]{trim}setpts=PTS-STARTPTS[v{i}]")
     fc=";".join(parts)+";"+"".join(f"[v{i}]" for i in range(len(clips)))+f"concat=n={len(clips)}:v=1[o]"
-    cmd+=["-filter_complex",fc,"-map","[o]","-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","18","-r","32",str(out)]
-    subprocess.run(cmd,capture_output=True)
+    cmd+=["-filter_complex",fc,"-map","[o]","-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","18","-r","32",out]
+    ff(*cmd)
     return out
 
 def chunk_frames(total):
-    """Split the requested frame count into safe chunks (each 4k+1, <=MAX_CLIP_FRAMES, evenly)."""
-    total=max(17,int(total)); n=max(1,-(-total//MAX_CLIP_FRAMES))  # ceil
-    per=max(17,((total//n-1)//4)*4+1)  # Wan temporal stride 4 -> 4k+1
-    return [per]*n
-
-def render_chain(segments, w, h, imgmodel, status, tag):
-    """segments: [(prompt,frames)]. Continuous frame chain (clip N's last frame seeds N+1). Returns clip paths."""
-    clips=[]; prev_last=None
-    for i,(prompt,frames) in enumerate(segments):
-        status(f"Generating clip {i+1}/{len(segments)}...")
-        start=prev_last or swarm_first_frame(prompt+", cinematic, highly detailed", imgmodel, w, h, f"{tag}s{i}")
-        clip=comfy_i2v(start, prompt+", cinematic, smooth motion, highly detailed", frames, w, h)
-        loc=OUTDIR/f"{tag}_clip{i}.mp4"; shutil.copy(clip, loc); clips.append(loc)
-        prev_last=last_frame_to_input(loc, f"{tag}s{i+1}")
-    return clips
+    """Split the requested frame count into safe chunks (each 4k+1, <=MAX_CLIP_FRAMES, evenly).
+    Chunks share one frame, and lengths round up: a clip shorter than asked for cuts its narration off."""
+    steps=max(17,int(total))-1; n=-(-steps//(MAX_CLIP_FRAMES-1))
+    return [-(-steps//(4*n))*4+1]*n  # Wan temporal stride 4 -> 4k+1
 
 def upscale_video(src, out, target_h):
-    subprocess.run([FFMPEG,"-y","-i",str(src),"-vf",f"scale=-2:{int(target_h)}:flags=lanczos",
-        "-c:v","libx264","-pix_fmt","yuv420p","-crf","17","-c:a","copy",str(out)],capture_output=True)
-    return out if Path(out).exists() else src
+    ff("-i",src,"-vf",f"scale=-2:{int(target_h)}:flags=lanczos","-c:v","libx264","-pix_fmt","yuv420p","-crf","17","-c:a","copy",out)
 
 def frame_at(mp4, t, out_png):
-    """Extract the frame at t seconds from mp4 as a png (for QC / thumbnails)."""
-    subprocess.run([FFMPEG,"-y","-ss",f"{max(0,t):.2f}","-i",str(mp4),"-frames:v","1",str(out_png)],capture_output=True)
+    """Extract the frame at t seconds from mp4 as an image (for QC / thumbnails)."""
+    ff("-ss",f"{max(0,t):.2f}","-i",mp4,"-frames:v","1",out_png)
     return out_png
 
-def render_one_scene(sc, start_name, w, h, imgmodel, tag, si, suffix=""):
-    """Render a single scene (chunked, chained) from start_name (first frame generated if None).
-    Returns (scene_clip, last_frame_name, used_start_name). suffix keeps regenerated files distinct."""
-    chunks=[]; prev=start_name; used=None
-    for ci,f in enumerate(chunk_frames(sc["frames"])):
-        start=prev or swarm_first_frame(sc["prompt"]+", cinematic, highly detailed", imgmodel, w, h, f"{tag}s{si}c{ci}{suffix}")
-        if ci==0: used=start
-        clip=comfy_i2v(start, sc["prompt"]+", cinematic, smooth motion, highly detailed", f, w, h)
-        loc=OUTDIR/f"{tag}_s{si}c{ci}{suffix}.mp4"; shutil.copy(clip, loc); chunks.append(loc)
-        prev=last_frame_to_input(loc, f"{tag}s{si}c{ci}{suffix}n")
-    scene_clip=OUTDIR/f"{tag}_scene{si}{suffix}.mp4"; concat_clips(chunks, scene_clip)
-    return scene_clip, prev, used
+def render_one_scene(prompt, frames, start, w, h, name, status=lambda s:None):
+    """Animate from the start image (a file in ComfyUI input) for any length: chunked, each chunk continues from
+    the previous one's last frame. Returns the clip OUTDIR/name.mp4."""
+    lens=chunk_frames(frames); chunks=[]
+    for ci,f in enumerate(lens):
+        status(f"part {ci+1} of {len(lens)}" if len(lens)>1 else "")
+        if ci: start=last_frame_to_input(chunks[-1], f"{name}c{ci}")
+        loc=OUTDIR/f"{name}_c{ci}.mp4"
+        shutil.copy(comfy_i2v(start, prompt+", cinematic, smooth motion, highly detailed", f, w, h), loc); chunks.append(loc)
+    clip=OUTDIR/f"{name}.mp4"; concat_clips(chunks, clip)
+    for c in chunks: c.unlink(missing_ok=True)
+    return clip
 
-def render_scene_clips(scene_defs, w, h, imgmodel, status, tag, on_scene=None):
-    """scene_defs: [{prompt,frames}]. One clip per scene, chain preserved across scenes.
-    Returns (clips, starts): starts[i] = the input-frame each scene began from (reused for QC regenerate).
-    on_scene(i, clip): called after each scene finishes (live progress)."""
-    clips=[]; starts=[]; prev_last=None
-    for si,sc in enumerate(scene_defs):
-        status(f"Generating scene {si+1}/{len(scene_defs)}...")
-        clip, last, used = render_one_scene(sc, prev_last, w, h, imgmodel, tag, si)
-        clips.append(clip); starts.append(used); prev_last=last
-        if on_scene:
-            try: on_scene(si, clip)
-            except Exception: pass
-    return clips, starts
-
-def build_voice_track(items, total_dur, out):
-    """items: [(wav|None, scene_seconds)] for all scenes in order. Place each narration at its scene offset; fit to total_dur. None if no audio."""
-    cmd=[FFMPEG,"-y"]; fc=[]; labels=[]; off=0.0; k=0
+def build_track(items, total_dur, out):
+    """items: [(wav|None, scene_seconds)] for all scenes in order. Place each scene's audio (narration or SFX) at its scene offset; fit to total_dur. None if no audio."""
+    cmd=[]; fc=[]; labels=[]; off=0.0; k=0
     for wav,dur in items:
         if wav:
             cmd+=["-i",str(wav)]; ms=int(off*1000)
-            # trim narration to its scene length (no bleed into the next), then delay to the scene start
+            # trim to the scene length (no bleed into the next), then delay to the scene start
             fc.append(f"[{k}:a]atrim=0:{float(dur):.3f},asetpts=PTS-STARTPTS,adelay={ms}|{ms}[a{k}]"); labels.append(f"[a{k}]"); k+=1
         off+=float(dur)
     if k==0: return None
-    mix=labels[0] if k==1 else "".join(labels)+f"amix=inputs={k}:duration=longest:normalize=0"
-    fc.append(f"{mix},apad,atrim=0:{total_dur:.3f}[a]")
-    cmd+=["-filter_complex",";".join(fc),"-map","[a]","-c:a","pcm_s16le",str(out)]
-    subprocess.run(cmd,capture_output=True)
-    return out if Path(out).exists() else None
+    # a silent base of the full length sets the duration. Not apad+atrim: that makes ffmpeg 7 hang now and then (5 of 60 runs)
+    fc.append(f"anullsrc=r=48000:cl=stereo:d={total_dur:.3f}[base];[base]"+"".join(labels)+f"amix=inputs={k+1}:duration=first:normalize=0[a]")
+    cmd+=["-filter_complex",";".join(fc),"-map","[a]","-c:a","pcm_s16le",out]
+    ff(*cmd)
+    return out
 
 def master_mix(video, voice, music, sfx, out):
     """Film audio master: loudnorm narration (-16 LUFS), duck music under narration, amix + limiter. Copies video if no audio."""
-    vdur=ff_dur(video); cmd=[FFMPEG,"-y","-i",str(video)]; idx={}; n=1
+    vdur=ff_dur(video); cmd=["-i",video]; idx={}; n=1
     for key,path in (("voice",voice),("music",music),("sfx",sfx)):
         if path: cmd+=["-i",str(path)]; idx[key]=n; n+=1
     if not idx: shutil.copy(video,out); return out
@@ -273,10 +244,11 @@ def master_mix(video, voice, music, sfx, out):
             fc.append(f"[{idx['voice']}:a]loudnorm=I=-16:TP=-1.5:LRA=11[vmix]")
         mix.append("[vmix]")
     if "music" in idx:
+        fade=f"afade=t=out:st={max(0,vdur-2):.3f}:d=2"  # end on a fade, not a cut
         if "voice" in idx:
-            fc.append(f"[{idx['music']}:a]volume=0.6[m0];[m0][vsc]sidechaincompress=threshold=0.05:ratio=6:attack=20:release=300[m]")
+            fc.append(f"[{idx['music']}:a]{fade},volume=0.6[m0];[m0][vsc]sidechaincompress=threshold=0.05:ratio=6:attack=20:release=300[m]")
         else:
-            fc.append(f"[{idx['music']}:a]volume=0.85[m]")
+            fc.append(f"[{idx['music']}:a]{fade},volume=0.85[m]")
         mix.append("[m]")
     if "sfx" in idx:
         fc.append(f"[{idx['sfx']}:a]volume=0.7[s]"); mix.append("[s]")
@@ -284,7 +256,6 @@ def master_mix(video, voice, music, sfx, out):
         fc.append(f"{mix[0]}alimiter=limit=0.95[a]")
     else:
         fc.append("".join(mix)+f"amix=inputs={len(mix)}:duration=longest:normalize=0,alimiter=limit=0.95[a]")
-    cmd+=["-filter_complex",";".join(fc),"-map","0:v:0","-map","[a]","-c:v","copy","-c:a","aac","-b:a","192k","-t",f"{vdur:.3f}",str(out)]
-    r=subprocess.run(cmd,capture_output=True,text=True)
-    if r.returncode!=0: raise RuntimeError("master ffmpeg: "+r.stderr[-400:])
+    cmd+=["-filter_complex",";".join(fc),"-map","0:v:0","-map","[a]","-c:v","copy","-c:a","aac","-b:a","192k","-t",f"{vdur:.3f}",out]
+    ff(*cmd)
     return out

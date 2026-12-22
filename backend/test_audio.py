@@ -1,8 +1,8 @@
-"""build_voice_track + master_mix ffmpeg filtregraf'ları için self-check (model gerekmez, sadece ffmpeg).
-server.py'yi import eder (bu makinede ffmpeg/yollar hazır). Çalıştır: python test_audio.py"""
+"""build_track + master_mix ffmpeg filtregraf'ları için self-check (model gerekmez, sadece ffmpeg).
+pipeline.py'yi import eder (bu makinede ffmpeg/yollar hazır). Çalıştır: python test_audio.py"""
 import sys, os, subprocess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import server
+import pipeline as server
 F, OUT = server.FFMPEG, server.OUTDIR
 
 def _mk(args, out):
@@ -15,7 +15,7 @@ def test_audio():
     mus=_mk(["-f","lavfi","-i","sine=frequency=220:duration=6"], OUT/"_t_mus.wav")
 
     # İki sahne (3+3 sn); anlatımlar 0s ve 3s offset'te yerleşmeli, toplam 6s'e sığmalı
-    voice=server.build_voice_track([(w1,3),(w2,3)], 6.0, OUT/"_t_voice.wav")
+    voice=server.build_track([(w1,3),(w2,3)], 6.0, OUT/"_t_voice.wav")
     assert voice and 5.5 < server.ff_dur(voice) <= 6.2, ("voice dur", voice and server.ff_dur(voice))
 
     # Mastering: anlatım + duck'lanmış müzik -> video süresine kırpılı, ses akışı olmalı
@@ -31,6 +31,9 @@ def test_audio():
     for p in (vid,w1,w2,mus,voice,mixed,OUT/"_t_m2.mp4"):
         try: p.unlink()
         except OSError: pass
+    for n in (17,81,98,200,481):  # never shorter than asked for: a short clip cuts its narration off
+        c=server.chunk_frames(n); got=sum(c)-len(c)+1
+        assert n<=got<=n+4*len(c) and all(x%4==1 and x<=server.MAX_CLIP_FRAMES for x in c), (n,c)
     print("audio self-check OK")
 
 if __name__=="__main__":

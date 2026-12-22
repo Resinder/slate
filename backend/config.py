@@ -21,6 +21,7 @@ FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
 # --- generation constants ---
 MAX_CLIP_FRAMES = 81  # ~5s @16fps base; safe single Wan clip on 16 GB VRAM. Lower if OOM.
 QC_REGEN_THRESHOLD = 40  # default: scenes scoring below this (0-100) are auto-regenerated (tunable per film in the UI)
+MAX_SCENES = 24  # most scenes the planner is asked for; a hand-edited plan may have more
 QC_MAX_RETRIES = 3  # upper bound for auto-regenerate attempts per scene (each one is a full scene render)
 # name fragments that mark a model as NOT a text-to-image (first-frame) model
 IMG_EXCLUDE = ("ace_step","wan","ltx","rife","mmaudio","synchformer","bigvgan","umt5","upscal")
