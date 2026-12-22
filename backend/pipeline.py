@@ -106,12 +106,15 @@ def g_sfx(video_path, prompt, seconds):
        "save":{"class_type":"SaveAudio","inputs":{"audio":["samp",0],"filename_prefix":"lite_sfx"}}}
     return comfy_run(g)
 
-def g_voice(text, lang="en", profile=""):
-    """Narration wav. profile: a VoiceStudio voice profile id (blank = the engine's default voice)."""
+def g_voice(text, lang="en", profile="", like=None):
+    """Narration wav. profile: a VoiceStudio voice profile id. Without one the engine invents a voice on every call,
+    so like=(wav, its text) makes it speak with the voice of an earlier recording."""
     bnd="----lite"+uuid.uuid4().hex
     body="".join(f"--{bnd}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n"
-                 for k,v in [("text",text),("language",lang),("engine","omnivoice")]+([("profile_id",profile)] if profile else []))
-    body=(body+f"--{bnd}--\r\n").encode("utf-8")
+                 for k,v in [("text",text),("language",lang),("engine","omnivoice")]+([("profile_id",profile)] if profile else [])
+                 +([("ref_text",like[1])] if like and ff_dur(like[0])<=15 else [])).encode("utf-8")  # it refuses the text of a longer sample
+    if like: body+=f'--{bnd}\r\nContent-Disposition: form-data; name="ref_audio"; filename="voice.wav"\r\nContent-Type: audio/wav\r\n\r\n'.encode()+Path(like[0]).read_bytes()+b"\r\n"
+    body+=f"--{bnd}--\r\n".encode()
     out=OUTDIR/f"voice_{uuid.uuid4().hex}.wav"
     with urllib.request.urlopen(urllib.request.Request(VOICE+"/generate",data=body,
          headers={"Content-Type":f"multipart/form-data; boundary={bnd}"}),timeout=300) as r:

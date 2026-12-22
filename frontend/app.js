@@ -396,7 +396,7 @@ document.addEventListener("drop",e=>{
   document.querySelectorAll(".over,.drop").forEach(x=>x.classList.remove("over","drop"));
   if(e.dataTransfer.files.length){e.preventDefault(); if(e.target.closest("#screen")) upload(e.dataTransfer.files[0]); return;}
   const shot=e.target.closest?.("#strip .shot[data-id]:not(.whole)"); if(!dragged||!shot||shot.dataset.id===dragged) return; e.preventDefault();
-  change(()=>{const from=F.scenes.findIndex(s=>s.id===dragged), [s]=F.scenes.splice(from,1); F.scenes.splice(F.scenes.findIndex(x=>x.id===shot.dataset.id),0,s);});
+  change(()=>{const at=id=>F.scenes.findIndex(s=>s.id===id), to=at(shot.dataset.id), [s]=F.scenes.splice(at(dragged),1); F.scenes.splice(to,0,s);});  // it takes the place of the scene it is dropped on
 });
 document.addEventListener("dragend",()=>{dragged=null; document.querySelectorAll(".over").forEach(x=>x.classList.remove("over"));});
 window.addEventListener("beforeunload",e=>{if(pending||saving){settle().catch(()=>{}); e.preventDefault();}});

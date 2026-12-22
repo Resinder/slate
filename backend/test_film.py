@@ -5,7 +5,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config
 TMP=Path(tempfile.mkdtemp()); config.OUTDIR=TMP/"out"; config.COMFY_IN=TMP/"in"; config.OUTDIR.mkdir(); config.COMFY_IN.mkdir()  # before the imports below copy them
 import film, pipeline as P, planner, reviewer, server, uvicorn
-PORT=7863; OUT=config.OUTDIR; CALLS=[]; SCORES=[]; HOLD=threading.Event(); HOLD.set()
+PORT=7863; OUT=config.OUTDIR; CALLS=[]; SCORES=[]; LIKE=[]; HOLD=threading.Event(); HOLD.set()
 
 def fake_engines():
     n=iter(range(10**6)); hue=lambda: f"hue=h={next(n)*47%360}"
@@ -20,7 +20,7 @@ def fake_engines():
         CALLS.append(kind); f=OUT/f"voice_{next(n)}.wav" if kind=="voice" else TMP/f"{kind}{next(n)}.wav"
         P.ff("-f","lavfi","-i",f"sine=frequency={300+next(n)}:duration={sec}",f); return f
     P.swarm_first_frame=image; P.comfy_i2v=clip; P.image_models=lambda:["m"]
-    P.g_voice=lambda text,lang="en",profile="": tone("voice",len(text)/15)
+    P.g_voice=lambda text,lang="en",profile="",like=None: LIKE.append(like and like[1]) or tone("voice",len(text)/15)
     P.g_music=lambda tags,sec: tone("music",sec); P.g_sfx=lambda v,p,sec: tone("sfx",sec)
     reviewer.verify_scene=lambda *a: {"match":SCORES.pop(0) if SCORES else 90,"depicts":"x","issues":"none"}
     plan={"title":"Robot","style":"ink","scenes":[{"visual":"a robot","seconds":2,"narration":"Hello there."},
@@ -68,6 +68,8 @@ def test_film():
     # picking another take
     s=v["scenes"]; s[0]["take"]=0; v=edit(v,scenes=s); assert v["status"]=="changed" and not v["scenes"][1]["broken"], v
     v=run(v); assert v["status"]=="done" and not clips(), CALLS
+    # without a chosen voice, later narration copies the voice of the first one
+    s=v["scenes"]; s[2]["narration"]="Good night."; LIKE.clear(); v=run(edit(v,scenes=s)); assert LIKE==["Hello there."], LIKE
     # repairing a shot redoes the scenes that continue it, and no others
     s=v["scenes"]; s[0]["take"]=1; v=run(edit(v,scenes=s),"rest",v["scenes"][1]["id"]); assert len(clips())==1 and not any(x["broken"] for x in v["scenes"]), v
     s=v["scenes"]; s[2]["continues"]=True; v=run(edit(v,scenes=s),"rest",a["id"]); assert len(clips())==3 and not any(x["broken"] for x in v["scenes"]), v

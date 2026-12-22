@@ -171,7 +171,10 @@ def narration(j, ctx, s):
     key=[s["narration"],st["lang"],st["voice"]]; n=s.get("narr")
     if not n or n["key"]!=key or not (OUTDIR/n["wav"]).is_file():
         P.check_stop(); j["step"]="Recording narration"
-        wav=OUTDIR/f"{ctx['fid']}_{s['id']}_voice.wav"; os.replace(_retry(lambda: P.g_voice(s["narration"],st["lang"],st["voice"])), wav)
+        # no voice chosen: keep the narrator of the film's first recording
+        like=None if st["voice"] else next(((OUTDIR/x["wav"],x["key"][0]) for x in (y.get("narr") for y in ctx["scenes"])
+            if x and x["key"][1:]==key[1:] and (OUTDIR/x["wav"]).is_file()),None)
+        wav=OUTDIR/f"{ctx['fid']}_{s['id']}_voice.wav"; os.replace(_retry(lambda: P.g_voice(s["narration"],st["lang"],st["voice"],like)), wav)
         n=s["narr"]={"key":key,"wav":wav.name,"sec":P.ff_dur(wav)}; save(ctx)
     return OUTDIR/n["wav"], n["sec"]
 
