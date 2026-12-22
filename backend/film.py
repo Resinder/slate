@@ -166,7 +166,7 @@ def view(ctx, job=None):
             else "changed" if f else "partial" if set(states)-{"new"} else "draft")
     return {**{k:ctx.get(k) for k in ("fid","title","synopsis","mode","cta","style","settings","error")},**{k:(ctx.get(k) or {}).get("name") for k in ("song","narrator")},"file":f,"status":status,
             "size":frame_size(ctx),"estimate":round(estimate(ctx)),"scenes":scenes,
-            "job":job and {"step":job["step"],"scene":job.get("scene"),"eta":max(0,round(job.get("eta",0)-time.time()))}}
+            "job":job and {"what":job.get("what"),"step":job["step"],"scene":job.get("scene"),"eta":max(0,round(job.get("eta",0)-time.time()))}}
 
 def card(ctx, job=None):
     v=view(ctx,job); pics=[(s["takes"][s["take"]]["thumb"] if s["take"] is not None else s["image"]) for s in v["scenes"]]

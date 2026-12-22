@@ -1,12 +1,13 @@
 <!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Slate Studio</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23f2c53d'/><path d='M0 4h32v8H0z' fill='%2314130f'/><path d='M4 12l5-8h5l-5 8zM15 12l5-8h5l-5 8z' fill='%23f1ede2'/></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23ffcb3d'/><path d='M0 4h32v8H0z' fill='%23000'/><path d='M4 12l5-8h5l-5 8zM15 12l5-8h5l-5 8z' fill='%23f5f3ef'/></svg>">
 <link rel="stylesheet" href="/static/app.css">
 </head><body>
 <header class="top">
   <a class="brand" href="#/"><i class="mark" aria-hidden="true"></i>Slate</a>
   <nav aria-label="Main"><a href="#/" data-nav="films">Films</a><a href="#/quick" data-nav="quick">Quick create</a><a href="#/models" data-nav="models">Models</a></nav>
+  <div id="slot"></div>
   <button class="lights" id="lights" data-act="settings" title="Engines and models">Engines</button>
 </header>
 <div id="banner" role="status" aria-live="polite" hidden></div>
@@ -15,6 +16,7 @@
 <dialog id="dialog"></dialog>
 <input type="file" id="file" hidden>
 <noscript>Slate Studio needs JavaScript.</noscript>
+<script src="/static/icons.js"></script>
 <script src="/static/app.js"></script>
 <script src="/static/models.js"></script>
 </body></html>
