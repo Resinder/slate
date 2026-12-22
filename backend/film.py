@@ -151,7 +151,20 @@ def signature(ctx):
             [st["lang"],voice_key(ctx)] if nar else None, music_key(ctx) if st["music"] else None, st["sfx"], st["upscale"]]
 def cost(ctx, s): w,h=frame_size(ctx); return s["seconds"]*16*w*h/1e6*RATE
 def to_render(ctx, s): return s["stale"] or not take(ctx,s) and not own_take(s)
-def estimate(ctx): return sum(cost(ctx,s) for s in ctx["scenes"] if to_render(ctx,s))
+def narr_key(ctx, s): return [s["narration"],ctx["settings"]["lang"],voice_key(ctx)]
+def estimate(ctx):
+    """Seconds until the film is finished. Animating is calculated; the short steps are typical times on an RTX 5070 Ti.
+    shortcut: a weak scene that has to be redone comes on top, because nobody knows that before."""
+    st=ctx["settings"]; sec=0
+    for i,s in enumerate(ctx["scenes"]):
+        t=take(ctx,s); new=to_render(ctx,s)
+        if new: sec+=cost(ctx,s)
+        if new and not s["image"] and not (i and s["continues"]): sec+=13+6*(st["qc_check"] and st["autofix"])
+        if st["narrate"] and s["narration"] and not recording(s) and (s.get("narr") or {}).get("key")!=narr_key(ctx,s): sec+=11
+        if st["qc_check"] and (new and s["visual"] or unchecked(ctx,s)): sec+=7
+        if st["sfx"] and (new or not clip_sound(t,s) and (s.get("sfx") or {}).get("clip")!=t["clip"]): sec+=12
+    if st["music"] and (ctx.get("score") or {}).get("tags")!=music_key(ctx): sec+=15
+    return sec
 
 def view(ctx, job=None):
     """What the UI shows. The status is derived, never stored, so it cannot be wrong after a crash."""
@@ -166,7 +179,11 @@ def view(ctx, job=None):
             else "changed" if f else "partial" if set(states)-{"new"} else "draft")
     return {**{k:ctx.get(k) for k in ("fid","title","synopsis","mode","cta","style","settings","error")},**{k:(ctx.get(k) or {}).get("name") for k in ("song","narrator")},"file":f,"status":status,
             "size":frame_size(ctx),"estimate":round(estimate(ctx)),"scenes":scenes,
-            "job":job and {"what":job.get("what"),"step":job["step"],"scene":job.get("scene"),"eta":max(0,round(job.get("eta",0)-time.time()))}}
+            "job":job and {"what":job.get("what"),"step":job["step"],"scene":job.get("scene"),"eta":left(ctx,job)}}
+def left(ctx, job):
+    """Seconds until the job is done. A film is saved after every step, so what is missing and the time of the last save tell it."""
+    if job.get("what")!="film": return max(0,round(job.get("eta",0)-time.time()))
+    return max(0,round(estimate(ctx)-(time.time()-manifest(ctx["fid"]).stat().st_mtime)))
 
 def card(ctx, job=None):
     v=view(ctx,job); pics=[(s["takes"][s["take"]]["thumb"] if s["take"] is not None else s["image"]) for s in v["scenes"]]
@@ -226,7 +243,7 @@ def narration(j, ctx, s):
     st=ctx["settings"]; n=recording(s)
     if not st["narrate"] or not (n or s["narration"]): return None,0
     if n: return OUTDIR/n["wav"], n["sec"]
-    key=[s["narration"],st["lang"],voice_key(ctx)]; n=s.get("narr"); sample=ctx.get("narrator")
+    key=narr_key(ctx,s); n=s.get("narr"); sample=ctx.get("narrator")
     if not n or n["key"]!=key or not (OUTDIR/n["wav"]).is_file():
         P.check_stop(); j["step"]="Recording narration"
         # no voice chosen: speak like the user's sample, or keep the narrator of the film's first recording
@@ -290,7 +307,7 @@ def new_take(j, ctx, i, chain=True):
     when the scene continues it, else from the scene's own start image."""
     global RATE
     s=ctx["scenes"][i]; n=len(s["takes"]); w,h=frame_size(ctx); name=f"{ctx['fid']}_{s['id']}_t{n}"; follows=image=None
-    j["scene"]=s["id"]; j["eta"]=time.time()+cost(ctx,s)+sum(cost(ctx,x) for x in (j["rest"] if "rest" in j else ctx["scenes"] if j["what"]=="film" else []) if x is not s and ("rest" in j or to_render(ctx,x)))
+    j["scene"]=s["id"]; j["eta"]=time.time()+cost(ctx,s)+sum(cost(ctx,x) for x in j.get("rest",[]) if x is not s)
     [(_,wsec)]=narrations(j,ctx,[s])
     frames=max(s["seconds"]*16+1, int((wsec+0.5)*16)+2)  # the picture must cover the narration
     if chain and s["continues"] and prev_clip(ctx,i):

@@ -112,6 +112,7 @@ def test_film():
 
     # stop, then continue: what is finished stays; a failure is reported and does not cost the film
     s=v["scenes"]; s[0]["visual"]="a cat"; v=edit(v,scenes=s); HOLD.clear(); api("POST",f"/film/{fid}/render",{"what":"film"})
+    assert api("GET",f"/film/{fid}")["job"]["eta"]>0
     api("POST",f"/film/{fid}",{"title":"x"},fail=409); api("POST",f"/film/{fid}/render",{},fail=409); api("DELETE",f"/item/{fid}",fail=409)
     assert api("POST",f"/cancel/{fid}")["ok"]; v=wait(fid); HOLD.set(); assert v["status"]=="changed" and v["file"] and not v["error"], v
     good=P.comfy_i2v
