@@ -1,5 +1,5 @@
 "use strict";
-// Slate Studio UI. Pages: #/ (films), #/film/<id> (workspace), #/quick. The server holds the film; this file shows it,
+// Slate Studio UI. Pages: #/ (films), #/film/<id> (workspace), #/quick, #/models (in models.js). The server holds the film; this file shows it,
 // saves edits as you type and never keeps anything that a reload would lose.
 const $=s=>document.querySelector(s), app=$("#app");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
@@ -9,7 +9,7 @@ const about=s=>s<60?"under a minute":s<3600?`about ${Math.round(s/60)} min`:`abo
 const cap=s=>s?s[0].toUpperCase()+s.slice(1):"";
 
 let O=null;                          // options: formats, languages, cameras, defaults
-let M={image_models:[],voices:[]};   // what the engines offer; filled in when they answer
+let M={image_models:[],loras:[],voices:[]};   // what the engines offer; filled in when they answer
 let F=null, sel=null;                // the open film, and the selected scene id (null = the whole film)
 let page="", pollTimer=0;
 
@@ -64,7 +64,7 @@ async function reconnect(){
     else if(page==="film"&&pending) flush().catch(oops);
     M=await api("/models");  // slow while the engines start, so nothing waits for it
   }catch{return;}
-  for(const [name,list] of [["voice",voices],["imgmodel",models]])
+  for(const [name,list] of [["voice",voices],["imgmodel",models],["lora",loras]])
     app.querySelectorAll(`[name=${name}],[data-s=${name}],[data-d=${name}]`).forEach(e=>{if(e!==document.activeElement) e.innerHTML=list(e.value);});
 }
 
@@ -73,6 +73,7 @@ const opt=(v,name,cur)=>`<option value="${esc(v)}"${v===cur?" selected":""}>${es
 const opts=(list,cur)=>(cur&&!list.includes(cur)?[cur,...list]:list).map(v=>opt(v,v,cur)).join("");
 const langs=cur=>Object.entries(O.langs).map(([k,v])=>opt(k,v,cur)).join("");
 const models=cur=>opt("auto","Auto",cur)+opts(M.image_models,cur==="auto"?"":cur);
+const loras=cur=>opt("","None",cur)+(cur&&!M.loras.some(l=>l.id===cur)?opt(cur,cur,cur):"")+M.loras.map(l=>opt(l.id,l.name,cur)).join("");
 const voices=cur=>opt("",page==="film"&&F?.narrator?"My voice sample":"Default voice",cur)+M.voices.map(v=>opt(v.id,v.name,cur)).join("")+(cur&&!M.voices.some(v=>v.id===cur)?opt(cur,"Saved voice",cur):"");
 const formats=cur=>opts([...O.formats.map(f=>f.name),"Custom"],cur);
 let uid=0;
@@ -206,6 +207,7 @@ function paintInfo(){ // the selected scene's takes and actions
   put($("#info"),h);
 }
 const REMIX=[[0,"Not at all"],[.3,"A little"],[.5,"Clearly"],[.7,"A lot"]];
+const STRENGTH=[[.4,"Light"],[.6,"Soft"],[.8,"Normal"],[1,"Strong"],[1.2,"Very strong"]];
 // one of the user's sounds: its name and Remove, or the button that adds it
 const mine=(use,name,label)=>name?`<div class="mine"><span title="${esc(name)}">${esc(name)}</span><button type="button" data-act="unuse" data-use="${use}">Remove</button></div>`:`<button type="button" class="mine" data-act="upload" data-use="${use}">${label}</button>`;
 function paintFields(){
@@ -222,6 +224,8 @@ function paintFields(){
     +(st.fmt==="Custom"?`<div class="pair">${field("Width",`<input type="number" data-s="cw" min="256" max="1920" step="16" value="${st.cw}">`)}${field("Height",`<input type="number" data-s="ch" min="256" max="1920" step="16" value="${st.ch}">`)}</div>`:"")
     +(F.scenes.some(s=>s.takes.length)?`<p class="note small">Another format or look means rendering the scenes again. Your takes are kept if you switch back.</p>`:"")
     +`<div class="pair">${field("Picture model",`<select data-s="imgmodel">${models(st.imgmodel)}</select>`)}${field("Enlarge to",`<select data-s="upscale">${O.upscales.map(u=>opt(u,u==="None"?"Original size":u,st.upscale)).join("")}</select>`)}</div>
+    <div class="pair">${field("Style add-on (LoRA)",`<select data-s="lora">${loras(st.lora||"")}</select>`)}${st.lora?field("Its strength",`<select data-s="lora_weight">${STRENGTH.map(([v,n])=>opt(v,n,st.lora_weight??.8)).join("")}</select>`):`<p class="dust small hint">Gives every picture a style. <a href="#/models">Find add-ons</a></p>`}</div>
+    ${st.lora&&F.scenes.some(s=>s.image)?`<p class="note small">Used for pictures drawn from now on.</p>`:""}
     <h3>Sound</h3>`+check(`data-s="narrate"`,st.narrate,"Narration","A scene gets longer when its narration needs it.")
     +(st.narrate?`<div class="pair">${field("Language",`<select data-s="lang">${langs(st.lang)}</select>`)}${field("Voice",`<select data-s="voice">${voices(st.voice)}</select>`)}</div>`+mine("voice",F.narrator,"Narrate with my voice"):"")
     +check(`data-s="music"`,st.music,"Music")+(st.music?mine("music",F.song,"Use my own music")+(F.song?field("AI may change it",`<select data-s="remix">${REMIX.map(([v,n])=>`<option value="${v}"${v===(st.remix||0)?" selected":""}>${n}</option>`).join("")}</select>`):"")
@@ -299,10 +303,11 @@ function paintQuick(){
     +(k==="video"?`<p class="note small">A picture is animated. A video stays as it is and gets the voiceover, music and effects you choose under Sound.</p>`
       :field("How much AI may change it",`<select name="change">${REMIX.slice(1).map(([v,n])=>opt(v,n,.5)).join("")}</select>`))
     +(k==="music"?field("Seconds",`<input type="number" name="musicseconds" min="5" max="240" value="30">`)
-    :k==="image"?`<div class="pair">${field("Size",`<select name="size">${opt("1024x1024","Square 1024²","")}${opt("1280x720","Wide 1280×720","")}${opt("720x1280","Tall 720×1280","")}</select>`)}${field("Model",`<select name="imgmodel">${models("auto")}</select>`)}</div>`
+    :k==="image"?`<div class="pair">${field("Size",`<select name="size">${opt("1024x1024","Square 1024²","")}${opt("1280x720","Wide 1280×720","")}${opt("720x1280","Tall 720×1280","")}</select>`)}${field("Model",`<select name="imgmodel">${models("auto")}</select>`)}</div>`+field("Style add-on (LoRA)",`<select name="lora">${loras("")}</select>`)
     :`<div class="pair">${field("Camera",`<select name="motion">${opts(O.motions,"")}</select>`)}${field("Seconds",`<input type="number" name="seconds" min="1" max="60" value="5">`)}</div>`
       +field("Format",`<select name="fmt">${opts(O.formats.map(f=>f.name),d.fmt)}</select>`)
       +`<div class="pair">${field("Picture model",`<select name="imgmodel">${models("auto")}</select>`)}${field("Enlarge to",`<select name="upscale">${O.upscales.map(u=>opt(u,u==="None"?"Original size":u,"")).join("")}</select>`)}</div>
+      ${field("Style add-on (LoRA)",`<select name="lora">${loras("")}</select>`)}
       <details><summary>Sound</summary>${check(`name="sfx"`,false,"Sound effects")}${check(`name="music"`,false,"Music")}${field("Music style",`<input type="text" name="musicstyle" placeholder="From the description">`)}
       ${field("Voiceover",`<textarea name="voicetext" placeholder="The video gets longer when the text needs it."></textarea>`)}<div class="pair">${field("Language",`<select name="lang">${langs("en")}</select>`)}${field("Voice",`<select name="voice">${voices("")}</select>`)}</div></details>`)
     +`<button class="primary submit">Create ${k}</button>`;
@@ -338,8 +343,8 @@ function settings(){
   const d=$("#dialog"), row=(on,name,what)=>`<li><i class="lamp ${on?"on":"off"}" style="display:inline-block;margin-right:8px"></i><b>${name}</b> <span class="dust">${what}, ${on?"ready":"not running"}</span></li>`;
   d.className=""; d.onclose=null;
   d.innerHTML=`<h2>Engines and models</h2><ul>${row(H?.engine,"SwarmUI","pictures, video, music and effects")}${row(H?.voice,"VoiceStudio","narration")}${row(H?.writer,"Ollama","storyboards and picture checks")}</ul>
-    <p>${M.image_models.length} picture model${M.image_models.length===1?"":"s"}, ${M.voices.length} saved voice${M.voices.length===1?"":"s"}.</p><p id="maint" class="dust small" role="status" style="margin-top:8px"></p>
-    <form method="dialog" class="end"><button type="button" data-act="refresh">Find new models</button><button type="button" data-act="update">Update engines</button><button class="primary">Close</button></form>`;
+    <p>${M.image_models.length} picture model${M.image_models.length===1?"":"s"}, ${M.voices.length} saved voice${M.voices.length===1?"":"s"}.</p>
+    <form method="dialog" class="end"><a class="btn" href="#/models" data-act="shut">Models</a><button type="button" data-act="update">Update engines</button><button class="primary">Close</button></form>`;
   d.showModal();
 }
 
@@ -363,7 +368,7 @@ const acts={
   remove:async b=>{const {id,title}=b.dataset; if(!await ask("Delete for good?",`“${title}” and all its files will be deleted from your disk.`,"Delete")) return;
     try{const r=await api("/item/"+id,undefined,"DELETE"); if(!r.ok) toast("Some files are open in another program and could not be deleted.");}catch(e){oops(e);} page==="films"?paintShelf():paintLibrary();},
   settings,
-  refresh:async()=>{$("#maint").textContent="Looking…"; try{const r=await api("/refresh",{}); if(!r.ok) throw new Error(r.error); M=await api("/models"); if(page==="film") paintFields(); if($("#maint")) $("#maint").textContent=`${M.image_models.length} picture models found.`;}catch(e){if($("#maint")) $("#maint").textContent=e.message;}},
+  shut:()=>$("#dialog").close(),
   update:async()=>{if(!await ask("Update the engines?","SwarmUI and ComfyUI are updated and restarted. Rendering is not possible for a few minutes.","Update")) return; try{await api("/update",{}); toast("The update has started. The lights at the top show when the engines are back.");}catch(e){oops(e);}},
 };
 const blankScene=f=>({visual:"",motion:"static",seconds:5,narration:"",music_mood:"",continues:false,...f,
@@ -371,15 +376,15 @@ const blankScene=f=>({visual:"",motion:"static",seconds:5,narration:"",music_moo
 function move(id,by){change(()=>{const i=F.scenes.findIndex(s=>s.id===id); F.scenes.splice(i+by,0,...F.scenes.splice(i,1));});}
 
 document.addEventListener("click",e=>{const b=e.target.closest("[data-act]"); if(b&&!b.disabled) acts[b.dataset.act](b);});
-document.addEventListener("submit",e=>{if(e.target.method==="dialog") return; e.preventDefault(); if(e.target.id==="brief") newFilm(false); else quickGo(e.target);});
+document.addEventListener("submit",e=>{if(e.target.method==="dialog") return; e.preventDefault(); ({brief:()=>newFilm(false),quick:quickGo,find:()=>find(),keys:saveKeys})[e.target.id](e.target);});
 document.addEventListener("input",e=>{
   const el=e.target, d=el.dataset, v=el.type==="checkbox"?el.checked:el.type==="number"?+el.value:el.value;
   if(d.d){if(d.d in DRAFT) DRAFT[d.d]=v; else DRAFT.settings[d.d]=v;}
   else if(d.q) Q[d.q]=v;
   else if(d.g){F[d.g]=v; dirty();}
   else if(d.f){scene()[d.f]=v; paintStrip(); paintView(); dirty();}
-  else if(d.s==="remix"){F.settings.remix=+v; dirty(); paintFields(); $("[data-s=remix]").focus();}
-  else if(d.s){if(el.type==="number"&&(!el.value||!el.checkValidity())) return; F.settings[d.s]=v; dirty(); if(el.type==="checkbox"||d.s==="fmt"){paintFields(); $(`[data-s="${d.s}"]`).focus();}}
+  else if(d.s==="remix"||d.s==="lora_weight"){F.settings[d.s]=+v; dirty(); paintFields(); $(`[data-s=${d.s}]`).focus();}
+  else if(d.s){if(el.type==="number"&&(!el.value||!el.checkValidity())) return; F.settings[d.s]=v; dirty(); if(el.type==="checkbox"||d.s==="fmt"||d.s==="lora"){paintFields(); $(`[data-s="${d.s}"]`).focus();}}
 });
 document.addEventListener("change",e=>{ // a number outside its limits goes to the nearest limit
   const el=e.target; if(el.type!=="number"||el.checkValidity()&&el.value) return;
@@ -439,8 +444,8 @@ async function route(){
   clearTimeout(pollTimer);
   if(!O){page=""; app.innerHTML=`<p class="page dust">Starting…</p>`; return;}  // health() calls again when Slate answers
   const h=location.hash, m=h.match(/^#\/film\/([0-9a-f]{12})$/);
-  document.querySelectorAll("nav a").forEach(a=>a.dataset.nav===(h==="#/quick"?"quick":"films")?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"));
-  if(m) await filmPage(m[1]); else if(h==="#/quick") quickPage(); else filmsPage();
+  document.querySelectorAll("nav a").forEach(a=>a.dataset.nav===({"#/quick":"quick","#/models":"models"}[h]||"films")?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"));
+  if(m) await filmPage(m[1]); else if(h==="#/quick") quickPage(); else if(h==="#/models") modelsPage(); else filmsPage();
 }
 window.addEventListener("hashchange",route);
-route(); reconnect(); health();
+window.addEventListener("load",()=>{route(); reconnect(); health();});  // models.js is there by then

@@ -1,9 +1,10 @@
 """Slate Studio — HTTP layer: FastAPI app, the job queue and endpoints.
 Film projects in film.py, media engine in pipeline.py, planning in planner.py, verification in reviewer.py, config in config.py."""
-import sys, os, json, re, shutil, uuid, threading, traceback, urllib.request
+import sys, os, json, re, shutil, uuid, threading, traceback, urllib.error, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I/embedded python: script dir not on sys.path
 from concurrent.futures import ThreadPoolExecutor
 import film, planner, reviewer
+import models as M
 import pipeline as P
 from config import *
 from fastapi import FastAPI, Form, Body, File, UploadFile, HTTPException
@@ -64,14 +65,14 @@ def receive(file, tag):
 def run_job(j, jid, p):
     src=p["src"]
     if p["imgmodel"]=="auto" and (p["kind"]=="image" or p["kind"]=="video" and not src):  # AI picks the image model from the topic
-        j["step"]="Choosing an image model"; p["imgmodel"]=planner.pick_model(p["topic"], P.image_models())
+        j["step"]="Choosing an image model"; p["imgmodel"]=planner.pick_model(p["topic"], P.image_models(p["lora"]))
     if p["kind"]=="music":
         j["step"]="Remixing your music" if src else "Composing music"; args=[]
         if src: args=[P.own_sound(src,OUTDIR/f"{jid}_song.wav",p["musicseconds"],loop=True),p["change"]]
         a=P.g_music(p["musicstyle"] or p["topic"], p["musicseconds"], *args); dst=OUTDIR/f"{jid}{a.suffix}"; shutil.copy(a,dst)
     elif p["kind"]=="image":
         j["step"]=f"Drawing with {p['imgmodel']}"
-        imgs=P.swarm_gen({"images":1,"prompt":p["topic"],**P.base_params(p["imgmodel"],p["w"],p["h"]),**(P.redraw_params(src,p["w"],p["h"],p["change"]) if src else {})})
+        imgs=P.swarm_gen({"images":1,"prompt":p["topic"]+P.trigger(p["lora"]),**P.base_params(p["imgmodel"],p["w"],p["h"],p["lora"]),**(P.redraw_params(src,p["w"],p["h"],p["change"]) if src else {})})
         pic=P.swarm_file(imgs[-1]); dst=OUTDIR/f"{jid}{pic.suffix}"; shutil.copy(pic,dst)
     else:
         w,h=p["w"],p["h"]; frames=int(p["seconds"]*16)+1; m=MOTIONS.get(p["motion"],""); bp=p["topic"]+(f", {m}" if m else "")
@@ -84,7 +85,7 @@ def run_job(j, jid, p):
             if P.probe(src)[1] and not p["sfx"]: sfx=P.own_sound(src,OUTDIR/f"{jid}_sound.wav")
         else:
             if src: start=P.to_input(P.own_photo(src,OUTDIR/f"{jid}_start.png"),jid)
-            else: j["step"]="Drawing the first image"; start=P.swarm_first_frame(bp,p["imgmodel"],w,h,jid)
+            else: j["step"]="Drawing the first image"; start=P.swarm_first_frame(bp,p["imgmodel"],w,h,jid,p["lora"])
             video=P.render_one_scene(bp,frames,start,w,h,f"{jid}_raw",lambda part:j.__setitem__("step","Animating"+(f", {part}" if part else "")))
         dur=P.ff_dur(video); tmp.append(video)
         if p["sfx"]: j["step"]="Making sound effects"; sfx=P.g_sfx(video,p["topic"],dur)
@@ -98,7 +99,7 @@ def run_job(j, jid, p):
     return dst.name
 
 @app.post("/generate")
-def generate(kind:str=Form("video"),topic:str=Form(...),motion:str=Form("Static (none)"),seconds:float=Form(5),imgmodel:str=Form("auto"),
+def generate(kind:str=Form("video"),topic:str=Form(...),motion:str=Form("Static (none)"),seconds:float=Form(5),imgmodel:str=Form("auto"),lora:str=Form(""),
     sfx:bool=Form(False),music:bool=Form(False),musicstyle:str=Form(""),voicetext:str=Form(""),lang:str=Form("en"),voice:str=Form(""),
     musicseconds:float=Form(30),fmt:str=Form("Square 1:1 (640²)"),cw:int=Form(0),ch:int=Form(0),upscale:str=Form("None"),
     file:UploadFile=File(None),change:float=Form(0.5)):
@@ -110,7 +111,7 @@ def generate(kind:str=Form("video"),topic:str=Form(...),motion:str=Form("Static 
         except RuntimeError: got=sound=None
         if not (sound if kind=="music" else got=="image" or kind=="video" and got=="video"):
             src.unlink(); raise HTTPException(400,f"This file is not {'music' if kind=='music' else 'a picture' if kind=='image' else 'a picture or video'} Slate can read.")
-    p=dict(kind=kind,topic=topic,motion=motion,seconds=max(1,min(60,seconds)),imgmodel=imgmodel,sfx=sfx,music=music,musicstyle=musicstyle,
+    p=dict(kind=kind,topic=topic,motion=motion,seconds=max(1,min(60,seconds)),imgmodel=imgmodel,lora=lora,sfx=sfx,music=music,musicstyle=musicstyle,
         voicetext=voicetext,lang=lang,voice=voice,musicseconds=max(5,min(240,musicseconds)),w=w,h=h,upscale=upscale,src=src,change=max(0.05,min(1,change)))
     def clean():
         for f in OUTDIR.glob(f"{jid}_*"): f.unlink(missing_ok=True)  # the upload and what was made from it, also after a stop
@@ -234,7 +235,10 @@ def options():
             "upscales":["None","1080p","4K"],"langs":LANG_NAMES,"defaults":film.DEFAULTS,"max_scenes":MAX_SCENES}
 
 @app.get("/models")
-def models(): return {"image_models":P.image_models(),"voices":voices()}  # asks the engines: slow while they start
+def models():  # asks the engines: slow while they start
+    try: loras=P.loras()
+    except Exception: loras=[]
+    return {"image_models":P.image_models(),"loras":loras,"voices":voices()}
 
 @app.post("/refresh")
 def refresh():
@@ -243,6 +247,33 @@ def refresh():
         P.jpost(SWARM+"/API/TriggerRefresh",{"session_id":P.jpost(SWARM+"/API/GetNewSession",{})["session_id"]})
         return {"ok":True}
     except Exception as e: return {"ok":False,"error":str(e)[:200]}
+
+M.busy=lambda: any(j["status"]=="running" for j in list(JOBS.values())); M.arrived=refresh
+
+def ask_site(fn, *args):
+    """Call a function that asks Civitai or Hugging Face; what goes wrong there reaches the user in words."""
+    try: return fn(*args)
+    except M.Problem as e: raise HTTPException(400,str(e))
+    except urllib.error.HTTPError as e:
+        raise HTTPException(502,"The site refused your API key. Check it, or clear it to go on without one." if e.code in (401,403) else f"The site answered with an error ({e.code}). Try again in a minute.")
+    except OSError: raise HTTPException(502,"The site did not answer. Check your internet connection.")
+
+@app.get("/models/installed")
+def models_installed(): return M.installed()
+@app.get("/models/search")
+def models_search(site:str="civitai", q:str="", kind:str="picture", base:str="", cursor:str=""): return ask_site(M.search,site,q.strip()[:200],kind,base,cursor)
+@app.get("/models/files")
+def models_files(repo:str): return {"files":ask_site(M.hugging_files,repo)}
+@app.get("/models/downloads")
+def models_downloads(): return M.downloads()
+@app.post("/models/download")
+def models_download(site:str=Body(...), id:str|int=Body(...), file:str=Body("")): return ask_site(M.download,site,id,file)
+@app.post("/models/stop/{did}")
+def models_stop(did:str): M.stop(did); return M.downloads()
+@app.post("/models/again/{did}")
+def models_again(did:str): M.again(did); return M.downloads()
+@app.post("/models/keys")
+def models_keys(keys:dict=Body(...)): M.set_keys(keys); return M.has_keys()
 
 @app.post("/update")
 def update():

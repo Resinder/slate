@@ -139,6 +139,22 @@ nav a:hover{color:var(--chalk)} nav a[aria-current]{color:var(--chalk);border-co
 details{border-top:1px solid var(--line);padding:12px 0} summary{cursor:pointer;margin-bottom:10px}
 .jobbox{border:1px solid var(--line2);border-radius:4px;overflow:hidden;margin-bottom:22px} .jobbox .now{border:0}
 
+/* ---- models ---- */
+.mhead{display:flex;align-items:baseline;justify-content:space-between;gap:8px 24px;flex-wrap:wrap;margin-bottom:18px} .mhead h1{font-size:30px;font-weight:600;line-height:1.15}
+.tags{display:flex;flex-wrap:wrap;gap:3px 12px;margin-top:3px;font-size:13px} .tags span::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:6px;vertical-align:1px}
+.tile .btnrow{margin-top:8px} .tile .btnrow button{min-height:32px;padding:4px 12px;font-size:13px}
+.pic .mono{font-size:26px;font-weight:600;color:var(--line2);padding:0 12px;text-align:center;overflow-wrap:anywhere;line-height:1.15}
+.load{border:1px solid var(--line2);border-radius:4px;background:var(--board);padding:10px 14px;margin-bottom:10px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;align-items:center}
+.load progress{grid-column:1/-1;width:100%;height:6px;border:0;border-radius:3px;overflow:hidden;background:var(--line);appearance:none} .load progress::-webkit-progress-bar{background:var(--line)} .load progress::-webkit-progress-value{background:var(--yellow)} .load progress::-moz-progress-bar{background:var(--yellow)}
+.load b,.file b{overflow-wrap:anywhere} .load button,.file button{min-height:32px;padding:4px 12px;font-size:13px}
+#find{display:grid;grid-template-columns:minmax(200px,1fr) repeat(3,minmax(130px,auto)) auto;gap:12px;align-items:end;margin:18px 0 22px} #find .field{margin:0}
+.seg.tabs{margin-bottom:4px} .more{display:flex;justify-content:center;margin-top:26px}
+.parts{width:100%;border-collapse:collapse;font-size:13px} .parts td{padding:5px 12px 5px 0;border-top:1px solid var(--line);overflow-wrap:anywhere} .parts td:last-child{text-align:right;white-space:nowrap;padding:5px 0}
+.hint{align-self:center;margin:0} input[type=password],input[type=search]{width:100%;font:inherit;color:var(--chalk);background:var(--ink);border:1px solid var(--line);border-radius:4px;padding:8px 10px}
+dialog.model{width:min(94vw,860px)} dialog .shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:16px} dialog .shots img{width:100%;height:210px;object-fit:cover;border-radius:4px;margin:0}
+dialog .about{white-space:pre-line;margin:12px 0;max-width:70ch;overflow-wrap:anywhere} .file{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:center;border-top:1px solid var(--line);padding:9px 0}
+.words{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 14px} .words code{font:13px Consolas,monospace;background:var(--board2);border:1px solid var(--line);border-radius:3px;padding:2px 7px;overflow-wrap:anywhere}
+
 /* ---- toast, dialog ---- */
 #toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--chalk);color:var(--ink);border-radius:4px;padding:10px 16px;display:flex;gap:14px;align-items:center;max-width:min(92vw,640px);z-index:20;box-shadow:0 6px 24px rgba(0,0,0,.5);overflow-wrap:anywhere}
 #toast button{background:none;color:var(--ink);border-color:var(--ink);min-height:30px;padding:2px 10px}
@@ -152,6 +168,6 @@ dialog li{margin:6px 0} dialog ul{list-style:none;padding:0;margin:0 0 16px}
   .film{display:block} main:has(.film){display:block} .fhead{flex-wrap:wrap;padding:10px 14px} .fhead input{flex-basis:60%} #acts{width:100%;justify-content:flex-start}
   #view{padding:12px 14px} .screen{display:block} .screen video,.screen img{height:auto;max-height:52vh} .blank{margin:0 auto}
   #side{border:0;border-top:1px solid var(--line);padding:18px 14px 60px} #strip{padding:12px 14px}
-  .quick{grid-template-columns:1fr} .page{padding:20px 14px 60px} .top{gap:12px;padding:0 14px} .lights span{font-size:0;gap:0} .brief h1{font-size:24px}
+  .quick{grid-template-columns:1fr} #find{grid-template-columns:1fr 1fr} #find .field:first-child{grid-column:1/-1} .page{padding:20px 14px 60px} .top{gap:12px;padding:0 14px} .lights span{font-size:0;gap:0} .brief h1{font-size:24px}
 }
 @media (prefers-reduced-motion:reduce){*,::before{animation:none!important}}

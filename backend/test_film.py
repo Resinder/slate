@@ -9,7 +9,7 @@ PORT=7863; OUT=config.OUTDIR; CALLS=[]; SCORES=[]; LIKE=[]; MUSIC=[]; HOLD=threa
 
 def fake_engines():
     n=iter(range(10**6)); hue=lambda: f"hue=h={next(n)*47%360}"
-    def image(prompt,model,w,h,tag):
+    def image(prompt,model,w,h,tag,*lora):
         P.check_stop(); CALLS.append("image"); f=config.COMFY_IN/f"{tag}_{next(n)}.png"
         P.ff("-f","lavfi","-i",f"testsrc=s={w}x{h}:d=1","-vf",hue(),"-frames:v","1",f); return f.name
     def clip(start,prompt,frames,w,h):
@@ -20,7 +20,7 @@ def fake_engines():
         CALLS.append(kind); f=OUT/f"voice_{next(n)}.wav" if kind=="voice" else TMP/f"{kind}{next(n)}.wav"
         P.ff("-f","lavfi","-i",f"sine=frequency={300+next(n)}:duration={sec}",f); return f
     P.release=lambda engine: None; reviewer.unload=lambda: None  # the real engines may be running
-    P.swarm_first_frame=image; P.comfy_i2v=clip; P.image_models=lambda:["m"]
+    P.swarm_first_frame=image; P.comfy_i2v=clip; P.image_models=lambda lora="":["m"]
     P.g_voice=lambda text,lang="en",profile="",like=None: LIKE.append(like and (like[1] or like[0].name)) or tone("voice",len(text)/15)
     P.g_music=lambda tags,sec,song=None,change=None: MUSIC.append((song and round(P.ff_dur(song)),change)) or tone("music",sec); P.g_sfx=lambda v,p,sec: tone("sfx",sec)
     reviewer.verify_scene=lambda *a: {"match":SCORES.pop(0) if SCORES else 90,"depicts":"x","issues":"none"}

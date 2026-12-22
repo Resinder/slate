@@ -16,3 +16,6 @@ venv/
 Thumbs.db
 .idea/
 .vscode/
+
+# Model information and API keys
+/data/

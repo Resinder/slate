@@ -1,0 +1,353 @@
+"""Slate Studio — models: what is installed, what each file is (asked from Civitai and Hugging Face), what fits this
+computer, and downloads. Knows nothing about films; server.py exposes it, pipeline.py asks it how to draw with a model."""
+import ctypes, hashlib, html, json, os, re, shutil, struct, subprocess, sys, threading, time, urllib.error, urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from urllib.parse import quote, unquote, urlencode
+from config import *
+
+CIVITAI, HUGGING = "https://civitai.com", "https://huggingface.co"
+SITES = {"civitai":CIVITAI, "huggingface":HUGGING}
+GB = 2**30
+lock = threading.RLock()  # hold it around reading and writing models.json and the download list
+busy = lambda: False      # server.py: is a render running? Reading 40 GB files would slow it down
+
+class Problem(Exception):
+    """Something the user can act on; the message is shown as it is."""
+
+# ---------------- files in DATA ----------------
+def stored(name):
+    try: return json.loads((DATA/name).read_text(encoding="utf-8"))
+    except (OSError,ValueError): return {}
+def store(name, value):
+    DATA.mkdir(exist_ok=True); tmp=DATA/(name+".tmp"); tmp.write_text(json.dumps(value),encoding="utf-8"); os.replace(tmp,DATA/name)
+def remember(key, info):
+    with lock: d=stored("models.json"); d[key]=info; store("models.json",d)
+def set_keys(keys):
+    with lock: store("keys.json",{**stored("keys.json"),**{k:str(v).strip() for k,v in keys.items() if k in SITES}})
+def has_keys(): k=stored("keys.json"); return {s:bool(k.get(s)) for s in SITES}
+
+# ---------------- the two sites ----------------
+def ask(url, headers={}, timeout=40):
+    r=urllib.request.Request(url,headers={"User-Agent":"slate-studio",**headers})
+    for site,home in SITES.items():
+        key=url.startswith(home+"/") and stored("keys.json").get(site)
+        if key: r.add_unredirected_header("Authorization","Bearer "+key)  # never sent on to the file server
+    return urllib.request.urlopen(r,timeout=timeout)
+def fetch_json(url):
+    with ask(url) as r: return json.loads(r.read()), r.headers
+
+def plain(text, limit=600):
+    """Readable text from a description in HTML."""
+    t=re.sub(r"<(script|style)\b.*?</\1>","",text or "",flags=re.S); t=re.sub(r"</(p|li|h\d|div)>|<br\s*/?>","\n",t)
+    t=re.sub(r"[ \t]+"," ",html.unescape(re.sub(r"<[^>]+>","",t))); t=re.sub(r"\s*\n\s*","\n",t).strip()
+    return t if len(t)<=limit else t[:limit].rsplit(" ",1)[0]+"…"
+
+ADULT = re.compile(r"nsfw|nude|porn|hentai|\bsex|erotic|💋|🔞",re.I)
+def pictures(v): return [i["url"].replace("/original=true/","/width=450/") for i in v.get("images",[]) if i.get("nsfwLevel",99)<=1 and i.get("type","image")=="image"][:4]
+def civitai_info(m, v):
+    """A Civitai model as the UI shows it, with the details of one of its versions."""
+    return {"site":"civitai","id":m["id"],"name":m["name"],"by":(m.get("creator") or {}).get("username",""),"about":plain(m.get("description")),
+        "type":m["type"],"base":v.get("baseModel") or "","words":v.get("trainedWords") or [],"images":pictures(v),"ads":"Image" in (m.get("allowCommercialUse") or []),
+        "licence":"","downloads":(m.get("stats") or {}).get("downloadCount",0),"url":f"{CIVITAI}/models/{m['id']}?modelVersionId={v['id']}"}
+def civitai_card(m):
+    """A search result, or None when it is not for this app (adult, or no usable file)."""
+    if m.get("nsfw") or ADULT.search(m["name"]+" "+" ".join(m.get("tags") or [])): return None
+    versions=[]
+    for v in m.get("modelVersions",[])[:12]:
+        files=[{"name":f["name"],"size":round(f.get("sizeKB",0)*1024),"note":" ".join(x for x in ((f.get("metadata") or {}).get("fp"),(f.get("metadata") or {}).get("size")) if x)}
+               for f in v.get("files",[]) if usable(f["name"]) and f.get("type") in ("Model","Pruned Model","Diffusion Model","VAE")]
+        if files and v.get("availability","Public")=="Public":
+            versions.append({"id":v["id"],"name":v["name"],"base":v.get("baseModel") or "","words":v.get("trainedWords") or [],"files":files,"images":pictures(v),"of":v})
+    if not versions: return None
+    card={**civitai_info(m,versions[0]["of"]),"versions":versions}
+    card["images"]=next((v["images"] for v in versions if v["images"]),[])
+    for v in versions: del v["of"]
+    return card
+
+FREE = {"apache-2.0","mit","bsd-3-clause","bsd-2-clause","cc0-1.0","cc-by-4.0","cc-by-sa-4.0","openrail","openrail++","creativeml-openrail-m","unlicense"}
+def hugging_card(m, readme=""):
+    text=lambda v:v if isinstance(v,str) else ", ".join(map(str,(v or [])[:2]))
+    c=m.get("cardData") or {}; lic=text(c.get("license_name") or c.get("license"))
+    ads=True if lic in FREE else False if re.search(r"\bnc\b|non-?commercial",lic) else None  # None: the user has to read it
+    body=re.sub(r"\A---\n.*?\n---\n","",readme.replace("\r\n","\n"),flags=re.S)
+    found=re.findall(r"!\[[^\]]*\]\(([^)\s]+)",body)+re.findall(r"<img[^>]+src=[\"']([^\"']+)",body)
+    images=[u if u.startswith("https://") else f"{HUGGING}/{m['id']}/resolve/main/{quote(u.lstrip('./'))}" for u in found
+            if not re.search(r"shields\.io|badge|logo|\.svg|^http:|^data:",u,re.I)][:4]
+    body=re.sub(r"```.*?```|<!--.*?-->|!\[[^\]]*\]\([^)]*\)","",body,flags=re.S); body=re.sub(r"\[([^\]]*)\]\([^)]*\)",r"\1",body)
+    paragraphs=(re.sub(r"[*`]|^\s*(>|-{3,}|={3,}).*","",plain(p),flags=re.M).strip() for p in re.split(r"\n\s*\n",body) if not p.lstrip().startswith(("#","|")))
+    about=next((p for p in paragraphs if len(re.sub(r"\S*://\S*|[^\w ]","",p))>60 and "|" not in p and "｜" not in p),"")  # not a row of links
+    word=c.get("instance_prompt")
+    return {"site":"huggingface","id":m["id"],"name":m["id"].split("/")[-1],"by":m["id"].split("/")[0],"about":about,"type":"LORA" if "lora" in m.get("tags",[]) else m.get("pipeline_tag") or "",
+        "base":next((b for rx,b in HF_BASES if re.search(rx,text(c.get("base_model")) or m["id"],re.I)),text(c.get("base_model"))),"words":[word] if word and isinstance(word,str) else [],"images":images,"ads":ads,"licence":lic,"downloads":m.get("downloads",0),
+        "url":f"{HUGGING}/{m['id']}","gated":bool(m.get("gated"))}
+def hugging_info(repo):
+    return hugging_card(fetch_json(f"{HUGGING}/api/models/{repo}")[0],hugging_readme(repo))
+def hugging_readme(repo):
+    try:
+        with ask(f"{HUGGING}/{repo}/raw/main/README.md",timeout=15) as r: return r.read(300000).decode("utf-8","replace")
+    except OSError: return ""
+
+def usable(name):
+    """One complete safetensors file. Pickle files can run code; parts of a split model are of no use here."""
+    n=name.lower().rsplit("/",1)[-1]
+    return n.endswith(".safetensors") and not re.search(r"-\d{5}-of-\d{5}",n) and not re.match(r"(diffusion_pytorch_)?model\.",n)
+
+KINDS = {"picture":("Checkpoint","text-to-image"), "lora":("LORA",None), "video":("Checkpoint","image-to-video")}
+def search(site, q="", kind="picture", base="", cursor=""):
+    """One page of results: {"items":[card], "next":cursor}. What fits this computer comes first."""
+    if site not in SITES: raise Problem("Unknown site.")
+    ctype,tag=KINDS.get(kind,KINDS["picture"])
+    if site=="civitai":
+        p={"limit":30,"types":ctype,"nsfw":"false","sort":"Most Downloaded","period":"AllTime" if q else "Year"}
+        if q: p["query"]=q
+        if base or kind=="video": p["baseModels"]=base or "Wan Video 2.2 I2V-A14B"
+        if cursor: p["cursor"]=cursor
+        d,_=fetch_json(f"{CIVITAI}/api/v1/models?"+urlencode(p))
+        items=[c for c in map(civitai_card,d["items"]) if c]; after=(d.get("metadata") or {}).get("nextCursor")
+    else:
+        p={"limit":20,"full":"true","cardData":"true","sort":"downloads","filter":"lora" if kind=="lora" else "diffusion-single-file"}
+        if q or base: p["search"]=(q+" "+base).strip()
+        if q and tag: del p["filter"]; p["pipeline_tag"]=tag
+        if cursor: p["cursor"]=cursor
+        d,head=fetch_json(f"{HUGGING}/api/models?"+urlencode(p)); m=re.search(r"[?&]cursor=([^&>]+)",head.get("Link") or ""); after=m and unquote(m[1])
+        d=[m for m in d if "not-for-all-audiences" not in m.get("tags",[]) and not ADULT.search(m["id"]) and any(usable(s["rfilename"]) for s in m.get("siblings",[]))]
+        with ThreadPoolExecutor(8) as ex: items=list(ex.map(lambda m:hugging_card(m,hugging_readme(m["id"])),d))
+    hw=hardware()
+    for c in items:
+        for v in c.get("versions",[]):
+            for f in v["files"]: f["fit"]=fit(f["size"],hw)
+        c["fit"]=min((f["fit"] for f in c["versions"][0]["files"]),key=FITS.index) if c.get("versions") else None  # Hugging Face tells sizes only per repository
+        c["works"]=c["type"]=="Checkpoint" and c["base"] in BASES
+    items.sort(key=lambda c:(FITS.index(c["fit"]) if c["fit"] else 0, not c["works"]))
+    return {"items":items,"next":str(after or "")}
+
+def hugging_files(repo):
+    if not re.fullmatch(r"[\w.-]+/[\w.-]+",repo): raise Problem("Unknown repository.")
+    t,_=fetch_json(f"{HUGGING}/api/models/{repo}/tree/main?recursive=true"); hw=hardware()
+    return [{"name":x["path"],"size":x["size"],"sha":(x.get("lfs") or {}).get("oid",""),"fit":fit(x["size"],hw)} for x in t if x["type"]=="file" and usable(x["path"])]
+
+# ---------------- this computer ----------------
+def hardware():
+    """{"gpu","vram","ram"} in bytes; vram 0 when it cannot be told. The engine knows every make of card, nvidia-smi only its own."""
+    if hardware.known and time.time()-hardware.at<300: return hardware.known
+    hw={"gpu":"","vram":0,"ram":0}
+    try:
+        with urllib.request.urlopen(COMFY+"/system_stats",timeout=3) as r: s=json.loads(r.read())
+        d=s["devices"][0]; hw={"gpu":re.sub(r"^\S*:\d+ | : .*$","",d["name"]),"vram":d["vram_total"],"ram":s["system"]["ram_total"]}
+    except (OSError,ValueError,KeyError,IndexError):
+        try:
+            name,mb=subprocess.run(["nvidia-smi","--query-gpu=name,memory.total","--format=csv,noheader,nounits"],capture_output=True,text=True,timeout=10).stdout.splitlines()[0].rsplit(",",1)
+            hw.update(gpu=name.strip(),vram=int(mb)*2**20)
+        except (OSError,ValueError,IndexError,subprocess.TimeoutExpired): pass
+        if sys.platform=="win32":
+            kb=ctypes.c_ulonglong(); ctypes.windll.kernel32.GetPhysicallyInstalledSystemMemory(ctypes.byref(kb)); hw["ram"]=kb.value*1024
+        else: hw["ram"]=os.sysconf("SC_PAGE_SIZE")*os.sysconf("SC_PHYS_PAGES")
+    hardware.known,hardware.at=hw,time.time(); return hw
+hardware.known,hardware.at=None,0
+
+FITS = ["fits","slow","large","unknown"]
+def fit(size, hw):
+    """Will a model file of this size run? The engine keeps the part that does not fit in system memory, which is slower.
+    shortcut: judged by the size of the file plus 2 GB to work in; measure per model when that misleads."""
+    if not hw["vram"]: return "unknown"
+    need=size+2*GB
+    return "fits" if need<=hw["vram"] else "slow" if need<=hw["vram"]+0.6*hw["ram"] else "large"
+
+# ---------------- what is installed ----------------
+MAIN = ("checkpoints","diffusion_models","unet")  # folders of complete models; the others hold parts of them
+def header(path):
+    """Tensor names and metadata of a safetensors file; raises ValueError for anything else."""
+    with open(path,"rb") as f:
+        n=int.from_bytes(f.read(8),"little")
+        if not 2<=n<=100_000_000: raise ValueError("not a safetensors file")
+        d=json.loads(f.read(n))
+    meta=d.pop("__metadata__",None) or {}; return list(d), meta
+
+def folder_of(keys):
+    """The model folder a file belongs in, by its tensors: file names and site categories are often wrong."""
+    any_=lambda *p:any(k.startswith(p) for k in keys)
+    if any(re.search(r"lora_|\.lora\.|\.lokr_|\.hada_",k) for k in keys): return "loras"
+    if any_("model.diffusion_model."): return "checkpoints" if any_("first_stage_model.","vae.","cond_stage_model.","conditioner.","text_encoders.") else "diffusion_models"
+    if any_("model.layers.","encoder.block.","text_model.","language_model.","model.embed_tokens"): return "text_encoders"
+    if any_("decoder.") and all(k.startswith(("encoder.","decoder.","quant_conv.","post_quant_conv.","bn.","conv1.","conv2.")) for k in keys): return "vae"
+    return "diffusion_models"
+
+def known(name, folders=MAIN):
+    """What is known about a model, by the name SwarmUI uses: the path in its folder, with or without the extension."""
+    n=name.replace("\\","/").removesuffix(".safetensors")
+    return next((v for k,v in stored("models.json").items() if k.startswith(folders) and k.split("/",1)[1].removesuffix(".safetensors")==n),{})
+def kind(rel, info):
+    top=rel.split("/")[0]; n=rel.lower(); base=info.get("base") or ""
+    if top=="loras": return "lora"
+    if top not in MAIN: return "part"
+    if "ace_step" in n: return "music"
+    return "video" if re.search(r"Wan|LTX|Video|SVD",base) or base not in BASES and re.search(r"wan2|wan_|ltx|hunyuan.?video|svd",n) else "picture"
+def unknown(have, mine, info): return [r for r in have if r not in info and r not in mine and r.endswith(".safetensors") and r.split("/")[0] in (*MAIN,"loras")]
+
+def installed():
+    """Everything the page needs. Files that are not known yet are looked up in the background (see scan)."""
+    info=stored("models.json"); hw=hardware(); have={}
+    for f in MODELS.rglob("*") if MODELS.is_dir() else []:
+        if f.suffix.lower() in (".safetensors",".gguf",".ckpt",".pth",".pt",".onnx") and f.stat().st_size>2**20: have[f.relative_to(MODELS).as_posix()]=f.stat().st_size
+    sets=[]; mine=set()
+    for s in MODEL_SETS:
+        files=[{"file":Path(p).name,"path":f"{folder}/{Path(p).name}","size":size} for _,p,folder,size in s["files"]]
+        for f in files: f["here"]=f["path"] in have
+        mine|={f["path"] for f in files}; card=info.get("set:"+s["id"],{})
+        sets.append({**card,"id":s["id"],"name":s["name"],"job":s["job"],"ads":s.get("ads",card.get("ads")),"licence":s.get("licence",card.get("licence")),"files":files,
+            "size":sum(f["size"] for f in files),"missing":sum(f["size"] for f in files if not f["here"]),
+            "fit":fit(max(f["size"] for f in files if not f["path"].startswith("text_encoders/")),hw)})  # text encoders work before the model and leave
+    items=[]
+    for rel,size in have.items():
+        i=info.get(rel,{}); k=kind(rel,i)
+        items.append({"path":rel,"file":rel.rsplit("/",1)[-1],"kind":k,"size":size,"fit":fit(size,hw),"mine":rel in mine,"works":k=="picture" and i.get("base") in BASES,
+                      **{x:i.get(x) for x in ("name","by","about","base","words","images","ads","licence","url","site")}})
+    items.sort(key=lambda i:(i["kind"],(i["name"] or i["file"]).lower()))
+    start_scan(have,mine)
+    return {"hardware":{**hw,"free":shutil.disk_usage(MODELS).free if MODELS.is_dir() else 0},"sets":sets,"items":items,"scanning":scan.now,"keys":has_keys(),"folder":str(MODELS)}
+
+def hashes(path):
+    """SHA256 of the file, and of its tensors only: SwarmUI writes a title into files, which changes the first one."""
+    whole,data=hashlib.sha256(),hashlib.sha256()
+    with open(path,"rb") as f:
+        n=f.read(8); whole.update(n); whole.update(f.read(int.from_bytes(n,"little")))
+        while b:=f.read(4<<20):
+            whole.update(b); data.update(b)
+            while busy(): time.sleep(2)
+    return whole.hexdigest(), data.hexdigest()[:12]
+
+def identify(rel):
+    """Ask Civitai what a file is. At least its own title when Civitai does not know it; raises OSError when it cannot be asked."""
+    try: title=header(MODELS/rel)[1].get("modelspec.title","")
+    except ValueError: return {}
+    for h in hashes(MODELS/rel):
+        try: v,_=fetch_json(f"{CIVITAI}/api/v1/model-versions/by-hash/{h}")
+        except urllib.error.HTTPError as e:
+            if e.code==404: continue
+            raise
+        return civitai_info(fetch_json(f"{CIVITAI}/api/v1/models/{v['modelId']}")[0],v)
+    return {"name":title} if title else {}
+
+def scan(have, mine):
+    try:
+        info=stored("models.json")
+        for s in MODEL_SETS:
+            if "set:"+s["id"] not in info: scan.now=s["name"]; remember("set:"+s["id"],hugging_info(s["about"]))
+        for rel in sorted(unknown(have,mine,info),key=have.get): scan.now=rel.rsplit("/",1)[-1]; remember(rel,identify(rel))
+    except (OSError,ValueError,KeyError) as e: print("models: lookup stopped:",repr(e)[:200]); scan.retry=time.time()+300  # offline: ask again later
+    finally: scan.now=""
+scan.now,scan.retry="",0
+def start_scan(have, mine):
+    with lock:
+        info=stored("models.json")
+        if scan.now or time.time()<scan.retry or all("set:"+s["id"] in info for s in MODEL_SETS) and not unknown(have,mine,info): return
+        scan.now="models"
+    threading.Thread(target=scan,args=(have,mine),daemon=True).start()
+
+# ---------------- downloads, one at a time ----------------
+DOWNLOADS = {}  # id -> what the UI shows. shortcut: the list is lost on a restart, but the .part file stays, so asking again goes on from there
+arrived = lambda: None  # server.py: tell the engines that there is a new model
+def downloads(): return {"items":[{k:d[k] for k in ("id","name","file","size","done","status","error")} for d in list(DOWNLOADS.values())]}
+
+def add(name, url, size, sha, folder, info, file):
+    did=hashlib.sha1(url.encode()).hexdigest()[:12]
+    with lock:
+        if DOWNLOADS.get(did,{}).get("status") in ("waiting","running"): return
+        DOWNLOADS.pop(did,None)
+        DOWNLOADS[did]={"id":did,"name":name,"file":file,"size":size,"done":0,"status":"waiting","error":"","folder":folder,"url":url,"sha":(sha or "").lower(),"info":info,"stop":False}
+        if not add.working: add.working=True; threading.Thread(target=work,daemon=True).start()
+add.working=False
+
+def safe_name(name):
+    n=re.sub(r'[<>:"/\\|?*,\x00-\x1f]',"_",name.replace("\\","/").rsplit("/",1)[-1]).strip(". ")[-150:]
+    if not n.lower().endswith(".safetensors"): raise Problem("Only safetensors files can be downloaded.")
+    return n
+
+def download(site, id, file=""):
+    """Queue a model: site "set" with a set's id, "civitai" with a version id, "huggingface" with a repository and a file."""
+    if site=="set":
+        s=next((s for s in MODEL_SETS if s["id"]==id),None)
+        if not s: raise Problem("Unknown model.")
+        for repo,path,folder,size in s["files"]:
+            if (MODELS/folder/Path(path).name).is_file(): continue
+            sha=next((f["sha"] for f in hugging_files(repo) if f["name"]==path),"")
+            add(s["name"],f"{HUGGING}/{repo}/resolve/main/{quote(path)}",size,sha,folder,None,Path(path).name)
+    elif site=="civitai":
+        if not str(id).isdigit(): raise Problem("Unknown model.")
+        v,_=fetch_json(f"{CIVITAI}/api/v1/model-versions/{id}")
+        f=next((f for f in v["files"] if f["name"]==file),None)
+        if not f or not f["downloadUrl"].startswith(CIVITAI+"/api/download/"): raise Problem("This file is not available any more.")
+        info=civitai_info(fetch_json(f"{CIVITAI}/api/v1/models/{v['modelId']}")[0],v)
+        add(info["name"],f["downloadUrl"],round(f.get("sizeKB",0)*1024),(f.get("hashes") or {}).get("SHA256"),"",info,safe_name(f["name"]))
+    elif site=="huggingface":
+        f=next((f for f in hugging_files(id) if f["name"]==file),None)
+        if not f: raise Problem("This file is not available any more.")
+        repo=id.split("/")[1]; name=safe_name(file)
+        add(repo,f"{HUGGING}/{id}/resolve/main/{quote(file)}",f["size"],f["sha"],"",hugging_info(id),repo+".safetensors" if name.startswith("pytorch_lora_weights") else name)
+    else: raise Problem("Unknown site.")
+    return downloads()
+
+def stop(did):
+    with lock:
+        d=DOWNLOADS.get(did)
+        if not d: return
+        d["stop"]=True
+        if d["status"]=="waiting": d["status"]="stopped"
+        elif d["status"]!="running": DOWNLOADS.pop(did)  # finished, failed or stopped before: take it off the list
+
+def again(did):
+    with lock:
+        d=DOWNLOADS.get(did)
+        if d and d["status"] in ("stopped","error"): add(*(d[k] for k in ("name","url","size","sha","folder","info","file")))
+
+def work():
+    while True:
+        with lock:
+            d=next((d for d in DOWNLOADS.values() if d["status"]=="waiting"),None)
+            if not d: add.working=False; return
+            d["status"]="running"
+        try: d["status"]="done" if transfer(d) else "stopped"
+        except Problem as e: d["error"],d["status"]=str(e),"error"
+        except Exception as e: print("download:",repr(e)[:300]); d["error"],d["status"]="The download failed. Try again: it goes on from where it stopped.","error"
+        if d["status"]=="done":
+            try: arrived()
+            except Exception as e: print("refresh:",repr(e)[:200])
+
+def transfer(d):
+    """Download, check and put in its folder. False when the user stopped it; what arrived is kept for the next try."""
+    part=MODELS/f"slate_{d['id']}.part"; h=hashlib.sha256(); have=0; tries=0
+    if part.is_file():
+        with part.open("rb") as f:
+            while b:=f.read(4<<20): h.update(b); have+=len(b)
+    d["done"]=have
+    while not have or have<d["size"]:
+        if d["stop"]: return False
+        try:
+            with ask(d["url"],{"Range":f"bytes={have}-"} if have else {}) as r:
+                if "text/html" in (r.headers.get("Content-Type") or ""): raise Problem("The site sent a web page instead of the file. Add your API key, then try again.")
+                if have and r.status!=206: have=0; h=hashlib.sha256()  # the server starts from the beginning
+                d["size"]=have+int(r.headers.get("Content-Length") or 0) or d["size"]
+                if shutil.disk_usage(MODELS).free<d["size"]-have+5*GB: raise Problem(f"Not enough disk space: {d['size']/GB:.0f} GB are needed, and 5 GB should stay free.")
+                with part.open("ab" if have else "wb") as f:
+                    while not d["stop"] and (b:=r.read(1<<20)): f.write(b); h.update(b); have+=len(b); d["done"]=have; tries=0
+            if have<d["size"] and not d["stop"]: raise OSError("the connection closed early")
+        except urllib.error.HTTPError as e:
+            site,terms=("Civitai","") if d["url"].startswith(CIVITAI) else ("Hugging Face"," who accepted its terms")
+            if e.code in (401,403): raise Problem(f"{site} gives this file only to people with an account{terms}. Add your {site} API key, then try again.")
+            if e.code in (404,410): raise Problem("This file is not available any more.")
+            if e.code==416: part.unlink(); raise Problem("The file on the site has changed. Try again.")
+            tries+=1
+        except OSError as e:
+            if e.errno==28: raise Problem("The disk is full.")
+            tries+=1  # a dropped connection
+        if tries>=6: raise Problem("The connection keeps failing. Try again later: the download goes on from where it stopped.")
+        if tries: time.sleep(min(30,2**tries))
+    if d["sha"] and h.hexdigest()!=d["sha"]: part.unlink(); raise Problem("The file arrived damaged and was deleted. Try again.")
+    try: keys,_=header(part)
+    except ValueError: part.unlink(); raise Problem("This is not a valid safetensors file. It was deleted.")
+    folder=d["folder"] or folder_of(keys); to=MODELS/folder/d["file"]; to.parent.mkdir(exist_ok=True)
+    if to.exists(): to=to.with_name(f"{to.stem}-{d['id'][:6]}{to.suffix}")  # another model with the same file name
+    os.replace(part,to); d["file"]=to.name
+    if d["info"]: remember(f"{folder}/{to.name}",d["info"])
+    return True
