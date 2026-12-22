@@ -18,34 +18,42 @@ Feature design docs live beside this file in `docs/`.
 - Resumable films: per-scene checkpoint + resume + retry + interleaved narration (#5)
 - `start-slate.bat` supervisor (self-heal, survives reaper) (#26)
 - Slate icon + branded desktop shortcut (#27)
+- Backend-down detection and clear UI state (#28); QC threshold and retries (#34)
+- Film projects: every film stays editable, also after a restart (#29)
+- New UI: scene cards, takes, autosave, undo, phone layout (#14); preview pictures and single-scene renders (#33);
+  drag to reorder (#39)
+- One narrator through the whole film
 
 ## Prioritized backlog
+The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
 
-**P1 — trust & control (next)**
-- #28 Backend-down detection + graceful UI state (stop the "is it broken?" confusion)
-- #14 UI/UX polish: toasts, empty/error states, a11y, mobile, persist last plan
-- #34 Configurable QC threshold + retry count (the 60-score scenes weren't auto-fixed)
-- #29 Regenerate/edit after a server restart (rebuild STATE from manifest)
+**P1 — trust and quality (next)**
+- #42 Narration and sound effects that may be used commercially (needed for ads)
+- #43 Check a scene's picture before animating it
+- #31 Same character or product in every scene
+- #44 Match colours between scenes
 
-**P2 — editing & creative power (PotionUI-inspired)**
-- #30 Timeline / NLE editor (reorder, trim, scrub, per-scene duration)
-- #32 Preset & style library (save/reuse styles, cameras, music moods)
-- #33 Per-scene preview before a full film
-- #39 Drag-to-reorder scenes in the plan editor
-- #31 Reference image / character consistency per scene
+**P2 — creative control**
+- #30 Trim, transitions and volume
+- #45 Rewrite one scene with AI
+- #32 Saved styles and presets
+- #37 Clone a narrator voice inside Slate
+- #46 Compare newer video models with Wan 2.2
 
-**P2 — output quality & reach**
-- #35 Burned-in subtitles from narration
-- #36 Ad kit: platform export presets + end card / logo overlay
-- #37 Voice picker / cloning UI (VoiceStudio ref_audio)
+**P2 — publishing**
+- #35 Subtitles from narration
+- #36 Ad kit: platform presets, end card, logo
+- #47 AI upscale for 1080p and 4K
+- #48 Export for a video editor
 
-**P3 — distribution & performance**
-- #1 Portable configuration (no hardcoded paths) + `requirements.txt`
-- #2 One-command installer (engines + models bootstrap)
-- #38 Reduce peak memory: unload models between phases (fewer OOM/reaps)
-- #7 Finish rebrand (launcher filename/title, docstring) + remove dead `/editor/*`
+**P3 — distribution and upkeep**
+- #1 Portable configuration and `requirements.txt`
+- #2 One-command installer
+- #50 Self-checks on every pull request
+- #38 Lower peak memory
+- #49 Clean up intermediate files
+- #7 Finish the rebrand (launcher names)
 
 ## Notes
-- The recurring "it broke" was always the dev-time memory reaper killing services,
-  not the pipeline. Permanent fix: run `start-slate.bat` (supervisor) outside the
-  agent, or register the logon task (see README). Two full films are in `outputs/`.
+- The recurring "it broke" was the memory reaper of the development tool killing services, not the pipeline. Start
+  Slate with the desktop shortcut or `start-slate.bat`, or register the logon task (see README).

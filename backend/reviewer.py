@@ -29,7 +29,9 @@ def verify_scene(frame_path, intended_visual, narration=""):
         img=base64.b64encode(open(frame_path,"rb").read()).decode()
         prompt=("Intended scene: "+intended_visual
                 +("\nNarration (context for this scene): "+narration if narration else "")
-                +'\nDoes the image match the intended scene and its context? Reply ONLY JSON '
+                +'\nThe image is ONE still frame from the middle of this scene\'s video clip: judge subject, setting, framing and style, '
+                 'and do not lower the score for camera movement or action over time, which a still cannot show.'
+                 '\nDoes the image match the intended scene and its context? Reply ONLY JSON '
                  '{"match":0-100,"depicts":"what you actually see, short","issues":"mismatch vs intended, or none"}')
         body={"model":VLM_MODEL,"stream":False,"keep_alive":0,
               "messages":[{"role":"user","content":prompt,"images":[img]}]}

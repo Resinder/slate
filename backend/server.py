@@ -1,315 +1,241 @@
-"""Slate Studio — HTTP layer: FastAPI app, job state and endpoints.
-Media engine in pipeline.py, planning in planner.py, verification in qc.py, config in config.py."""
-import sys, os, json, uuid, time, threading, urllib.request
+"""Slate Studio — HTTP layer: FastAPI app, the job queue and endpoints.
+Film projects in film.py, media engine in pipeline.py, planning in planner.py, verification in reviewer.py, config in config.py."""
+import sys, os, json, re, shutil, uuid, threading, traceback, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I/embedded python: script dir not on sys.path
-import planner, reviewer
+from concurrent.futures import ThreadPoolExecutor
+import film, planner, reviewer
+import pipeline as P
 from config import *
-from pipeline import *
-from fastapi import FastAPI, Form
+from fastapi import FastAPI, Form, Body, File, UploadFile, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 
-app = FastAPI(); JOBS = {}; STATE = {}  # STATE[fid]: render context kept after a film, for per-scene regenerate
+app = FastAPI(); JOBS = {}
 
-def finalize(fid, clips, narr_wavs, synopsis, music_prompt, do_music, do_sfx, upscale):
-    """Stitch scene clips + (narration/music/sfx) -> mastered final. Reused by initial render and regenerate."""
-    j=JOBS[fid]
-    narr=[(narr_wavs[i], ff_dur(c)) for i,c in enumerate(clips)]  # durations from current clips
-    j["step"]="Stitching scenes..."
-    silent=OUTDIR/f"{fid}_silent.mp4"; concat_clips(clips, silent); dur=ff_dur(silent)
-    voice=mus=sfxp=None
-    if any(narr_wavs):
-        j["step"]="Placing narration..."; voice=build_voice_track(narr, dur, OUTDIR/f"{fid}_voice.wav")
-    if do_sfx: j["step"]="Generating sound effects..."; sfxp=g_sfx(silent, synopsis, dur)
-    if do_music: j["step"]="Generating music..."; mus=g_music(music_prompt, dur)
-    j["step"]="Mixing audio (mastering)..."
-    mixed=OUTDIR/f"{fid}_mixed.mp4"; master_mix(silent, voice, mus, sfxp, mixed)
-    final=OUTDIR/f"{fid}.mp4"
-    if upscale and upscale!="None":
-        j["step"]=f"Upscaling to {upscale}..."; upscale_video(mixed, final, 2160 if "4K" in upscale else 1080)
-    else: shutil.copy(mixed, final)
-    return final.name
+@app.middleware("http")
+async def same_origin_only(request, call_next):
+    # any web page can POST a form to 127.0.0.1; only our own page may start renders or updates
+    origin=request.headers.get("origin")
+    if request.method!="GET" and origin and origin.split("://",1)[-1]!=request.headers.get("host"):
+        return JSONResponse({"error":"cross-site request refused"},status_code=403)
+    r=await call_next(request)
+    if request.url.path.startswith("/static/"): r.headers["Cache-Control"]="no-cache"  # an update must reach the browser
+    return r
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1","localhost"])  # blocks DNS rebinding
+app.mount("/static", StaticFiles(directory=FRONTEND))
 
-# ================= SIMPLE MODES (video / image / music) =================
-def run_job(jid, p):
-    j=JOBS[jid]
-    try:
-        if p.get("imgmodel")=="auto" and p["kind"]!="music":  # AI picks the image model from the topic
-            j["step"]="AI picking model..."; p["imgmodel"]=planner.pick_model(p["topic"], image_models())
-            j["step"]=f"Model: {p['imgmodel']}"
-        if p["kind"]=="music":
-            j["step"]="Generating music (ACE-Step)..."
-            a=g_music(p.get("musicstyle") or p["topic"], float(p.get("musicseconds") or 30))
-            dst=OUTDIR/f"{jid}{a.suffix}"; shutil.copy(a,dst)
-            j["result"]={"type":"audio","file":dst.name}
-        elif p["kind"]=="image":
-            j["step"]="Generating image..."
-            imgs=swarm_gen({"images":1,"prompt":p["topic"],"model":p["imgmodel"],"steps":8,"cfgscale":1,
-                "sampler":"res_multistep","scheduler":"simple","width":p["width"],"height":p["height"]})
-            src=swarm_file(imgs[-1]); dst=OUTDIR/f"{jid}.png"; shutil.copy(src,dst)
-            j["result"]={"type":"image","file":dst.name}
-        else:
-            m=MOTIONS.get(p["motion"],""); bp=p["topic"]+(f", {m}" if m else "")
-            segs=[(bp,f) for f in chunk_frames(p["frames"])]
-            j["step"]=f"Generating video ({p['motion']}) — {p['vw']}×{p['vh']}, {len(segs)} clips, 32fps..."
-            clips=render_chain(segs,p["vw"],p["vh"],p.get("imgmodel") or "z_image_turbo_bf16",
-                               lambda s:j.__setitem__("step",s),jid)
-            video=OUTDIR/f"{jid}_raw.mp4"; concat_clips(clips,video)
-            vdur=ff_dur(video); tracks=[]
-            if p["sfx"]:
-                j["step"]="Generating sound effects (MMAudio)..."; tracks.append(g_sfx(video,p["topic"],vdur))
-            if p["music"]:
-                j["step"]="Generating music (ACE-Step)..."; tracks.append(g_music(p.get("musicstyle") or p["topic"],vdur))
-            if p["voice"] and p.get("voicetext"):
-                j["step"]="Generating voiceover..."; tracks.append(g_voice(p["voicetext"]))
-            j["step"]="Combining..."; mixed=OUTDIR/f"{jid}_mixed.mp4"; combine(video,tracks,mixed)
-            dst=OUTDIR/f"{jid}.mp4"
-            if p.get("upscale") and p["upscale"]!="None":
-                j["step"]=f"Upscaling to {p['upscale']}..."; upscale_video(mixed,dst,2160 if '4K' in p['upscale'] else 1080)
-            else: shutil.copy(mixed,dst)
-            j["result"]={"type":"video","file":dst.name}
-        j["status"]="done"; j["step"]="Done"
-    except Exception as e:
-        j["status"]="error"; j["error"]=str(e)[:600]
+# ================= JOBS (one at a time: there is one GPU) =================
+GPU = threading.Lock()
+def running(jid): j=JOBS.get(jid); return j if j and j["status"]=="running" else None
 
-@app.get("/", response_class=HTMLResponse)
-def index(): return INDEX_HTML.read_text(encoding="utf-8")
-
-@app.get("/options")
-def options():
-    try:
-        s=jpost(SWARM+"/API/GetNewSession",{})["session_id"]
-        r=jpost(SWARM+"/API/ListModels",{"session_id":s,"path":"","depth":2,"subtype":"Stable-Diffusion"})
-        models=[f["name"] for f in r.get("files",[])]
-    except Exception: models=["z_image_turbo_bf16"]
-    return {"motions":list(MOTIONS.keys()),"models":models,"image_models":image_models(),
-            "formats":list(FORMATS.keys())+["Custom"],"upscales":["None","1080p","4K"]}
-
-@app.post("/generate")
-def generate(kind:str=Form("video"),topic:str=Form(...),motion:str=Form("Static (none)"),
-    frames:int=Form(49),width:int=Form(1024),height:int=Form(1024),imgmodel:str=Form("auto"),
-    sfx:bool=Form(False),music:bool=Form(False),musicstyle:str=Form(""),voice:bool=Form(False),voicetext:str=Form(""),
-    musicseconds:float=Form(30),fmt:str=Form("Square 1:1 (640²)"),cw:int=Form(0),ch:int=Form(0),upscale:str=Form("None")):
-    jid=uuid.uuid4().hex[:12]; vw,vh=resolve_fmt(fmt,cw,ch)
-    JOBS[jid]={"status":"running","step":"Starting...","result":None,"error":None}
-    threading.Thread(target=run_job,args=(jid,dict(kind=kind,topic=topic,motion=motion,frames=frames,
-        width=width,height=height,imgmodel=imgmodel,sfx=sfx,music=music,musicstyle=musicstyle,
-        voice=voice,voicetext=voicetext,musicseconds=musicseconds,vw=vw,vh=vh,upscale=upscale)),daemon=True).start()
+def start_job(jid, fn, failed=lambda msg:None, **extra):
+    j=JOBS[jid]={"status":"running","step":"Waiting for the current job to finish","result":None,"error":None,"active":False,"cancel":False,**extra}
+    def work():
+        with GPU:
+            P.STOP.clear(); j["active"]=True
+            try:
+                if j["cancel"]: raise P.Cancelled()
+                j["step"]="Starting"; j["result"]=fn(j); j["status"]="done"
+            except P.Cancelled: j["status"]="cancelled"
+            except Exception as e:
+                traceback.print_exc(); j["error"]=str(e)[:600] or repr(e); failed(j["error"]); j["status"]="error"
+            finally: j["active"]=False
+    threading.Thread(target=work,daemon=True).start()
     return {"job_id":jid}
 
+@app.post("/cancel/{jid}")
+def cancel(jid:str):
+    j=running(jid)
+    if j:
+        j["cancel"]=True; j["step"]="Stopping"
+        if j["active"]: P.STOP.set()
+    return {"ok":bool(j)}
+
 @app.get("/status/{jid}")
-def status(jid:str): return JSONResponse(JOBS.get(jid,{"status":"unknown"}))
+def status(jid:str): return JOBS.get(jid) or {"status":"unknown"}
+
+# ================= QUICK CREATE (video / image / music) =================
+def run_job(j, jid, p):
+    if p["imgmodel"]=="auto" and p["kind"]!="music":  # AI picks the image model from the topic
+        j["step"]="Choosing an image model"; p["imgmodel"]=planner.pick_model(p["topic"], P.image_models())
+    if p["kind"]=="music":
+        j["step"]="Composing music"
+        a=P.g_music(p["musicstyle"] or p["topic"], p["musicseconds"]); dst=OUTDIR/f"{jid}{a.suffix}"; shutil.copy(a,dst)
+    elif p["kind"]=="image":
+        j["step"]=f"Drawing with {p['imgmodel']}"
+        imgs=P.swarm_gen({"images":1,"prompt":p["topic"],**P.base_params(p["imgmodel"],p["w"],p["h"])})
+        src=P.swarm_file(imgs[-1]); dst=OUTDIR/f"{jid}{src.suffix}"; shutil.copy(src,dst)
+    else:
+        w,h=p["w"],p["h"]; frames=int(p["seconds"]*16)+1; m=MOTIONS.get(p["motion"],""); bp=p["topic"]+(f", {m}" if m else "")
+        voice=sfx=music=None; tmp=[]
+        if p["voicetext"].strip():
+            j["step"]="Recording narration"; voice=P.g_voice(p["voicetext"],p["lang"],p["voice"]); tmp.append(voice)
+            frames=max(frames, int((P.ff_dur(voice)+0.5)*16)+2)  # the picture must cover the narration
+        j["step"]="Drawing the first image"; start=P.swarm_first_frame(bp,p["imgmodel"],w,h,jid)
+        video=P.render_one_scene(bp,frames,start,w,h,f"{jid}_raw",lambda part:j.__setitem__("step","Animating"+(f", {part}" if part else "")))
+        dur=P.ff_dur(video); tmp.append(video)
+        if p["sfx"]: j["step"]="Making sound effects"; sfx=P.g_sfx(video,p["topic"],dur)
+        if p["music"]: j["step"]="Composing music"; music=P.g_music(p["musicstyle"] or p["topic"],dur)
+        j["step"]="Mixing the sound"; mixed=P.master_mix(video,voice,music,sfx,OUTDIR/f"{jid}_mixed.mp4"); tmp.append(mixed)
+        dst=OUTDIR/f"{jid}.mp4"
+        if p["upscale"]!="None": j["step"]=f"Upscaling to {p['upscale']}"; P.upscale_video(mixed,dst,2160 if p["upscale"]=="4K" else 1080)
+        else: shutil.copy(mixed,dst)
+        for f in tmp: f.unlink(missing_ok=True)
+    (OUTDIR/f"{jid}.json").write_text(json.dumps({"title":p["topic"][:200]}),encoding="utf-8")
+    return dst.name
+
+@app.post("/generate")
+def generate(kind:str=Form("video"),topic:str=Form(...),motion:str=Form("Static (none)"),seconds:float=Form(5),imgmodel:str=Form("auto"),
+    sfx:bool=Form(False),music:bool=Form(False),musicstyle:str=Form(""),voicetext:str=Form(""),lang:str=Form("en"),voice:str=Form(""),
+    musicseconds:float=Form(30),fmt:str=Form("Square 1:1 (640²)"),cw:int=Form(0),ch:int=Form(0),upscale:str=Form("None")):
+    jid=uuid.uuid4().hex[:12]; w,h=P.resolve_fmt(fmt,cw,ch)
+    p=dict(kind=kind,topic=topic,motion=motion,seconds=max(1,min(60,seconds)),imgmodel=imgmodel,sfx=sfx,music=music,musicstyle=musicstyle,
+        voicetext=voicetext,lang=lang,voice=voice,musicseconds=max(5,min(240,musicseconds)),w=w,h=h,upscale=upscale)
+    return start_job(jid, lambda j: run_job(j,jid,p))
+
+# ================= OUTPUT FILES =================
+KINDS = {"mp4":"video","webm":"video","wav":"audio","flac":"audio","mp3":"audio","png":"image","jpg":"image","jpeg":"image","webp":"image"}
 
 @app.get("/outputs/{name}")
 def out(name:str):
-    f=OUTDIR/name; return FileResponse(f) if f.exists() else JSONResponse({"error":"not found"},status_code=404)
+    f=(OUTDIR/name).resolve()  # "..\x" escapes the folder on Windows
+    return FileResponse(f) if f.parent==OUTDIR.resolve() and f.is_file() else JSONResponse({"error":"not found"},status_code=404)
 
 @app.get("/gallery")
 def gallery():
-    """Delivered outputs (jid.ext — intermediates like _raw/_scene/_thumb excluded), newest first."""
-    VID={"mp4","webm"}; AUD={"wav","flac","mp3"}; IMG={"png","jpg","jpeg"}
-    def final(name):
-        stem,_,ext=name.rpartition("."); ext=ext.lower()
-        return len(stem)==12 and all(c in "0123456789abcdef" for c in stem) and ext in VID|AUD|IMG
+    """Quick-create outputs (id.ext), newest first. Films have their own list."""
     items=[]
-    for f in sorted(OUTDIR.glob("*"), key=lambda p:p.stat().st_mtime, reverse=True):
-        if f.is_file() and final(f.name):
-            ext=f.suffix.lower().lstrip("."); t="video" if ext in VID else "audio" if ext in AUD else "image"
-            items.append({"file":f.name,"type":t})
-            if len(items)>=48: break
+    for f in sorted(OUTDIR.glob("*.*"), key=lambda p:p.stat().st_mtime, reverse=True):
+        t=KINDS.get(f.suffix.lower()[1:])
+        if t and re.fullmatch("[0-9a-f]{12}",f.stem) and not film.manifest(f.stem).exists():
+            try: title=json.loads(f.with_suffix(".json").read_text(encoding="utf-8"))["title"]
+            except (OSError,ValueError,KeyError): title=""  # made before titles were saved
+            items.append({"id":f.stem,"file":f.name,"type":t,"title":title})
     return {"items":items}
 
-# ================= FILM / AD (long, frame-chained) =================
-@app.post("/film/plan")
-def film_plan(synopsis:str=Form(...), scenes:int=Form(4), lang:str=Form("en"), mode:str=Form("film"), cta:str=Form("")):
-    """Synopsis/brief -> scene plan (for preview/editing before render). mode=film|ad; lang=narration language."""
-    ln=LANG_NAMES.get(lang,"English"); n=max(1,min(8,int(scenes)))
-    p=planner.plan_ad(synopsis, n, ln, cta) if mode=="ad" else planner.plan_film(synopsis, n, ln)
-    if not p: return JSONResponse({"error":"planner failed (is the local LLM running?)"},status_code=502)
-    return p  # {style, scenes}
+@app.delete("/item/{id}")
+def delete_item(id:str):
+    """Delete a film or a quick-create output with every file made for it."""
+    if not re.fullmatch("[0-9a-f]{12}",id): raise HTTPException(400,"bad id")
+    if running(id): raise HTTPException(409,"Stop the render first.")
+    left=0
+    for f in OUTDIR.glob(f"{id}*"):
+        try: f.unlink()
+        except OSError: left+=1  # open in a player
+    return {"ok":not left,"left":left}
 
-# ---- resumable film state (disk manifest) ----
-def _mf(fid): return OUTDIR/f"{fid}.job.json"
-def save_ctx(ctx):
-    try: _mf(ctx["fid"]).write_text(json.dumps(ctx), encoding="utf-8")
-    except Exception: pass
-def load_ctx(fid):
-    try: return json.loads(_mf(fid).read_text(encoding="utf-8")) if _mf(fid).exists() else None
-    except Exception: return None
-def _retry(fn, n=2):
-    for a in range(n):
-        try: return fn()
-        except Exception:
-            if a==n-1: raise
-            time.sleep(2)
+# ================= FILMS =================
+def get_film(fid):
+    try: ctx=film.load(fid)
+    except ValueError: ctx=None
+    if not ctx: raise HTTPException(404,"This film does not exist any more.")
+    return ctx
+def show(ctx): return film.view(ctx, running(ctx["fid"]))
+def idle(fid):
+    if running(fid): raise HTTPException(409,"This film is rendering. Stop it first, or wait until it is done.")
 
-def render_film(fid, ctx):
-    """Render all scenes (RESUMABLE): interleave narration, checkpoint after each scene, retry transient failures,
-    then QC + self-correct + finalize. Used by /film/create and /film/resume."""
-    j=JOBS[fid]; scenes=ctx["scenes"]; prev_last=None
-    for i,s in enumerate(scenes):
-        if s.get("clip") and Path(s["clip"]).exists():  # already done (resume) -> chain from its last frame
-            prev_last=last_frame_to_input(Path(s["clip"]), f"{fid}s{i}res"); continue
-        wav=s.get("narr_wav")
-        if ctx["narrate"] and s["narration"] and not (wav and Path(wav).exists()):
-            j["step"]=f"Generating narration {i+1}/{len(scenes)}..."
-            wav=str(_retry(lambda: g_voice(s["narration"], ctx["lang"]))); s["narr_wav"]=wav; save_ctx(ctx)
-        sec=int(s["planned_sec"])
-        if wav and Path(wav).exists(): sec=max(sec, int(ff_dur(wav)+0.8))  # clip must cover narration
-        s["frames"]=sec*16+1
-        j["step"]=f"Generating scene {i+1}/{len(scenes)}..."
-        clip,last,used=_retry(lambda: render_one_scene({"prompt":s["prompt"],"frames":s["frames"]}, prev_last, ctx["w"],ctx["h"],ctx["mdl"], fid, i))
-        s["clip"]=str(clip); s["start"]=used; prev_last=last; save_ctx(ctx)
-        th=frame_at(clip, ff_dur(clip)/2, OUTDIR/f"{fid}_thumb{i}.png"); j["scenes_done"].append({"scene":i+1,"thumb":th.name})
-    clips=[Path(s["clip"]) for s in scenes]
-    scene_defs=[{"prompt":s["prompt"],"frames":s["frames"]} for s in scenes]
-    starts=[s["start"] for s in scenes]; intents=[(s["visual"],s["narration"]) for s in scenes]
-    if ctx["qc_check"]:
-        j["step"]="Verifying scenes (QC)..."; report=[]
-        for i,c in enumerate(clips):
-            fr=frame_at(c, ff_dur(c)/2, OUTDIR/f"{fid}_qc{i}.png")
-            report.append(reviewer.verify_scene(str(fr), intents[i][0], intents[i][1]) or {"match":None,"depicts":"","issues":"VLM unavailable"})
-        if ctx["autofix"]:
-            threshold=ctx.get("qc_threshold",QC_REGEN_THRESHOLD); retries=ctx.get("qc_retries",1)  # .get: older manifests
-            for i in range(len(report)):
-                def attempt(n):
-                    j["step"]=f"Improving scene {i+1} (QC {report[i]['match']}, attempt {n}/{retries})..."
-                    cand,_,_=render_one_scene(scene_defs[i], starts[i], ctx["w"],ctx["h"],ctx["mdl"], fid, i, suffix=f"r{n}")
-                    fr=frame_at(cand, ff_dur(cand)/2, OUTDIR/f"{fid}_qc{i}r{n}.png")
-                    return cand, reviewer.verify_scene(str(fr), intents[i][0], intents[i][1])
-                cand,report[i]=reviewer.improve(report[i], threshold, retries, attempt)
-                if cand: clips[i]=cand; scenes[i]["clip"]=str(cand)
-            save_ctx(ctx)
-        j["qc"]=[{"scene":i+1, **report[i]} for i in range(len(report))]; ctx["qc"]=j["qc"]
-    narr_wavs=[s.get("narr_wav") for s in scenes]
-    STATE[fid]={"scene_defs":scene_defs,"starts":starts,"clips":clips,"intents":intents,"narr_wavs":narr_wavs,
-        "w":ctx["w"],"h":ctx["h"],"imgmodel":ctx["mdl"],"synopsis":ctx["synopsis"],"music_prompt":ctx["music_prompt"],
-        "music":ctx["music"],"sfx":ctx["sfx"],"upscale":ctx["upscale"],"qc":j.get("qc")}  # for per-scene regenerate
-    fn=finalize(fid, clips, narr_wavs, ctx["synopsis"], ctx["music_prompt"], ctx["music"], ctx["sfx"], ctx["upscale"])
-    ctx["status"]="done"; save_ctx(ctx)
-    j["result"]={"type":"video","file":fn}; j["status"]="done"; j["step"]="Film ready"
+@app.get("/films")
+def films(): return {"items":[film.card(c, running(c["fid"])) for c in film.all_films() if c]}
 
-@app.post("/film/create")
-def film_create(synopsis:str=Form(...), seconds_per:int=Form(3), music:bool=Form(False), musicstyle:str=Form(""),
-        sfx:bool=Form(False), fmt:str=Form("Square 1:1 (640²)"), cw:int=Form(0), ch:int=Form(0), upscale:str=Form("None"),
-        imgmodel:str=Form("auto"), use_planner:bool=Form(True), scenes:int=Form(4), narrate:bool=Form(True),
-        qc_check:bool=Form(True), plan_json:str=Form(""), lang:str=Form("en"), autofix:bool=Form(True),
-        qc_threshold:int=Form(QC_REGEN_THRESHOLD), qc_retries:int=Form(1)):
-    fid=uuid.uuid4().hex[:12]; w,h=resolve_fmt(fmt,cw,ch)
-    JOBS[fid]={"status":"running","step":f"Preparing film ({w}×{h})...","result":None,"error":None,"qc":None,"scenes_done":[]}
-    def work():
-        j=JOBS[fid]
+@app.post("/film")
+def film_create(synopsis:str=Body(""), mode:str=Body("film"), cta:str=Body(""), scenes:int=Body(4), settings:dict=Body({}), blank:bool=Body(False)):
+    """Start a film project: the AI writes the storyboard from the synopsis, or it starts with one empty scene."""
+    if blank: plan={"scenes":[{}]}
+    else:
+        if not synopsis.strip(): raise HTTPException(400,"Describe the film first.")
+        ln=LANG_NAMES.get(settings.get("lang"),"English"); n=max(1,min(MAX_SCENES,scenes))
+        plan=planner.plan_ad(synopsis,n,ln,cta) if mode=="ad" else planner.plan_film(synopsis,n,ln)
+        if not plan: raise HTTPException(502,"The writer (Ollama) did not answer with a storyboard. Check that Ollama is running, or start with a blank storyboard.")
+    try: ctx=film.create(synopsis.strip(), mode, cta, settings, plan)
+    except (ValueError,TypeError) as e: raise HTTPException(400,f"bad settings: {e}")
+    film.save(ctx); return show(ctx)
+
+@app.get("/film/{fid}")
+def film_get(fid:str): return show(get_film(fid))
+
+@app.post("/film/{fid}")
+def film_edit(fid:str, edit:dict=Body(...)):
+    with film.lock:
+        idle(fid); ctx=get_film(fid)
+        try: film.edit(ctx, edit)
+        except (ValueError,TypeError,AttributeError) as e: raise HTTPException(400,f"bad edit: {e}")
+        film.save(ctx)
+    return show(ctx)
+
+@app.post("/film/{fid}/render")
+def film_render(fid:str, what:str=Body("film"), scene:str=Body("")):
+    """what: film (everything missing or edited, then the mix), take / animate / image (one scene), rest (it and the scenes that continue its shot), stills (preview images)."""
+    with film.lock:
+        idle(fid); ctx=get_film(fid)
+        if what not in ("film","stills","take","animate","image","rest"): raise HTTPException(400,"unknown render")
+        if what in ("film","stills"): todo=ctx["scenes"]
+        else: todo=[s for s in ctx["scenes"] if s["id"]==scene]
+        if not todo: raise HTTPException(400,"There is no scene to render.")
+        for i,s in enumerate(ctx["scenes"]):
+            if s in todo and not s["visual"] and not film.take(ctx,s): raise HTTPException(400,f"Scene {i+1} has no description yet.")
+        ctx["error"]=None; film.save(ctx)
+        def failed(msg):
+            c=film.load(fid); c["error"]=msg; film.save(c)
+        start_job(fid, lambda j: film.render(j,ctx,what,scene), failed, what=what, scene=scene or None)
+    return show(ctx)
+
+@app.post("/film/{fid}/image/{sid}")
+def film_image(fid:str, sid:str, file:UploadFile=File(...)):
+    """Use the user's own picture as a scene's start image."""
+    with film.lock:
+        idle(fid); ctx=get_film(fid); s=next((s for s in ctx["scenes"] if s["id"]==sid),None)
+        if not s: raise HTTPException(404,"This scene does not exist any more.")
+        raw=OUTDIR/f"{fid}_{sid}_upload"; img=OUTDIR/f"{fid}_{sid}_{uuid.uuid4().hex[:6]}.png"
         try:
-            plan=None
-            if plan_json.strip():  # edited plan from the UI -> use it, skip the planner
-                try: plan=planner.normalize_plan(json.loads(plan_json))
-                except Exception: plan=None
-            if plan is None and use_planner:
-                plan=planner.plan_film(synopsis, max(1,min(8,int(scenes))), LANG_NAMES.get(lang,"English"))
-            mdl=imgmodel
-            if mdl=="auto":  # AI picks the image model from the film's style (Auto vs Analog)
-                j["step"]="AI picking model..."; mdl=planner.pick_model((plan.get("style","") if plan else "") or synopsis, image_models()); j["step"]=f"Model: {mdl}"
-            scenes_meta=[]
-            if plan:
-                style=plan.get("style",""); sc_list=plan["scenes"]
-                for sc in sc_list:
-                    mv=MOTION_EN.get(sc["motion"],"")
-                    pr=((style+", ") if style else "")+sc["visual"]+(f", {mv}" if mv else "")  # style anchor on every scene
-                    sec=int(sc["seconds"])
-                    scenes_meta.append({"prompt":pr,"planned_sec":sec,"narration":sc["narration"] if narrate else "",
-                        "visual":sc["visual"],"narr_wav":None,"clip":None,"start":None,"frames":sec*16+1})
-                music_prompt=musicstyle or ", ".join(dict.fromkeys(s["music_mood"] for s in sc_list if s["music_mood"])) or synopsis
-            else:
-                scene_list=[s.strip() for s in synopsis.replace("\n",".").split(".") if s.strip()][:8] or [synopsis]
-                sec=max(2,int(seconds_per))
-                scenes_meta=[{"prompt":sc,"planned_sec":sec,"narration":"","visual":sc,"narr_wav":None,"clip":None,"start":None,"frames":sec*16+1} for sc in scene_list]
-                music_prompt=musicstyle or synopsis
-            ctx={"fid":fid,"w":w,"h":h,"mdl":mdl,"synopsis":synopsis,"music_prompt":music_prompt,
-                "music":music,"sfx":sfx,"upscale":upscale,"narrate":narrate,"lang":lang,"qc_check":qc_check,"autofix":autofix,
-                "qc_threshold":max(0,min(100,qc_threshold)),"qc_retries":max(1,min(QC_MAX_RETRIES,qc_retries)),
-                "scenes":scenes_meta,"status":"running"}
-            save_ctx(ctx); render_film(fid, ctx)
-        except Exception as e:
-            j["status"]="error"; j["error"]=str(e)[:600]
-    threading.Thread(target=work,daemon=True).start(); return {"job_id":fid}
+            with raw.open("wb") as f: shutil.copyfileobj(file.file,f)
+            P.ff("-i",raw,"-frames:v","1",img)  # also proves that it is a picture
+        except RuntimeError: raise HTTPException(400,"This file is not a picture Slate can read.")
+        finally: raw.unlink(missing_ok=True)
+        s["image"]=img.name; s["own"]=True; film.image_changed(s); film.save(ctx)
+    return show(ctx)
 
-@app.post("/film/resume")
-def film_resume(fid:str=Form(...)):
-    """Resume an interrupted film from its disk manifest (completed scenes + narrations are reused)."""
-    if JOBS.get(fid,{}).get("status")=="running": return {"job_id":fid}  # already rendering: attach, never start twice
-    ctx=load_ctx(fid)
-    if not ctx: return JSONResponse({"error":"no saved film to resume"},status_code=404)
-    if ctx.get("status")=="done" and (OUTDIR/f"{fid}.mp4").exists(): return {"job_id":fid,"already":True}
-    JOBS[fid]={"status":"running","step":"Resuming film...","result":None,"error":None,"qc":ctx.get("qc"),"scenes_done":[]}
-    def work():
-        try: render_film(fid, ctx)
-        except Exception as e: JOBS[fid]["status"]="error"; JOBS[fid]["error"]=str(e)[:600]
-    threading.Thread(target=work,daemon=True).start(); return {"job_id":fid}
+# ================= APP =================
+@app.get("/", response_class=HTMLResponse)
+def index(): return INDEX_HTML.read_text(encoding="utf-8")
 
-@app.get("/film/incomplete")
-def film_incomplete():
-    """Unfinished films (manifest exists, status != done) — for a Resume affordance in the UI."""
-    out=[]
-    for p in sorted(OUTDIR.glob("*.job.json"), key=lambda x:x.stat().st_mtime, reverse=True):
-        try: c=json.loads(p.read_text(encoding="utf-8"))
-        except Exception: continue
-        if c.get("status")!="done":
-            out.append({"fid":c.get("fid"),"running":JOBS.get(c.get("fid"),{}).get("status")=="running","done":sum(1 for s in c.get("scenes",[]) if s.get("clip")),
-                "total":len(c.get("scenes",[])),"synopsis":(c.get("synopsis") or "")[:80]})
-        if len(out)>=5: break
-    return {"items":out}
+def voices():
+    try: return [{"id":v["id"],"name":v["name"]} for v in P.jget(VOICE+"/profiles",timeout=5)]
+    except Exception: return []  # voice engine not up (yet): the default voice still works
 
-@app.post("/film/regenerate-scene")
-def regenerate_scene(fid:str=Form(...), scene:int=Form(...)):
-    """Re-render one scene of a finished film (new seed, same start frame), re-verify, re-stitch."""
-    st=STATE.get(fid)
-    if not st: return JSONResponse({"error":"film state not found (regenerate works only on the latest run)"},status_code=404)
-    i=int(scene)-1
-    if i<0 or i>=len(st["clips"]): return JSONResponse({"error":"bad scene index"},status_code=400)
-    j=JOBS.setdefault(fid,{}); j.update({"status":"running","step":f"Regenerating scene {scene}...","error":None})
-    def work():
-        try:
-            cand,_,_=render_one_scene(st["scene_defs"][i], st["starts"][i], st["w"], st["h"], st["imgmodel"], fid, i, suffix="m"+uuid.uuid4().hex[:4])
-            st["clips"][i]=cand
-            j["step"]=f"Verifying scene {scene} (QC)..."
-            fr=frame_at(cand, ff_dur(cand)/2, OUTDIR/f"{fid}_qc{i}m.png")
-            v=reviewer.verify_scene(str(fr), st["intents"][i][0], st["intents"][i][1]) or {"match":None,"depicts":"","issues":"VLM unavailable"}
-            v={"scene":scene, **v, "regenerated":True}
-            if not st.get("qc"): st["qc"]=[{"scene":k+1} for k in range(len(st["clips"]))]
-            st["qc"][i]=v; j["qc"]=st["qc"]
-            fn=finalize(fid, st["clips"], st["narr_wavs"], st["synopsis"], st["music_prompt"], st["music"], st["sfx"], st["upscale"])
-            j["result"]={"type":"video","file":fn}; j["status"]="done"; j["step"]="Film ready"
-        except Exception as e:
-            j["status"]="error"; j["error"]=str(e)[:600]
-    threading.Thread(target=work,daemon=True).start(); return {"job_id":fid}
+@app.get("/options")
+def options():
+    return {"motions":list(MOTIONS),"cameras":list(MOTION_EN),"formats":[{"name":k,"w":w,"h":h} for k,(w,h) in FORMATS.items()],
+            "upscales":["None","1080p","4K"],"langs":LANG_NAMES,"defaults":film.DEFAULTS,"max_scenes":MAX_SCENES}
 
-# ================= MAINTENANCE =================
+@app.get("/models")
+def models(): return {"image_models":P.image_models(),"voices":voices()}  # asks the engines: slow while they start
+
 @app.post("/refresh")
 def refresh():
     """Rescan models (so newly added ones show up)."""
     try:
-        s=jpost(SWARM+"/API/GetNewSession",{})["session_id"]
-        jpost(SWARM+"/API/TriggerRefresh",{"session_id":s})
-        r=jpost(SWARM+"/API/ListModels",{"session_id":s,"path":"","depth":2,"subtype":"Stable-Diffusion"})
-        return {"ok":True,"models":[f["name"] for f in r.get("files",[])],"image_models":image_models()}
+        P.jpost(SWARM+"/API/TriggerRefresh",{"session_id":P.jpost(SWARM+"/API/GetNewSession",{})["session_id"]})
+        return {"ok":True}
     except Exception as e: return {"ok":False,"error":str(e)[:200]}
 
 @app.post("/update")
 def update():
     """Update backend components: SwarmUI (UpdateAndRestart) + ComfyUI. SwarmUI restarts."""
+    if any(j["status"]=="running" for j in JOBS.values()): raise HTTPException(409,"A render is running. Update when it is done.")
     def work():
-        try:
-            s=jpost(SWARM+"/API/GetNewSession",{})["session_id"]
-            jpost(SWARM+"/API/UpdateAndRestart",{"session_id":s,"updateComfy":True},timeout=600)
-        except Exception: pass
+        try: P.jpost(SWARM+"/API/UpdateAndRestart",{"session_id":P.jpost(SWARM+"/API/GetNewSession",{})["session_id"],"updateComfy":True},timeout=600)
+        except Exception as e: print("update:", repr(e)[:300])
     threading.Thread(target=work,daemon=True).start()
-    return {"ok":True,"note":"SwarmUI + ComfyUI are updating and restarting (~1-2 min). Ready when the health light turns green again."}
+    return {"ok":True}
 
 @app.get("/health")
 def health():
     def ok(u):
         try: urllib.request.urlopen(u,timeout=3); return True
         except Exception: return False
-    return {"swarmui":ok(SWARM+"/"),"voicestudio":ok(VOICE+"/.well-known/voicestudio-speech")}
+    with ThreadPoolExecutor(3) as ex:  # a dead port takes seconds to refuse on Windows
+        return dict(zip(("engine","voice","writer"), ex.map(ok,(COMFY+"/system_stats",VOICE+"/.well-known/voicestudio-speech",planner.LLM_BASE+"/models"))))
 
 if __name__=="__main__":
     import uvicorn; uvicorn.run(app,host="127.0.0.1",port=7860)
