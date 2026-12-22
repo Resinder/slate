@@ -12,5 +12,20 @@ def test_parse():
     assert v2["issues"] == "wrong subject", v2
     print("reviewer self-check OK")
 
+def test_improve():
+    def run(start, scores, threshold=55, retries=3):
+        calls=[]
+        def attempt(n):
+            calls.append(n); s=scores[n-1]
+            if s=="boom": raise RuntimeError("render failed")
+            return f"clip{n}", None if s is None else {"match":s}
+        return (*reviewer.improve({"match":start}, threshold, retries, attempt), calls)
+    assert run(60,[90])==(None,{"match":60},[])                                        # good enough: untouched
+    assert run(30,[80,90])==("clip1",{"match":80,"regenerated":True},[1])              # stops once above the bar
+    assert run(30,[50,20,40])==("clip1",{"match":50,"regenerated":True},[1,2,3])       # keeps the best, not the last
+    assert run(30,["boom",None,20])==(None,{"match":30},[1,2,3])                       # failures keep the original
+    assert run(None,[90])==(None,{"match":None},[])                                    # VLM unavailable: no blind retries
+    print("improve self-check OK")
+
 if __name__ == "__main__":
-    test_parse()
+    test_parse(); test_improve()

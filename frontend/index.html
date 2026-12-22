@@ -46,6 +46,7 @@
  .bar>i{display:block;height:100%;border-radius:5px}
  .qiss{color:var(--mut);font-size:12px}
  .err{color:var(--err);font-size:13.5px}
+ #banner{position:sticky;top:0;z-index:9;background:#3a2a12;border:1px solid var(--warn);border-radius:12px;padding:11px 14px;margin-bottom:14px;font-size:13.5px}
  .hb{font-size:12px;color:var(--mut);margin-top:16px;text-align:center}
  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;background:var(--mut)} .dot.ok{background:var(--ok)} .dot.no{background:var(--err)}
  .tag{font-size:11px;color:var(--mut);background:var(--bg2);border:1px solid var(--line);border-radius:6px;padding:1px 7px}
@@ -61,6 +62,8 @@
 </style></head><body><div class="wrap">
  <header><div class="logo">S</div><h1>Slate Studio</h1></header>
  <p class="sub">From a synopsis to a finished, narrated, scored film — locally, on a single GPU.</p>
+
+ <div id="banner" role="status" aria-live="polite" hidden></div>
 
  <div class="tabs" id="tabs">
    <button data-k="film" class="on">🎞️ Film</button>
@@ -114,6 +117,13 @@
        <span class="chk"><input type="checkbox" id="filmqc" checked><span>🧪 QC verify</span></span>
        <span class="chk"><input type="checkbox" id="filmautofix" checked><span>🔁 Auto-fix</span></span>
      </div>
+     <details><summary>🔁 Auto-fix settings</summary>
+       <div class="row mt">
+         <div><label for="filmqcmin">Redo scenes scoring below <span class="hint">0-100</span></label><input type="number" id="filmqcmin" value="40" min="0" max="100"></div>
+         <div><label for="filmqctries">Max attempts per scene <span class="hint">1-3</span></label><input type="number" id="filmqctries" value="1" min="1" max="3"></div>
+       </div>
+       <p class="hint">Higher = closer to your intent, but each attempt re-renders the scene (~2-4 min). Needs QC verify and Auto-fix on.</p>
+     </details>
      <input type="text" id="filmmstyle" class="mt" placeholder="music style (blank = from each scene's mood)">
      <button class="go" id="planbtn" style="margin-top:14px">🧠 Generate Plan</button>
      <div class="prog mt" id="planprog"><div class="spin"></div><div>Writing the scene plan…</div></div>
@@ -219,15 +229,17 @@ const $=id=>document.getElementById(id);
 const MOTIONS_EN=["static","dolly in","dolly out","orbit","crane up","slow zoom","handheld"];
 let kind="film";
 
+// replace a <select>'s options without losing what the user picked
+function fill(id,html){let el=$(id),v=el.value;el.innerHTML=html;if([...el.options].some(o=>o.value===v))el.value=v;}
+function fillModels(ims){let mm=`<option value="auto">🤖 Auto (AI picks)</option>`+ims.map(m=>`<option>${m}</option>`).join("");  // Auto = AI decides by style; or pick one (analog)
+  ["imgmodel","vimgmodel","filmimgmodel"].forEach(id=>fill(id,mm));}
 async function load(){try{let o=await (await fetch("/options")).json();
-  $("motion").innerHTML=(o.motions||[]).map(m=>`<option>${m}</option>`).join("");
-  let ims=o.image_models||["z_image_turbo_bf16"];
-  let mm=`<option value="auto">🤖 Auto (AI picks)</option>`+ims.map(m=>`<option>${m}</option>`).join("");  // Auto = AI decides by style; or pick one (analog)
-  ["imgmodel","vimgmodel","filmimgmodel"].forEach(id=>{if($(id))$(id).innerHTML=mm;});
+  fill("motion",(o.motions||[]).map(m=>`<option>${m}</option>`).join(""));
+  fillModels(o.image_models||["z_image_turbo_bf16"]);
   let fo=(o.formats||["Square 1:1 (640²)"]).map(f=>`<option>${f}</option>`).join("");
   let uo=(o.upscales||["None"]).map(u=>`<option>${u}</option>`).join("");
-  ["vfmt","filmfmt"].forEach(id=>$(id).innerHTML=fo);
-  ["vup","filmup"].forEach(id=>$(id).innerHTML=uo);
+  ["vfmt","filmfmt"].forEach(id=>fill(id,fo));
+  ["vup","filmup"].forEach(id=>fill(id,uo));
 }catch(e){}}
 load();
 
@@ -238,49 +250,86 @@ document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{
   if(kind==="gallery") loadGallery();
 });
 
-async function health(){try{let h=await (await fetch("/health")).json();let f=o=>`<span class="dot ${o?'ok':'no'}"></span>`;
-  $("hb").innerHTML=`${f(h.swarmui)}SwarmUI (engine) &nbsp; ${f(h.voicestudio)}VoiceStudio (voice)`;}catch(e){}}
-health(); setInterval(health,15000);
+// ---------- connection: one banner says what is down; everything reconnects by itself ----------
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let hTimer=null,hBusy=false,hMiss=0,wasDown=false;
+async function health(){
+  if(hBusy)return;hBusy=true;clearTimeout(hTimer);
+  let h=null;try{h=await (await fetch("/health",{signal:AbortSignal.timeout(12000)})).json();}catch(e){}
+  let down=!h?"<b>Slate has stopped.</b> Start <b>Slate Studio</b> from your desktop — this page reconnects by itself, and an interrupted film can be resumed from its last finished scene."
+    :!h.swarmui?"<b>The image/video engine (SwarmUI) isn't responding.</b> It may still be starting (~1-2 min). If this stays, start <b>Slate Studio</b> from your desktop."
+    :!h.voicestudio?"<b>The voice engine (VoiceStudio) isn't responding.</b> Narration won't work until it's back.":"";
+  hMiss=down?hMiss+1:0;
+  if(hMiss!==1){  // a single miss can be a busy machine: wait for a second one before changing the banner
+    if($("banner").innerHTML!==down)$("banner").innerHTML=down;  // rewrite only on change, or screen readers repeat it
+    $("banner").hidden=!down;
+    if(wasDown&&!down){load();checkIncomplete();}
+    wasDown=!!down;
+  }
+  let f=o=>`<span class="dot ${o?'ok':'no'}"></span>`;
+  $("hb").innerHTML=`${f(h)}Slate &nbsp; ${f(h&&h.swarmui)}SwarmUI (engine) &nbsp; ${f(h&&h.voicestudio)}VoiceStudio (voice)`;
+  hBusy=false;hTimer=setTimeout(health,down?4000:15000);
+}
+health();
+
+// POST and return JSON; throws a readable message when the server is down or refuses
+async function post(url,body){let r;
+  try{r=await fetch(url,{method:"POST",body});}catch(e){health();throw new Error("Slate isn't running. Start Slate Studio from your desktop, then try again.");}
+  let d=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(typeof d.error==="string"?d.error:`Request failed (${r.status}).`);
+  return d;}
+// follow a job until it ends; survives connection drops and server restarts
+async function pollJob(id,every,{step,done,fail}){
+  for(;;){let s;
+    try{let r=await fetch("/status/"+id,{signal:AbortSignal.timeout(20000)});if(!r.ok)throw 0;s=await r.json();}
+    catch(e){step({step:"Connection lost — waiting for Slate to come back…"});health();await sleep(3000);continue;}
+    if(s.status==="done")return done(s);
+    if(s.status==="error")return fail("Error: "+s.error);
+    if(s.status==="unknown")return fail("This job was interrupted because Slate restarted.");
+    step(s);await sleep(every);
+  }}
 
 let resumeFid=null;
-async function checkIncomplete(){try{let d=await (await fetch("/film/incomplete")).json();let it=(d.items||[])[0];
-  if(it){resumeFid=it.fid;$("resumetxt").textContent=`${it.done}/${it.total} scenes done — "${it.synopsis}"`;$("resumecard").style.display="block";}
+async function checkIncomplete(){try{let d=await (await fetch("/film/incomplete")).json();
+  let live=(d.items||[]).find(x=>x.running);if(live)pollFilm(live.fid);  // page reloaded mid-render: re-attach
+  let it=(d.items||[]).find(x=>!x.running);
+  if(it&&!live){resumeFid=it.fid;$("resumetxt").textContent=`${it.done}/${it.total} scenes done — "${it.synopsis}"`;$("resumecard").style.display="block";}
   else{$("resumecard").style.display="none";}}catch(e){}}
-checkIncomplete();
-$("resumebtn").onclick=async()=>{if(!resumeFid)return;$("resumecard").style.display="none";
-  await fetch("/film/resume",{method:"POST",body:new URLSearchParams({fid:resumeFid})});pollFilm(resumeFid);};
+$("resumebtn").onclick=async()=>{if(!resumeFid)return;
+  try{await post("/film/resume",new URLSearchParams({fid:resumeFid}));$("resumecard").style.display="none";pollFilm(resumeFid);}
+  catch(e){filmFail(e.message);}};
 
 // ---------- simple modes (video/image/music) ----------
 function esc(s){return (s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;");}
-function pollSimple(job_id,btn,label){
+function simpleFail(msg){$("simplepc").style.display="block";$("prog").style.display="none";$("result").innerHTML=`<div class="err" role="alert">${esc(msg)}</div>`;}
+async function runSimple(btn,fd){
+  btn.disabled=true;btn.textContent="Generating…";
   $("simplepc").style.display="block";$("prog").style.display="flex";$("result").innerHTML="";$("ptxt").textContent="Starting…";
-  let poll=setInterval(async()=>{let s=await (await fetch("/status/"+job_id)).json();
-    $("ptxt").textContent=s.step||s.status;
-    if(s.status==="done"){clearInterval(poll);btn.disabled=false;btn.textContent=label;$("prog").style.display="none";
-      let r=s.result,u="/outputs/"+r.file+"?t="+Date.now();
-      $("result").innerHTML=r.type==="video"?`<video src="${u}" controls autoplay loop></video><a class="dl" href="${u}" download>⬇ Download</a>`
-        :r.type==="audio"?`<audio src="${u}" controls autoplay></audio><br><a class="dl" href="${u}" download>⬇ Download</a>`
-        :`<img class="out" src="${u}"><br><a class="dl" href="${u}" download>⬇ Download</a>`;}
-    else if(s.status==="error"){clearInterval(poll);btn.disabled=false;btn.textContent=label;$("prog").style.display="none";
-      $("result").innerHTML=`<div class="err">Error: ${esc(s.error)}</div>`;}},2000);
+  try{
+    let {job_id}=await post("/generate",fd);
+    await pollJob(job_id,2000,{step:s=>$("ptxt").textContent=s.step||s.status,fail:simpleFail,
+      done:s=>{$("prog").style.display="none";
+        let r=s.result,u="/outputs/"+r.file+"?t="+Date.now();
+        $("result").innerHTML=r.type==="video"?`<video src="${u}" controls autoplay loop></video><a class="dl" href="${u}" download>⬇ Download</a>`
+          :r.type==="audio"?`<audio src="${u}" controls autoplay></audio><br><a class="dl" href="${u}" download>⬇ Download</a>`
+          :`<img class="out" src="${u}"><br><a class="dl" href="${u}" download>⬇ Download</a>`;}});
+  }catch(e){simpleFail(e.message);}
+  finally{btn.disabled=false;btn.textContent="Generate";}
 }
-$("vgo").onclick=async()=>{let t=$("vtopic").value.trim();if(!t)return alert("Enter a topic.");
+$("vgo").onclick=()=>{let t=$("vtopic").value.trim();if(!t)return alert("Enter a topic.");
   let fd=new FormData();fd.set("kind","video");fd.set("topic",t);fd.set("motion",$("motion").value);
   fd.set("frames",Math.max(17,Math.round(parseFloat($("vsec").value||5)*16)+1));
   fd.set("imgmodel",$("vimgmodel").value);fd.set("sfx",$("sfx").checked);fd.set("music",$("music").checked);
   fd.set("musicstyle",$("musicstyle").value);fd.set("voice",$("voice").checked);fd.set("voicetext",$("voicetext").value);
   fd.set("fmt",$("vfmt").value);fd.set("cw",$("vcw").value);fd.set("ch",$("vch").value);fd.set("upscale",$("vup").value);
-  let b=$("vgo");b.disabled=true;b.textContent="Generating…";
-  let {job_id}=await (await fetch("/generate",{method:"POST",body:fd})).json();pollSimple(job_id,b,"Generate");};
-$("igo").onclick=async()=>{let t=$("itopic").value.trim();if(!t)return alert("Enter a topic.");
+  runSimple($("vgo"),fd);};
+$("igo").onclick=()=>{let t=$("itopic").value.trim();if(!t)return alert("Enter a topic.");
   let fd=new FormData();fd.set("kind","image");fd.set("topic",t);fd.set("imgmodel",$("imgmodel").value);
   let[w,h]=$("imgdim").value.split("x");fd.set("width",w);fd.set("height",h);
-  let b=$("igo");b.disabled=true;b.textContent="Generating…";
-  let {job_id}=await (await fetch("/generate",{method:"POST",body:fd})).json();pollSimple(job_id,b,"Generate");};
-$("mgo").onclick=async()=>{let t=$("mtopic").value.trim();if(!t)return alert("Enter an idea.");
+  runSimple($("igo"),fd);};
+$("mgo").onclick=()=>{let t=$("mtopic").value.trim();if(!t)return alert("Enter an idea.");
   let fd=new FormData();fd.set("kind","music");fd.set("topic",t);fd.set("musicstyle",$("mstyle").value);fd.set("musicseconds",$("msec").value);
-  let b=$("mgo");b.disabled=true;b.textContent="Generating…";
-  let {job_id}=await (await fetch("/generate",{method:"POST",body:fd})).json();pollSimple(job_id,b,"Generate");};
+  runSimple($("mgo"),fd);};
 
 // ---------- FILM / AD: plan-first flow ----------
 function toggleType(){
@@ -324,13 +373,11 @@ $("planbtn").onclick=async()=>{
   try{
     let fd=new FormData();fd.set("synopsis",syn);fd.set("scenes",$("filmscenes").value);fd.set("lang",$("filmlang").value);
     fd.set("mode",$("filmtype").value);fd.set("cta",$("filmcta").value);
-    let r=await fetch("/film/plan",{method:"POST",body:fd});
-    if(!r.ok){let e=await r.json();throw new Error(e.error||"plan failed");}
-    let p=await r.json();
+    let p=await post("/film/plan",fd);
     $("planstyle").value=p.style||"";
     let box=$("scenes");box.innerHTML="";p.scenes.forEach((sc,i)=>box.appendChild(sceneCard(sc,i)));
     $("plancard").style.display="block";$("plancard").scrollIntoView({behavior:"smooth",block:"start"});
-  }catch(e){$("planerr").textContent="⚠️ "+e.message+" (is the local LLM / Ollama running?)";$("planerr").style.display="block";}
+  }catch(e){$("planerr").textContent="⚠️ "+e.message;$("planerr").style.display="block";}
   finally{b.disabled=false;$("planprog").style.display="none";}
 };
 $("addscene").onclick=()=>{let box=$("scenes");box.appendChild(sceneCard({visual:"",motion:"static",seconds:5,narration:"",music_mood:""},box.children.length));};
@@ -342,31 +389,34 @@ $("filmgo").onclick=async()=>{
   fd.set("qc_check",$("filmqc").checked);fd.set("autofix",$("filmautofix").checked);fd.set("musicstyle",$("filmmstyle").value);
   fd.set("fmt",$("filmfmt").value);fd.set("cw",$("filmcw").value);fd.set("ch",$("filmch").value);
   fd.set("upscale",$("filmup").value);fd.set("imgmodel",$("filmimgmodel").value);
-  let g=$("filmgo");g.disabled=true;g.textContent="Generating…";
+  fd.set("qc_threshold",$("filmqcmin").value||40);fd.set("qc_retries",$("filmqctries").value||1);
   $("filmqcreport").innerHTML="";$("filmresult").innerHTML="";$("filmlive").innerHTML="";
-  let {job_id}=await (await fetch("/film/create",{method:"POST",body:fd})).json();
-  pollFilm(job_id);
+  $("filmgo").disabled=true;
+  try{pollFilm((await post("/film/create",fd)).job_id);}catch(e){filmFail(e.message);}
 };
-let lastFilmJob=null;
-function pollFilm(job_id){
-  lastFilmJob=job_id; let g=$("filmgo");
-  $("filmpc").style.display="block";$("filmprog").style.display="flex";$("filmptxt").textContent="Starting…";
+let lastFilmJob=null,filmPolling=null;
+function filmFail(msg){$("filmpc").style.display="block";$("filmprog").style.display="none";$("filmgo").disabled=false;$("filmgo").textContent="🎬 Generate Film";
+  $("filmresult").innerHTML=`<div class="err" role="alert">${esc(msg)}</div>`;}
+async function pollFilm(job_id){
+  if(filmPolling===job_id)return;
+  lastFilmJob=filmPolling=job_id;let g=$("filmgo");g.disabled=true;g.textContent="Generating…";
+  $("filmpc").style.display="block";$("filmprog").style.display="flex";$("filmptxt").textContent="Starting…";$("filmresult").innerHTML="";
   $("filmpc").scrollIntoView({behavior:"smooth",block:"start"});
-  let poll=setInterval(async()=>{let s=await (await fetch("/status/"+job_id)).json();
-    $("filmptxt").textContent=s.step||s.status;
-    if(s.scenes_done&&s.scenes_done.length)
-      $("filmlive").innerHTML=s.scenes_done.map(x=>`<div class="th"><b>${x.scene}</b><img src="/outputs/${x.thumb}"></div>`).join("");
-    if(s.status==="done"){clearInterval(poll);g.disabled=false;g.textContent="🎬 Generate Film";$("filmprog").style.display="none";$("filmlive").innerHTML="";
+  await pollJob(job_id,2500,{
+    step:s=>{$("filmptxt").textContent=s.step||s.status;
+      if(s.scenes_done&&s.scenes_done.length)
+        $("filmlive").innerHTML=s.scenes_done.map(x=>`<div class="th"><b>${x.scene}</b><img src="/outputs/${x.thumb}"></div>`).join("");},
+    done:s=>{g.disabled=false;g.textContent="🎬 Generate Film";$("filmprog").style.display="none";$("filmlive").innerHTML="";
       let u="/outputs/"+s.result.file+"?t="+Date.now();
       $("filmresult").innerHTML=`<video src="${u}" controls autoplay loop></video><a class="dl" href="${u}" download>⬇ Download</a>`;
-      renderQC(s.qc);}
-    else if(s.status==="error"){clearInterval(poll);g.disabled=false;g.textContent="🎬 Generate Film";$("filmprog").style.display="none";
-      $("filmresult").innerHTML=`<div class="err">Error: ${esc(s.error)}</div>`;}
-  },2500);
+      renderQC(s.qc);},
+    fail:msg=>{filmFail(msg);filmPolling=null;checkIncomplete();}});  // offers Resume when scenes were saved
+  filmPolling=null;
 }
+checkIncomplete();
 async function regenScene(scene){ if(!lastFilmJob)return;
-  await fetch("/film/regenerate-scene",{method:"POST",body:new URLSearchParams({fid:lastFilmJob,scene})});
-  pollFilm(lastFilmJob);
+  try{await post("/film/regenerate-scene",new URLSearchParams({fid:lastFilmJob,scene}));pollFilm(lastFilmJob);}
+  catch(e){alert(e.message);}  // keep the finished film on screen
 }
 function renderQC(qc){
   if(!qc||!qc.length)return;
@@ -403,8 +453,7 @@ function openItem(file,type){let u="/outputs/"+file;
 // ---------- maintenance ----------
 $("btnrefresh").onclick=async()=>{let m=$("maintmsg");m.textContent="Refreshing…";
   try{let r=await (await fetch("/refresh",{method:"POST"})).json();
-    if(r.ok){let ims=r.image_models||[];let mm=`<option value="auto">🤖 Auto (AI picks)</option>`+ims.map(x=>`<option>${x}</option>`).join("");
-      ["imgmodel","vimgmodel","filmimgmodel"].forEach(id=>{if($(id))$(id).innerHTML=mm;});
+    if(r.ok){let ims=r.image_models||[];fillModels(ims);
       m.textContent=`✓ ${ims.length} image models.`;}else m.textContent="Error: "+r.error;}catch(e){m.textContent="Error.";}};
 $("btnupdate").onclick=async()=>{if(!confirm("Backend (SwarmUI + ComfyUI) will update and restart (~1-2 min). Continue?"))return;
   let m=$("maintmsg");m.textContent="Updating and restarting…";

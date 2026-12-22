@@ -12,6 +12,17 @@ def _parse_verdict(content):
             "depicts":str(d.get("depicts","")).strip()[:200],
             "issues":str(d.get("issues","")).strip()[:200]}
 
+def improve(verdict, threshold, retries, attempt):
+    """Self-correct one scene: call attempt(n) -> (clip, verdict) until the score reaches threshold or retries run out.
+    Returns (best_clip, best_verdict); best_clip is None when no attempt beat the original."""
+    best=None
+    for n in range(1,retries+1):
+        if verdict.get("match") is None or verdict["match"]>=threshold: break
+        try: clip,v=attempt(n)
+        except Exception: continue  # a failed attempt never costs the scene we already have
+        if v and (v.get("match") or 0)>verdict["match"]: best,verdict=clip,{**v,"regenerated":True}
+    return best,verdict
+
 def verify_scene(frame_path, intended_visual, narration=""):
     """Kare niyete uyuyor mu? {match 0-100, depicts, issues} veya None (VLM erişilemezse)."""
     try:
