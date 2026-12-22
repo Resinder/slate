@@ -34,7 +34,7 @@ def test_audio():
     for n in (17,81,98,200,481):  # never shorter than asked for: a short clip cuts its narration off
         c=server.chunk_frames(n); got=sum(c)-len(c)+1
         assert n<=got<=n+4*len(c) and all(x%4==1 and x<=server.MAX_CLIP_FRAMES for x in c), (n,c)
-    test_voice_sample()
+    test_voice_sample(); test_probe()
     print("audio self-check OK")
 
 def test_voice_sample():
@@ -55,9 +55,20 @@ def test_voice_sample():
         w=_mk(["-f","lavfi","-i",f"sine=duration={sec}"], OUT/f"_t_ref{sec}.wav"); files+=[w,server.g_voice("Günaydın",like=(w,"Merhaba"),lang="tr")]
         assert len(got[-1]["ref_audio"])==w.stat().st_size and got[-1]["text"].decode()=="Günaydın", got[-1].keys()
         assert ("ref_text" in got[-1])==(sec==2), sec
+    files.append(server.g_voice("Hi",like=(OUT/"_t_ref2.wav",""))); assert "ref_audio" in got[-1] and "ref_text" not in got[-1], got[-1].keys()  # the user's own sample
     files.append(server.g_voice("Hi",profile="p1")); assert set(got[-1])=={"text","language","engine","profile_id"}, got[-1]
     for f in files: f.unlink()
     s.shutdown()
+
+def test_probe():
+    """What a user's file is does not depend on its name: a song with a cover is not a video."""
+    f=OUT/"_t_probe"; tone=["-f","lavfi","-i","sine=d=1"]; pic=["-f","lavfi","-i","testsrc=s=64x48:d=1"]
+    jpg=_mk([*pic,"-frames:v","1"],OUT/"_t_cover.jpg")
+    for args,want in (([*pic,"-frames:v","1","-f","image2","-c:v","png"],("image",False)),([*pic,"-frames:v","1","-f","image2","-c:v","mjpeg"],("image",False)),([*pic,*tone,"-f","mp4","-pix_fmt","yuv420p"],("video",True)),
+            ([*pic,"-f","webm"],("video",False)),([*tone,"-f","mp3"],("audio",True)),([*tone,"-i",str(jpg),"-map","0","-map","1","-c:v","copy","-disposition:v","attached_pic","-f","mp3"],("audio",True))):
+        _mk(args,f); assert server.probe(f)==want,(args,server.probe(f))
+    r=subprocess.run([F,*pic,"-f","webm","-"],capture_output=True).stdout; f.write_bytes(r); assert server.probe(f)==("video",False)  # a stream, as browsers record it: no duration
+    f.write_text("hello"); assert server.probe(f)==(None,False); f.unlink(); jpg.unlink()
 
 if __name__=="__main__":
     test_audio()

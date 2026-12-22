@@ -21,6 +21,8 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
 - **Film and ad** — a synopsis or brief becomes a storyboard you can edit, then one narrated film with music. Every
   scene is checked against its description, and weak ones are redone. Regenerate one scene, keep every take, undo,
   and continue after a restart.
+- **Your own files** — upload pictures, videos, music, a recorded narration or a voice sample. Pictures are animated,
+  videos become scenes, music can be reworked by AI, and the narrator can speak with the sampled voice.
 - **Sound effects** — video-conditioned SFX (MMAudio).
 - **Narration** — text-to-speech with voice cloning (VoiceStudio / OmniVoice).
 - Final mux of video + SFX + music + narration via ffmpeg.

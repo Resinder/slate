@@ -23,6 +23,7 @@ Feature design docs live beside this file in `docs/`.
 - New UI: scene cards, takes, autosave, undo, phone layout (#14); preview pictures and single-scene renders (#33);
   drag to reorder (#39)
 - One narrator through the whole film
+- Upload your own pictures, videos, music, narration and voice sample (#52)
 
 ## Prioritized backlog
 The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
@@ -37,7 +38,10 @@ The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
 - #30 Trim, transitions and volume
 - #45 Rewrite one scene with AI
 - #32 Saved styles and presets
-- #37 Clone a narrator voice inside Slate
+- #37 Save a cloned narrator voice for other films
+- #53 Restyle an uploaded video with AI
+- #54 Write a storyboard from uploaded pictures and videos
+- #55 Lower the music under speech in an uploaded video
 - #46 Compare newer video models with Wan 2.2
 
 **P2 — publishing**
