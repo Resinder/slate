@@ -164,10 +164,10 @@ def film_edit(fid:str, edit:dict=Body(...)):
 
 @app.post("/film/{fid}/render")
 def film_render(fid:str, what:str=Body("film"), scene:str=Body("")):
-    """what: film (everything missing or edited, then the mix), take / animate / image (one scene), stills (preview images)."""
+    """what: film (everything missing or edited, then the mix), take / animate / image (one scene), rest (it and the scenes that continue its shot), stills (preview images)."""
     with film.lock:
         idle(fid); ctx=get_film(fid)
-        if what not in ("film","stills","take","animate","image"): raise HTTPException(400,"unknown render")
+        if what not in ("film","stills","take","animate","image","rest"): raise HTTPException(400,"unknown render")
         if what in ("film","stills"): todo=ctx["scenes"]
         else: todo=[s for s in ctx["scenes"] if s["id"]==scene]
         if not todo: raise HTTPException(400,"There is no scene to render.")
@@ -204,15 +204,18 @@ def voices():
 
 @app.get("/options")
 def options():
-    return {"motions":list(MOTIONS),"cameras":list(MOTION_EN),"image_models":P.image_models(),"formats":[{"name":k,"w":w,"h":h} for k,(w,h) in FORMATS.items()],
-            "upscales":["None","1080p","4K"],"langs":LANG_NAMES,"voices":voices(),"defaults":film.DEFAULTS,"max_scenes":MAX_SCENES}
+    return {"motions":list(MOTIONS),"cameras":list(MOTION_EN),"formats":[{"name":k,"w":w,"h":h} for k,(w,h) in FORMATS.items()],
+            "upscales":["None","1080p","4K"],"langs":LANG_NAMES,"defaults":film.DEFAULTS,"max_scenes":MAX_SCENES}
+
+@app.get("/models")
+def models(): return {"image_models":P.image_models(),"voices":voices()}  # asks the engines: slow while they start
 
 @app.post("/refresh")
 def refresh():
     """Rescan models (so newly added ones show up)."""
     try:
         P.jpost(SWARM+"/API/TriggerRefresh",{"session_id":P.jpost(SWARM+"/API/GetNewSession",{})["session_id"]})
-        return {"ok":True,"image_models":P.image_models()}
+        return {"ok":True}
     except Exception as e: return {"ok":False,"error":str(e)[:200]}
 
 @app.post("/update")

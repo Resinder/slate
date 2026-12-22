@@ -198,7 +198,7 @@ def new_take(j, ctx, i, chain=True):
     when the scene continues it, else from the scene's own start image."""
     global RATE
     s=ctx["scenes"][i]; n=len(s["takes"]); w,h=frame_size(ctx); name=f"{ctx['fid']}_{s['id']}_t{n}"; follows=image=None
-    j["scene"]=s["id"]; j["eta"]=time.time()+cost(ctx,s)+(sum(cost(ctx,x) for x in ctx["scenes"] if x is not s and (x["stale"] or not take(ctx,x))) if j["what"]=="film" else 0)
+    j["scene"]=s["id"]; j["eta"]=time.time()+cost(ctx,s)+sum(cost(ctx,x) for x in (j["rest"] if "rest" in j else ctx["scenes"] if j["what"]=="film" else []) if x is not s and ("rest" in j or x["stale"] or not take(ctx,x)))
     _,wsec=narration(j,ctx,s)
     frames=max(s["seconds"]*16+1, int((wsec+0.5)*16)+2)  # the picture must cover the narration
     if chain and s["continues"] and prev_clip(ctx,i):
@@ -233,7 +233,8 @@ def check(j, ctx, i, fix):
         save(ctx)
 
 def render(j, ctx, what="film", sid=None):
-    """film: render what is missing or edited, check, mix. take (new image) / animate (same image) / image: one scene. stills: preview images."""
+    """film: render what is missing or edited, check, mix. take (new image) / animate (same image) / image: one scene.
+    rest: this scene and those that continue its shot. stills: preview images."""
     scenes=ctx["scenes"]
     if what=="film":
         for i,s in enumerate(scenes):
@@ -249,7 +250,9 @@ def render(j, ctx, what="film", sid=None):
         i=next(k for k,s in enumerate(scenes) if s["id"]==sid); s=scenes[i]; j["scene"]=sid
         if what=="image": s["image"]=None; still(j,ctx,s); image_changed(s); save(ctx); return
         if what=="take" and not s["own"]: s["image"]=None
-        new_take(j,ctx,i); check(j,ctx,i,fix=False)
+        end=i+1
+        while what=="rest" and end<len(scenes) and scenes[end]["continues"]: end+=1
+        for k in range(i,end): j["rest"]=scenes[k:end]; new_take(j,ctx,k); check(j,ctx,k,fix=False)
         if not ctx.get("file") or not all(take(ctx,x) for x in scenes): return  # no film yet to put it in
     mix(j,ctx)
 

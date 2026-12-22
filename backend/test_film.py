@@ -68,6 +68,10 @@ def test_film():
     # picking another take
     s=v["scenes"]; s[0]["take"]=0; v=edit(v,scenes=s); assert v["status"]=="changed" and not v["scenes"][1]["broken"], v
     v=run(v); assert v["status"]=="done" and not clips(), CALLS
+    # repairing a shot redoes the scenes that continue it, and no others
+    s=v["scenes"]; s[0]["take"]=1; v=run(edit(v,scenes=s),"rest",v["scenes"][1]["id"]); assert len(clips())==1 and not any(x["broken"] for x in v["scenes"]), v
+    s=v["scenes"]; s[2]["continues"]=True; v=run(edit(v,scenes=s),"rest",a["id"]); assert len(clips())==3 and not any(x["broken"] for x in v["scenes"]), v
+    s=v["scenes"]; s[0]["take"]=s[1]["take"]=s[2]["take"]=0; s[2]["continues"]=False; v=run(edit(v,scenes=s)); assert v["status"]=="done", v
 
     # edits: narration needs a new mix only; a new description needs a new render; "keep" accepts the take as it is
     s=v["scenes"]; s[2]["narration"]="New words."; v=edit(v,scenes=s); assert states(v)==["ok"]*3 and v["status"]=="changed", v
