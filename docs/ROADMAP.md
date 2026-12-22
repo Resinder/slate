@@ -25,12 +25,17 @@ Feature design docs live beside this file in `docs/`.
 - One narrator through the whole film
 - Upload your own pictures, videos, music, narration and voice sample (#52)
 - Check a scene's picture before animating it (#43)
+- Renders in stages: a four-scene film takes 11 minutes instead of 28 on an RTX 5070 Ti (#38, first part)
+- Models page: search and download picture models and style add-ons, with what fits this computer (#58)
+- Redesign: storyboard, layered timeline, render stages with a time estimate for the whole film
+- The writer keeps characters out of the style, so they no longer turn up in the wrong scenes
 
 ## Prioritized backlog
 The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
 
 **P1 — trust and quality (next)**
 - #42 Narration and sound effects that may be used commercially (needed for ads)
+- #60 One engine instead of three: drop SwarmUI, make VoiceStudio optional
 - #31 Same character or product in every scene
 - #44 Match colours between scenes
 
@@ -52,7 +57,7 @@ The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
 
 **P3 — distribution and upkeep**
 - #1 Portable configuration and `requirements.txt`
-- #2 One-command installer
+- #2 One-command installer (much simpler after #60)
 - #50 Self-checks on every pull request
 - #38 Lower peak memory
 - #49 Clean up intermediate files

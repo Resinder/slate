@@ -12,7 +12,7 @@ CONTINUES=('"continues":"true ONLY if this is the same uninterrupted shot as the
            'false when the place, time, subject or framing changes"')
 
 # The picture model draws whatever the text names, so a character described in the style turns up in every scene, also instead of another one.
-LOOK=('"style":"the visual style only: medium, light, colours, lens, period. Name NO person, animal, object or place here, it is added to every scene",'
+LOOK=('"style":"the visual style only, such as: 35 mm film, soft morning light, muted greens, 1930s. Name NO person, animal, object or place here, it is added to every scene",'
       '"cast":[{"name":"short name as the scenes use it","look":"what this recurring character or product looks like: age, build, hair, clothes, material, colours; under 20 words"}]')
 SCENE=('"visual":"what the camera sees in THIS scene, English, present tense: who is there, one clear action, the place, the time of day. Do NOT repeat the style or the looks, they are added automatically",'
        '"cast":["names from the cast above that are visible in this scene; whoever is named here must have an entry with a look above"],"motion":"one of: static, dolly in, dolly out, orbit, crane up, slow zoom, handheld"')
