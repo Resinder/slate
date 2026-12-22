@@ -41,7 +41,7 @@ const shelf=(title,note,tiles)=>`<div class="shelf"><h2>${title}</h2><span class
 
 function paintMine(){
   if(!I) return put($("#mbody"),`<p class="dust" style="margin-top:22px">Looking at your model folder…</p>`);
-  const rows=k=>I.items.map((i,n)=>[i,n]).filter(([i])=>i.kind===k&&!i.mine), has=bases(), works=i=>!i.base||has.has(i.base), own=(k,title,note,only=()=>true)=>{const r=rows(k).filter(([i])=>only(i)); return r.length?shelf(title,note,r.map(([i,n])=>tile(i,"mine",n,[i.base,gb(i.size)].filter(Boolean).map(esc).join(", "))).join("")):"";};
+  const rows=k=>I.items.map((i,n)=>[i,n]).filter(([i])=>i.kind===k&&!i.mine), has=bases(), works=i=>M.loras.some(l=>i.path==="loras/"+l.id.replaceAll("\\","/")+".safetensors")||!!i.base&&has.has(i.base), own=(k,title,note,only=()=>true)=>{const r=rows(k).filter(([i])=>only(i)); return r.length?shelf(title,note,r.map(([i,n])=>tile(i,"mine",n,[i.base,gb(i.size)].filter(Boolean).map(esc).join(", "))).join("")):"";};
   const parts=rows("part"), left=s=>loads.some(d=>(d.status==="waiting"||d.status==="running")&&s.files.some(f=>f.file===d.file));
   put($("#mbody"),(I.scanning?`<p class="note small" style="margin:18px 0 0">Asking Civitai and Hugging Face what your models are: ${esc(I.scanning)}</p>`:"")
     +`<div class="chain">${I.sets.map((s,n)=>`<article class="tile"><button class="open" data-act="model" data-from="set" data-n="${n}">${icon(KIND[s.id])}<h3>${esc(s.name)}</h3><p class="dust small">${esc(s.job)}</p>${s.missing?"":tags(s)}</button>${s.missing?`<div class="btnrow"><button class="primary" data-act="getset" data-id="${s.id}"${left(s)?" disabled":""}>${left(s)?"Downloading…":"Download "+gb(s.missing)}</button></div>`:""}</article>`).join("")}</div>`
@@ -75,7 +75,7 @@ async function find(more){
 function paintFound(){
   const has=bases(), line=c=>{const missing=c.type==="LORA"&&c.base&&I&&!has.has(c.base); return `${esc(c.base||"by "+c.by)}${missing?". You have no picture model for it yet":""}`;};
   put($("#found"),(Z.kind==="video"?`<p class="note small">Slate animates with Wan 2.2, which is among your installed models. Other video models are saved for use in SwarmUI; Slate does not use them yet.</p>`:"")
-    +(Z.items?.length?`<div class="grid">${Z.items.map((c,n)=>tile(c,"found",n,line(c))).join("")}</div>`:"")
+    +(Z.items?.length?`<h2 class="sr">Results</h2><div class="grid">${Z.items.map((c,n)=>tile(c,"found",n,line(c))).join("")}</div>`:"")
     +(Z.error?`<div class="fail" role="alert">${esc(Z.error)}</div>`:"")
     +(Z.loading?`<p class="dust" style="margin-top:18px">Searching…</p>`:!Z.items?.length&&!Z.error?`<p class="dust">Nothing found${Z.next?" on this page":""}. Try another word or base model.</p>`:"")
     +(Z.next&&!Z.loading?`<div class="more"><button data-act="more">Show more</button></div>`:""));
