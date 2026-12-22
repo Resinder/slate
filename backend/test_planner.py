@@ -25,9 +25,17 @@ hope this helps!'''
     assert sc[1]["seconds"] == 30, sc[1]                      # 99 is too long
     assert sc[1]["motion"] == "static", sc[1]
     assert (sc[0]["continues"], sc[1]["continues"]) == (False, True), sc   # the first scene has nothing to continue from
-    # a character's look goes into the scenes that show it, and only there
-    sc = planner.normalize_plan({"cast":[{"name":"Robot","look":"small, rusty."},"junk"],"scenes":[{"visual":"The sea.","cast":[]},{"visual":"It wakes up.","cast":["robot","robot","Nobody"]}]})["scenes"]
-    assert [s["visual"] for s in sc] == ["The sea.", "It wakes up. Robot: small, rusty"], sc
+    # the cast is known by id: names in any spelling lead to it, someone without a look does not
+    plan = planner.normalize_plan({"cast":[{"name":"robot","look":"small, rusty.","kind":"thing"},{"name":"Pier","look":"old","kind":"place"},{"name":"Ghost"},"junk"],
+        "scenes":[{"visual":"The sea.","cast":[],"shot":"Wide","angle":"sideways","light":None},{"visual":"It wakes up.","cast":["ROBOT","robot","Nobody"]},{"visual":"It talks.","cast":["Pier"],"speaker":"Robot"}]})
+    robot, pier = plan["cast"]; sc = plan["scenes"]
+    assert (robot["name"],robot["look"],robot["kind"],pier["kind"]) == ("Robot","small, rusty","person","place"), plan["cast"]
+    assert [s["cast"] for s in sc] == [[],[robot["id"]],[robot["id"],pier["id"]]] and [s["speaker"] for s in sc] == ["","",robot["id"]], sc
+    assert (sc[0]["shot"],sc[0]["angle"],sc[0]["light"]) == ("wide","",""), sc[0]
+    for write in (planner.plan_film, planner.plan_ad):  # both ways of asking can be put together
+        for dialogue in (False, True):
+            asked = []; planner._plan = lambda s,u: asked.append(u); write("A tale", 3, "Turkish", dialogue=dialogue)
+            assert ('"speaker"' in asked[0]) == dialogue and "Turkish" in asked[0] and "over the shoulder" in asked[0] and "{" in asked[0], asked
     print("planner self-check OK")
 
 if __name__ == "__main__":

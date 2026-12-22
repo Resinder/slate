@@ -183,6 +183,9 @@ def kind(rel, info):
     if top not in MAIN: return "part"
     if "ace_step" in n: return "music"
     return "video" if re.search(r"Wan|LTX|Video|SVD",base) or base not in BASES and re.search(r"wan2|wan_|ltx|hunyuan.?video|svd",n) else "picture"
+def has(sid):
+    """Is a whole model set of Slate's installed?"""
+    return all((MODELS/folder/Path(p).name).is_file() for s in MODEL_SETS if s["id"]==sid for _,p,folder,_ in s["files"])
 def unknown(have, mine, info): return [r for r in have if r not in info and r not in mine and r.endswith(".safetensors") and r.split("/")[0] in (*MAIN,"loras")]
 
 def installed():

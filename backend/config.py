@@ -41,12 +41,16 @@ HF_BASES = (  # the same, for the repository names Hugging Face uses
     (r"z-?_?image-?_?turbo","ZImageTurbo"), (r"flux\.?2-klein-(base-)?4b","Flux.2 Klein 4B"), (r"flux\.?2-klein-(base-)?9b","Flux.2 Klein 9B"),
     (r"flux\.?1-dev","Flux.1 D"), (r"flux\.?1-schnell","Flux.1 S"), (r"illustrious","Illustrious"), (r"pony","Pony"), (r"noobai","NoobAI"),
     (r"stable-diffusion-xl|sdxl","SDXL 1.0"), (r"stable-diffusion-v1-5","SD 1.5"))
-_ZIT, _WAN, _ACE, _MMA = "Comfy-Org/Z-Image-Turbo", "Comfy-Org/Wan-2.2", "Comfy-Org/ACE-Step", "Kijai/MMAudio_safetensors"
+_ZIT, _WAN, _ACE, _MMA, _LTX = "Comfy-Org/Z-Image-Turbo", "Comfy-Org/Wan-2.2", "Comfy-Org/ACE-Step-1.5", "Kijai/MMAudio_safetensors", "Lightricks/LTX-2"
 MODEL_SETS = [  # what Slate itself works with. about: the repository that describes it; files: repository, path in it, model folder, bytes
     {"id":"picture","name":"Z-Image Turbo","job":"Draws the first picture of every scene","about":"Tongyi-MAI/Z-Image-Turbo","files":[
         (_ZIT,"split_files/diffusion_models/z_image_turbo_bf16.safetensors","diffusion_models",12309866400),
         (_ZIT,"split_files/text_encoders/qwen_3_4b.safetensors","text_encoders",8044982048),
         (_ZIT,"split_files/vae/ae.safetensors","vae",335304388)]},
+    {"id":"references","name":"FLUX.2 klein","job":"Keeps characters and places the same, and changes pictures as you ask","about":"black-forest-labs/FLUX.2-klein-4B","files":[
+        ("black-forest-labs/FLUX.2-klein-4b-fp8","flux-2-klein-4b-fp8.safetensors","diffusion_models",4070690344),
+        (_ZIT,"split_files/text_encoders/qwen_3_4b.safetensors","text_encoders",8044982048),
+        ("Comfy-Org/flux2-dev","split_files/vae/flux2-vae.safetensors","vae",336213556)]},
     {"id":"video","name":"Wan 2.2 image to video","job":"Brings the pictures to life","about":"Wan-AI/Wan2.2-I2V-A14B","files":[
         (_WAN,"split_files/diffusion_models/wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors","diffusion_models",14294742832),
         (_WAN,"split_files/diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors","diffusion_models",14294742832),
@@ -54,8 +58,12 @@ MODEL_SETS = [  # what Slate itself works with. about: the repository that descr
         (_WAN,"split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors","loras",1226977424),
         (_WAN,"split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors","text_encoders",6735906897),
         (_WAN,"split_files/vae/wan_2.1_vae.safetensors","vae",253815318)]},
-    {"id":"music","name":"ACE-Step","job":"Composes the music","about":"ACE-Step/ACE-Step-v1-3.5B","files":[
-        (_ACE,"all_in_one/ace_step_v1_3.5b.safetensors","checkpoints",7699743341)]},
+    {"id":"lips","name":"LTX-2","job":"Makes characters speak: lips that follow the voice","about":_LTX,"ads":True,"licence":"LTX-2 Community: free below $10 million yearly revenue","files":[
+        (_LTX,"ltx-2-19b-dev-fp8.safetensors","checkpoints",27078716018),
+        (_LTX,"ltx-2-19b-distilled-lora-384.safetensors","loras",7674558424),
+        ("Comfy-Org/ltx-2","split_files/text_encoders/gemma_3_12B_it_fp4_mixed.safetensors","text_encoders",9447702218)]},
+    {"id":"music","name":"ACE-Step 1.5","job":"Composes the music, with tempo, key and sung words","about":"ACE-Step/Ace-Step1.5","files":[
+        (_ACE,"checkpoints/ace_step_1.5_turbo_aio.safetensors","checkpoints",10025478736)]},
     {"id":"effects","name":"MMAudio","job":"Makes the sound effects","about":"hkchengrex/MMAudio","ads":False,"files":[  # the code is MIT, the weights are not for commercial use
         (_MMA,"mmaudio_large_44k_v2_fp16.safetensors","mmaudio",2061198424),
         (_MMA,"mmaudio_vae_44k_fp16.safetensors","mmaudio",610966060),
@@ -71,18 +79,47 @@ FORMATS = {  # 16 GB friendly; multiples of 16 for Wan
     "Shorts 9:16 (480×832)": (480,832),
     "Shorts HD 9:16 (720×1280) — heavy": (720,1280),
     "Cinematic 21:9 (960×416)": (960,416),
+    "Classic 4:3 (736×560)": (736,560),
+    "Feed 4:5 (560×704)": (560,704),
 }
-MOTIONS = {  # simple Video tab camera presets -> English prompt clause
-    "Static (none)":"", "Dolly In":"the camera slowly dollies in toward the subject, cinematic push-in",
-    "Dolly Out":"the camera slowly pulls back, revealing the wider scene",
-    "Orbit":"the camera smoothly orbits around the subject",
-    "Crane Up":"the camera cranes upward in a rising reveal",
-    "Bullet Time":"dramatic bullet-time rotation around the subject",
-    "Slow Zoom":"slow subtle cinematic zoom in","Handheld":"handheld camera, subtle natural shake"}
-MOTION_EN = {  # planner motion tag -> English camera clause (film/ad)
-    "static":"","dolly in":"the camera slowly dollies in toward the subject",
-    "dolly out":"the camera slowly pulls back revealing the wider scene",
-    "orbit":"the camera smoothly orbits around the subject","crane up":"the camera cranes upward in a rising reveal",
-    "slow zoom":"slow subtle cinematic zoom in","handheld":"handheld camera, subtle natural shake"}
+# frames per second of a film -> (how many frames RIFE makes of one, which of them are kept): the video model moves naturally at about 16
+FPS = {24:(3,2), 25:(3,2), 30:(2,1), 60:(4,1), 32:(2,1)}
+FPS_ABOUT = {24:"Cinema: films, series and most ads", 25:"European television", 30:"Phones, social media, screen recordings", 60:"Very smooth: sport, games, product close-ups"}  # 32 only for films from before there was a choice
+def base_rate(fps): up,nth=FPS[fps]; return fps*nth/up
+# what the user (or the writer) chooses by name -> the words the models are given
+MOTION_EN = {
+    "static":"", "dolly in":"the camera slowly dollies in toward the subject", "dolly out":"the camera slowly pulls back revealing the wider scene",
+    "slow zoom":"slow subtle cinematic zoom in", "zoom out":"slow zoom out from the subject", "crash zoom":"sudden fast crash zoom onto the subject",
+    "pan left":"the camera pans to the left", "pan right":"the camera pans to the right", "whip pan":"very fast whip pan with motion blur",
+    "tilt up":"the camera tilts upward", "tilt down":"the camera tilts downward",
+    "truck left":"the camera slides sideways to the left, parallax in the background", "truck right":"the camera slides sideways to the right, parallax in the background",
+    "crane up":"the camera cranes upward in a rising reveal", "crane down":"the camera cranes down toward the ground",
+    "orbit":"the camera smoothly orbits around the subject", "bullet time":"dramatic bullet-time rotation around the frozen subject",
+    "tracking":"tracking shot, the camera follows the moving subject", "leading":"the camera moves backward in front of the subject as it comes toward us",
+    "fpv":"fast first-person drone flight through the scene", "aerial":"aerial drone shot gliding high above the place",
+    "handheld":"handheld camera, subtle natural shake", "rack focus":"rack focus, the sharpness shifts from the foreground to the background"}
+SHOTS = {"extreme wide":"extreme wide shot, the subject is tiny in a vast place", "wide":"wide shot, the whole subject and its surroundings", "full":"full shot, the subject from head to toe",
+    "medium":"medium shot, the subject from the waist up", "close-up":"close-up, the face or object fills the frame", "extreme close-up":"extreme close-up of one detail",
+    "over the shoulder":"over-the-shoulder shot, a blurred shoulder in the foreground", "two shot":"two shot, both subjects in the frame",
+    "point of view":"point-of-view shot, seen through the eyes of the character", "insert":"insert shot of an object in detail"}
+ANGLES = {"eye level":"eye-level angle", "low":"low angle, looking up at the subject", "high":"high angle, looking down at the subject", "overhead":"overhead top-down view",
+    "ground":"camera at ground level", "dutch":"tilted dutch angle", "profile":"side view in profile", "from behind":"seen from behind", "three-quarter":"three-quarter view"}
+LENSES = {"ultra wide":"14mm ultra wide lens, deep perspective", "wide 24mm":"24mm wide lens, everything in focus", "natural 35mm":"35mm lens", "portrait 85mm":"85mm lens, shallow depth of field, soft background",
+    "telephoto 200mm":"200mm telephoto lens, compressed background", "macro":"macro lens, tiny details", "fisheye":"fisheye lens", "anamorphic":"anamorphic lens, oval bokeh, horizontal lens flares", "tilt-shift":"tilt-shift lens, miniature look"}
+LIGHTS = {"golden hour":"warm golden hour sunlight, long shadows", "blue hour":"blue hour dusk light", "overcast":"soft overcast daylight", "midday sun":"hard midday sun", "moonlight":"night, cold moonlight",
+    "candlelight":"warm candlelight in a dark room", "firelight":"flickering orange firelight", "window light":"soft light from a side window", "neon":"neon lights, coloured reflections at night", "studio softbox":"clean studio softbox light",
+    "backlit":"strong backlight, glowing rim, silhouette", "low key":"low-key light, deep shadows, one light source", "high key":"bright high-key light, almost no shadows", "volumetric":"volumetric light beams through haze"}
+LOOKS = {  # they only fill in the film's look, which the user can go on writing
+    "Modern cinema":"cinematic film still, natural colours, fine film grain", "35 mm film":"shot on 35 mm film, warm halation, visible grain, muted colours", "Film noir":"black and white film noir, high contrast, hard shadows, 1940s",
+    "Documentary":"documentary photography, available light, honest colours", "Commercial":"premium commercial photography, crisp detail, clean colours, polished light", "Teal and orange":"blockbuster colour grade, teal shadows, orange highlights",
+    "1970s":"1970s film stock, faded warm colours, soft contrast", "VHS 1980s":"1980s VHS tape, soft picture, colour bleed", "Storybook":"symmetrical composition, flat pastel colours, storybook production design",
+    "Science fiction":"sleek science fiction, cold light, brushed metal, haze", "Dark fantasy":"dark fantasy, mist, desaturated greens, painterly light", "3D animation":"3D animated family film, soft shapes, expressive faces, warm light",
+    "Anime":"hand-drawn anime film, painted backgrounds, clean lines", "Watercolour":"watercolour illustration, paper texture, soft edges", "Stop motion":"stop-motion film, handmade miniature sets, felt and clay",
+    "Comic book":"comic book art, bold ink lines, halftone dots", "Pixel art":"detailed 16-bit pixel art"}
+TRANSITIONS = {"dissolve":"fade", "through black":"fadeblack", "through white":"fadewhite", "blur":"hblur", "smooth":"smoothleft", "wipe":"wipeleft", "slide":"slideleft", "push up":"slideup", "circle":"circleopen", "zoom":"zoomin", "pixels":"pixelize"}  # -> ffmpeg's xfade; none is a cut
+VOICE_DESIGN = {"gender":["female","male"], "age":["child","teenager","young adult","middle-aged","elderly"], "pitch":["very low pitch","low pitch","moderate pitch","high pitch","very high pitch"], "style":["whisper"],
+    "accent":[f"{a} accent" for a in ("american","british","australian","canadian","indian","chinese","japanese","korean","portuguese","russian")]}  # the words VoiceStudio knows
+VOICE_EFFECTS = ["broadcast","cinematic","podcast","warm","bright","raw"]
+KEYS = [f"{n} {m}" for m in ("major","minor") for n in ("C","D","E","F","G","A","B","Bb","Eb","F#")]
 LANG_NAMES = {"en":"English","tr":"Turkish","es":"Spanish","de":"German","fr":"French",
     "it":"Italian","pt":"Portuguese","ru":"Russian","ja":"Japanese","zh":"Chinese","ar":"Arabic","hi":"Hindi"}
