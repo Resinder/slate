@@ -41,7 +41,7 @@ function castPanel(){
     +(any?check(`data-s="consistent"`,st.consistent,"Keep them the same in every scene"):"")
     +(!can("references")?needs("Keeping people the same","FLUX.2 klein"):any&&st.consistent&&(st.imgmodel!=="auto"||st.lora)?`<p class="note small">Not used now: it only works with the picture model on Auto and without a style add-on.</p>`:!can("faces")&&F.cast.some(c=>c.kind==="person")?needs("Checking that faces match","the small Face check model"):"")
     +`<div class="cast">${F.cast.map(card).join("")}</div>`
-    +`<div class="tools">${O.kinds.map(k=>`<button type="button" data-act="cast" data-v="${k}" data-k="add${k}">${icon({person:"person",place:"place",object:"object"}[k])}Add ${k==="object"?"thing":k}</button>`).join("")}<button type="button" data-act="bring" data-k="bring">${icon("look")}Add from the library</button></div>`
+    +`<div class="tools">${O.kinds.map(k=>`<button type="button" data-act="cast" data-v="${k}" data-k="add${k}">${icon({person:"person",place:"place",object:"object"}[k])}Add ${k==="object"?"thing":k}</button>`).join("")}<button type="button" data-act="bring" data-k="bring">${icon("story")}Add from the library</button></div>`
     +(can("references")&&F.cast.some(c=>!c.image&&c.look)?`<button type="button" class="full" data-act="portrait" data-id="">${icon("spark")}Draw everyone without a picture</button>`:"");
 }
 function musicPanel(){
