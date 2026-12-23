@@ -2,8 +2,8 @@
 
 ## Layout
 ```
-backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, export.py, film.py, library.py, presets.py, models.py, setup.py, server.py, fonts/, test_*.py
-frontend/   index.html, app.js, panels.js, craft.js, quick.js, library.js, writer.js, presets.js, pictures.js, export.js, models.js, setup.js, icons.js, app.css, fonts/, examples/
+backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, library.py, presets.py, models.py, setup.py, server.py, fonts/, test_*.py
+frontend/   index.html, app.js, trim.js, panels.js, craft.js, quick.js, library.js, writer.js, presets.js, pictures.js, export.js, models.js, setup.js, icons.js, app.css, fonts/, examples/
             (plain JavaScript, no build step)
 docs/       roadmap, needs analysis and design docs
 ```
@@ -14,6 +14,8 @@ docs/       roadmap, needs analysis and design docs
 - **engines.py**: finds, starts, watches and stops ComfyUI and the speech engine. ComfyUI runs on Slate's own port with its own
   folders in `data/engine/`, without the user's add-ons. The speech engine is llama.cpp's `llama-server` with VoxCPM2: it starts
   with the first line somebody says, and is stopped when ComfyUI needs the memory or after five quiet minutes. `ready(id)` waits for an engine and starts it when a job needs it.
+  `tidy()` removes what Slate sent to ComfyUI and got back when a job ends, and what a crash left behind at the start: only files
+  with the names Slate gives (`OURS`; a new file name or `filename_prefix` belongs there too).
   An engine that ends three times in a row stays off, and the page shows its last words. Nothing starts before `start()`,
   so tests and scripts can import everything.
 - **draw.py**: ComfyUI graphs for pictures from words. Knows which family a model file belongs to, which text encoders and
@@ -48,7 +50,7 @@ docs/       roadmap, needs analysis and design docs
   `fonts/` are under the SIL Open Font License; for other scripts libass takes a font of the system.
 - **export.py**: `POST /film/{id}/export`, only for a film that is up to date; nothing is rendered again. A film keeps its last
   export. The timing is the film's own: `film.lay`, `film.join` and `film.tracks` do the work for `film.mix` too.
-  - `editor`: a zip with the takes untouched on the first video track. Transitions, fades and the end card are cut out of the joined
+  - `editor`: a zip with the whole takes on the first video track, where the timeline leaves out what is trimmed; matched colours are in the pictures. Transitions, fades and the end card are cut out of the joined
     film and lie on the second track, because a take has no pictures left after its end to blend with. The timeline is
     Final Cut Pro 7 XML (`film.xml`). `test_export.py` plays it back and compares every picture with the film.
   - a key of `PLATFORMS` (`config.py`: frame and length limits): the takes are cropped to the faces or put on a blurred copy
@@ -73,6 +75,13 @@ memory.
   voice. A scene lists who is in it, and its picture is drawn from theirs with an edit model (FLUX.2 klein) and checked for likeness (`faces.py`).
 - **Direction**: shot, angle, lens, light, positions, camera move, the picture a scene ends on, and how it begins. An
   empty value leaves the choice to the model.
+- **Matching colours** (`match`, on in new films, off in older ones): `grade.py` measures every take and gives it one gain for red, green and blue
+  from its first to its last frame, so nothing flickers. A take moves towards the average of the film, in which takes count less the more they differ
+  from it (`NEAR`, `TINT`), and not at all when both scenes name a light and it is not the same one. So accidental differences get smaller, and a
+  night beside a dawn stays a night. Scenes that go on from the one before share one gain. `match_by` is the strength.
+- **Trim**: `trim` on a take is the seconds left out at its start and end, in whole frames; the clip stays whole. The mix
+  applies it (picture, moving lips, captions, effects), so it needs no render. A scene that continues a trimmed one starts
+  from the last frame that is shown; its take remembers which (`follows_cut`), and `jumps` says when that is no longer true.
 - **Speech**: a scene is spoken by the narrator or by someone from the cast. With `lips` the mouth follows the
   recording (LTX-2). Its prompt names only the people: words for things that are not in the picture make LTX-2 cut away.
   It also closes the mouth when it moves the camera, so it always films standing still, and `pipeline.glide` makes the
@@ -109,6 +118,7 @@ memory.
 
 ## Frontend
 - `app.js`: the pages `#/` and `#/film/<id>`, saving, undo, the timeline.
+- `trim.js`: the two handles under the player.
 - `panels.js`: the settings of the film (look, cast, voice, music, finish, story) and of a scene (picture, movement, sound).
 - `craft.js`: choosing by example, listening, and the voice dialog.
 - `writer.js`: asking the writer, and putting its changes into the open film.

@@ -25,7 +25,7 @@ README = """{title}
 2. DaVinci Resolve: File > Import > Timeline. Premiere Pro: File > Import. Choose film.xml.
 3. If the clips are shown as offline, show the program this folder once. It finds all of them by name.
 
-Video 1: the scenes in order, exactly as Slate rendered them.
+Video 1: the scenes in order. The files are whole: what you trimmed off in Slate is still there when you pull the ends of a clip.
 Video 2: what the film does between them: transitions, fades and the end card. Remove a piece to see a plain cut.
 Audio: {sound}, not mixed yet: the levels are the original ones, and the music is not lowered under the voice.
 Captions are in subtitles.srt. The opening title and the logo are not drawn on the clips.
@@ -35,9 +35,10 @@ def frames(clip, fps):
     return int(re.findall(r"frame=\s*(\d+)",P.ff("-i",clip,"-map","0:v","-vf",f"fps={fps}","-f","null","-"))[-1])
 
 def for_editor(j, ctx, tmp):
-    st=ctx["settings"]; fps=st["fps"]; w,h=film.frame_size(ctx); takes,secs,voices,starts=film.lay(j,ctx); clips=[OUTDIR/t["clip"] for t in takes]
-    j["step"]="Joining the scenes"; joined=film.join(ctx,clips,tmp/"joined.mp4"); dur=P.ff_dur(joined); total=frames(joined,fps)
-    lens=[frames(c,fps)-bool(i) for i,c in enumerate(clips)]; at=[sum(lens[:i]) for i in range(len(lens))]; end=sum(lens)
+    st=ctx["settings"]; fps=st["fps"]; w,h=film.frame_size(ctx); takes,secs,voices,starts=film.lay(j,ctx); clips=[OUTDIR/t["clip"] for t in takes]; gains=film.even(j,ctx,takes)
+    j["step"]="Joining the scenes"; joined=film.join(ctx,takes,clips,gains,tmp/"joined.mp4"); dur=P.ff_dur(joined); total=frames(joined,fps)
+    whole=[frames(c,fps) for c in clips]; first=[round(film.ends(t)[0]*fps)+bool(i) for i,t in enumerate(takes)]  # the first picture of a later scene is the last one of the scene before
+    lens=[(round((P.ff_dur(c)-b)*fps) if b else n)-f for c,n,f,b in zip(clips,whole,first,(film.ends(t)[1] for t in takes))]; at=[sum(lens[:i]) for i in range(len(lens))]; end=sum(lens)
     # Transitions, fades and the end card come as finished pictures. Editors have none of ffmpeg's transitions but the dissolve, and
     # that needs pictures after the end of a clip, which a take does not have: the film holds its last picture meanwhile.
     special=[(0,math.ceil(.8*fps)+1,"fade-in")]*st["fade"]
@@ -50,11 +51,13 @@ def for_editor(j, ctx, tmp):
         if a>=b: continue
         source=OUTDIR/ctx["file"] if name=="end-card" else joined  # the card's text is drawn in the film's last pass
         P.ff("-i",source,"-vf",f"trim=start_frame={a}:end_frame={b},setpts=PTS-STARTPTS,scale={w}:{h}:flags=lanczos,setsar=1","-an","-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","12","-r",fps,tmp/f"{name}.mp4")
-        pieces.append((f"{name}.mp4",a,0,b-a,fps)); files.append(tmp/f"{name}.mp4")
+        pieces.append((f"{name}.mp4",a,0,b-a,b-a,fps)); files.append(tmp/f"{name}.mp4")
     P.check_stop(); j["step"]="Writing the sound tracks"; voice,sfx=film.tracks(ctx,takes,secs,voices,starts,dur,lambda name:tmp/name.replace("sfx","effects"))
     music=P.build_track([(OUTDIR/ctx["score"]["wav"],dur)],dur,tmp/"music.wav") if st["music"] else None
     sound=[Path(x) for x in (voice,music,sfx) if x]; files+=sound
-    scenes=[(f"scene-{i+1:02}.mp4",a,int(i>0),n,t.get("fps",32)) for i,(t,a,n) in enumerate(zip(takes,at,lens))]  # the first picture of a later scene is the last one of the scene before
+    scenes=[(f"scene-{i+1:02}.mp4",a,f,n,w,t.get("fps",32)) for i,(t,a,f,n,w) in enumerate(zip(takes,at,first,lens,whole))]
+    for i,(c,gain) in enumerate(zip(clips,gains)):  # editors do not read the colours that Slate matched from the timeline, so they are in the pictures
+        if set(gain)!={1}: P.check_stop(); clips[i]=tmp/f"even{i}.mp4"; P.ff("-i",c,"-vf",P.tint(gain),"-r",takes[i].get("fps",32),"-an","-c:v","libx264","-preset","fast","-crf","12",clips[i])
     timeline(tmp/"film.xml",ctx["title"],fps,(w,h),total,[scenes,pieces],[x.name for x in sound]); files.append(tmp/"film.xml")
     if ctx.get("said"): (tmp/"subtitles.srt").write_text(titles.srt(ctx["said"]),encoding="utf-8"); files.append(tmp/"subtitles.srt")
     (tmp/"read me.txt").write_text(README.format(title=ctx["title"],sound=", ".join(x.stem for x in sound) or "none"),encoding="utf-8"); files.append(tmp/"read me.txt")
@@ -76,21 +79,21 @@ def timeline(out, title, fps, size, total, video, sound):
     files has "FCP XML", which is this one, and neither FCPXML nor OTIO; Resolve's manual names Final Cut Pro 7 and X XML under File >
     Import > Timeline. Checked 2026-12-23: helpx.adobe.com/premiere/desktop/organize-media/import-files/supported-file-formats.html, and
     for the elements Apple's "Final Cut Pro XML Interchange Format". Everything is counted in frames of the film.
-    video: tracks of (file, start, first frame used, length, the file's own rate). sound: files as long as the film."""
+    video: tracks of (file, start, first frame used, length, length of the whole file, the file's own rate). sound: files as long as the film."""
     # shortcut: only the file names are written, for nobody knows where the zip is unpacked; a program that does not look beside the xml asks for the folder once
     def rate(n=fps): return node("rate",node("timebase",n),node("ntsc","FALSE"))
     def picture(n=fps): return node("samplecharacteristics",rate(n),node("width",size[0]),node("height",size[1]),node("pixelaspectratio","square"),node("fielddominance","none"))
     def heard(): return node("samplecharacteristics",node("depth",16),node("samplerate",48000))
     def file(name, long, n, media): return node("file",node("name",name),node("pathurl",name),rate(n),node("duration",round(long*n/fps)),node("media",media),id=name)
-    def item(name, start, first, n, source, *more, tag=""):
-        return node("clipitem",node("name",Path(name).stem),node("enabled","TRUE"),node("duration",first+n),rate(),node("start",start),node("end",start+n),node("in",first),node("out",first+n),source,*more,id=name+tag)
-    seen=[node("track",*(item(name,start,first,n,file(name,first+n,own,node("video",picture(own)))) for name,start,first,n,own in t)) for t in video if t]
+    def item(name, start, first, n, whole, source, *more, tag=""):
+        return node("clipitem",node("name",Path(name).stem),node("enabled","TRUE"),node("duration",whole),rate(),node("start",start),node("end",start+n),node("in",first),node("out",first+n),source,*more,id=name+tag)
+    seen=[node("track",*(item(name,start,first,n,whole,file(name,whole,own,node("video",picture(own)))) for name,start,first,n,whole,own in t)) for t in video if t]
     tracks=[]
     for i,name in enumerate(sound):  # left and right on two tracks, as Final Cut had them; the attributes make one stereo track of them in Premiere
         for ch in (1,2):
             links=[node("link",node("linkclipref",f"{name}-{c}"),node("mediatype","audio"),node("trackindex",2*i+c),node("clipindex",1),node("groupindex",1)) for c in (1,2)]
             source=file(name,total,fps,node("audio",heard(),node("channelcount",2))) if ch==1 else node("file",id=name)
-            tracks.append(node("track",item(name,0,0,total,source,node("sourcetrack",node("mediatype","audio"),node("trackindex",ch)),*links,tag=f"-{ch}"),node("outputchannelindex",ch),
+            tracks.append(node("track",item(name,0,0,total,total,source,node("sourcetrack",node("mediatype","audio"),node("trackindex",ch)),*links,tag=f"-{ch}"),node("outputchannelindex",ch),
                 currentExplodedTrackIndex=str(ch-1),totalExplodedTrackCount="2",premiereTrackType="Stereo"))
     title=re.sub("[\x00-\x1f\x7f\ud800-\udfff\ufffe\uffff]"," ",title)  # XML cannot hold these
     root=node("xmeml",node("sequence",node("name",title),node("duration",total),rate(),
@@ -100,13 +103,13 @@ def timeline(out, title, fps, size, total, video, sound):
 
 # ---------------- for a platform ----------------
 def window(clips, W, H, tmp):
-    """Where the part of the picture sits that fills a W x H frame: 0-1 across and down. It shows as much of the faces as it can.
+    """clips: (file, first second, seconds). Where the part of the picture sits that fills a W x H frame: 0-1 across and down. It shows as much of the faces as it can.
     shortcut: it stands still for a whole shot; follow the face when people walk out of it."""
     if not faces.ready(): return .5,.5
     boxes=[]; part=(1,1)  # both in parts of the picture
-    for c in clips:
+    for c,a,sec in clips:
         for t in LOOKS_AT:
-            P.check_stop(); im=faces.read(P.frame_at(c,t*P.ff_dur(c),tmp/"look.png")); h,w=im.shape[:2]; k=max(W/w,H/h); part=(W/w/k,H/h/k)
+            P.check_stop(); im=faces.read(P.frame_at(c,a+t*sec,tmp/"look.png")); h,w=im.shape[:2]; k=max(W/w,H/h); part=(W/w/k,H/h/k)
             boxes+=[(x/w,y/h,a/w,b/h) for _,(x,y,a,b) in faces.find(im)]
     size=[a*b for _,_,a,b in boxes]; whole=sum(size)
     def best(side):
@@ -119,7 +122,7 @@ def window(clips, W, H, tmp):
 
 def for_platform(j, ctx, tmp, p, look):
     """The film's clips in the new frame, joined as in the film, with the film's sound; the text is drawn for the new frame."""
-    st=ctx["settings"]; W,H=p["w"],p["h"]; scenes=ctx["scenes"]; clips=[OUTDIR/film.take(ctx,s)["clip"] for s in scenes]; new=[]; at=(.5,.5)
+    st=ctx["settings"]; W,H=p["w"],p["h"]; scenes=ctx["scenes"]; takes=[film.take(ctx,s) for s in scenes]; clips=[OUTDIR/t["clip"] for t in takes]; new=[]; at=(.5,.5)
     for i,c in enumerate(clips):
         P.check_stop(); j["step"]=f"Framing scene {i+1} of {len(clips)}"
         if look=="fit":
@@ -127,14 +130,12 @@ def for_platform(j, ctx, tmp, p, look):
                 f"[b]scale={W}:{H}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,setsar=1[whole];[back][whole]overlay=(W-w)/2:(H-h)/2")
         else:
             if not (i and scenes[i]["continues"]):  # one shot, one place: a continued scene must not jump
-                shot=[c]
-                for s,x in zip(scenes[i+1:],clips[i+1:]):
-                    if not s["continues"]: break
-                    shot.append(x)
+                n=next((n for n in range(i+1,len(scenes)) if not scenes[n]["continues"]),len(scenes))
+                shot=[(x,film.ends(t)[0],film.length(t)) for x,t in zip(clips[i:n],takes[i:n])]
                 at=window(shot,W,H,tmp)
             vf=f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,crop={W}:{H}:(iw-ow)*{at[0]}:(ih-oh)*{at[1]},setsar=1"
         new.append(tmp/f"{i}.mp4"); P.ff("-i",c,"-filter_complex",f"[0:v]{vf}[o]","-map","[o]","-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","16",new[-1])
-    P.check_stop(); j["step"]="Joining the scenes"; joined=film.join(ctx,new,tmp/"joined.mp4"); full=tmp/"full.mp4"
+    P.check_stop(); gains=film.even(j,ctx,takes); j["step"]="Joining the scenes"; joined=film.join(ctx,takes,new,gains,tmp/"joined.mp4"); full=tmp/"full.mp4"
     P.ff("-i",joined,"-i",OUTDIR/ctx["file"],"-map","0:v","-map","1:a?","-c","copy",full)
     if not titles.key(st,film.logo(ctx)): return full
     P.check_stop(); j["step"]="Adding the text"; pic=film.logo(ctx); lang=st["captions"] and st["captions_lang"] or st["lang"]

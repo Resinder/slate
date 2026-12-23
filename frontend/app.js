@@ -158,7 +158,7 @@ async function filmPage(id){
   if(location.hash!=="#/film/"+id) return;
   sel=null; board=busy(); panel="look"; side="picture"; member=null; past=[]; rewritten.clear(); pending=false; document.body.classList.add("infilm");
   $("#slot").innerHTML=`<a class="btn quiet icon" href="#/" title="Back to films" aria-label="Back to films">${icon("left")}</a><input type="text" id="title" aria-label="Title" data-g="title" value="${esc(F.title)}" maxlength="120"><span id="state" class="dust small"></span><div id="acts"></div>`;
-  app.innerHTML=`<div class="film"><div id="prog" aria-live="polite"></div><section id="view" aria-label="Viewer"><div id="vtabs"></div><div class="screen" id="screen"></div><div id="cap"></div></section><div id="strip" role="group" aria-label="Timeline"></div>
+  app.innerHTML=`<div class="film"><div id="prog" aria-live="polite"></div><section id="view" aria-label="Viewer"><div id="vtabs"></div><div class="screen" id="screen"></div><div id="trim"></div><div id="cap"></div></section><div id="strip" role="group" aria-label="Timeline"></div>
     <aside id="side" aria-label="Settings"><div id="info"></div><fieldset id="fields"></fieldset></aside></div>`;
   paint(); paintFields(); poll();
 }
@@ -187,7 +187,7 @@ function stages(step){
   return `<ol class="stages">${have.map(([name,pic],i)=>`<li${i===at?` class="at" aria-current="step"`:i<at?` class="past"`:""}>${icon(i<at?"check":pic)}${name}</li>`).join("")}</ol>`;
 }
 const thumb=s=>next(s)||current(s)?.thumb||s.image;
-const planned=()=>F.scenes.reduce((a,s)=>a+((s.state!=="new"&&current(s)?.sec)||+s.seconds||0),0);
+const planned=()=>F.scenes.reduce((a,s)=>a+((s.state!=="new"&&lasts(current(s)))||+s.seconds||0),0);
 // what a small picture of a scene says about it
 function flag(s){
   const m=current(s)?.qc?.match;
@@ -197,7 +197,7 @@ const says=s=>F.settings.narrate?s.recording||s.narration:"";
 const speaker=s=>{const c=F.cast.find(c=>c.id===s.speaker); return c?`<b>${esc(nameless(c))}</b> `:"";};
 const quote=s=>speaker(s)+(s.recording?"Your recording: "+esc(s.recording):"“"+esc(s.narration)+"”");
 const boardHtml=()=>`<div class="board">${F.scenes.map((s,i)=>{const p=thumb(s), t=current(s), words=says(s);
-  return `<button class="card${busy()&&F.job?.scene===s.id?" busy":""}" data-act="pick" data-id="${s.id}" data-k="b${s.id}"><span class="frame">${p?`<img src="${url(p)}" alt="">`:icon("picture")}<span class="no">${i+1}</span><span class="meta"><span>${clock(s.state!=="new"&&t?t.sec:s.seconds)}</span>${flag(s)}</span></span>
+  return `<button class="card${busy()&&F.job?.scene===s.id?" busy":""}" data-act="pick" data-id="${s.id}" data-k="b${s.id}"><span class="frame">${p?`<img src="${url(p)}" alt="">`:icon("picture")}<span class="no">${i+1}</span><span class="meta"><span>${clock(s.state!=="new"&&t?lasts(t):s.seconds)}</span>${flag(s)}</span></span>
     <span class="words">${esc(s.visual)||"Empty scene. Click to describe it."}${words?`<span class="says">${quote(s)}</span>`:""}</span></button>`;}).join("")}</div>`;
 function paintView(){
   const s=scene(), t=s&&current(s), film=F.file&&!board; let media, note="";
@@ -210,18 +210,18 @@ function paintView(){
   if(s&&says(s)) note=`<p class="cap">${quote(s)}</p>`;
   const view=$("#view"), y=$(".board")?.scrollTop; view.style.setProperty("--ar",F.size[0]/F.size[1]); glow(view,s?thumb(s):F.scenes.map(thumb).find(Boolean));
   put($("#vtabs"),!s&&F.file?`<div class="seg" role="group" aria-label="View"><button data-act="board" data-v="" data-k="film" aria-pressed="${film}">Film</button><button data-act="board" data-v="1" data-k="board" aria-pressed="${!film}">Storyboard</button></div>`:"");
-  put($("#screen"),media); put($("#cap"),note); if(y) $(".board")?.scrollTo(0,y);
+  put($("#screen"),media); put($("#cap"),note); paintTrim(s,s&&s.state!=="new"&&!(next(s)&&!old)&&t); if(y) $(".board")?.scrollTo(0,y);
 }
 const LINK=on=>`<svg width="22" height="14" viewBox="0 0 22 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="1" y="2" width="9" height="10" rx="5"/><rect x="12" y="2" width="9" height="10" rx="5"/>${on?`<path d="M7 7h8"/>`:""}</svg>`;
 function paintStrip(){
   const run=busy(), st=F.settings;
   put($("#strip"),`<button class="shot whole" data-act="pick" data-id="" data-k="whole" aria-current="${!sel}">${icon("scenes")}<b>Film</b><span class="dust small">${clock(planned())}</span></button>
   <div class="tracks" style="max-width:${Math.round(Math.max(240,planned()*48))}px"><div class="lane">`+F.scenes.map((s,i)=>{
-    const t=current(s), p=t?.thumb||s.image, now=run&&F.job?.scene===s.id, words=says(s), sec=(s.state!=="new"&&t?.sec)||s.seconds;
+    const t=current(s), p=t?.thumb||s.image, now=run&&F.job?.scene===s.id, words=says(s), sec=(s.state!=="new"&&lasts(t))||s.seconds;
     const fx=s.enter&&!s.continues, link=i?`<button class="link${s.broken?" broken":""}${fx?" fx":""}" data-act="link" data-id="${s.id}" data-k="l${s.id}" aria-pressed="${s.continues}"${run?" disabled":""}
       title="${s.broken?"Scene "+i+" has changed since: this scene no longer starts where it ends. Make a new take to repair it.":s.continues?"One continuous shot with the previous scene. Click to cut instead.":s.enter?`Starts with: ${s.enter}. Click to continue the previous shot without a cut.`:"A cut. Click to continue the previous shot without a cut."}" aria-label="Scene ${i+1} continues scene ${i}">${fx?icon("cut"):LINK(s.continues)}</button>`:"";
     return `<div class="col" style="flex:${sec} 0 ${Math.max(128,Math.min(280,sec*28))}px">${link}<button class="shot ${s.state}${now?" busy":""}" data-act="pick" data-id="${s.id}" data-k="${s.id}" draggable="${!run}" aria-current="${s.id===sel}" aria-label="Scene ${i+1}: ${esc(s.visual.slice(0,80))}">
-      ${p?`<img src="${url(p)}" alt="">`:`<span class="txt">${esc(s.visual)||"Empty scene"}</span>`}<span class="no">${i+1}</span><span class="meta"><span>${clock(s.state!=="new"&&t?t.sec:s.seconds)}</span>${flag(s)}</span></button>${st.narrate?`<button class="say${words?" on":""}" data-act="words" data-id="${s.id}" data-k="w${s.id}" title="${esc(words)||"Add words to this scene"}" aria-label="Words of scene ${i+1}">${words?speaker(s)+esc(words):""}</button>`:""}</div>`;
+      ${p?`<img src="${url(p)}" alt="">`:`<span class="txt">${esc(s.visual)||"Empty scene"}</span>`}<span class="no">${i+1}</span><span class="meta"><span>${clock(sec)}</span>${flag(s)}</span></button>${st.narrate?`<button class="say${words?" on":""}" data-act="words" data-id="${s.id}" data-k="w${s.id}" title="${esc(words)||"Add words to this scene"}" aria-label="Words of scene ${i+1}">${words?speaker(s)+esc(words):""}</button>`:""}</div>`;
   }).join("")+`</div><button class="score${st.music?"":" off"}" data-act="panel" data-v="music" data-k="score">${icon("music")}${st.music?esc(F.song||st.musicstyle||"Music from the scenes' moods"):"No music"}</button></div>`
   +(run?"":`<button class="add" data-act="add" data-k="add">${icon("plus")}Scene</button>`));
 }
@@ -237,7 +237,7 @@ function paintInfo(){ // the selected scene's takes and actions
     +(pic?`<button class="take" data-act="next" data-k="next" aria-pressed="${seen}" title="The picture for the next take"><img src="${url(pic)}" alt=""><span>Next</span></button>`:"")+`</div>`;
   if(s.state==="stale") h+=`<div class="note warn">You changed this scene after take ${s.take+1}. Updating the film renders it again.<br><button data-act="keep" data-k="keep"${run}>Keep this take</button></div>`;
   if(done&&t?.small&&!pic) h+=`<div class="note warn">The lips do not move in this take: the speaker is too small in the picture. For moving lips choose a closer shot, such as Medium or Close-up.</div>`;
-  if(s.broken) h+=`<div class="note bad">Scene ${i} has changed, so there is a jump where this scene starts.<br><button data-act="rest" data-k="rest"${run}>${F.scenes[i+1]?.continues?"Redo from here to the end of the shot":"Redo this scene"}</button></div>`;
+  if(s.broken) h+=`<div class="note bad">${ends(t)[0]?`The start of this take is left out, so it does not go on from scene ${i}`:`Scene ${i} has changed`}, so there is a jump where this scene starts.<br><button data-act="rest" data-k="rest"${run}>${F.scenes[i+1]?.continues?"Redo from here to the end of the shot":"Redo this scene"}</button></div>`;
   if(done&&q&&(q.match<70||(q.issues&&!/^none\b/i.test(q.issues)))) h+=`<div class="note ${q.match<F.settings.qc_threshold?"bad":""}"><b>${q.match}% match.</b> ${esc(/^none\b/i.test(q.issues)?q.depicts:q.issues||q.depicts)}</div>`;
   if(s.strangers?.length) h+=`<div class="note">${esc(s.strangers.join(" and "))} may look like somebody else in this picture. A new picture often helps, or a photo with the face large and in even light.</div>`;
   const main=(act,name,on,hint="")=>`<button class="wide${on?" primary":""}" data-act="${act}" data-k="${act}"${run} title="${hint}">${icon(done&&!pic?"redo":"motion")}${name}</button>`;
@@ -263,7 +263,7 @@ function flush(){
   // files are named only when removed: a tab left open must not remove a newer one
   const sent={title:f.title,style:f.style,synopsis:f.synopsis,settings:f.settings,tune:f.tune,
     cast:f.cast.map(c=>({id:c.id,kind:c.kind,name:c.name,look:c.look,voice:c.voice,speed:c.speed,own:c.unown?false:undefined,sample:c.unsaid?false:undefined})),
-    scenes:f.scenes.map(s=>({...words(s),id:s.id,seconds:+s.seconds||5,continues:s.continues,take:s.take,keep:s.keep,own:s.drop?false:undefined,end_own:s.unend?false:undefined,recording:s.recording===false?false:undefined,mute:s.mute}))};
+    scenes:f.scenes.map(s=>({...words(s),id:s.id,seconds:+s.seconds||5,continues:s.continues,take:s.take,keep:s.keep,own:s.drop?false:undefined,end_own:s.unend?false:undefined,recording:s.recording===false?false:undefined,mute:s.mute,trims:trims(s)}))};
   for(const k of ["song","narrator","logo"]) if(f[k]===false) sent[k]=false;
   if(f.again) sent.narrator=f.again;  // undone
   delete f.tune; f.cast.forEach(c=>{delete c.unown; delete c.unsaid;}); f.scenes.forEach(s=>{delete s.keep; delete s.drop; delete s.unend;});
@@ -273,7 +273,9 @@ function flush(){
     v.cast.forEach(n=>{const c=f.cast.find(x=>x.id===n.id); if(c) for(const k of ["image","own","sample"]) c[k]=n[k];});
     v.scenes.forEach((n,i)=>{const s=f.scenes.find(x=>x.id===n.id); if(!s) return;
       if(s.take===sent.scenes[i].take) s.take=n.take;
-      for(const k of ["takes","stale","state","broken","image","own","end","end_own","line","talks","still","recording"]) s[k]=n[k];});
+      const cut=trims(s), moved=cut+""!==sent.scenes[i].trims+"";  // trimmed again since then
+      for(const k of ["takes","stale","state","broken","lost","image","own","end","end_own","line","talks","still","recording"]) s[k]=n[k];
+      if(moved) setTrims(s,cut);});
     drawn++; if(F===f){paint(); samples();}
   },e=>{if(!e.status) pending=true; throw e;}).finally(()=>saving=null);  // no answer: keep it and send it again on reconnect
 }
@@ -316,19 +318,21 @@ function poll(){
 
 // ================= settings dialog =================
 const enginesOpen=()=>$("#dialog").open&&$("#dialog").className==="engines";
-function settings(){const d=$("#dialog"); d.className="engines"; d.onclose=()=>{d.className="";}; d.innerHTML=""; d._html=null; paintEngines(); d.showModal(); health();}
+let disk;  // what /disk said when the dialog was opened
+function settings(){const d=$("#dialog"); disk=null; api("/disk").then(x=>{disk=x; if(enginesOpen()) paintEngines();}).catch(()=>{}); d.className="engines"; d.onclose=()=>{d.className="";}; d.innerHTML=""; d._html=null; paintEngines(); d.showModal(); health();}
 function paintEngines(){
   const SAY={ready:"Ready",starting:"Starting",stopped:"Stopped",resting:"Rests until it is needed",missing:"Not found",failed:"Does not start"}, up=e=>e&&["ready","starting"].includes(e.state);
   const row=(e,name,what)=>`<li>${light(e)}<div><b>${esc(e?.name||name)}</b> <span class="dust">${what}</span>${e?.error?`<pre class="err small">${esc(e.error)}</pre>`:""}</div><span class="small">${SAY[e?.state]||"Unknown"}</span></li>`;
   put($("#dialog"),`<h2>Engines</h2><p class="dust">The programs that do the work. Slate starts them itself, the voice only while somebody speaks. Stop them when you need the memory for something else; the next render starts what it needs.</p>
     <ul>${row(H?.engine,"ComfyUI","pictures, video, music and effects")}${row(H?.voice,"Speech","narration and dialogue")}${row(H?.writer,"Ollama","storyboards and picture checks")}</ul>
     ${H&&H.writer.state!=="ready"?`<p class="note small">Slate does not start Ollama. Open it from your Start menu, or install it from <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer">ollama.com</a>.</p>`:""}
+    ${disk?`<h3>On your disk</h3><p class="dust">${disk.count?`${disk.count===1?"Your film takes":`Your ${disk.count} films take`} <b>${gb(disk.films)}</b>, everything else you made`:"What you made takes"} <b>${gb(disk.other)}</b>. ${gb(disk.free)} are free. Files that are only needed during a render are removed when it ends.</p>`:""}
     <form method="dialog" class="end"><a class="btn quiet" href="#/setup">Setup and folders</a><button type="button" data-act="update"${H?"":" disabled"}>Update ComfyUI</button>${up(H?.engine)||up(H?.voice)?`<button type="button" data-act="engines" data-v="stop">Stop engines</button>`:`<button type="button" data-act="engines" data-v="start"${H?"":" disabled"}>Start engines</button>`}<button class="primary">Close</button></form>`);
 }
 
 // ================= events =================
 const together=(...parts)=>parts.reduce((all,p)=>{for(const k in p){if(k in all) throw new Error(`Two buttons are called ${k}`); all[k]=p[k];} return all;},{});
-const acts=together(craftActs,panelActs,quickActs,libraryActs,writerActs,presetActs,pictureActs,exportActs,{
+const acts=together(craftActs,panelActs,quickActs,libraryActs,trimActs,writerActs,presetActs,pictureActs,exportActs,{
   mode:b=>{DRAFT.mode=b.dataset.v; DRAFT.scenes=DRAFT.mode==="ad"?3:4; paintBrief();}, example:b=>{DRAFT.synopsis=b.textContent.trim(); paintBrief(); $("#synopsis").focus();}, blank:()=>newFilm(true),
   pick:b=>pick(b.dataset.id), film:()=>render("film"), stills:()=>render("stills"),
   rest:()=>render("rest",sel), repair:()=>{const s=F.scenes.find(s=>s.broken); if(s){pick(s.id); render("rest",s.id);}},
@@ -362,6 +366,7 @@ function move(id,by){change(()=>{const i=F.scenes.findIndex(s=>s.id===id); F.sce
 document.addEventListener("click",e=>{const b=e.target.closest("[data-act]"); if(b&&!b.disabled) acts[b.dataset.act](b);});
 document.addEventListener("submit",e=>{if(e.target.method==="dialog") return; e.preventDefault(); ({brief:()=>newFilm(false),quick:quickGo,find:()=>find(),keys:saveKeys,places:savePlaces,entry:saveEntry})[e.target.id](e.target);});
 document.addEventListener("input",e=>{
+  if(e.target.dataset.trim) return trimmed(+e.target.dataset.trim,+e.target.value);
   const el=e.target, d=el.dataset, v=el.type==="checkbox"?el.checked:el.type==="number"||el.type==="range"||el.type==="radio"||d.d==="fps"?+el.value:el.value;
   if(d.f||d.c) document.querySelectorAll(`[data-with="${d.f||d.c}"]`).forEach(b=>b.disabled=!String(v).trim());  // buttons that need these words
   if(el.type==="range") el.previousElementSibling.textContent=v+d.unit;
@@ -384,7 +389,7 @@ document.addEventListener("change",e=>{ // a number outside its limits goes to t
 document.addEventListener("keydown",e=>{
   const typing=e.target.matches?.("input,textarea,select,video,audio");
   if((e.ctrlKey||e.metaKey)&&e.key==="Enter"&&e.target.form) return e.target.form.requestSubmit?.();
-  if(page!=="film"||$("#dialog").open||typing) return;
+  if(page!=="film"||$("#dialog").open||typing&&!(e.target.dataset.trim&&(e.ctrlKey||e.metaKey))) return;
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"){e.preventDefault(); undo();}
   const v=$("#screen video"); if(e.key===" "&&v&&(!e.target.closest("button,a,summary")||e.target.matches(".shot[aria-current=true]"))){e.preventDefault(); v.paused?v.play():v.pause();}
   if(e.key==="ArrowLeft"||e.key==="ArrowRight"){const ids=[null,...F.scenes.map(s=>s.id)], n=ids.indexOf(sel)+(e.key==="ArrowLeft"?-1:1); if(n>=0&&n<ids.length) pick(ids[n]);}
@@ -392,8 +397,8 @@ document.addEventListener("keydown",e=>{
 // the timeline shows where the video is; these events do not bubble, so they are caught on the way down
 document.addEventListener("timeupdate",e=>{
   if(!e.target.matches("#screen video")) return; let at=e.target.currentTime, i=0;
-  if(sel) i=F.scenes.indexOf(scene()); else while(i<F.scenes.length-1&&at>=(current(F.scenes[i])?.sec||0)) at-=current(F.scenes[i++])?.sec||0;
-  document.querySelectorAll("#strip .col").forEach((c,n)=>{c.classList.toggle("on",n===i); c.style.setProperty("--at",Math.min(1,at/(current(F.scenes[i])?.sec||1)));});
+  if(sel){i=F.scenes.indexOf(scene()); at=Math.max(0,at-ends(current(scene()))[0]);} else while(i<F.scenes.length-1&&at>=lasts(current(F.scenes[i]))) at-=lasts(current(F.scenes[i++]));
+  document.querySelectorAll("#strip .col").forEach((c,n)=>{c.classList.toggle("on",n===i); c.style.setProperty("--at",Math.min(1,at/(lasts(current(F.scenes[i]))||1)));});
 },true);
 // a video tile plays while the pointer is on it
 for(const [name,on] of [["pointerover",true],["pointerout",false]]) document.addEventListener(name,e=>{

@@ -38,7 +38,7 @@ def test_editor():
     for _ in range(50):
         try: api("GET","/films"); break
         except OSError: time.sleep(0.2)
-    v=api("POST","/film",{"synopsis":"x","settings":{"fmt":"Custom","cw":320,"ch":192,"sfx":True}}); fid=v["fid"]
+    v=api("POST","/film",{"synopsis":"x","settings":{"fmt":"Custom","cw":320,"ch":192,"sfx":True,"match":False}}); fid=v["fid"]
     api("POST",f"/film/{fid}/export",{"to":"editor"},fail=400); assert v["export"] is None   # nothing to export yet
     v=run(edit(v,title="A & <B> \x07")); assert v["status"]=="done"
     for bad in ({"to":"../x"},{"to":"tiktok","look":"stretch"}): api("POST",f"/film/{fid}/export",bad,fail=400)
@@ -49,6 +49,13 @@ def test_editor():
     d,above=played(v); assert not above and sorted(x.name for x in d.iterdir())==["effects.wav","film.xml","music.wav","read me.txt","scene-01.mp4","scene-02.mp4","scene-03.mp4","subtitles.srt","voice.wav"]
     ctx=film.load(fid); assert all((d/f"scene-{i+1:02}.mp4").read_bytes()==(OUT/film.take(ctx,s)["clip"]).read_bytes() for i,s in enumerate(ctx["scenes"]))
     at,sec,_=ctx["said"][0]; vol=lambda a,b: loud(d/"voice.wav",a,b); assert vol(0,at-.05)<-60<-30<vol(at,at+sec) and vol(at+sec+.1,6)<-60, (vol(0,at-.05),vol(at,at+sec))
+
+    # trimmed at both ends: the files stay whole, and the timeline leaves out what the film leaves out
+    v=run(edit(v,scenes=[{**s,"trims":[[.5,.25] if i<2 else [0,.5]]} for i,s in enumerate(v["scenes"])],settings={"match":True,"match_by":100})); assert v["scenes"][0]["takes"][0]["trim"], v
+    whole=sum(t["sec"] for t in (s["takes"][0] for s in v["scenes"])); assert abs(P.ff_dur(OUT/v["file"])-(whole-2-2/24))<.05
+    v=make(v,"editor"); d,above=played(v); assert not above and abs(P.ff_dur(d/"scene-01.mp4")-v["scenes"][0]["takes"][0]["sec"])<.05
+    v=make(v,"square"); assert abs(P.ff_dur(OUT/v["export"]["file"])-P.ff_dur(OUT/v["file"]))<.05
+    v=run(edit(v,scenes=[{**s,"trims":[[0,0]]} for s in v["scenes"]],settings={"match":False})); v=make(v,"editor")
 
     # a transition, fades and an end card: they are on the second track, and the timeline is still the film
     old=OUT/v["export"]["file"]; v=edit(v,scenes=[{**s,"enter":["","","dissolve"][i]} for i,s in enumerate(v["scenes"])],settings={"fade":True})
@@ -71,7 +78,7 @@ def test_platform(v):
     assert grey(TMP/"c.png",0,"iw*0.3:ih*0.05:iw*0.35:ih*0.75")>25 and grey(TMP/"c.png",0,"iw:ih*0.7:0:0")<3, "the caption belongs low in the middle of the new frame"
 
 def test_window():
-    was=faces.ready,faces.read,faces.find; media("wide.mp4","-f","lavfi","-i","testsrc=s=320x180:d=1"); clip=[TMP/"wide.mp4"]
+    was=faces.ready,faces.read,faces.find; media("wide.mp4","-f","lavfi","-i","testsrc=s=320x180:d=1"); clip=[(TMP/"wide.mp4",0,1)]
     class Im: shape=(180,320,3)
     def at(*boxes, W=1080, H=1920): faces.find=lambda im: [(None,b) for b in boxes]; return export.window(clip,W,H,TMP)
     try:

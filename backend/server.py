@@ -54,7 +54,10 @@ def start_job(jid, fn, failed=lambda msg:None, done=lambda:None, **extra):
                 j["status"]="error" if j["error"] else "cancelled"
             except Exception as e:
                 traceback.print_exc(); j["error"]=str(e)[:600] or repr(e); failed(j["error"]); j["status"]="error"
-            finally: j["active"]=False; done()
+            finally:
+                try:
+                    if engines.watching.is_set(): engines.tidy(0)  # what is worth keeping is copied by now; tests and scripts leave the folders alone
+                finally: j["active"]=False; done()
     threading.Thread(target=work,daemon=True).start()
     return {"job_id":jid}
 
@@ -554,6 +557,16 @@ def health():
     w=setup.writer()
     return {"engine":s["comfy"],"voice":s["voice"],"writer":{"name":"Ollama","state":"ready" if w["running"] else "stopped","error":"" if w["has"] or not w["running"] else f"Its model {w['model']} is not on this computer yet."},
             "needs":setup.needs(),"restarting":restart.on}
+
+@app.get("/disk")
+def disk():
+    """Bytes that the films, and everything else made with Slate, take on the disk, and what is free there."""
+    films={p.name[:12] for p in OUTDIR.glob("*.job.json")}; size={True:0,False:0}
+    for f in os.scandir(OUTDIR):
+        try:
+            if f.is_file(): size[f.name[:12] in films]+=f.stat().st_size
+        except OSError: pass  # removed a moment ago
+    return {"films":size[True],"count":len(films),"other":size[False],"free":setup.disk(OUTDIR)}
 
 if __name__=="__main__":
     import uvicorn; engines.start(); M.resume()

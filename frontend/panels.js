@@ -99,6 +99,8 @@ const filmPanels={
     +(F.scenes.some(s=>s.takes.length)?`<p class="note small">Another number means rendering the movement of every scene again.</p>`:"")
     +field("Enlarge the film to",`<select data-s="upscale">${O.upscales.map(u=>opt(u,u==="None"?"Original size":u,st.upscale)).join("")}</select>`)
     +check(`data-s="fade"`,st.fade,"Fade in and out","The film opens from black and ends in black.")
+    +check(`data-s="match"`,st.match,"Match colours between scenes","Scenes that look nearly the same get the same brightness and colours. A night stays a night.")
+    +(st.match?slide(`data-s="match_by"`,"How much",st.match_by,0,100,10,"%"):"")
     +`<h3>Sound mix</h3>`+check(`data-s="sfx"`,st.sfx,"Sound effects","Made to match what each scene shows.")
     +slide(`data-s="vol_voice"`,"Voices",st.vol_voice,0,200,5,"%")+slide(`data-s="vol_music"`,"Music",st.vol_music,0,200,5,"%")+slide(`data-s="vol_sfx"`,"Effects",st.vol_sfx,0,200,5,"%")
     +`<h3>Quality</h3>`+check(`data-s="qc_check"`,st.qc_check,"Check every scene","Compares the picture with your description and scores it.")

@@ -20,7 +20,7 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
 - **Music** — genre, tempo, key, time and lyrics (ACE-Step 1.5), standalone or as the score of a film.
 - **Film and ad** — a synopsis or brief becomes a storyboard you can edit, then one narrated film with music. Tell the
   writer what should be different ("make it night", "funnier") and it changes one scene, adds one, or changes the script. Every
-  scene is checked against its description, and weak ones are redone. Regenerate one scene, keep every take, undo,
+  scene is checked against its description, and weak ones are redone. Regenerate one scene, trim it, keep every take, undo,
   and continue after a restart. Save a film's settings as a preset and start the next one from it. Or start from up to 8 of
   your own pictures: Slate looks at them and writes one scene for each, with or without a synopsis.
 - **Text** — captions in several styles and languages (also as an SRT file), an opening title, your logo and an end card.
@@ -72,8 +72,8 @@ enter the folder at the bottom of the setup page.
 ```
 backend/    Python: server.py (API), film.py (film projects), pipeline.py (media
             engine), draw.py (pictures), engines.py (starts ComfyUI and the speech engine), planner.py, writer.py (changes a storyboard), reviewer.py (QC), models.py (Models page), setup.py (setup page), library.py, presets.py, titles.py
-            (captions, title, logo, end card), export.py (platforms, video editors), config.py, tests
-frontend/   index.html, app.js, panels.js, craft.js, quick.js, library.js, writer.js, presets.js, pictures.js, export.js, models.js, setup.js, icons.js, app.css, examples/ (no build step)
+            (captions, title, logo, end card), grade.py (matching colours), export.py (platforms, video editors), config.py, tests
+frontend/   index.html, app.js, trim.js, panels.js, craft.js, quick.js, library.js, writer.js, presets.js, pictures.js, export.js, models.js, setup.js, icons.js, app.css, examples/ (no build step)
 docs/       design docs & roadmap
 ```
 
