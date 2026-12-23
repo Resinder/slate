@@ -70,6 +70,14 @@ def test_jobs():
     assert end(make(kind="video",prompt="a fox",start=up["id"],voicetext="Hello there.",music=True,**SMALL))["status"]=="done"
     assert len(list(OUT.glob("api_*")))==3   # the uploads stay for the next job
 
+    # a dub: listened to, translated and spoken in one go; the page finds it too
+    import test_dub as D
+    D.fakes(); HAVE.discard("dub"); talk=send(V+"/files",D.video()); job={"kind":"dub","start":talk["id"],"to":"tr","sure":True}; refused(400,"bad_request",ask("POST",V+"/jobs",job)); HAVE.add("dub")
+    for bad in ({"sure":False},{"to":""},{"people":99},{"prompt":"x"}): refused(422,"invalid",ask("POST",V+"/jobs",{**job,**bad}))
+    refused(400,"bad_request",ask("POST",V+"/jobs",{**job,"to":"xx"})); refused(400,"bad_request",ask("POST",V+"/jobs",{**job,"start":pic["id"]})); refused(404,"not_found",ask("POST",V+"/jobs",{**job,"start":"000000000000"}))
+    y=end(make(**job,title="Harbour")); assert (y["kind"],y["status"],y["files"][0]["name"])==("dub","done",y["id"]+".mp4") and [(d["title"],d["ready"],d["lines"]) for d in api("GET","/dubs")["items"]]==[("Harbour",True,3)],y
+    D.DOWN.append(1); assert end(make(**job))["error"]=="The writer did not answer."; D.DOWN.clear(); assert sum(f.name.startswith("api_"+talk["id"]) for f in OUT.glob("api_*"))==1; next(OUT.glob(f"api_{talk['id']}*")).unlink()
+
     # what cannot be made is refused at once
     for bad in ({"look":"nice"},{"motion":"jump"},{"fmt":"huge"},{"voice":"lib:000000000000"},{"imgmodel":"gone"},{"refs":[pic["id"]]},{"callback":"ftp://x"},{"callback":"x"},{"callback":"http://x:y"}):
         refused(400,"bad_request",ask("POST",V+"/jobs",{"kind":"video","prompt":"x",**bad}))
@@ -94,7 +102,7 @@ def test_jobs():
     good=P.comfy_i2v; P.comfy_i2v=broken; v=end(make(kind="video",prompt="a",**SMALL)); P.comfy_i2v=good; assert (v["status"],v["error"],v["files"])==("failed","no luck",[]),v
 
     # after a restart what is finished is found on the disk
-    done=[j for j in api("GET",V+"/jobs?limit=200")["jobs"] if j["status"]=="done"]; assert {j["kind"] for j in done}=={"image","music","voice","video"}
+    done=[j for j in api("GET",V+"/jobs?limit=200")["jobs"] if j["status"]=="done"]; assert {j["kind"] for j in done}=={"image","music","voice","video","dub"}
     old=dict(server.JOBS); server.JOBS.clear(); by=lambda j: j["id"]; assert sorted(api("GET",V+"/jobs?limit=200")["jobs"],key=by)==sorted(done,key=by) and end(m["id"])==m; server.JOBS.update(old)
 
     # an upload goes a day after it was last used

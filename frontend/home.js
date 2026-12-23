@@ -1,6 +1,6 @@
 "use strict";
 // The way in: the rooms of the studio and the menu that leads to them, the first page, everything that was made, and what a file can be used for.
-// A room makes one kind of thing. mode: what the writer plans (a film has its pages in app.js); kind: what /generate calls it (quick.js).
+// A room makes one kind of thing. mode: what the writer plans (a film has its pages in app.js); kind: what /generate calls it (quick.js); page: it has its own.
 const ROOMS=[
   {id:"film",name:"Film",pic:"scenes",mode:"film",line:"From an idea to a finished film with voices and music",door:"looks/modern-cinema"},
   {id:"ad",name:"Ad",pic:"ad",mode:"ad",line:"A spot with your product, logo and call to action",door:"looks/commercial"},
@@ -9,6 +9,7 @@ const ROOMS=[
   {id:"logo",name:"Logo",pic:"logo",kind:"logo",line:"A mark and a name that stay sharp at any size",door:"logos"},
   {id:"music",name:"Music",pic:"music",kind:"music",line:"A song or a score, with or without singing"},
   {id:"voice",name:"Voice",pic:"voice",kind:"voice",line:"A text, spoken by any voice, also by your own"},
+  {id:"dub",name:"Dubbing",pic:"globe",kind:"dub",page:id=>id?dubPage(id):dubsPage(),line:"Your video in another language, in the same voices"},
 ];
 const MENU=[["Make",ROOMS.map(r=>["#/make/"+r.id,r.name,r.pic])],["Keep",[["#/work","Your work","work"],["#/library","Library","story"]]],["Studio",[["#/models","Models","object"],["#/setup","Setup","mix"]]]];
 const roomOf=kind=>ROOMS.find(r=>r.kind===kind);
@@ -24,12 +25,13 @@ const filmWork=f=>({id:f.fid,room:f.mode==="ad"?"ad":"film",href:"#/film/"+f.fid
   media:f.file?`<video src="${url(f.file)}" poster="${f.thumb?url(f.thumb):""}" preload="none" muted loop playsinline></video>`:f.thumb?`<img src="${url(f.thumb)}" alt="" loading="lazy">`:icon("scenes")});
 const clipWork=x=>{const r=roomOf(x.kind); return {...x,room:r.id,href:`#/make/${r.id}/${x.id}`,title:x.title||"Untitled "+r.name.toLowerCase(),line:r.name,thumb:x.type==="image"&&x.kind!=="logo"?x.file:"",seen:true,
   media:x.kind==="logo"?`<img class="paper" src="${logoFile(x,"colour","svg")}" alt="" loading="lazy">`:x.type==="video"?`<video src="${url(x.file)}#t=0.5" preload="metadata" muted loop playsinline></video>`:x.type==="image"?`<img src="${url(x.file)}" alt="" loading="lazy">`:`<img class="wave" src="/wave/${encodeURIComponent(x.file)}" alt="" loading="lazy">`};};
+const dubWork=d=>({id:d.id,room:"dub",href:"#/make/dub/"+d.id,title:d.title,at:d.at,running:d.step!==null,seen:true,line:dubHow(d),media:`<video src="${url(d.file||d.src)}#t=0.5" preload="metadata" muted loop playsinline></video>`});
 const workTile=(x,line=x.line,now=false)=>`<article class="tile"><a href="${x.href}" data-k="w${x.id}"${now?` aria-current="true"`:""}><div class="pic">${x.media}${x.badge?`<span class="badge">${x.badge}</span>`:""}</div>
   <h3>${esc(x.title)}</h3>${line?`<p class="dust small">${line}</p>`:""}</a><button class="icon" data-act="remove" data-id="${x.id}" data-title="${esc(x.title.slice(0,60))}" title="Delete" aria-label="Delete ${esc(x.title.slice(0,60))}">${icon("trash")}</button></article>`;
 let work=[], showing="", seeking="";     // everything, the newest first; on the page "Your work" the open filter and the words looked for
 async function paintWork(){
-  const here=page; let films,clips; try{[films,clips]=await Promise.all([api("/films"),api("/gallery")]);}catch{return;}
-  work=[...films.items.map(filmWork),...clips.items.map(clipWork)].sort((a,b)=>b.at-a.at); if(page!==here) return;
+  const here=page; let films,clips,dubs; try{[films,clips,dubs]=await Promise.all([api("/films"),api("/gallery"),api("/dubs")]);}catch{return;}
+  work=[...films.items.map(filmWork),...clips.items.filter(x=>x.kind!=="dub").map(clipWork),...dubs.items.map(dubWork)].sort((a,b)=>b.at-a.at); if(page!==here) return;
   if(page==="home") paintHome(); else paintAll();
   clearTimeout(pollTimer); if(work.some(x=>x.running)) pollTimer=setTimeout(paintWork,4000);
 }
@@ -68,7 +70,7 @@ function paintAll(){
 const FILMS=[{room:"film",many:99,pic:"scenes",name:"Start a film with it"},{room:"ad",many:99,pic:"ad",name:"Start an ad with it"}];
 const USES={
   image:[{room:"video",as:"file",pic:"motion",name:"Make it move"},{room:"picture",as:"file",pic:"pen",name:"Draw it differently"},{room:"picture",as:"refs",many:4,needs:"references",pic:"plus",name:"Put it in a new picture"},{room:"logo",as:"file",pic:"logo",name:"Make a logo of it"},...FILMS,{keep:"person",pic:"person",name:"Keep it in the library"}],
-  video:[{room:"video",as:"file",tick:"restyle",needs:"change",pic:"look",name:"Change what is in it"},{room:"video",as:"file",pic:"sound",name:"Give it a voice, music or effects"},...FILMS],
+  video:[{room:"video",as:"file",tick:"restyle",needs:"change",pic:"look",name:"Change what is in it"},{room:"video",as:"file",pic:"sound",name:"Give it a voice, music or effects"},{room:"dub",as:"file",needs:"dub",pic:"globe",name:"Say it in another language"},...FILMS],
   logo:[{room:"video",as:"file",pic:"motion",name:"Make it move"},{room:"picture",as:"refs",many:4,needs:"references",pic:"plus",name:"Put it on something"}],
   music:[{room:"music",as:"file",pic:"redo",name:"Play it differently"}],
   voice:[{keep:"voice",pic:"voice",name:"Keep this voice in the library"}],
@@ -81,10 +83,10 @@ function carry(files,use){
 }
 function unpack(){ // the room is open
   if(!carried) return; const {files,use}=carried; carried=null; if(!use.as) return writing?toast("The writer is busy. Try again when the storyboard is ready."):addPics(files);
-  const el=$(`#quick [name=${use.as}]`), t=new DataTransfer(); if(!el) return;
+  const el=$(`#app form [name=${use.as}]`), t=new DataTransfer(); if(!el) return;
   files.forEach(f=>t.items.add(f)); el.files=t.files; el.dispatchEvent(new Event("change",{bubbles:true}));
   const box=$("#quick [name=restyle]"); if(box&&use.as==="file"){box.checked=!!use.tick; if(use.tick) box.closest("details").open=true;}
-  $("#quick [name=topic]").focus();
+  $("#app form :is([name=topic],[name=to])").focus();
 }
 const kindOf=f=>isSound(f)?"sound":/^(video|image)\//.exec(f.type)?.[1]||"";
 let offered=[];                          // the user's own files and what they can be used for, in the dialog that asks

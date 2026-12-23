@@ -382,7 +382,7 @@ def transfer(d, place=None):
         if tries: time.sleep(min(30,2**tries))
     if d["sha"] and h.hexdigest()!=d["sha"]: part.unlink(); raise Problem("The file arrived damaged and was deleted. Try again.")
     if place: place(part,d); part.unlink(); return True
-    try: keys=[] if d["file"].endswith((".onnx",".gguf")) else header(part)[0]  # these only come from MODEL_SETS
+    try: keys=[] if d["file"].endswith((".onnx",".gguf",".ckpt",".bin")) else header(part)[0]  # these only come from MODEL_SETS
     except ValueError: part.unlink(); raise Problem("This is not a valid safetensors file. It was deleted.")
     folder=d["folder"] or folder_of(keys); to=MODELS/folder/d["file"]; to.parent.mkdir(exist_ok=True)
     if to.exists(): to=to.with_name(f"{to.stem}-{d['id'][:6]}{to.suffix}")  # another model with the same file name

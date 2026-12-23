@@ -60,12 +60,13 @@ Feature design docs live beside this file in `docs/`.
 - Lower music while somebody speaks in an uploaded video (#55)
 - Exact position, pose, gaze and action of the people in a scene, at its beginning and its end (#76)
 - An API for n8n, Make, scripts and other apps, also from other computers with a key — see [api.md](api.md) (#77)
+- Dubbing: a video in another language, in the voices of its people, with the sounds behind the voices kept; every line can be corrected (#78).
+  Not yet: lips that follow the new words
 
 ## Prioritized backlog
 The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
 
 **P1 — a studio for everything (next)**
-- #78 Translate a video into another language, with the sounds behind the voices kept
 - #80 Graphics: cut-outs, posters and social pictures, a brand kit (logos and lettering as SVG are done)
 - #79 3D objects from a picture or words
 - #81 Pages that follow the job

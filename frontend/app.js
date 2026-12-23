@@ -1,5 +1,5 @@
 "use strict";
-// Slate Studio UI. Pages: #/ (the way in) and #/work (home.js), #/make/<room>/<result> (film and ad here, the others in quick.js),
+// Slate Studio UI. Pages: #/ (the way in) and #/work (home.js), #/make/<room>/<result> (film and ad here, dubbing in dub.js, the others in quick.js),
 // #/film/<id> (workspace; its settings are in panels.js, its choosers in craft.js, the writer in writer.js), #/library (library.js), #/models (models.js), #/setup (setup.js). The server holds the film; this file shows it, saves edits as you type and never keeps anything that a reload would lose.
 const $=s=>document.querySelector(s), app=$("#app");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
@@ -330,7 +330,7 @@ function paintEngines(){
 
 // ================= events =================
 const together=(...parts)=>parts.reduce((all,p)=>{for(const k in p){if(k in all) throw new Error(`Two buttons are called ${k}`); all[k]=p[k];} return all;},{});
-const acts=together(craftActs,panelActs,homeActs,quickActs,logoActs,libraryActs,trimActs,writerActs,presetActs,pictureActs,exportActs,stageActs,{
+const acts=together(craftActs,panelActs,homeActs,quickActs,logoActs,dubActs,libraryActs,trimActs,writerActs,presetActs,pictureActs,exportActs,stageActs,{
   example:b=>{DRAFT.synopsis=b.textContent.trim(); paintBrief(); $("#synopsis").focus();}, blank:()=>newFilm(true),
   pick:b=>pick(b.dataset.id), film:()=>render("film"), stills:()=>render("stills"),
   rest:()=>render("rest",sel), repair:()=>{const s=F.scenes.find(s=>s.broken); if(s){pick(s.id); render("rest",s.id);}},
@@ -347,7 +347,7 @@ const acts=together(craftActs,panelActs,homeActs,quickActs,logoActs,libraryActs,
   fmt:b=>{const v=b.dataset.v; if(page==="films"){DRAFT.settings.fmt=v; paintBrief();} else{F.settings.fmt=v; dirty(); paintFields();} $(`.shapes [data-k="${v}"]`).focus();},
   words:b=>{side="sound"; pick(b.dataset.id);}, hears:b=>{side="sound"; pick(b.dataset.id); $("#fields [data-f=sound]")?.focus();},
   remove:async b=>{const {id,title}=b.dataset; if(!await ask("Delete for good?",`“${title}” and all its files will be deleted from your disk.`,"Delete")) return;
-    try{const r=await api("/item/"+id,undefined,"DELETE"); if(!r.ok) toast("Some files are open in another program and could not be deleted.");}catch(e){oops(e);} page==="films"?paintShelf():page==="quick"?paintLibrary():paintWork();},
+    try{const r=await api("/item/"+id,undefined,"DELETE"); if(!r.ok) toast("Some files are open in another program and could not be deleted.");}catch(e){oops(e);} page==="films"?paintShelf():page==="quick"?paintLibrary():page==="dubs"?paintDubs():paintWork();},
   settings,
   shut:()=>$("#dialog").close(),
   engines:async b=>{b.disabled=true; try{H=await api("/engines/"+b.dataset.v,{});}catch(e){oops(e);} health();},
@@ -362,10 +362,11 @@ const blankScene=f=>({...words(WORDS),seconds:5,continues:false,...f,id:newId(),
 function move(id,by){change(()=>{const i=F.scenes.findIndex(s=>s.id===id); F.scenes.splice(i+by,0,...F.scenes.splice(i,1));});}
 
 document.addEventListener("click",e=>{const b=e.target.closest("[data-act]"); if(b&&!b.disabled) acts[b.dataset.act](b);});
-document.addEventListener("submit",e=>{if(e.target.method==="dialog") return; e.preventDefault(); ({brief:()=>newFilm(false),quick:quickGo,find:()=>find(),keys:saveKeys,places:savePlaces,entry:saveEntry})[e.target.id](e.target);});
+document.addEventListener("submit",e=>{if(e.target.method==="dialog") return; e.preventDefault(); ({brief:()=>newFilm(false),quick:quickGo,dubform:dubGo,find:()=>find(),keys:saveKeys,places:savePlaces,entry:saveEntry})[e.target.id](e.target);});
 document.addEventListener("input",e=>{
   if(e.target.dataset.trim) return trimmed(+e.target.dataset.trim,+e.target.value);
   const el=e.target, d=el.dataset, v=el.type==="checkbox"?el.checked:el.type==="number"||el.type==="range"||el.type==="radio"||d.d==="fps"?+el.value:el.value;
+  if(d.dub) return dubTyped(el);
   if(d.f||d.c) document.querySelectorAll(`[data-with="${d.f||d.c}"]`).forEach(b=>b.disabled=!String(v).trim());  // buttons that need these words
   if(el.type==="range") el.previousElementSibling.textContent=v+d.unit;
   if(d.d){if(d.d in DRAFT) DRAFT[d.d]=v; else DRAFT.settings[d.d]=v;}
@@ -382,6 +383,7 @@ document.addEventListener("input",e=>{
 });
 document.addEventListener("change",e=>{ // a number outside its limits goes to the nearest limit
   const el=e.target; if(el.closest(".dropzone")) return showFile(el);
+  if(el.dataset.dub) return dubLeft(el);
   if(el.type!=="number"||el.checkValidity()&&(el.value||el.dataset.auto)) return;
   el.value=el.value?Math.max(+el.min,Math.min(+el.max,Math.round(+el.value))):el.defaultValue; if(!el.checkValidity()) el.value=el.defaultValue;
   el.dispatchEvent(new Event("input",{bubbles:true}));
@@ -448,12 +450,13 @@ window.addEventListener("beforeunload",e=>{if(pending||saving){settle().catch(()
 
 async function route(){
   if(page==="film"&&(pending||saving)) try{await settle();}catch(e){oops(e); if(pending){location.hash="#/film/"+F.fid; return;}}  // stay: leaving would lose the edit
+  if(page==="dub"&&dubOpen()) try{await dubSave();}catch(e){oops(e); location.hash="#/make/dub/"+dub.id; return;}
   if(page==="quick") LEFT[Q.kind]=typedIn();
   clearTimeout(pollTimer); document.body.classList.remove("infilm"); $("#slot").innerHTML=""; paintMenu();
   if(!O){page=""; app.innerHTML=`<p class="page dust">Starting…</p>`; return;}  // health() calls again when Slate answers
   const h=location.hash, m=h.match(/^#\/film\/([0-9a-f]{12})$/), [,make,id]=h.match(/^#\/make\/(\w+)(?:\/([0-9a-f]{12}))?$/)||[], room=ROOMS.find(r=>r.id===make);
   if(h==="#/quick") return location.replace("#/make/video");  // its old address
-  if(m) await filmPage(m[1]); else if(room) room.mode?filmsPage(room.mode):roomPage(room,id); else if(h==="#/work") workPage(); else if(h==="#/library") libraryPage(); else if(h==="#/models") modelsPage(); else if(h==="#/setup") setupPage(); else homePage();
+  if(m) await filmPage(m[1]); else if(room) room.page?await room.page(id):room.mode?filmsPage(room.mode):roomPage(room,id); else if(h==="#/work") workPage(); else if(h==="#/library") libraryPage(); else if(h==="#/models") modelsPage(); else if(h==="#/setup") setupPage(); else homePage();
   banner();
 }
 window.addEventListener("hashchange",()=>{$("#dialog").close(); route();});  // Back leaves the page, so its dialog goes too

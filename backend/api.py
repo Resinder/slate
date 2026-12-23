@@ -1,9 +1,9 @@
 """Slate Studio — the public API under /api/v1, for n8n, Make, scripts and other apps (docs/api.md), and the gate that
 decides who gets in. The work is done by the functions of server.py; `srv` is that module."""
-import asyncio, ipaddress, json, os, re, socket, threading, time, urllib.request, uuid
+import asyncio, ipaddress, json, os, re, shutil, socket, threading, time, urllib.request, uuid
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
-import film, library, setup
+import dub, film, library, setup
 import models as M
 import pipeline as P
 from config import *
@@ -108,6 +108,16 @@ class Film(BaseModel):
     style:str=""; settings:dict=Field({},description="See defaults in /options.")
     callback:str=""
 
+class Dub(BaseModel):
+    """A video in another spoken language, in the voices of its people. What is behind the voices stays."""
+    model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
+    kind:Literal["dub"]
+    start:str=Field(min_length=1,description="Id of the uploaded video.")
+    to:str=Field(min_length=1,description="The new language, as langs in /options names it: en, tr, ...")
+    sure:Literal[True]=Field(description="true: you may use the voices of the people in the video.")
+    lang:str=Field("",description="What is spoken in the video, when Slate should not find out."); people:int=Field(0,ge=0,le=20,description="How many people speak, when Slate should not find out.")
+    title:str=Field("",max_length=120); callback:str=""
+
 def choose(**values):
     """Refuse a word that is not in the vocabulary: the pages only offer what there is, so server.py goes on without it."""
     known={"fmt":FORMATS,"upscale":("None",*film.LARGE),"look":LOOKS,"shot":SHOTS,"angle":ANGLES,"lens":LENSES,"light":LIGHTS,"motion":MOTION_EN,"lang":LANG_NAMES,"lyrics_lang":LANG_NAMES,"font":srv.titles.LETTERING,"mark":srv.logo.MARKS}
@@ -163,6 +173,12 @@ def make_film(c):
             if ctx:=film.load(fid): ctx["error"]=msg; film.save(ctx)
     return srv.start_job(fid,work,failed,kind="film",what="film")["job_id"]
 
+def make_dub(c):
+    """Listen, translate and speak in one go. The page (#/make/dub) opens the same video, to correct a line and mix it again."""
+    srv.dub_words(to=c.to,lang=c.lang); f=upload(c.start); d=srv.new_dub(f,f"{c.title or 'Video'}.mp4",c.to,c.lang,c.people,shutil.copy); did=d["id"]
+    def work(j): dub.analyse(j,did); return dub.make(j,did)
+    return srv.dub_job(did,work,kind="dub")["job_id"]
+
 # ================= JOBS =================
 def made(jid):
     """The finished file of a quick creation, or None."""
@@ -206,11 +222,11 @@ def files_get(name:str):
     return FileResponse(f,filename=f.name)
 
 @router.post("/jobs",status_code=202)
-def jobs_add(request:Request, job:Annotated[Clip|Logo|Film,Body(discriminator="kind")]):
+def jobs_add(request:Request, job:Annotated[Clip|Logo|Film|Dub,Body(discriminator="kind")]):
     """Make something. The answer comes at once; ask for the job with ?wait=60, or give a callback, to hear when it is ready."""
     far=is_far(request.scope); base=base_of(request)
     if job.callback: may_call(job.callback,far)
-    jid={"film":make_film,"logo":make_logo}.get(job.kind,make_clip)(job)
+    jid={"film":make_film,"logo":make_logo,"dub":make_dub}.get(job.kind,make_clip)(job)
     if job.callback: threading.Thread(target=call_back,args=(job.callback,jid,base,far),daemon=True).start()
     return {"id":jid,"status":"queued","url":f"{base}{ROOT}/jobs/{jid}"}
 

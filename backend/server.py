@@ -4,7 +4,7 @@ import base64, sys, os, json, re, shutil, subprocess, uuid, threading, time, tra
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I/embedded python: script dir not on sys.path
 from pathlib import Path
 from urllib.parse import quote
-import api, draw, engines, export, film, library, logo, planner, presets, reviewer, setup, stage, titles, writer
+import api, draw, dub, engines, export, film, library, logo, planner, presets, reviewer, setup, stage, titles, writer
 import models as M
 import pipeline as P
 from config import *
@@ -290,6 +290,68 @@ def delete_item(id:str):
         try: f.unlink()
         except OSError: left+=1  # open in a player
     return {"ok":not left,"left":left}
+
+# ================= DUBBING =================
+def get_dub(did):
+    d=dub.load(did) if re.fullmatch("[0-9a-f]{12}",did) else None
+    if not d: raise HTTPException(404,"This video does not exist any more.")
+    return d
+def dub_words(**langs):
+    """Refuse a language that is not in the list, and to work without what dubbing needs."""
+    for l in langs.values():
+        if l and l not in LANG_NAMES: raise HTTPException(400,f"There is no language “{l}” here.")
+    if not (M.has("dub") and engines.comfy_python()): raise HTTPException(400,"Slate Studio cannot listen to a video yet. Download Dubbing on the Models page; ComfyUI is needed as well.")
+    if not M.has("speech"): raise HTTPException(400,"Dubbing needs VoxCPM2 to speak. You can download it on the Models page.")
+def new_dub(raw, name, to, lang, people, move=os.replace):
+    """raw: the video, which goes with the dub (move) or stays where it is (a copy)."""
+    try: ok=P.probe(raw)==("video",True)
+    except RuntimeError: ok=False
+    if not ok: raise HTTPException(400,"Choose a video with sound: MP4, MOV, MKV or WEBM.")
+    did=uuid.uuid4().hex[:12]; end=Path(name or "").suffix.lower(); src=OUTDIR/f"{did}_source{end if end in ('.mp4','.mov','.mkv','.webm','.avi','.m4v') else '.mp4'}"
+    move(raw,src)
+    try: P.ff_dur(src)
+    except ValueError: whole=src.with_name(f"{did}_whole"); P.ff("-i",src,"-map","0:v:0","-map","0:a:0","-c","copy","-f","matroska",whole); os.replace(whole,src)  # a browser's recording does not say how long it is
+    d=dub.create(did,src,name,to,lang,people); dub.save(d); return d
+def dub_job(did, work, **extra):
+    dub.change(did,lambda d: d.update(error=None))
+    return start_job(did,work,lambda msg: dub.change(did,lambda d: d.update(error=msg)),**extra)
+
+@app.get("/dubs")
+def dubs(): return {"items":[{**{k:v[k] for k in ("id","title","to","src","file","ready","step","error")},"lines":len(v["lines"]),"at":dub.manifest(d["id"]).stat().st_mtime} for d in dub.all_dubs() for v in (dub.view(d,running(d["id"])),)]}
+@app.post("/dub")
+def dub_create(file:UploadFile=File(...), to:str=Form(...), lang:str=Form(""), people:int=Form(0,ge=0,le=20), sure:bool=Form(False)):
+    """Listen to a video and translate it. sure: the user says that they may use the voices."""
+    if not sure: raise HTTPException(400,"Confirm first that you may use the voices in this video.")
+    if not to: raise HTTPException(400,"Choose the new language.")
+    dub_words(to=to,lang=lang); raw=receive(file,"dub")
+    try: d=new_dub(raw,file.filename,to,lang,people)
+    finally: raw.unlink(missing_ok=True)
+    dub_job(d["id"],lambda j: dub.analyse(j,d["id"])); return dub.view(d,running(d["id"]))
+@app.get("/dub/{did}")
+def dub_get(did:str): j=running(did); return dub.view(get_dub(did),j)
+@app.post("/dub/{did}")
+def dub_edit(did:str, lines:list[dict]=Body([]), names:dict=Body({})):
+    with dub.lock:
+        if running(did): raise HTTPException(409,"Slate Studio is working on this video. Stop it first, or wait until it is done.")
+        d=get_dub(did)
+        try: dub.edit(d,lines,names)
+        except (KeyError,TypeError): raise HTTPException(400,"bad edit")
+        except ValueError as e: raise HTTPException(400,str(e))
+        dub.save(d)
+    return dub.view(d)
+@app.post("/dub/{did}/make")
+def dub_make(did:str, what:str=Body("all"), line:str=Body(""), to:str=Body(""), lang:str=Body(""), people:int=Body(0,ge=0,le=20)):
+    """what: all (say what is missing, then the video), say (one line again), translate (one line, or all of them, also into another language: to),
+    listen (from the beginning; lang and people when Slate got them wrong)."""
+    with dub.lock:
+        if running(did): raise HTTPException(409,"Slate Studio is already working on this video.")
+        d=get_dub(did); dub_words(to=to,lang=lang); one=next((l for l in d["lines"] if l["id"]==line),None)
+        if what not in ("all","say","translate","listen"): raise HTTPException(400,"unknown work")
+        if line and not one or what=="say" and not (one and one["said"]): raise HTTPException(400,"There is no line to say yet.")
+        if what=="all" and not any(l["said"] for l in d["lines"]): raise HTTPException(400,"No line has a translation yet.")
+        if to and not one and what in ("translate","listen"): dub.change(did,lambda x: x.update(to=to))
+        if what=="listen": dub.change(did,lambda x: x.update(lang=lang,people=people))
+        dub_job(did,(lambda j: dub.analyse(j,did)) if what=="listen" else lambda j: dub.make(j,did,what,line)); return dub.view(get_dub(did),running(did))
 
 # ================= FILMS =================
 def get_film(fid):
@@ -587,7 +649,7 @@ def options():
 
 @app.get("/models")
 def models():
-    return {"image_models":draw.usable(),"loras":P.loras(),"voices":library.voices(),"can":{k:M.has(k) for k in ("references","faces","lips","speech","music","effects","detail")}}
+    return {"image_models":draw.usable(),"loras":P.loras(),"voices":library.voices(),"can":{k:M.has(k) for k in ("references","faces","lips","speech","music","effects","detail","dub")}}
 
 def more_parts(path):
     """Download the text encoders and the VAE that a picture model (its path in MODELS) still needs."""

@@ -1,6 +1,6 @@
 # Slate Studio — API
 
-Other tools (n8n, Make, scripts, your own apps) can order films, videos, pictures, logos, music and speech from Slate Studio. The address is
+Other tools (n8n, Make, scripts, your own apps) can order films, videos, pictures, logos, music, speech and dubbed videos from Slate Studio. The address is
 `http://127.0.0.1:7860/api/v1`. JSON goes in, JSON comes out. On the computer that Slate Studio runs on, no key is needed.
 
 All calls with all their fields: `http://127.0.0.1:7860/api/v1/docs` (opens only on this computer, and loads its viewer from the internet),
@@ -23,7 +23,7 @@ curl http://127.0.0.1:7860/api/v1/jobs -H "Content-Type: application/json" -d "{
 ```json
 {"id": "3f9c1a7be204", "status": "queued", "url": "http://127.0.0.1:7860/api/v1/jobs/3f9c1a7be204"}
 ```
-`kind` is `image`, `video`, `music`, `voice`, [`logo`](#a-logo) or [`film`](#a-film-in-one-call). For `voice` the prompt is what is said. More fields for the first four:
+`kind` is `image`, `video`, `music`, `voice`, [`logo`](#a-logo), [`film`](#a-film-in-one-call) or [`dub`](#a-video-in-another-language). For `voice` the prompt is what is said. More fields for the first four:
 
 - `fmt` (or `"fmt": "Custom"` with `cw` and `ch`), `fps`, `seconds` (video 1 to 60, music 5 to 240)
 - `look`, `shot`, `angle`, `lens`, `light`, `motion` (in `/options`: `looks`, `shots`, `angles`, `lenses`, `lights`, `cameras`), `imgmodel`, `lora`
@@ -67,6 +67,17 @@ Slate Studio writes the storyboard, draws, animates, speaks, composes and mixes.
 what `/options` lists under `defaults`; what you leave out has that value. The id of the job is the id of the film: it is among your films
 like any other, at `http://127.0.0.1:7860/#/film/<id>`, where every scene can still be changed. When a film fails half way, open it there
 and go on.
+
+## A video in another language
+Upload the video ([below](#your-own-files)), then:
+```json
+{"kind": "dub", "start": "b81e5c0f7a36", "to": "tr", "sure": true}
+```
+Slate Studio writes down what is said and by whom, translates it, and says it in the voices of the same people. The sounds behind the voices
+stay. `to` is one of the `langs` in `/options`. `"sure": true` says that you may use the voices of the people in the video; without it the job
+is refused. When Slate Studio hears the wrong language or number of speakers, say them: `"lang": "en"`, `"people": 2`. `title` names the result.
+
+The id of the job is the id of the dub: at `http://127.0.0.1:7860/#/make/dub/<id>` every line can be corrected and the video made again.
 
 ## Your own files
 ```
