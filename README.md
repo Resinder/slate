@@ -21,7 +21,7 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
 - **Film and ad** — a synopsis or brief becomes a storyboard you can edit, then one narrated film with music. Tell the
   writer what should be different ("make it night", "funnier") and it changes one scene, adds one, or changes the script. Every
   scene is checked against its description, and weak ones are redone. Regenerate one scene, keep every take, undo,
-  and continue after a restart.
+  and continue after a restart. Save a film's settings as a preset and start the next one from it.
 - **Text** — captions in several styles and languages (also as an SRT file), an opening title, your logo and an end card.
 - **Models** — find picture models and style add-ons from Civitai and Hugging Face, see what each one is for and whether it
   fits your graphics card, and download them in the app.
@@ -68,9 +68,9 @@ enter the folder at the bottom of the setup page.
 
 ```
 backend/    Python: server.py (API), film.py (film projects), pipeline.py (media
-            engine), draw.py (pictures), engines.py (starts ComfyUI and the speech engine), planner.py, writer.py (changes a storyboard), reviewer.py (QC), models.py (Models page), setup.py (setup page), library.py, titles.py
+            engine), draw.py (pictures), engines.py (starts ComfyUI and the speech engine), planner.py, writer.py (changes a storyboard), reviewer.py (QC), models.py (Models page), setup.py (setup page), library.py, presets.py, titles.py
             (captions, title, logo, end card), config.py, tests
-frontend/   index.html, app.js, panels.js, craft.js, quick.js, library.js, writer.js, models.js, setup.js, icons.js, app.css, examples/ (no build step)
+frontend/   index.html, app.js, panels.js, craft.js, quick.js, library.js, writer.js, presets.js, models.js, setup.js, icons.js, app.css, examples/ (no build step)
 docs/       design docs & roadmap
 ```
 

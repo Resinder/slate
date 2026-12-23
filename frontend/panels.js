@@ -78,14 +78,15 @@ function textPanel(){
       +slide(`data-s="card_sec"`,"Seconds",st.card_sec,1,10,1," s")+tint("Background","card_color"):"");
 }
 const filmPanels={
-  look:()=>{const st=F.settings, cur=Object.keys(O.looks).find(k=>O.looks[k]===F.style)||""; return choice("look",cur).replace("Automatic",F.style?"Your own words":"Choose a look")
+  look:()=>{const st=F.settings; return choice("look",lookOf(F.style)).replace("Automatic",F.style?"Your own words":"Choose a look")
     +field("The look in words, used in every scene",`<textarea data-g="style" placeholder="Medium, light, colours. English works best.">${esc(F.style)}</textarea>`)
     +`<span class="lab">Format</span>${shapes(st.fmt,true)}<div class="field"></div>`
     +(st.fmt==="Custom"?`<div class="pair">${field("Width",`<input type="number" data-s="cw" min="256" max="1920" step="16" value="${st.cw}">`)}${field("Height",`<input type="number" data-s="ch" min="256" max="1920" step="16" value="${st.ch}">`)}</div>`:"")
     +(F.scenes.some(s=>s.takes.length)?`<p class="note small">Another format or look means rendering the scenes again. Your takes are kept if you switch back.</p>`:"")
     +field("Picture model",`<select data-s="imgmodel">${models(st.imgmodel)}</select>`)
     +`<div class="pair">${field("Style add-on (LoRA)",`<select data-s="lora">${loras(st.lora||"")}</select>`)}${st.lora?field("Its strength",`<select data-s="lora_weight">${STRENGTH.map(([v,n])=>opt(v,n,st.lora_weight??.8)).join("")}</select>`):`<p class="dust small hint">Gives every picture a style. <a href="#/models">Find add-ons</a></p>`}</div>`
-    +(st.lora&&F.scenes.some(s=>s.image)?`<p class="note small">Used for pictures drawn from now on.</p>`:"")+`<h3>Your own material</h3><button type="button" class="mine" data-act="upload" data-use="picture">${icon("upload")}Add pictures or videos as scenes</button>`;},
+    +(st.lora&&F.scenes.some(s=>s.image)?`<p class="note small">Used for pictures drawn from now on.</p>`:"")+`<h3>Preset</h3><p class="dust small">Keep these settings under a name for your other films.</p><div class="tools"><button type="button" data-act="savepreset">${icon("plus")}Save as preset</button><button type="button" data-act="presets">${icon("copy")}Use a preset</button></div>`
+    +`<h3>Your own material</h3><button type="button" class="mine" data-act="upload" data-use="picture">${icon("upload")}Add pictures or videos as scenes</button>`;},
   cast:castPanel,
   voice:()=>{const st=F.settings, saved=M.voices.find(v=>v.id===st.voice)?.name, name=st.voice?saved||"Saved voice":F.narrator||""; return check(`data-s="narrate"`,st.narrate,"Spoken words","The narrator, and characters who speak. A scene gets longer when its words need it.")
     +(!st.narrate?"":field("Language",`<select data-s="lang">${langs(st.lang)}</select>`)
@@ -143,7 +144,7 @@ const panelActs={
   kindof:b=>change(()=>F.cast.find(c=>c.id===member).kind=b.dataset.v),
   dismiss:b=>{const c=someone(b); change(()=>{F.cast.splice(F.cast.indexOf(c),1); F.scenes.forEach(s=>{s.cast=s.cast.filter(i=>i!==c.id); if(s.speaker===c.id) s.speaker="";});}); toast(`${nameless(c)} is out of the film.`,"undo","Undo");},
   portrait:b=>render("cast",b.dataset.id), unown:b=>change(()=>{const c=someone(b); c.own=false; c.unown=true;}),
-  unvoice:b=>change(()=>{const c=someone(b); if(c){c.voice=""; c.sample=null; c.unsaid=true;} else{F.settings.voice=""; F.narrator=false;}}),
+  unvoice:b=>change(()=>{const c=someone(b); if(c){c.voice=""; c.sample=null; c.unsaid=true;} else{F.settings.voice=""; F.narrator=false; F.narrator_file=null;}}),
   retouch:async b=>{const id=b.dataset.id||sel, text=await askText("What should change?","Everything else stays as it is. For example: make it night, or: give her a red scarf.","Change it"); if(text) render("retouch",id,text);},
   inscene:b=>change(()=>{const s=scene(), id=b.dataset.id; if(s.cast.includes(id)){s.cast=s.cast.filter(i=>i!==id); if(s.speaker===id) s.speaker="";} else s.cast.push(id);}),
   manner:b=>change(()=>{const s=scene(), v=b.dataset.v; s.how=s.how===v?"":v;}),

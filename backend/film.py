@@ -120,16 +120,18 @@ def outdate(s, picture=True):
     s["stale"]=s["stale"] or bool(s["takes"]) and not own_take(s)
     if picture and not s["own"]: s["image"]=None
     s.pop("before",None)
-def taken_back(s, was):
-    """Remembers what a scene had before its words changed, and gives it back when they return (undo): the take fits again. Anything else that happened to the scene ends that."""
-    words=lambda x: [x[k] for k in DRAWN+MOVED]; had=lambda x,*more: {k:x[k] for k in ("stale","image","end",*more)}; now=lambda x: had(x,"take","own")
-    b=was.get("before"); b=b if b and b["now"]==now(was) else {"words":words(was),"had":had(was)}
-    if b["words"]==words(s): s.update(b["had"])
+def told(ctx, s): return [ctx["style"],frame_size(ctx),*(s[k] for k in DRAWN+MOVED)]
+def taken_back(s, was, words, new):
+    """Remembers what a scene had before its words, the look or the format changed, and gives it back when they return (undo): the take fits again. Anything else that happened to the scene ends that."""
+    had=lambda x,*more: {k:x[k] for k in ("stale","image","end",*more)}; now=lambda x: had(x,"take","own")
+    if words==new or s["take"]!=was["take"] or s["own"]!=was["own"]: return
+    b=was.get("before"); b=b if b and b["now"]==now(was) else {"words":words,"had":had(was)}
+    if b["words"]==new: s.update(b["had"]); s.pop("before",None)
     else: s["before"]={**b,"now":now(s)}
 
 def edit(ctx, e):
     """Apply an edit from the UI. Scenes and cast come as full lists, matched by id: that covers edit, add, remove and reorder."""
-    st=ctx["settings"]; style=ctx["style"]; size=frame_size(ctx)
+    st=ctx["settings"]; style=ctx["style"]; size=frame_size(ctx); before={s["id"]:(dict(s),told(ctx,s)) for s in ctx.get("removed",[])+ctx["scenes"]}
     for k in ("title","style","synopsis"):
         if k in e: ctx[k]=str(e[k]).strip()[:4000]
     for k,v in (e.get("settings") or {}).items():
@@ -157,8 +159,10 @@ def edit(ctx, e):
         ctx["cast"]=cast; ctx["removed_cast"]=list(old.values())
     known={c["id"] for c in ctx["cast"]}
     st["remix"]=max(0.0,min(0.9,st.get("remix",0.0))); st["lora_weight"]=max(0.1,min(1.5,st.get("lora_weight",0.8)))
-    for k in ("song","narrator","logo"):
+    for k in ("song","logo"):
         if e.get(k) is False: ctx.pop(k,None)
+    if e.get("narrator") is False: narrate(ctx,None)
+    elif (n:=next((n for n in ctx.get("narrators",[]) if n["wav"]==e.get("narrator")),None)): narrate(ctx,n)
     st["qc_threshold"]=max(0,min(100,st["qc_threshold"])); st["qc_retries"]=max(1,min(QC_MAX_RETRIES,st["qc_retries"]))
     if "scenes" in e:
         old={s["id"]:s for s in ctx.get("removed",[])+ctx["scenes"]}; used=set(); scenes=[]
@@ -170,7 +174,6 @@ def edit(ctx, e):
             if any(was[k]!=s[k] for k in MOVED): outdate(s,picture=False)
             if x.get("end_own") is False and s["end_own"]: s.update(end_own=False,end=None); outdate(s,picture=False)
             if was["ending"]!=s["ending"] and not s["end_own"]: s["end"]=None
-            if any(was[k]!=s[k] for k in DRAWN+MOVED): taken_back(s,was)
             t=x.get("take")
             if t!=s["take"] and isinstance(t,int) and 0<=t<len(s["takes"]):
                 s["take"]=t; s["stale"]=False
@@ -187,8 +190,13 @@ def edit(ctx, e):
         here=[c for c in s["cast"] if c in known]
         if style!=ctx["style"] or here!=s["cast"] or fresh&set(here): s["cast"]=here; outdate(s)
         if s["speaker"] not in known: s["speaker"]=""
-        if size!=frame_size(ctx) and not s["own"]: s["image"]=None; s.pop("before",None)
+        if size!=frame_size(ctx) and not s["own"]: s["image"]=None
+        if s["id"] in before and not fresh&set(here): taken_back(s,*before[s["id"]],told(ctx,s))
     return ctx
+
+def narrate(ctx, voice):
+    """The narrator speaks like this sample, or with None like nobody in particular. Earlier ones are remembered, so undo finds them."""
+    ctx["narrators"]=list({n["wav"]:n for n in (*ctx.get("narrators",[]),ctx.get("narrator"),voice) if n}.values()); ctx["narrator"]=voice
 
 # ---------------- what is current, what is missing ----------------
 def frame_size(ctx): st=ctx["settings"]; return list(P.resolve_fmt(st["fmt"],st["cw"],st["ch"]))
@@ -309,7 +317,7 @@ def view(ctx, job=None):
     states=[s["state"] for s in scenes]; f=ctx.get("file"); f=f if f and (OUTDIR/f).is_file() else None
     status=("running" if job else "done" if f and set(states)<={"ok"} and ctx.get("built")==signature(ctx)
             else "changed" if f else "partial" if set(states)-{"new"} else "draft")
-    return {**{k:ctx.get(k) for k in ("fid","title","synopsis","mode","cta","style","settings","error")},**{k:(ctx.get(k) or {}).get("name") for k in ("song","narrator")},"logo":ctx.get("logo"),"subtitles":bool(f and ctx.get("said")),"file":f,"status":status,
+    return {**{k:ctx.get(k) for k in ("fid","title","synopsis","mode","cta","style","settings","error")},**{k:(ctx.get(k) or {}).get("name") for k in ("song","narrator")},"narrator_file":(ctx.get("narrator") or {}).get("wav"),"logo":ctx.get("logo"),"subtitles":bool(f and ctx.get("said")),"file":f,"status":status,
             "cast":ctx["cast"],"tunes":[{"wav":t["wav"],"sec":t["sec"],"used":t["wav"]==(ctx.get("score") or {}).get("wav")} for t in ctx["tunes"]],"references":with_klein(ctx),
             "size":frame_size(ctx),"estimate":round(estimate(ctx)),"scenes":scenes,
             "job":job and {"what":job.get("what"),"step":job["step"],"scene":job.get("scene"),"eta":left(ctx,job)}}
@@ -355,7 +363,7 @@ def fit(ctx, t, src, sec=0):
 def attach(ctx, use, sid, new):
     """Put a prepared upload in the film. A picture or video without a scene goes to the first empty scene, or a new one."""
     if use=="music": ctx["song"]=new; ctx["settings"]["music"]=True; return
-    if use=="voice" and not sid: ctx["narrator"]=new; ctx["settings"]["voice"]=""; return
+    if use=="voice" and not sid: narrate(ctx,new); ctx["settings"]["voice"]=""; return
     if use=="logo":
         ctx["logo"]=new
         if not ctx["settings"]["card"]: ctx["settings"]["logo_at"]=ctx["settings"]["logo_at"] or "top right"  # it should be seen somewhere

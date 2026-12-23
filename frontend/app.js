@@ -104,7 +104,7 @@ const field=(label,ctl)=>{const id="f"+(++uid);return `<div class="field"><label
 const check=(attrs,on,label,hint="")=>`<label class="check"><input type="checkbox" ${attrs}${on?" checked":""}><span>${label}${hint?`<small>${hint}</small>`:""}</span></label>`;
 
 // ================= films page =================
-const DRAFT={mode:"film",synopsis:"",cta:"",scenes:4,look:"",settings:{lang:""}};
+const DRAFT={mode:"film",synopsis:"",cta:"",scenes:4,preset:"",style:"",settings:{lang:""}};
 const EXAMPLES={film:["A small robot in an abandoned city finds a flower and protects it through the winter.","A lighthouse keeper discovers that the light is keeping something asleep.","Two rival street musicians have to share one umbrella."],
   ad:["EcoBrew, a reusable cup that keeps coffee hot for six hours. For commuters.","A neighbourhood bakery that opens at 5 a.m. Warm, honest, a little funny.","Trail shoes made from recycled fishing nets."]};
 let writing=false;
@@ -115,11 +115,11 @@ async function filmsPage(){
 const pill=(name,pic,ctl)=>`<label class="pill" title="${name}">${icon(pic)}${ctl.replace(/^<(\w+)/,`<$1 aria-label="${name}"`)}</label>`;
 function paintBrief(){
   const s={...O.defaults,...DRAFT.settings}, ad=DRAFT.mode==="ad", box=$("#brief"), off=writing?" disabled":""; if(!box) return;
-  box.innerHTML=`<div class="seg" role="group" aria-label="Kind"><button type="button" data-act="mode" data-v="film" aria-pressed="${!ad}">Film</button><button type="button" data-act="mode" data-v="ad" aria-pressed="${ad}">Ad</button></div>
+  box.innerHTML=`<div class="kind"><div class="seg" role="group" aria-label="Kind"><button type="button" data-act="mode" data-v="film" aria-pressed="${!ad}">Film</button><button type="button" data-act="mode" data-v="ad" aria-pressed="${ad}">Ad</button></div><button type="button" class="quiet" data-act="presets">${icon("copy")}<span>${DRAFT.preset?"Preset: "+esc(presets.find(p=>p.id===DRAFT.preset)?.name):"Use a preset"}</span></button></div>
     <h1>${ad?"What are you advertising?":"What is your film about?"}</h1>
     <div class="composer"><textarea id="synopsis" aria-label="${ad?"Product or brief":"Synopsis"}" data-d="synopsis" placeholder="${ad?"The product, who it is for, and the feeling it should leave.":"A few sentences are enough. Slate writes the scenes, and you change what you like before anything is rendered."}">${esc(DRAFT.synopsis)}</textarea>
       ${ad?`<input type="text" aria-label="Call to action" data-d="cta" placeholder="Call to action, for example: Order yours today" value="${esc(DRAFT.cta)}">`:""}
-      <div class="setup">${choice("look",DRAFT.look)}${shapes(s.fmt)}</div>
+      <div class="setup">${choice("look",lookOf(DRAFT.style)).replace("Automatic",DRAFT.style?"From your preset":"Automatic")}${shapes(s.fmt)}</div>
       <div class="bar">${pill("Scenes","scenes",`<input type="number" min="1" max="${O.max_scenes}" value="${DRAFT.scenes}" data-d="scenes">`)}${pill("Language","globe",`<select data-d="lang">${opt("","As you write",s.lang)}${langs(s.lang)}</select>`)}${pill("Voice","voice",`<select data-d="voice">${voices(s.voice)}</select>`)}${pill("Pictures per second","motion",`<select data-d="fps">${O.fps.map(f=>opt(f.fps,f.fps+" fps",s.fps)).join("")}</select>`)}<label class="pill toggle" title="The writer gives lines to the people in the film"><input type="checkbox" data-d="dialogue"${s.dialogue?" checked":""}>${icon("lips")}People talk</label>
         <span class="gap"></span><button type="button" class="quiet" data-act="blank"${off}>Start blank</button><button class="primary"${off}>${icon("spark")}${writing?"Writing the storyboard…":"Write storyboard"}</button></div></div>
     ${writing?`<p class="examples dust small">The writer loads first, so this can take a minute.</p>`:DRAFT.synopsis?"":`<div class="examples">${EXAMPLES[DRAFT.mode].map(e=>`<button type="button" data-act="example">${icon("spark")}<span>${esc(e)}</span></button>`).join("")}</div>`}`;
@@ -127,7 +127,7 @@ function paintBrief(){
 async function newFilm(blank){
   if(writing) return; if(!blank&&!DRAFT.synopsis.trim()){$("#synopsis").focus();return toast("Describe your film first.");}
   writing=true; paintBrief();
-  try{const v=await api("/film",{...DRAFT,scenes:+DRAFT.scenes||4,blank}); if(DRAFT.look) await api("/film/"+v.fid,{style:O.looks[DRAFT.look]}).catch(oops); DRAFT.synopsis=DRAFT.cta=""; writing=false;
+  try{const v=await api("/film",{...DRAFT,scenes:+DRAFT.scenes||4,blank}); DRAFT.synopsis=DRAFT.cta=""; writing=false;
     if(page==="films") location.hash="#/film/"+v.fid; else toast(`The storyboard for “${v.title}” is ready.`);}
   catch(e){writing=false; oops(e); if(page==="films") paintBrief();}
 }
@@ -265,9 +265,11 @@ function flush(){
     cast:f.cast.map(c=>({id:c.id,kind:c.kind,name:c.name,look:c.look,voice:c.voice,speed:c.speed,own:c.unown?false:undefined,sample:c.unsaid?false:undefined})),
     scenes:f.scenes.map(s=>({...words(s),id:s.id,seconds:+s.seconds||5,continues:s.continues,take:s.take,keep:s.keep,own:s.drop?false:undefined,end_own:s.unend?false:undefined,recording:s.recording===false?false:undefined,mute:s.mute}))};
   for(const k of ["song","narrator","logo"]) if(f[k]===false) sent[k]=false;
+  if(f.again) sent.narrator=f.again;  // undone
   delete f.tune; f.cast.forEach(c=>{delete c.unown; delete c.unsaid;}); f.scenes.forEach(s=>{delete s.keep; delete s.drop; delete s.unend;});
   return saving=api("/film/"+f.fid,sent).then(v=>{
-    for(const k of ["file","status","size","estimate","error","job","song","narrator","logo","subtitles","tunes","references"]) f[k]=v[k];
+    if(f.again===sent.narrator) delete f.again;
+    for(const k of ["file","status","size","estimate","error","job","song","narrator","narrator_file","logo","subtitles","tunes","references"]) f[k]=v[k];
     v.cast.forEach(n=>{const c=f.cast.find(x=>x.id===n.id); if(c) for(const k of ["image","own","sample"]) c[k]=n[k];});
     v.scenes.forEach((n,i)=>{const s=f.scenes.find(x=>x.id===n.id); if(!s) return;
       if(s.take===sent.scenes[i].take) s.take=n.take;
@@ -277,9 +279,10 @@ function flush(){
 }
 // ---- undo: a removed scene stays on the server with its takes, so sending an older list brings it back ----
 let past=[];
-const snap=()=>{past.push(JSON.stringify({scenes:F.scenes,settings:F.settings,cast:F.cast,style:F.style})); past=past.slice(-40);};
+const snap=()=>{past.push(JSON.stringify({scenes:F.scenes,settings:F.settings,cast:F.cast,style:F.style,narrator:F.narrator,narrator_file:F.narrator_file})); past=past.slice(-40);};
 function undo(){
-  if(busy()||!past.length) return; Object.assign(F,JSON.parse(past.pop()));
+  if(busy()||!past.length) return; const spoke=F.narrator_file; delete F.again; Object.assign(F,JSON.parse(past.pop()));
+  if(spoke!==F.narrator_file){if(F.narrator_file) F.again=F.narrator_file; else F.narrator=false;}
   if(!scene()) sel=null; rewritten.clear(); $("#toast").hidden=true; paint(); paintFields(); dirty();
 }
 function change(fn){snap(); fn(); paint(); paintFields(); dirty();}
@@ -325,7 +328,7 @@ function paintEngines(){
 
 // ================= events =================
 const together=(...parts)=>parts.reduce((all,p)=>{for(const k in p){if(k in all) throw new Error(`Two buttons are called ${k}`); all[k]=p[k];} return all;},{});
-const acts=together(craftActs,panelActs,quickActs,libraryActs,writerActs,{
+const acts=together(craftActs,panelActs,quickActs,libraryActs,writerActs,presetActs,{
   mode:b=>{DRAFT.mode=b.dataset.v; DRAFT.scenes=DRAFT.mode==="ad"?3:4; paintBrief();}, example:b=>{DRAFT.synopsis=b.textContent.trim(); paintBrief(); $("#synopsis").focus();}, blank:()=>newFilm(true),
   pick:b=>pick(b.dataset.id), film:()=>render("film"), stills:()=>render("stills"),
   rest:()=>render("rest",sel), repair:()=>{const s=F.scenes.find(s=>s.broken); if(s){pick(s.id); render("rest",s.id);}},

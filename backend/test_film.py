@@ -107,7 +107,9 @@ def test_film():
     s=v["scenes"]; s[2]["keep"]=True; v=edit(v,scenes=s); assert states(v)[2]=="ok", v
     # words that come back (undo) bring the take and its picture back, but not when something else changed too
     old=v["scenes"]; new=[*old[:2],{**old[2],"visual":"a bush","motion":"orbit"}]; w=edit(v,scenes=new); assert states(w)[2]=="stale"; w=edit(w,scenes=[*new[:2],{**new[2],"visual":"a bee"}]); w=edit(w,scenes=old); assert states(w)==["ok"]*3 and w["scenes"]==old, w
-    edit(v,scenes=new); edit(v,style="oil"); w=edit(v,scenes=old,style="ink"); assert states(w)[2]=="stale" and not w["scenes"][2]["image"], w
+    edit(v,scenes=new); edit(v,style="oil",settings={"cw":96}); w=edit(v,scenes=old,style="ink",settings={"cw":64}); assert states(w)==["ok"]*3 and w["scenes"]==old, w
+    cast=[{"id":"aaaaaa","name":"Bo","look":"a dog"}]; edit(v,cast=cast); hers=[*old[:2],{**old[2],"cast":["aaaaaa"]}]; edit(v,scenes=hers); edit(v,style="oil"); edit(v,cast=[{**cast[0],"look":"a cat"}]); w=edit(v,style="ink"); assert states(w)[2]=="stale", w
+    w=edit(v,scenes=old,cast=[])
     v=edit(v,scenes=[{**s,"keep":True} for s in old])
     # narration longer than the clip: the clip is made longer
     s=v["scenes"]; s[2]["narration"]="x"*60; v=run(edit(v,scenes=s)); assert v["scenes"][2]["takes"][-1]["sec"]>=4.4, v

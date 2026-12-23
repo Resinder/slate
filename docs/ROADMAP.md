@@ -48,6 +48,7 @@ Feature design docs live beside this file in `docs/`.
 - Voices that may be used in ads: VoxCPM2 in a small engine Slate downloads and runs itself, VoiceStudio is not needed any more (#42, first part; #60)
 - Voices in your own words and your own language, three to choose from, and how each line is said: whispering, afraid, tired but relieved
 - Ask the writer to change a scene, add one or go through the whole script (#45)
+- Presets: the look, format, voice, music style, text and quality settings of a film, for new films or the open one (#32)
 
 ## Prioritized backlog
 The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
@@ -58,7 +59,6 @@ The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
 
 **P2 — creative control**
 - #30 Trim a scene (transitions and volume are done)
-- #32 Saved styles and presets
 - #53 Restyle an uploaded video with AI
 - #54 Write a storyboard from uploaded pictures and videos
 - #55 Lower the music under speech in an uploaded video

@@ -3,7 +3,7 @@ Film projects in film.py, media engine in pipeline.py, planning in planner.py, v
 import sys, os, json, re, shutil, subprocess, uuid, threading, time, traceback, urllib.error, webbrowser
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I/embedded python: script dir not on sys.path
 from pathlib import Path
-import draw, engines, film, library, planner, reviewer, setup, titles, writer
+import draw, engines, film, library, planner, presets, reviewer, setup, titles, writer
 import models as M
 import pipeline as P
 from config import *
@@ -207,9 +207,10 @@ def idle(fid):
 def films(): return {"items":[film.card(c, running(c["fid"])) for c in film.all_films() if c]}
 
 @app.post("/film")
-def film_create(synopsis:str=Body(""), mode:str=Body("film"), cta:str=Body(""), scenes:int=Body(4), settings:dict=Body({}), blank:bool=Body(False)):
-    """Start a film project: the AI writes the storyboard from the synopsis, or it starts with one empty scene."""
-    lang=settings.get("lang")
+def film_create(synopsis:str=Body(""), mode:str=Body("film"), cta:str=Body(""), scenes:int=Body(4), settings:dict=Body({}), style:str=Body(""), blank:bool=Body(False)):
+    """Start a film project: the AI writes the storyboard from the synopsis, or it starts with one empty scene. style: the look, when the user chose one."""
+    lang=settings.get("lang"); voice=str(settings.get("voice") or ""); ours=voice.startswith("lib:")
+    if ours: from_library(library.get,voice[4:])  # before the writer works for minutes
     if blank: plan={"scenes":[{}]}
     else:
         if not synopsis.strip(): raise HTTPException(400,"Describe the film first.")
@@ -217,7 +218,8 @@ def film_create(synopsis:str=Body(""), mode:str=Body("film"), cta:str=Body(""), 
         talk=settings.get("dialogue") is True; plan=planner.plan_ad(synopsis,n,ln,cta,talk) if mode=="ad" else planner.plan_film(synopsis,n,ln,talk)
         if not plan: raise HTTPException(502,"The writer (Ollama) did not answer with a storyboard. Check that Ollama is running, or start with a blank storyboard.")
     if lang not in LANG_NAMES: lang=plan.get("lang") or "en"
-    settings={"lyrics_lang":lang,**settings,"lang":lang}; voice=str(settings.get("voice") or ""); ours=voice.startswith("lib:")
+    settings={"lyrics_lang":lang,**settings,"lang":lang}
+    if style.strip(): plan["style"]=style.strip()[:4000]
     try: ctx=film.create(synopsis.strip(), mode, cta, {**settings,"voice":""} if ours else settings, plan)
     except (ValueError,TypeError) as e: raise HTTPException(400,f"bad settings: {e}")
     if ours: from_library(library.to_film,ctx,voice[4:],voice=True)
@@ -374,6 +376,20 @@ def film_bring(fid:str, entry:str=Body(...), member:str=Body(""), voice:bool=Bod
     with film.lock:
         idle(fid); ctx=get_film(fid); from_library(library.to_film,ctx,entry,member,voice); film.save(ctx)
     return show(ctx)
+
+@app.get("/presets")
+def presets_all(): return {"items":from_library(presets.entries)}
+
+@app.post("/presets")
+def presets_put(id:str=Body(""), fid:str=Body(""), name:str=Body("")):
+    """Rename a preset (id), or make one from a film (fid)."""
+    if id: from_library(presets.rename,id,name)
+    else:
+        with film.lock: ctx=get_film(fid); from_library(presets.from_film,ctx,name); film.save(ctx)
+    return presets_all()
+
+@app.delete("/presets/{id}")
+def presets_delete(id:str): from_library(presets.delete,id); return {"ok":True}
 
 @app.post("/describe")
 def describe(file:str=Body(...), kind:str=Body("person")):

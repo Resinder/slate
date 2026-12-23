@@ -81,6 +81,7 @@ nav a{padding:7px 13px;text-decoration:none;color:var(--dust);border-radius:9px;
 main:has(.page){overflow:clip auto;z-index:0;position:relative}
 .hero{max-width:1040px;margin:3vh auto 0;display:flex;flex-direction:column;align-items:center;animation:rise .45s both}
 @keyframes rise{from{opacity:0;transform:translateY(12px)}}
+.kind{display:flex;flex-wrap:wrap;justify-content:center;gap:10px} .kind>button{max-width:260px} .kind span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hero h1{font-size:clamp(32px,5vw,56px);line-height:1.05;font-stretch:78%;margin:20px 0 26px;text-align:center}
 .composer{width:100%;background:color-mix(in srgb,var(--s1) 88%,transparent);border:1px solid var(--line2);border-radius:20px;padding:8px;box-shadow:0 24px 80px #0009;transition:border-color .2s}
 .composer:focus-within{border-color:color-mix(in srgb,var(--yellow) 60%,transparent)}
@@ -179,7 +180,7 @@ input[type=color]{width:100%;height:42px;padding:5px;cursor:pointer;background:v
 .rail button{flex-direction:column;gap:5px;padding:9px 0 7px;min-height:58px;font-size:12.5px;border-color:transparent;background:none;color:var(--dust)} .rail button:hover:enabled{background:var(--s2);border-color:transparent;color:var(--chalk)}
 .rail button[aria-pressed=true]{background:var(--s2);color:var(--chalk)} .rail button[aria-pressed=true] .i{color:var(--yellow)}
 .lead{margin-bottom:16px} #fields>h3:first-child{border-top:0;margin-top:0;padding-top:0} .chips+.dust{margin:0 0 12px}
-.tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px} .tools button{flex:1 1 auto;min-height:36px;padding:5px 10px;font-size:13px} .full{width:100%;margin-bottom:16px}
+.tile>.tools{margin:10px 0 0} .tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px} .tools button{flex:1 1 auto;min-height:36px;padding:5px 10px;font-size:13px} .full{width:100%;margin-bottom:16px}
 
 /* choosing by example */
 .choice{display:flex;align-items:center;justify-content:flex-start;gap:11px;width:100%;min-height:56px;padding:5px 10px 5px 5px;margin-bottom:16px;text-align:left;white-space:normal;line-height:1.25}
