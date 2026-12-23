@@ -1,0 +1,233 @@
+# Help
+
+One text for the guides on the pages and for “Ask Slate”; `backend/help.py` reads it. A heading starts a part, and the comment under it
+holds its id and address. A numbered line is a step of the guide on that page; the comment at its end says which element it points at.
+
+## Home
+<!-- home #/ -->
+The first page. Every kind of thing Slate Studio makes has a room of its own, and this page leads to all of them.
+
+1. **Choose what to make.** Each door opens a room: a film, an ad, your own clips on a timeline, a video, a picture, a logo, a poster, music, a voice, or a video in another language. <!-- #doors -->
+2. **Or begin with a file.** Pick a picture, a video or a sound, and Slate Studio offers what can be made of it. You can also drop the file on this page. <!-- [data-act=start] -->
+3. **Go on where you stopped.** Your latest work appears here. Everything else is under Your work. <!-- #latest -->
+
+## Film
+<!-- film #/make/film -->
+An idea becomes a storyboard: scenes with pictures, words and sounds that you can change. Nothing is rendered until you press the render button.
+
+1. **Say what it is about.** A few sentences are enough, in any language. The writer turns them into scenes. <!-- #synopsis -->
+2. **Choose look and shape.** A look gives all scenes the same style. The shape decides where the film fits, for example 9:16 for phones. <!-- .setup -->
+3. **Set scenes and language.** Say how many scenes there are, which language is spoken, and whether the people in the film talk. <!-- .bar -->
+4. **Bring your own pictures.** Start from up to 8 pictures or videos, and every file becomes one scene. A preset brings the settings of an earlier film. <!-- .kind -->
+5. **Write the storyboard.** The writer loads first, so this can take a minute. “Start blank” gives you an empty storyboard without the writer. <!-- .bar .primary -->
+
+## Ad
+<!-- ad #/make/ad -->
+A short spot for a product. It works like a film, with a call to action and an end card.
+
+1. **Describe the product.** What it is, who it is for, and the feeling it should leave. <!-- #synopsis -->
+2. **Say what people should do.** The call to action, for example “Order yours today”. <!-- [data-d=cta] -->
+3. **Show the product.** Start from your own pictures or videos, and every file becomes one scene. <!-- [data-act=addpics] -->
+4. **Write the storyboard.** You can change every scene before anything is rendered. Your logo and the end card are among the settings of the film, under Text. <!-- .bar .primary -->
+
+Some models may not be used for ads or other paid work, or only below a yearly revenue. The Models page says which.
+
+## Edit
+<!-- edit #/make/edit -->
+Your own videos, photos and music on a timeline. No model is needed.
+
+1. **Drop your files here.** Videos, photos and music. They come in order on a timeline and the project opens. <!-- [data-act=startedit] -->
+2. **Or start empty.** You can add files later, and things you made in the other rooms too. <!-- [data-act=blank] -->
+
+## The open film
+<!-- storyboard #/make/film -->
+The storyboard and the timeline of a film or an ad. What you change is saved by itself, and undo takes it back (Ctrl+Z).
+
+1. **Watch and read.** Switch between the film and its storyboard. <!-- #vtabs -->
+2. **Choose a scene.** Click it on the timeline. Drag it to move it, pull its edges to trim it. <!-- #strip -->
+3. **Change it.** With a scene chosen, its picture, movement, sound and text are here. Without one, these are the settings of the whole film: look, cast, voice, music, text, finish and story. <!-- #side -->
+4. **Look first, then render.** “Preview pictures” draws only the first picture of every scene, which is quick. “Render film” makes the whole film. When it is finished, “Export” is here. <!-- #acts -->
+
+A changed scene is marked “Edited”, and “Update film” renders only what changed. You can stop at any time: what is finished is kept, and “Continue” goes on from there.
+
+Every render of a scene is kept as a take, and you choose which one is in the film. The writer can change one scene, add a scene, or go through the whole script: say what should be different, for example “make it night”.
+
+The cast holds people, places and things that come back. Slate Studio draws each one once and builds the scenes from that picture, so they stay the same. This needs the model FLUX.2 klein.
+
+## The open project
+<!-- timeline #/make/edit -->
+The timeline of the Edit room.
+
+1. **Arrange your clips.** Drag to move, pull the edges to trim. Slide a clip a little over the one beside it, and the two blend. <!-- #time -->
+2. **Cut at the play head.** Split, duplicate, delete, and put words on a clip. The keys are shown when you rest on a button; “?” lists all of them. <!-- #tools -->
+3. **Set each clip.** With a clip chosen: speed, loudness, text, and how it fits the frame. Without one: format, music, voice, captions and title. <!-- #side -->
+4. **Finish the film.** This makes one video file. After that you can export it. <!-- #acts -->
+
+Drop more files on the timeline at any time. A photo stands still, or the camera glides over it. A finished clip can also be changed with AI if the model Bernini-R is installed.
+
+## Video
+<!-- video #/make/video -->
+One clip from words, from a picture that starts to move, or from a video of your own.
+
+1. **Say what you want to see.** Who does what, and where. <!-- [name=topic] -->
+2. **Direct the camera.** Shot, angle, lens, light and movement, each chosen from an example. You can leave all of them open. <!-- .choices4 -->
+3. **Start from your own file.** A picture is brought to life. A video stays as it is and gets a voice, music or effects. <!-- .dropzone -->
+4. **Make it.** You can order several versions at once. The result appears on this page. <!-- .send -->
+
+“Change my video” keeps the movement and the camera and changes the look, the light or who is in it (model Bernini-R). A person's lips follow the words when you start from a picture with a clear face and write what is said (model LTX-2).
+
+## Picture
+<!-- picture #/make/picture -->
+Draw a picture, or change one you have.
+
+1. **Say what you want to see.** Or say what should be different when you bring a picture of your own. <!-- [name=topic] -->
+2. **Add your pictures.** Up to 4. Name them in your words: “the woman from image 1 holds the bottle from image 2”. <!-- .dropzone -->
+3. **Make it.** Order up to 4 versions and keep the best one. <!-- .send -->
+
+For a picture without a background, switch on the transparent background. With a picture of your own and no words, only its background is taken away. The result is a PNG.
+
+## Logo
+<!-- logo #/make/logo -->
+A mark and a name that stay sharp at any size.
+
+1. **Write the name.** A second line is possible. <!-- [name=name] -->
+2. **Describe the mark.** Say what it should show, or leave it empty for a logo of letters only. You can also bring a sketch. <!-- [name=topic] -->
+3. **Make it, then change it.** Words, lettering, layout and colours change at once, without waiting. <!-- .send -->
+
+The download is a zip with SVG and PNG, in colour, white and black. A film can take the logo. Slate Studio does not check trademarks: look for similar logos before you use one.
+
+## Poster
+<!-- poster #/make/poster -->
+Posters and pictures for social media: words, picture and layout as one design in six sizes.
+
+1. **Say what it is for.** The writer finds the words and the picture. Or write the words yourself. <!-- [name=topic] -->
+2. **Make it.** The same design comes in all six sizes, from a square post to A4. <!-- .send -->
+3. **Change what you like.** Words, colours, lettering, layout and the place of the picture: you see every size at once. <!-- #edit -->
+
+Downloads are a PNG for each size, a PDF for printing, or everything as a zip.
+
+## Music
+<!-- music #/make/music -->
+A song or a background for a film, from 5 to 240 seconds.
+
+1. **Say what it should sound like.** A style, instruments, a mood. <!-- [name=topic] -->
+2. **Set the length.** Tempo, key and time are optional. <!-- [name=musicseconds] -->
+3. **Add lyrics if someone should sing.** Leave them empty for music without singing. <!-- [name=lyrics] -->
+4. **Make it.** Order several versions and compare them. <!-- .send -->
+
+## Voice
+<!-- voice #/make/voice -->
+A text, spoken in a voice you describe or keep in your library.
+
+1. **Write what should be said.** <!-- [name=topic] -->
+2. **Choose who says it.** Take a voice from your library, or describe one: “a tired old sailor, hoarse”. <!-- [name=voice] -->
+3. **Say how.** Whispering, excited, afraid: a few words are enough. <!-- [name=how] -->
+4. **Make it.** Listen, and make another version if it is not right yet. <!-- .send -->
+
+To copy a voice from a recording, add it to the Library first. Use only voices you have permission for.
+
+## Dubbing
+<!-- dub #/make/dub -->
+A video in another language, in the voices of the people who speak in it.
+
+1. **Choose the video.** It needs speech that can be understood. Music and sounds behind the voices stay. <!-- #dubform .dropzone -->
+2. **Choose the new language.** <!-- [name=to] -->
+3. **Confirm the voices.** Dub only voices you may use. <!-- [name=sure] -->
+4. **Listen and translate.** Slate Studio writes down who says what and translates it. Then you can correct every line. <!-- #dubform .submit -->
+
+Singing counts as a voice and is lost under the new lines. The lips do not follow the new language. Dubbing needs the model sets Dubbing and VoxCPM2 from the Models page.
+
+## An open dub
+<!-- lines #/make/dub -->
+The lines of one video, with their translation.
+
+1. **Read the lines.** Correct the translation where it is wrong. An empty translation keeps the original voice. <!-- #dublines -->
+2. **Make the video.** Only then the new voices are put into it. You can correct lines afterwards and make it again. <!-- #dubnow -->
+
+## Your work
+<!-- work #/work -->
+Everything you made, newest first.
+
+1. **Find something.** Search in the titles. <!-- #seek -->
+2. **Show one kind.** Films, videos, pictures, music and so on. Click something to open it. <!-- #all -->
+
+Deleting here removes the files from your disk. They cannot be brought back.
+
+## Library
+<!-- library #/library -->
+People, places, things and voices that you want to use again, in any film.
+
+1. **Add someone or something.** A photo and a description; for a voice, a recording. Up to 29 seconds can be recorded here. <!-- [data-act=entry] -->
+2. **Use it again.** Open an entry to change it. In a film, choose “Add from the library” under Cast. <!-- #kept -->
+
+A photo of a person works best with one large, clear face. For a recorded voice you confirm that you have permission. Films get a copy, so a change here does not change films you already made.
+
+## Models
+<!-- models #/models -->
+Models are the files that draw, film, speak and compose. They stay on your disk and work without the internet.
+
+1. **Get what suits your computer.** This button downloads the models that fit your graphics card. <!-- #rig -->
+2. **See what is there.** Installed shows the models you have. Find more searches Civitai and Hugging Face for picture models and styles. <!-- .tabs -->
+3. **Files that need an account.** Civitai gives most files only to people with a free account. Make a key there and paste it here once: everything that waits for it starts. <!-- #unlock -->
+
+Each model says whether it fits your graphics card. “Not for ads” means that its licence does not allow ads or other paid work. A download goes on after a restart. When a download fails because it needs an account, this page shows how to get the free key and where to paste it.
+
+## Setup
+<!-- setup #/setup -->
+What Slate Studio needs to work: the picture engine (ComfyUI), models, and the writer (Ollama).
+
+1. **Go from top to bottom.** Each line says whether it is ready. Slate Studio downloads what is missing. Only Ollama you install yourself, from ollama.com; then Slate Studio gets its model. <!-- #sheet -->
+2. **Use another disk.** If the programs or models are somewhere else, or should go there, enter the folder here. <!-- #where -->
+3. **Connect other tools.** n8n, Make or your own scripts can order videos and films. Other computers have no access until you allow it. <!-- #connect -->
+
+The models that every film needs take about 80 GB, all of them about 150 GB.
+
+## How long it takes, and waiting
+<!-- waiting #/work -->
+The graphics card does one job at a time. You can order several things: they wait and run one after another. You can leave the page meanwhile, and orders stay when you reload it. Slate Studio itself must keep running.
+
+A film takes much longer than a picture. A shorter film, a smaller format and fewer pictures per second make it faster. The open film shows how long the rest takes. Enlarging the film to 1080p or 4K comes at the end.
+
+## The engines and their lights
+<!-- engines -->
+The lights Picture, Voice and Writer show the three engines. Click them to see their state, to stop them when another program needs the memory of the graphics card, or to update ComfyUI. A stopped engine starts again with the next job that needs it.
+
+Picture is ComfyUI, which makes pictures, videos, music and effects. Voice speaks. Writer is Ollama: it writes storyboards, checks pictures and answers questions here. When the writer is not running, start Ollama. Without it you can still start with a blank storyboard, but pictures are not checked.
+
+## When something goes wrong
+<!-- trouble #/setup -->
+“The writer (Ollama) is not running”: start Ollama, or install it from ollama.com. Then this message goes away by itself.
+
+“Slate Studio has stopped”: start it again with `start-slate.bat` or its shortcut. The page connects again and saves what you typed. The window that opens with it belongs to Slate Studio: closing it ends the program.
+
+“This computer was almost out of memory”: close other programs, or choose a smaller format or shorter scenes, and render again. What is finished is kept.
+
+A note such as “needs FLUX.2 klein” means that a model is missing. Get it on the Models page.
+
+A weak scene: change its description and render it again, or choose an earlier take. Slate Studio checks every scene by itself and redoes weak ones; under Finish you can change that.
+
+## Text, captions, title and end card
+<!-- text #/make/film -->
+Open a film, choose no scene, and open Text among the settings. There are captions in several styles and languages, an opening title, your logo and an end card. The captions can also be downloaded as a subtitle file (SRT). Words on one scene are set in the scene itself, under Text.
+
+## Voices and moving lips in a film
+<!-- lips #/make/film -->
+A scene is spoken by the narrator or by someone from the cast. Under Voice you choose the narrator and the language, under Cast the voice of every person, and in the scene, under Sound, the words and how they are said. In a film with dialogue the writer sets this from the story: who is ill, eats, runs or cries sounds like it, and a narrator stays steady. Click a word to change it. You can also use your own recording. With ZONOS3-Mini from the Models page, the narrator and every line without such a word sound clearer. If a voice sample in another language sounds slow or unclear, choose a word for how the line is said: then the other voice model speaks it.
+
+The lips of a person follow the words when the model LTX-2 is installed. The person must be large enough in the picture. The camera stands almost still in such a scene.
+
+## Music and sound effects in a film
+<!-- score #/make/film -->
+Under Music, Slate Studio composes music that fits the scenes, or you upload your own. Sound effects come from what is heard in each scene: open the scene and choose Sound. How loud voices, music and effects are is set under Finish.
+
+## Exporting and downloading
+<!-- export #/work -->
+Open a finished film and press Export. You can download the film as it is, make a version for TikTok, Reels, Shorts, Instagram, a square or YouTube, or get a zip for DaVinci Resolve and Premiere Pro with clips, sound tracks and subtitles. A film with changes must be updated first.
+
+Everything else has a download button under its result, and it is also under Your work.
+
+## Privacy, licences and costs
+<!-- private #/models -->
+Slate Studio works on your computer. Your films, pictures, voices and questions are not sent to a server, unless you set up a writer that runs somewhere else. The internet is used to download models and programs, and to search for models.
+
+Slate Studio is free (MIT licence). The models have licences of their own. LTX-2 (moving lips) is free below 10 million US dollars of yearly revenue, and Stable Audio 3 (sound effects) below 1 million. The Models page shows the licence of each model.

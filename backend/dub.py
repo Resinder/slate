@@ -202,7 +202,7 @@ def sample(d, s, voices):
 def say(d, l):
     """Say a line in its speaker's voice."""
     s=next(s for s in d["speakers"] if s["id"]==l["who"])
-    out=P.g_voice(l["said"],like=OUTDIR/s["sample"]); f=OUTDIR/f"{d['id']}_{uuid.uuid4().hex[:6]}_line.wav"
+    out=P.g_voice(l["said"],like=OUTDIR/s["sample"],lang=d["to"],acted_only=True); f=OUTDIR/f"{d['id']}_{uuid.uuid4().hex[:6]}_line.wav"
     try: x=decoded(out,1)[:,0]
     finally: out.unlink(missing_ok=True)
     loud=np.nonzero(abs(x)>.01)[0]

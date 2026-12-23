@@ -1,12 +1,12 @@
 """Self-check for faces.py with made-up faces: no models, no GPU. Run: python test_faces.py"""
-import sys, os, tempfile
+import sys, os
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import numpy as np
+import numpy as np, scratch
 import faces, pipeline as P
 try: import cv2
 except ImportError: print("skipped: OpenCV is not installed"); sys.exit()
-TMP=Path(tempfile.mkdtemp()); faces.TMP=TMP
+TMP=scratch.folder(); faces.TMP=TMP
 
 # a "face" is a square of one colour on grey: its colour is what makes it recognisable
 ADA,TOM=(200,40,40),(40,40,200)

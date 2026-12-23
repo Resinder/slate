@@ -1,9 +1,9 @@
 """Self-check for the public API and for who gets in, with the fake engines of test_film.py. Run: python test_api.py"""
-import sys, os, asyncio, http.server, inspect, json, re, tempfile, threading, time, urllib.parse, urllib.request
+import sys, os, asyncio, http.server, inspect, json, re, threading, time, urllib.parse, urllib.request
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import config
-config.DATA=Path(tempfile.mkdtemp())/"data"; config.SETTINGS.clear()  # before the imports below copy it
+import config, scratch
+config.DATA=scratch.folder()/"data"; config.SETTINGS.clear()  # before the imports below copy it
 from test_film import *
 import api as A
 A.PAUSES=(.1,.1); HEARD=[]; V="/api/v1"; SMALL={"fmt":"Custom","cw":64,"ch":64}

@@ -25,6 +25,7 @@ function fillForm(v){
     if(el.type==="checkbox") el.checked=!!v[el.name]; else if(el.tagName!=="SELECT"||[...el.options].some(o=>o.value===x)) el.value=x;
     if(el.type==="range") el.previousElementSibling.textContent=x+el.dataset.unit;
   }
+  formManners(form);
   form.querySelectorAll("details").forEach(d=>{d.open=[...d.querySelectorAll("[name]")].some(el=>el.type!=="file"&&(el.type==="checkbox"?el.checked:el.value)!==usual(el));});
 }
 function refreshForm(){ // the models are known now, and some choices need one
@@ -42,7 +43,7 @@ const songFields=d=>`<div class="pair">${field("Tempo (BPM)",`<input type="numbe
 const speechFields=d=>`${can("speech")?"":needs("Speech","VoxCPM2")}${field("Voice from your library",`<select name="voice">${voices("")}</select>`)}
   <div class="pair">${["gender","age","pitch","style"].map(k=>field({gender:"Voice",age:"Age",pitch:"Tone",style:"Manner"}[k],`<select name="v_${k}">${opt("",k==="style"?"Normal":"Any","")}${O.voice_design[k].map(w=>opt(w,plain(w),"")).join("")}</select>`)).join("")}</div>
   ${field("Or describe the voice in your own words",`<input type="text" name="v_own" maxlength="200" placeholder="a tired old sailor, hoarse, close to the microphone">`)}
-  ${field("How it is said",`<input type="text" name="how" maxlength="120" placeholder="Normally. For example: whispering, afraid">`)}
+  ${field("How it is said",`<input type="text" name="how" maxlength="120" placeholder="Normally. Or in your own words: tired but relieved">`)}<div class="manners"></div>
   ${field("Accent, for English",`<select name="v_accent">${opt("","Any","")}${O.voice_design.accent.map(w=>opt(w,plain(w),"")).join("")}</select>`)}
   <div class="pair">${field("Sound of the recording",`<select name="effect">${opt("","Clean","")}${O.voice_effects.map(e=>opt(e,cap(e),"")).join("")}</select>`)}${slide(`name="speed"`,"Pace",1,.5,1.5,.05,"×")}</div>`;
 function paintQuick(){
@@ -63,10 +64,10 @@ function paintQuick(){
       image:()=>crafts(["look","shot","angle","light","lens"])
         +(can("references")?`<div class="field"><span class="lab">Put these in the picture (optional, up to 4)</span>${drop("refs","People, products, places: drop them here or click",ACCEPT.image," multiple")}</div><p class="note small">Say in your words who is who: “the woman from image 1 holds the bottle from image 2”.</p>`:needs("Putting your own people and products in a picture","FLUX.2 klein"))
         +`<div class="field"><span class="lab">Or redraw a picture (optional)</span>${drop("file","A picture: drop it here or click",ACCEPT.image)}</div>`+change
-        +(can("cutout")?check(`name="cutout"`,false,"Transparent background","Only the subject stays, for a sticker, a shop page or a layout. With a picture above and no words, that picture is kept and just its background goes."):needs("A transparent background","Cut-out"))
+        +(can("cutout")?check(`name="cutout"`,false,"Transparent background","Only the subject stays, for a sticker, a shop page or a layout. With a picture above and no words, that picture is kept and just its background goes."):needs("A transparent background","the Cut-out model"))
         +field("Size",`<select name="size">${opt("1024x1024","Square 1024²","")}${opt("1280x720","Wide 1280×720","")}${opt("720x1280","Tall 720×1280","")}</select>`)+pictures,
       logo:()=>`<div class="pair">${field("Kind of mark",`<select name="mark">${O.marks.map(m=>opt(m,m,"Symbol")).join("")}</select>`)}${field("Colours",`<select name="colours">${[1,2,3,4].map(n=>opt(n,n===1?"One":n,2)).join("")}</select>`)}</div>`
-        +field("Which colours, in words",`<input type="text" name="hues" maxlength="100" placeholder="Automatic. For example: deep green and cream">`)
+        +field("Which colours, in words",`<input type="text" name="hues" maxlength="100" placeholder="For example: green and cream">`)
         +`<div class="field"><span class="lab">Start from your own (optional)</span>${drop("file","A sketch or a logo you have: drop it here or click",ACCEPT.image)}</div>`
         +`<div class="ifown">`+field("What to do with it",`<select name="keep">${can("references")?opt("false","Draw it again as a clean mark",""):""}${opt("true","Keep it as it is, as sharp shapes","")}</select>`)+(can("references")?"":needs("Drawing your sketch again","FLUX.2 klein"))+`</div>`
         +`<p class="note small">You choose lettering, layout and exact colours when you see it.</p>`,

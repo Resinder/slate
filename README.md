@@ -42,11 +42,13 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
   zip for DaVinci Resolve and Premiere Pro with the clips, the sound tracks, the subtitles and a timeline.
 - **Models** — get what suits your graphics card with one button. Find picture models and style add-ons from Civitai and Hugging Face, see what each one is for and whether it
   fits your graphics card, and download them in the app.
+- **Help on every page** — a short guide shows what is where the first time you open a page, and the "?" brings it back. Ask a question
+  there in your language: the local writer answers from Slate Studio's own help and links to the page.
 - **Your own files** — upload pictures, videos, music, a recorded narration or a voice sample. Pictures are animated,
   videos become scenes, music can be reworked by AI, and the narrator can speak with the sampled voice.
 - **Sound effects** — made from words: what is heard in each scene, written by the writer or by you, and tried before you render (Stable Audio 3).
-- **Voices** — describe a voice in your own words or copy one from a recording, say how each line is spoken, and give every
-  character their own (VoxCPM2).
+- **Voices** — describe a voice in your own words or copy one from a recording, and give every character their own. Voices follow
+  the story: who is ill, eats, runs or cries sounds like it, and the narrator stays steady. Every line can be set by hand (VoxCPM2, ZONOS3-Mini).
 - **Dubbing** — a video in another language. Slate Studio writes down who says what, translates it, and says it in the voices of the same
   people; the music and sounds behind the voices stay. Every line can be corrected and said again. Only with voices you may use.
 - **API** — n8n, Make, scripts and other apps can order all of this, up to a whole film in one call: [docs/api.md](docs/api.md).
@@ -59,7 +61,7 @@ Browser UI (frontend/)
         │
    server.py  (FastAPI, :7860)  ── orchestrates everything
         ├── ComfyUI (:17860) ────────── Z-Image, FLUX.2 klein, Wan 2.2, LTX-2, ACE-Step, Stable Audio 3
-        ├── llama.cpp (:17861) ──────── speech (VoxCPM2), only while somebody speaks
+        ├── llama.cpp (:17861, :17862)  speech (VoxCPM2 acts, ZONOS3-Mini tells), only while somebody speaks
         ├── whisper.cpp, sherpa-onnx ── what is said in a video and by whom, only while a video is dubbed
         └── Ollama (:11434) ─────────── storyboards and picture checks
 ```
@@ -79,7 +81,7 @@ At the first start Slate Studio opens its **setup page**. It shows what is missi
 | | What for | Who installs it |
 |---|---|---|
 | [ComfyUI](https://github.com/Comfy-Org/ComfyUI) and the models | pictures, video, music, effects | Slate Studio |
-| [llama.cpp](https://github.com/ggml-org/llama.cpp) and its model | speech | Slate Studio |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) and its models | speech | Slate Studio |
 | [whisper.cpp](https://github.com/ggml-org/whisper.cpp), [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and their models | dubbing, only if you want it | Slate Studio, on the Models page |
 | [Ollama](https://ollama.com/download) | storyboards and picture checks | you; Slate Studio gets its model |
 
@@ -90,10 +92,10 @@ enter the folder at the bottom of the setup page.
 
 ```
 backend/    Python: server.py (API), film.py (film projects), stage.py (positions and poses), logo.py (logos), poster.py (posters), pipeline.py (media
-            engine), draw.py (pictures), engines.py (starts ComfyUI and the speech engine), planner.py, writer.py (changes a storyboard), dub.py and split.py (dubbing), reviewer.py (QC), models.py (Models page), setup.py (setup page), api.py (public API), library.py, presets.py, titles.py
+            engine), draw.py (pictures), engines.py (starts ComfyUI and the speech engine), planner.py, writer.py (changes a storyboard), dub.py and split.py (dubbing), reviewer.py (QC), models.py (Models page), setup.py (setup page), help.py (help), api.py (public API), library.py, presets.py, titles.py
             (captions, title, logo, end card), grade.py (matching colours), export.py (platforms, video editors), config.py, tests
-frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, quick.js, logo.js, poster.js, dub.js, library.js, writer.js, presets.js, pictures.js, export.js, stage.js, models.js, setup.js, connect.js, icons.js, app.css, examples/ (no build step)
-docs/       design docs & roadmap
+frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, quick.js, logo.js, poster.js, dub.js, library.js, writer.js, presets.js, pictures.js, export.js, stage.js, models.js, setup.js, connect.js, help.js, icons.js, app.css, examples/ (no build step)
+docs/       design docs & roadmap, help.md (the help inside the program)
 ```
 
 ## Running

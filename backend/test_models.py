@@ -1,16 +1,16 @@
 """Self-check for models.py. A small local server plays Civitai and Hugging Face: python test_models.py"""
-import hashlib, json, re, sys, tempfile, threading, time
+import hashlib, json, re, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).parent)); import config
-TMP=Path(tempfile.mkdtemp()); config.DATA=TMP/"data"; config.MODELS=TMP/"models"; config.MODELS.mkdir()
+sys.path.insert(0,str(Path(__file__).parent)); import config, scratch
+TMP=scratch.folder(); config.DATA=TMP/"data"; config.MODELS=TMP/"models"; config.MODELS.mkdir()
 import models as M
 
 def tensors(*names, title=""):
     head=json.dumps({"__metadata__":{"modelspec.title":title},**{n:{"dtype":"U8","shape":[1],"data_offsets":[i,i+1]} for i,n in enumerate(names)}}).encode()
     return len(head).to_bytes(8,"little")+head+b"\0"*len(names)
 LORA=tensors("lora_unet_a.lora_down.weight")+b"\0"*3_000_000; SHA=hashlib.sha256(LORA).hexdigest()
-FILES={"lora":LORA,"bad":LORA,"page":b"<html>","pickle":b"\x80\x04"*50}
+FILES={"lora":LORA,"bad":LORA,"page":b"<html>","pickle":b"\x80\x04"*50,"locked":LORA}
 def version(id, file, sha=SHA, **more):
     return {"id":id,"name":"v1","modelId":7,"baseModel":"ZImageTurbo","trainedWords":["grainy film, "],"images":[{"url":"https://x/a.jpg","nsfwLevel":1},{"url":"https://x/b.jpg","nsfwLevel":8}],
         "files":[{"name":file+".safetensors","type":"Model","sizeKB":len(FILES[file])/1024,"hashes":{"SHA256":sha.upper()},"downloadUrl":f"{M.CIVITAI}/api/download/{file}"}],**more}
@@ -23,7 +23,10 @@ class Site(BaseHTTPRequestHandler):
         for k,v in {"Content-Length":len(body),**head}.items(): self.send_header(k.replace("_","-"),str(v))
         self.end_headers(); return body
     def do_GET(self):
-        p,_,q=self.path.partition("?"); rng=self.headers.get("Range"); seen.append((p,rng,self.headers.get("Authorization")))
+        p,_,q=self.path.partition("?"); rng=self.headers.get("Range"); key=self.headers.get("Authorization"); seen.append((p,rng,key))
+        if p in M.WHO.values() or p=="/api/download/locked":
+            if key!="Bearer secret": self.send(b"",401); return
+            if p in M.WHO.values(): self.send(b""); return
         if p.startswith("/api/download/"):
             if p.endswith("page"): return self.wfile.write(self.send(b"<html>",Content_Type="text/html"))
             return self.send(b"",302,Location=f"http://localhost:{PORT}/store/"+p.rsplit("/",1)[1])
@@ -32,7 +35,7 @@ class Site(BaseHTTPRequestHandler):
             if p.endswith("lora") and cut[0]: cut[0]=False; b=b[:1_500_000]; self.close_connection=True
             return self.wfile.write(b)
         d={"/api/v1/models":{"items":[model(),model(id=8,nsfw=True),model(id=9,tags=["hentai"]),model(id=10,modelVersions=[version(2,"lora",availability="EarlyAccess")])],"metadata":{"nextCursor":"2|x"}},
-           "/api/v1/models/7":model(),"/api/v1/model-versions/1":version(1,"lora"),"/api/v1/model-versions/3":version(3,"bad","0"*64),"/api/v1/model-versions/4":version(4,"page"),
+           "/api/v1/models/7":model(),"/api/v1/model-versions/1":version(1,"lora"),"/api/v1/model-versions/3":version(3,"bad","0"*64),"/api/v1/model-versions/4":version(4,"page"),"/api/v1/model-versions/6":version(6,"locked"),
            "/api/v1/model-versions/5":version(5,"pickle",hashlib.sha256(FILES["pickle"]).hexdigest()),
            "/api/models/a/b/tree/main":[{"type":"file","path":"split/x.safetensors","size":5,"lfs":{"oid":"s"}},{"type":"file","path":"m-00001-of-00002.safetensors","size":5},{"type":"file","path":"x.ckpt","size":5},*({"type":"file","path":n,"size":4,"lfs":{"oid":hashlib.sha256(b"onnx").hexdigest()}} for n in ("y.onnx","y.gguf","y.ckpt","y.bin"))],
            }.get(p)
@@ -60,6 +63,8 @@ def main():
     # search: adult models, early access and explicit pictures are left out; descriptions become text
     r=M.search("civitai","grain","lora"); c,=r["items"]
     assert r["next"]=="2|x" and c["about"]=="Old film." and c["images"]==["https://x/a.jpg"] and c["ads"] and c["versions"][0]["files"][0]["fit"]=="fits"
+    more=version(1,"lora"); more["files"]=[{"name":"vae.safetensors","type":"VAE","sizeKB":9e3},{"name":"NoUse.safetensors","type":"Model","sizeKB":1},{"name":"m.safetensors","type":"Model","sizeKB":9e3}]
+    assert [(f["name"],f["part"]) for f in M.civitai_card(model(modelVersions=[more]))["versions"][0]["files"]]==[("m.safetensors",False),("vae.safetensors",True)]  # the model first, no placeholders
     assert [f["name"] for f in M.hugging_files("a/b")]==["split/x.safetensors"]
     try: M.hugging_files("../../etc"); assert False
     except M.Problem: pass
@@ -83,10 +88,22 @@ def main():
     assert get(1,"lora")["file"]!="lora.safetensors" and f.read_bytes()==LORA  # the same name again does not overwrite
 
     # damaged, not a model, and a login page instead of the file: words for the user and nothing left behind
-    for id,file,word in ((3,"bad","damaged"),(5,"pickle","valid safetensors"),(4,"page","API key")):
+    for id,file,word in ((3,"bad","damaged"),(5,"pickle","valid safetensors"),(4,"page","your key")):
         d=get(id,file); assert d["status"]=="error" and word in d["error"],d
     assert not list(config.MODELS.rglob("*.part")) and len(list(config.MODELS.rglob("*.safetensors")))==2
     M.stop(M.downloads()["items"][0]["id"]); assert not M.downloads()["items"]
+
+    # a file for people with an account waits for the key; a wrong key is refused at once, the right one starts it
+    M.set_keys({"civitai":""}); d=get(6,"locked"); assert d["status"]=="error" and d["needs"]=="civitai" and d["page"].startswith(M.CIVITAI+"/models/7"),d
+    for wrong in ("wrong","ş"):
+        try: M.set_keys({"civitai":wrong}); assert False
+        except M.Problem as e: assert "Copy it again" in str(e)
+    assert not M.has_keys()["civitai"] and M.downloads()["items"][0]["needs"]
+    M.set_keys({"civitai":"secret"})
+    for _ in range(100):
+        if M.downloads()["items"][0]["status"]=="done": break
+        nap(0.05)
+    assert M.downloads()["items"][0]["status"]=="done",M.downloads(); (config.MODELS/"loras/locked.safetensors").unlink()
 
     # ONNX, GGUF and other files of a set of Slate's: no safetensors, but checked against the site
     FILES["onnx"]=b"onnx"; ask,M.ask=M.ask,lambda url,*a,**k: ask(re.sub("/a/b/resolve/main/y.*","/store/onnx",url),*a,**k)
@@ -105,7 +122,7 @@ def main():
         nap(0.05)
     i=M.installed(); mine={x["file"]:x for x in i["items"]}
     assert mine["mine.safetensors"]["name"]=="My model" and mine["mine.safetensors"]["kind"]=="picture" and mine["lora.safetensors"]["kind"]=="lora" and not i["scanning"]
-    assert all(s["missing"]==s["size"] for s in i["sets"]) and [s["ads"] for s in i["sets"]]==[True]*12
+    assert all(s["missing"]==s["size"] for s in i["sets"]) and [s["ads"] for s in i["sets"]]==[True]*13
     # what to get: more on a larger card, never more than it can run, and always enough for a film
     real=M.hardware; advice=[]
     for n in (6,8,12,16,24):

@@ -1,9 +1,9 @@
 """Self-check for setup.py and the download list it uses. A small local server plays GitHub and Ollama: python test_setup.py"""
-import hashlib, io, json, os, platform, sys, tarfile, tempfile, threading, time, zipfile
+import hashlib, io, json, os, platform, sys, tarfile, threading, time, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).parent)); import config
-TMP=Path(tempfile.mkdtemp()); HOME=TMP/"slate"; HOME.mkdir()
+sys.path.insert(0,str(Path(__file__).parent)); import config, scratch
+TMP=scratch.folder(); HOME=TMP/"slate"; HOME.mkdir()
 config.HERE=HOME/"backend"; config.DATA=HOME/"data"; config.ENGINE=config.DATA/"engine"; config.MODELS=config.DATA/"models"; config.COMFY_APP=None; config.SPEECH=config.DATA/"speech/llama-server.exe"; config.DUB=config.DATA/"dub"; config.SETTINGS.clear()
 import dub, engines, planner, setup
 import models as M

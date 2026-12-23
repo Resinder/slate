@@ -2,18 +2,19 @@
 
 ## Layout
 ```
-backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, logo.py, poster.py, dub.py, split.py, library.py, presets.py, models.py, setup.py, api.py, server.py, fonts/, test_*.py
-frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, quick.js, logo.js, poster.js, dub.js, library.js, writer.js, presets.js, pictures.js, export.js, stage.js, models.js, setup.js, connect.js, icons.js, app.css, fonts/, examples/
+backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, logo.py, poster.py, dub.py, split.py, spoken.py, library.py, presets.py, models.py, setup.py, help.py, api.py, server.py, fonts/, test_*.py (with scratch.py for their folders)
+frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, quick.js, logo.js, poster.js, dub.js, library.js, writer.js, presets.js, pictures.js, export.js, stage.js, models.js, setup.js, connect.js, help.js, icons.js, app.css, fonts/, examples/
             (plain JavaScript, no build step)
-docs/       roadmap, needs analysis and design docs
+docs/       roadmap, needs analysis and design docs; help.md, which the program shows to its users
 ```
 
 ## Modules
 - **config.py**: service URLs, paths, limits and the vocabulary: formats, frame rates, camera moves, shots, angles, lenses,
   light, looks, transitions, voices. Each word has the text the model gets.
 - **engines.py**: finds, starts, watches and stops ComfyUI and the speech engine. ComfyUI runs on Slate's own port with its own
-  folders in `data/engine/`, without the user's add-ons. The speech engine is llama.cpp's `llama-server` with VoxCPM2: it starts
-  with the first line somebody says, and is stopped when ComfyUI needs the memory or after five quiet minutes. `ready(id)` waits for an engine and starts it when a job needs it.
+  folders in `data/engine/`, without the user's add-ons. Speech is llama.cpp's `llama-server`, once with VoxCPM2 (`voice`)
+  and once with ZONOS3-Mini (`steady`, a choice on the Models page). Each starts with the first line it has to say, and is stopped when ComfyUI needs
+  the memory, when the other one speaks on a card below 20 GB, or after five quiet minutes. `ready(id)` waits for an engine and starts it when a job needs it.
   `tidy()` removes what Slate sent to ComfyUI and got back when a job ends, and what a crash left behind at the start: only files
   with the names Slate gives (`OURS`; a new file name or `filename_prefix` belongs there too).
   An engine that ends three times in a row stays off, and the page shows its last words. Nothing starts before `start()`,
@@ -40,7 +41,10 @@ docs/       roadmap, needs analysis and design docs
 - **models.py**: the Models page. Knows the graphics card (the engine, `nvidia-smi`, or the system tells it), marks which model sets suit it (`advise`), finds what is installed, searches Civitai and Hugging Face, downloads (resumable, checked)
   and says what fits this computer's graphics card and memory. `MODEL_SETS` in `config.py` lists what Slate itself needs.
   The download list is kept in `data/downloads.json` and goes on after a restart. An entry with `how` is not a model:
-  `GET[how]` gets it.
+  `GET[how]` gets it. An API key is checked when it is saved; downloads that failed for want of one (`needs`) then start again.
+- **help.py**: reads `docs/help.md`, the one text behind the guides and "Ask Slate". `answer` gives the writer the whole text and the question, and
+  takes only an answer, whether the help knew it, and the id of a part from it: the link on the page never comes from the model. While a job runs or
+  without a writer, `matching` finds the parts with the same words instead, so a question never takes the graphics card from a render.
 - **setup.py**: the setup page. What is missing (`needs`: without it no film is made), and getting it through the same
   list: ComfyUI's portable release for this graphics card, the writer's model
   through Ollama. Folders go to `data/settings.json`. Slate finds programs only when it starts, so `changed` makes
@@ -128,7 +132,12 @@ memory.
 - **Sound effects**: made once from what is heard in a scene (`sound`, or its picture's description), so they do not follow the
   action to the moment. A new take keeps them while the words are the same and they are long enough.
 - **Narration**: recorded once per text, language and voice. If no voice is chosen, later scenes copy the voice of the
-  film's first recording.
+  film's first recording. The writer says for each line of a character `how` it sounds: the state of the body and the feeling
+  (`VOICE_HOW` in config.py has a direction for each word that was tried). A narrator has none and stays steady.
+  A line with a `how` is VoxCPM2's, which acts; every other line is ZONOS3-Mini's when it is installed, which speaks clearer but
+  cannot act or make up a voice: VoxCPM2 then makes the voice up and ZONOS3-Mini copies it. All calm lines of a film are
+  recorded first, so the models change once. Dubbing stays with VoxCPM2, because ZONOS3-Mini gets slow and unclear with a voice
+  that spoke another language. `spoken.py` writes Turkish numbers as words, which both models misread.
 - **Uploads** (`POST /film/{id}/upload`): `use` says what the file is for.
   - `picture`: a picture becomes the scene's start picture. A video becomes a take with a `source`; it is never scored
     or redone, and is refitted from its source when the format or the narration changes. Without `scene`, a new scene
@@ -235,6 +244,9 @@ Somebody who says only a few words gets a voice that is less like theirs. The so
 - `dub.js`: the dubbing room: `#/make/dub` starts one and lists them, `#/make/dub/<id>` is its video and the lines to correct.
 - `library.js`: `#/library`, recording a voice, and saving to and adding from the library.
   `models.js`: `#/models`. `setup.js`: `#/setup`, where a new user begins. `connect.js`: its section about the API, other computers and keys.
+- `help.js`: the "?" at the top right of every page. A guide opens by itself once on each page (`slate.guide.seen` in the browser) and frames the parts of
+  the page one by one; it covers nothing that must be used, and Esc closes it. The same panel holds "Ask Slate". A new page needs a part in `docs/help.md`
+  whose steps end with the selector of a real element: `test_help.py` fails without it.
 - `examples/`: one picture or clip for each word of the vocabulary, made with Slate itself. `test_server.py` fails if a
   word has none.
 
@@ -246,7 +258,7 @@ wait and are sent when it returns.
 - **ComfyUI stays.** It runs the picture, video, music and effect models and manages their memory. Slate installs
   and starts it.
 - **VoiceStudio is gone** (December 2026). Its speech model was not licensed for ads. VoxCPM2 is, and runs in one small program
-  that Slate downloads (#42).
+  that Slate downloads (#42). ZONOS3-Mini runs in the same program (#95).
 - **Ollama could be next.** The same `llama-server` can run the writer's model.
 
 ## Principle

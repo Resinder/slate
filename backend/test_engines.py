@@ -1,8 +1,8 @@
 """Self-check for engines.py with a small program in place of ComfyUI: start, crash, start again, give up, stop. Nothing real is started."""
-import os, socket, sys, tempfile, time
+import os, socket, sys, threading, time
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import config; TMP=Path(tempfile.mkdtemp()); config.ENGINE=TMP/"engine"; config.COMFY_IN,config.COMFY_OUT=TMP/"in",TMP/"out"
+import config, scratch; TMP=scratch.folder(); config.ENGINE=TMP/"engine"; config.COMFY_IN,config.COMFY_OUT=TMP/"in",TMP/"out"
 import engines
 with socket.socket() as s: s.bind(("127.0.0.1",0)); PORT=s.getsockname()[1]
 GOOD=f"import http.server as h; h.HTTPServer(('127.0.0.1',{PORT}),h.SimpleHTTPRequestHandler).serve_forever()"; BAD="print('no room left'); raise SystemExit(1)"
@@ -12,7 +12,15 @@ def until(e, state, sec=20):
     while e.state!=state:
         e.look(); assert time.time()-t<sec,(e.state,e.error); time.sleep(0.1)
 
+def test_echo():
+    """Something that only sends the question back is no engine."""
+    with socket.create_server(("127.0.0.1",0)) as s:
+        def echo():
+            with s.accept()[0] as c: c.sendall(c.recv(9999))
+        threading.Thread(target=echo,daemon=True).start(); assert not engines.answers(f"http://127.0.0.1:{s.getsockname()[1]}/")
+
 if __name__=="__main__":
+    test_echo()
     code=[GOOD]; e=engines.Engine("Fake",TMP,f"http://127.0.0.1:{PORT}/",lambda: [sys.executable,"-c",code[0]],TMP)
     engines.ready("comfy")  # start() was not called: nothing happens
     e.look(); assert e.state=="stopped" and not e.alive()  # nobody asked for it
@@ -27,6 +35,7 @@ if __name__=="__main__":
         engines.ALL["comfy"]=e; engines.watching.set(); code[0]=GOOD
         engines.ready("comfy"); assert engines.states()["comfy"]["state"]=="ready"; e.stop()  # a job starts it again
 
+        assert not set(engines.ALL["voice"].files)&set(engines.ALL["steady"].files) and engines.ALL["voice"].command()!=engines.ALL["steady"].command()
         # speech: only with a job, and it gives its memory back when nobody needs it any more
         v=engines.ALL["voice"]=e; e.idle,e.files=2,[TMP/"model"]; engines.wake(); assert not e.want and engines.states()["voice"]["state"]=="missing"
         try: engines.ready("voice"); raise AssertionError("ready without a model")

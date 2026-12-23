@@ -162,6 +162,7 @@ def edit(ctx, e):
     st=ctx["settings"]; style=ctx["style"]; size=frame_size(ctx); before={s["id"]:(dict(s),told(ctx,s)) for s in ctx.get("removed",[])+ctx["scenes"]}
     for k in ("title","style","synopsis"):
         if k in e: ctx[k]=str(e[k]).strip()[:4000]
+    if "error" in e and not e["error"]: ctx["error"]=None  # read, and closed
     for k,v in (e.get("settings") or {}).items():
         if k in DEFAULTS: st[k]=type(DEFAULTS[k])(v)
     if st["fps"] not in FPS or st["key"] not in ("",*KEYS) or st["beat"] not in ("2","3","4","6"): raise ValueError("unknown choice")
@@ -431,7 +432,7 @@ def view(ctx, job=None):
     states=[s["state"] for s in scenes]; f=ctx.get("file"); f=f if f and (OUTDIR/f).is_file() else None
     status=("running" if job else "done" if f and set(states)<={"ok"} and ctx.get("built")==signature(ctx)
             else "changed" if f else "partial" if set(states)-{"new"} else "draft")
-    return {**{k:ctx.get(k) for k in ("fid","title","synopsis","mode","cta","style","settings","error")},"sounds":ctx.get("sounds",[]),**{k:(ctx.get(k) or {}).get("name") for k in ("song","narrator")},"narrator_file":(ctx.get("narrator") or {}).get("wav"),"logo":ctx.get("logo"),"music":(m if (m:=ctx.get("score")) and m["tags"]==music_key(ctx) else None) or ctx.get("song"),"subtitles":bool(f and ctx.get("said")),"file":f,"export":x if f and (x:=ctx.get("export")) and x["film"]==f else None,"status":status,
+    return {**{k:ctx.get(k) for k in ("fid","title","synopsis","mode","cta","style","settings","error","failed")},"sounds":ctx.get("sounds",[]),**{k:(ctx.get(k) or {}).get("name") for k in ("song","narrator")},"narrator_file":(ctx.get("narrator") or {}).get("wav"),"logo":ctx.get("logo"),"music":(m if (m:=ctx.get("score")) and m["tags"]==music_key(ctx) else None) or ctx.get("song"),"subtitles":bool(f and ctx.get("said")),"file":f,"export":x if f and (x:=ctx.get("export")) and x["film"]==f else None,"status":status,
             "cast":ctx["cast"],"tunes":[{"wav":t["wav"],"sec":t["sec"],"used":t["wav"]==(ctx.get("score") or {}).get("wav")} for t in ctx["tunes"]],"references":with_klein(ctx),
             "size":frame_size(ctx),"change_time":round(change_time(ctx)),"estimate":round(estimate(ctx)),"scenes":scenes,
             "job":job and {"what":job.get("what"),"step":job["step"],"scene":job.get("scene"),"eta":left(ctx,job)}}
@@ -540,8 +541,8 @@ def narration(j, ctx, s):
         like=(x:=sample or first_said(ctx,key)) and OUTDIR/x["wav"]
         if speaker(ctx,s) and not like and (new:=first_voice(speaker(ctx,s)["look"])): more={**more,"instruct":new}
         wav=OUTDIR/f"{ctx['fid']}_{s['id']}_{uuid.uuid4().hex[:6]}_voice.wav"; plain={}
-        if "effect_preset" in more: plain={"plain":wav.with_suffix(".plain.wav")}
-        os.replace(_retry(lambda: P.g_voice(s["narration"],like,**more,**plain)), wav)
+        if "effect_preset" in more or "how" in more: plain={"plain":wav.with_suffix(".plain.wav")}
+        os.replace(_retry(lambda: P.g_voice(s["narration"],like,**more,**plain,lang=st["lang"])), wav)
         old=n; n=s["narr"]={"key":key,"wav":wav.name,"sec":P.ff_dur(wav),**{k:f.name for k,f in plain.items()}}; save(ctx)
         if old and not old.get("own"):
             for k in ("wav","plain"): old.get(k) and discard(old[k])
@@ -553,10 +554,10 @@ def discard(name):
 
 def narrations(j, ctx, scenes):
     """narration() of several scenes; the voice engine leaves the memory once they are recorded."""
-    old=[s.get("narr") for s in scenes]; out=[]
-    for s in scenes: j["scene"]=s["id"]; out.append(narration(j,ctx,s))
+    old=[s.get("narr") for s in scenes]; out={}
+    for s in sorted(scenes,key=lambda s: bool(s.get("how"))): j["scene"]=s["id"]; out[s["id"]]=narration(j,ctx,s)  # the acted lines last: they may need the other voice engine, and copy the calm ones
     if any(s.get("narr") is not o for s,o in zip(scenes,old)): P.release("voice")
-    return out
+    return [out[s["id"]] for s in scenes]
 
 def look(j, ctx, s, name, step, more=False, still=False):
     """The checker's verdict on a picture of this scene, or None. more: other pictures follow it. still: the scene's first picture, not one from its middle."""

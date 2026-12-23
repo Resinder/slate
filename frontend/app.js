@@ -22,11 +22,14 @@ async function api(path,body,method){
   if(!r.ok) throw Object.assign(new Error(typeof d.detail==="string"?d.detail:d.error||`The request failed (${r.status}).`),{status:r.status});
   return d;
 }
+// A page of many videos loads the first picture of a video only when it comes near the window.
+const near=new IntersectionObserver(all=>all.forEach(e=>{if(e.isIntersecting){e.target.preload="metadata"; near.unobserve(e.target);}}),{rootMargin:"300px"});
 // Replace an element's content only when it changed: a playing video, scrolling and keyboard focus survive a refresh.
 function put(el,html){
   if(!el||el._html===html) return;
   const a=document.activeElement, k=el.contains(a)&&a.dataset.k;
   el.innerHTML=el._html=html;
+  el.querySelectorAll("video[data-near]").forEach(v=>near.observe(v));
   if(k) el.querySelector(`[data-k="${k}"]`)?.focus();
 }
 let toastTimer=0;
@@ -70,13 +73,15 @@ function banner(){
     :!h?"<b>Slate Studio has stopped.</b> Start Slate Studio from your desktop. This page reconnects by itself and then saves what you typed."
     :h.needs.length?here?"":`<b>Slate Studio is not ready to make films yet.</b> Something it needs is missing. ${set}`
     :trouble("engine","picture engine","You can write and edit in the meantime.")||trouble("voice","voice engine","")
-    ||(here?"":h.writer.state!=="ready"?"<b>The writer (Ollama) is not running.</b> You can still start with a blank storyboard; pictures will not be checked.":h.writer.error?`<b>The writer has no model yet.</b> ${esc(h.writer.error)} ${set}`:"");
+    ||(here?"":h.writer.state!=="ready"?"<b>The writer (Ollama) is not running.</b> Open it when you want storyboards, translations or checked pictures. Everything else works without it.":h.writer.error?`<b>The writer has no model yet.</b> ${esc(h.writer.error)} ${set}`:"");
   put($("#banner"),msg); $("#banner").hidden=!msg; return msg;
 }
 async function reconnect(){
   try{
     if(!O){O=await api("/options"); route();}
     else if(page==="film"&&pending) flush().catch(oops);
+    // a page that was opened while Slate did not answer is still empty
+    else if((page==="home"||page==="work")&&!work.length) paintWork(); else if(page==="library"&&!$("#kept").innerHTML) libraryPage(); else if(page==="models"&&!I) loadMine(); else if(page==="lost"||page==="dub"&&!dub) route();
     if(page==="setup") loadSetup(true);
     M=await api("/models");  // slow while the engines start, so nothing waits for it
   }catch{return;}
@@ -173,8 +178,12 @@ function paint(){ // everything that comes from the server; the form fields are 
   const at=j&&F.scenes.findIndex(s=>s.id===j.scene)+1;
   put($("#prog"),uploading?`<div class="now"><span>${uploading}</span></div>`:run?`<div class="now"><span class="live">${j.what==="export"?"Exporting":"Rendering"}</span><span>${at?`${edit?"Clip":"Scene"} ${at} of ${n}: `:""}${esc(j.step)}</span><span class="dust small">${j.eta?about(j.eta)+" left":""}</span><span class="grow"></span>${j.what==="film"?stages(j.step):""}</div>`
     :thinking?.fid===F.fid?`<div class="now"><span class="live">Writing</span><span>${esc(thinking.text)}</span><span class="dust small">You can go on meanwhile.</span></div>`
-    :F.error?`<div class="fail" role="alert"><b>The render stopped with an error.</b> ${/ kept\.$/.test(F.error)?"":"What was finished is kept. "}${esc(F.error)}</div>`:"");
+    :F.error?`<div class="fail" role="alert"><span>${wentWrong()} ${esc(F.error)}</span><button type="button" class="quiet icon" data-act="hush" data-k="hush" title="Close" aria-label="Close">${icon("x")}</button></div>`:"");
   paintView(); paintStrip(); paintInfo();
+}
+function wentWrong(){ // what stopped, and what is left of it
+  const {what,scene:id}=F.failed||{}, n=id?F.scenes.findIndex(s=>s.id===id)+1:0;
+  return `<b>${what==="export"?"The export":n?`The work on ${F.mode==="edit"?"clip":"scene"} ${n}`:"The render"} stopped with an error.</b>${what==="export"?" The film itself is fine.":/ kept\.$/.test(F.error)?"":" What was finished is kept."}`;
 }
 // The way through a whole render. A step's name says where it is; a stage that this film does not have passes its steps to the one after it.
 const STAGES=[["Narration","voice",/narration/i,s=>s.narrate],["Pictures","picture",/image|picture before|drawing/i],["Motion","motion",/animating|your video/i],["Check","check",/against the script/i,s=>s.qc_check],
@@ -262,7 +271,7 @@ function flush(){
   delete f.tune; f.cast.forEach(c=>{delete c.unown; delete c.unsaid;}); f.scenes.forEach(s=>{delete s.keep; delete s.drop; delete s.unend;});
   return saving=api("/film/"+f.fid,sent).then(v=>{
     if(f.again===sent.narrator) delete f.again;
-    for(const k of ["file","status","size","change_time","estimate","error","job","song","narrator","narrator_file","logo","subtitles","tunes","references","export","music"]) f[k]=v[k];
+    for(const k of ["file","status","size","change_time","estimate","error","failed","job","song","narrator","narrator_file","logo","subtitles","tunes","references","export","music"]) f[k]=v[k];
     v.cast.forEach(n=>{const c=f.cast.find(x=>x.id===n.id); if(c) for(const k of ["image","own","sample"]) c[k]=n[k];});
     v.scenes.forEach((n,i)=>{const s=f.scenes.find(x=>x.id===n.id); if(!s) return; delete s.like;
       if(s.take===sent.scenes[i].take) s.take=n.take;
@@ -338,6 +347,7 @@ const acts=together(craftActs,panelActs,homeActs,quickActs,logoActs,posterActs,d
   stop:async()=>{stopping=true; paint(); try{await api("/cancel/"+F.fid,{});}catch(e){oops(e);}},
   link:b=>{const find=()=>F.scenes.find(s=>s.id===b.dataset.id), s=find(); if(joint(s)) chooser("enter",s.enter,v=>change(()=>{find().enter=v;})); else change(()=>{s.continues=!s.continues;});},
   take:b=>{const n=+b.dataset.n; old=true; watching=false; n===scene().take?paint():change(()=>{scene().take=n;});}, next:()=>{old=watching=false; paint();}, keep:()=>change(()=>{scene().keep=true;}), disown:()=>change(()=>{scene().drop=true;}),
+  hush:async()=>{try{await api("/film/"+F.fid,{error:null}); F.error=null; paint();}catch(e){oops(e);}},
   undo:()=>undo(), aitools:()=>{aiOpen=!aiOpen; paintInfo();},
   add:()=>{change(()=>{const c=blankScene({}); F.scenes.push(c); sel=c.id; also.clear(); watching=false;}); $("#fields textarea").focus();},
   board:b=>{board=!!b.dataset.v; watching=false; if(sel) pick(null); else paint();}, panel:b=>{panel=b.dataset.v; sel?pick(null):(paintInfo(),paintFields());},
@@ -358,11 +368,12 @@ const words=s=>Object.fromEntries(Object.keys(WORDS).map(k=>[k,structuredClone(s
 const blankScene=f=>({...words(WORDS),seconds:5,continues:false,...f,id:newId(),takes:[],take:null,stale:false,state:"new",broken:false,image:null,own:false,end:null,end_own:false,line:null,effect:null});
 
 document.addEventListener("click",e=>{const b=e.target.closest("[data-act]"); if(b&&!b.disabled) acts[b.dataset.act](b,e);});
-document.addEventListener("submit",e=>{if(e.target.method==="dialog") return; e.preventDefault(); ({brief:()=>newFilm(false),quick:quickGo,dubform:dubGo,find:()=>find(),keys:saveKeys,places:savePlaces,entry:saveEntry})[e.target.id](e.target);});
+document.addEventListener("submit",e=>{if(e.target.method==="dialog") return; e.preventDefault(); ({brief:()=>newFilm(false),quick:quickGo,dubform:dubGo,find:()=>find(),keys:saveKeys,unlock:saveKeys,places:savePlaces,entry:saveEntry,helpform:askSlate})[e.target.id](e.target);});
 document.addEventListener("input",e=>{
   if(e.target.dataset.trim) return trimmed(+e.target.dataset.trim,+e.target.value);
   const el=e.target, d=el.dataset, v=el.type==="checkbox"?el.checked:el.type==="number"||el.type==="range"||el.type==="radio"||d.d==="fps"?+el.value:el.value;
   if(d.dub) return dubTyped(el);
+  if(el.name==="how") return formManners(el.form);
   if(d.f||d.c) document.querySelectorAll(`[data-with="${d.f||d.c}"]`).forEach(b=>b.disabled=!String(v).trim());  // buttons that need these words
   if(el.type==="range") el.previousElementSibling.textContent=v+d.unit;
   if(d.d){if(d.d in DRAFT) DRAFT[d.d]=v; else DRAFT.settings[d.d]=v;}
@@ -443,7 +454,7 @@ async function route(){
   const h=location.hash, m=h.match(/^#\/film\/([0-9a-f]{12})$/), [,make,id]=h.match(/^#\/make\/(\w+)(?:\/([0-9a-f]{12}))?$/)||[], room=ROOMS.find(r=>r.id===make);
   if(h==="#/quick") return location.replace("#/make/video");  // its old address
   if(m) await filmPage(m[1]); else if(room) room.page?await room.page(id):room.mode?filmsPage(room.mode):roomPage(room,id); else if(h==="#/work") workPage(); else if(h==="#/library") libraryPage(); else if(h==="#/models") modelsPage(); else if(h==="#/setup") setupPage(); else homePage();
-  banner();
+  banner(); guideArrive();
 }
 window.addEventListener("hashchange",()=>{$("#dialog").close(); route();});  // Back leaves the page, so its dialog goes too
 window.addEventListener("load",()=>{route(); reconnect(); health(); watch();});  // models.js is there by then

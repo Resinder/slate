@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 from pathlib import Path
 from config import *
-import draw, engines, grade, models, planner
+import draw, engines, grade, models, planner, spoken
 from draw import N
 
 # ---- HTTP helpers ----
@@ -30,7 +30,8 @@ def check_stop():
 def release(engine):
     """Take an engine's models out of memory: the next step uses another engine, and 16 GB does not hold both."""
     if engine=="voice":
-        if engines.ALL["voice"].state!="stopped": engines.ALL["voice"].stop()  # it is back within seconds
+        for v in engines.VOICES:
+            if engines.ALL[v].state!="stopped": engines.ALL[v].stop()  # it is back within seconds
         return
     try:
         jpost(COMFY+"/free", {"unload_models":True,"free_memory":True}, timeout=30)
@@ -169,38 +170,53 @@ def in_english(words):
         release("voice"); release("comfy")  # the writer needs the memory for a moment
         if new:=planner.in_english(words): _english[words]=new
     return _english.get(words,words)
-def g_voice(text, like=None, instruct="", how="", speed=0, effect_preset="", seed=0, plain=None):
-    """A wav of somebody saying the text, in the language it is written in. like: a recording whose voice is copied; without
-    one, instruct describes the voice. how: the way it is said (whispering, afraid). effect_preset: one of VOICE_EFFECTS;
-    plain: a file for the recording without it, to copy the voice from."""
+def acted(how):
+    """"ill, whispering" -> what the voice model is told. Known words have a direction that was tried; the rest stays in the user's words, in English."""
+    known={k:v for group in VOICE_HOW.values() for k,v in group.items()}; words=[x.strip() for x in how.split(",") if x.strip()]
+    return ", ".join([known[w.lower()] for w in words if w.lower() in known]+[x for x in [in_english(", ".join(w for w in words if w.lower() not in known))] if x])
+WHISPER="highpass=f=150,afftfilt=real='hypot(re,im)*cos((random(0)*2-1)*2*3.14)':imag='hypot(re,im)*sin((random(1)*2-1)*2*3.14)':win_size=512:overlap=0.8"  # takes the pitch out: the model only speaks softly
+READS=("en","fr","de","es","it","pt","ja","zh")  # the languages whose numbers ZONOS3 reads
+def language(text):
+    """The language of a text nobody told it of, as far as its numbers need it: Turkish, English or "" (unknown)."""
+    return "tr" if re.search("[ığşĞŞİ]",text) else "en" if text.isascii() and ENGLISH.search(text) else ""
+def g_voice(text, like=None, instruct="", how="", speed=0, effect_preset="", seed=0, plain=None, lang="", acted_only=False):
+    """A wav of somebody saying the text, in the language it is written in (lang, when it is known). like: a recording whose voice
+    is copied; without one, instruct describes the voice. how: the way it is said (whispering, afraid). effect_preset: one of
+    VOICE_EFFECTS; plain: a file for the recording without it and without the whisper, to copy the voice from.
+    Calm lines are ZONOS3's when it is installed: it speaks clearer, but cannot act or make up a voice. acted_only: VoxCPM2 in any case."""
     text=" ".join(re.sub(r"^\s*[(（]([^)）]*)[)）]",r"\1 ",text).split()); seed=seed or random.randrange(1,2**31)  # what stands in brackets at the start is not said, it is a direction
-    said=", ".join(x for x in (re.sub("[()（）]"," ",y).strip() for y in map(in_english,(instruct,how))) if x); said=f"({said})" if said else ""
-    parts=[""]
+    ways=[re.sub("[()（）]"," ",y).strip() for y in (in_english(instruct),acted(how))]; said=", ".join(x for x in ways if x); said=f"({said})" if said else ""
+    lang=lang or language(text); text=spoken.turkish(text) if lang=="tr" else text
+    calm=not how and not acted_only and models.has("steady") and (lang in READS or not re.search(r"\d",text)); parts=[""]
     for s in re.split(r"(?<=[.!?…。！？])\s*(?=\S)",text):  # the engine loses its way in long texts
         if parts[-1] and len(parts[-1])+len(s)>=300: parts.append(s)
         else: parts[-1]=f"{parts[-1]} {s}".strip()
     check_stop()
-    if engines.ALL["voice"].state!="ready": release("comfy")
-    files=[]; tag=uuid.uuid4().hex; out=OUTDIR/f"voice_{tag}.wav"
+    if engines.ALL["steady" if calm else "voice"].state!="ready": release("comfy")
+    files=[]; design=None; tag=uuid.uuid4().hex; out=OUTDIR/f"voice_{tag}.wav"
     try:
+        if calm and not like: like=design=OUTDIR/f"voice_{tag}_design.wav"; _say(said+parts[0],len(parts[0]),None,seed,design)
         for i,part in enumerate(parts):
-            files.append(OUTDIR/f"voice_{tag}_{i}.wav"); _say(said+part,len(part),like or (files[0] if i else None),seed,files[-1])
+            files.append(OUTDIR/f"voice_{tag}_{i}.wav"); _say(part if calm else said+part,len(part),like or (files[0] if i else None),seed,files[-1],lang if calm else None)
         n=len(files); chain="".join(f"[{i}:a]{'apad=pad_dur=0.3' if i<n-1 else 'anull'}[a{i}];" for i in range(n))+"".join(f"[a{i}]" for i in range(n))+f"concat=n={n}:v=0:a=1"
         if speed and speed!=1: chain+=f",atempo={speed}"
-        src=[x for f in files for x in ("-i",f)]; effect=VOICE_EFFECTS.get(effect_preset)
+        src=[x for f in files for x in ("-i",f)]; effect=",".join(x for x in ("whisper" in ways[1].lower() and WHISPER,VOICE_EFFECTS.get(effect_preset)) if x)
         def save(chain, to):
             loud=float(re.findall(r"I:\s+(\S+) LUFS",ff(*src,"-filter_complex",chain+",ebur128[a]","-map","[a]","-f","null","-"))[-1])  # some voices come out much quieter than others
             ff(*src,"-filter_complex",chain+f",volume={max(-12,min(20,-18-loud)):.1f}dB,alimiter=limit=0.9:level=false[a]","-map","[a]","-ar","48000","-ac","1",to)
         save(chain+(","+effect if effect else ""),out)
         if plain: save(chain,plain)
     finally:
-        for f in files: f.unlink(missing_ok=True)
+        for f in (*files,design): f and f.unlink(missing_ok=True)
     return out
-def _say(said, letters, like, seed, out):
-    """One request. Now and then the engine repeats itself or stops early: then another try with the next seed; the best one stays."""
-    body={"input":said,**({"speaker_ref_b64":base64.b64encode(Path(like).read_bytes()).decode()} if like else {})}; tries=[]
+def _say(said, letters, like, seed, out, lang=None):
+    """One request: to VoxCPM2, or with a lang ("" for one it reads no numbers in) to ZONOS3. Now and then the engine repeats itself
+    or stops early: then another try with the next seed; the best one stays."""
+    calm=lang is not None; me,url,other=("steady",STEADY,"voice") if calm else ("voice",VOICE,"steady")
+    if engines.ALL[other].state!="stopped" and models.hardware()["vram"]<20*models.GB: engines.ALL[other].stop()  # together they need up to 15 GB, beside what the screen takes
+    body={"input":said,**(({"lang":lang} if lang in READS else {}) if calm else {"flow_steps":25,"cfg_scale":1.8}),**({"speaker_ref_b64":base64.b64encode(Path(like).read_bytes()).decode()} if like else {})}; tries=[]
     for n in range(3):
-        check_stop(); engines.ready("voice",check_stop); out.write_bytes(post(VOICE+"/tts",{**body,"seed":seed+n},300)); sec=ff_dur(out)
+        check_stop(); engines.ready(me,check_stop); out.write_bytes(post(url+"/tts",{**body,"seed":seed+n},300)); sec=ff_dur(out)
         tries.append((abs(sec-letters/14),n,out.read_bytes()))
         if letters/30<=sec<=letters/3+2: break
     out.write_bytes(min(tries)[2])

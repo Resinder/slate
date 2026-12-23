@@ -7,7 +7,7 @@ const headcount=n=>`<input type="number" name="people" data-auto="1" min="1" max
 // ---- all of them ----
 function dubsPage(){
   page="dubs"; document.title="Dubbing · Slate Studio";
-  app.innerHTML=`<div class="page quick"><form id="dubform"><h1>Dub a video</h1>${can("dub")?"":needs("Listening to a video","Dubbing")}${can("speech")?"":needs("Speaking","VoxCPM2")}
+  app.innerHTML=`<div class="page quick"><form id="dubform"><h1>Dub a video</h1>${can("dub")?"":needs("Listening to a video","the Dubbing models")}${can("speech")?"":needs("Speaking","VoxCPM2")}
     <div class="field"><span class="lab">Your video</span>${drop("file","A video with speech: drop it here or click","video/*,.mkv"," required")}</div>
     ${field("New language",`<select name="to" required>${tongues("","Choose a language")}</select>`)}
     <div class="pair">${field("Spoken now",`<select name="lang">${tongues("","Find out")}</select>`)}${field("How many people speak",headcount(0))}</div>

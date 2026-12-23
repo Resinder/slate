@@ -5,7 +5,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I/embedded py
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote
-import api, draw, dub, engines, export, film, library, logo, planner, poster, presets, reviewer, setup, stage, titles, writer
+import api, draw, dub, engines, export, film, help, library, logo, planner, poster, presets, reviewer, setup, stage, titles, writer
 import models as M
 import pipeline as P
 from config import *
@@ -504,7 +504,7 @@ def idle(fid):
 
 def film_job(ctx, work, **extra):
     """Start a job of this film; if it fails, the film says why."""
-    def failed(msg): c=film.load(ctx["fid"]); c["error"]=msg; film.save(c)
+    def failed(msg): c=film.load(ctx["fid"]); c.update(error=msg,failed=extra); film.save(c)
     ctx["error"]=None; film.save(ctx); start_job(ctx["fid"], work, failed, kind="film", **extra)
 
 @app.get("/films")
@@ -769,6 +769,26 @@ def describe(file:str=Body(...), kind:str=Body("person")):
         except OSError as e: print("describe:",e); raise RuntimeError("The scene checker (Ollama) did not answer. Check that it is running.")
     return start_job(uuid.uuid4().hex[:12],work)
 
+# ================= HELP =================
+@app.get("/help")
+def help_parts(): return {"parts":help.parts()}
+
+@app.post("/help/ask")
+def help_ask(question:str=Body(...), page:str=Body("")):
+    """An answer from the help: a job when the writer can write one, else at once the parts that fit, and why (busy, writer)."""
+    question=question.strip()[:500]
+    if not question: raise HTTPException(400,"Write your question first.")
+    fits=lambda why: {"parts":help.matching(question),"why":why}
+    if M.busy(): return fits("busy")  # a render keeps the graphics card and its models
+    w=setup.writer()
+    if not (w["running"] and w["has"]): return fits("writer")
+    def work(j):
+        j["step"]="Reading the help"; P.release("comfy")
+        try: got=help.answer(question,page)
+        except OSError as e: print("help:",e); got=None
+        return got or fits("writer")
+    return start_job(uuid.uuid4().hex[:12],work)
+
 # ================= APP =================
 @app.get("/", response_class=HTMLResponse)
 def index(): return INDEX_HTML.read_text(encoding="utf-8")
@@ -787,7 +807,7 @@ def options():
     return {"cameras":list(MOTION_EN),"shots":list(SHOTS),"angles":list(ANGLES),"lenses":list(LENSES),"lights":list(LIGHTS),"looks":LOOKS,"transitions":list(TRANSITIONS),"glides":TALK_MOVES,
             "poses":[{"name":k,"group":p["group"],"about":p["words"],"tags":p["tags"],"thing":p.get("thing"),"tall":p.get("tall",1.75)} for k,p in stage.POSES.items()],
             "actions":[{"name":k,"about":p["words"],"from":p["from"],"to":p["to"],"path":p.get("path",[0,0,0])} for k,p in stage.ACTIONS.items()],"gazes":stage.GAZES,"most_on_stage":stage.MOST,
-            "fps":[{"fps":k,"about":v} for k,v in FPS_ABOUT.items()],"voice_design":VOICE_DESIGN,"voice_effects":list(VOICE_EFFECTS),"keys":KEYS,"kinds":planner.KINDS,"formats":[{"name":k,"w":w,"h":h} for k,(w,h) in FORMATS.items()],
+            "fps":[{"fps":k,"about":v} for k,v in FPS_ABOUT.items()],"voice_design":VOICE_DESIGN,"voice_effects":list(VOICE_EFFECTS),"voice_how":{k:list(v) for k,v in VOICE_HOW.items()},"keys":KEYS,"kinds":planner.KINDS,"formats":[{"name":k,"w":w,"h":h} for k,(w,h) in FORMATS.items()],
             "upscales":["None",*film.LARGE],"captions":{k:v["about"] for k,v in titles.CAPTIONS.items()},"places":titles.PLACES,"corners":titles.CORNERS[1:],"lettering":list(titles.LETTERING),"text_sizes":{f:{k:v*x[1] for k,v in titles.TEXTS.items()} for f,x in titles.LETTERING.items()},"max_sounds":film.SOUNDS_MAX,"marks":list(logo.MARKS),"layouts":logo.LAYOUTS,"poster_sizes":[{"id":k,"name":v[0],"w":v[1],"h":v[2]} for k,v in poster.SIZES.items()],"poster_styles":poster.STYLES,"poster_sides":poster.SIDES,"langs":LANG_NAMES,"defaults":film.DEFAULTS,"max_pictures":MAX_PICTURES,"max_scenes":MAX_SCENES,"platforms":PLATFORMS}
 
 @app.get("/models")
@@ -834,7 +854,7 @@ def models_again(did:str): M.again(did); return M.downloads()
 @app.post("/models/delete")
 def models_delete(path:str=Body(...,embed=True)): ask_site(M.delete,path); return models_installed()
 @app.post("/models/keys")
-def models_keys(keys:dict=Body(...)): M.set_keys(keys); return M.has_keys()
+def models_keys(keys:dict=Body(...)): ask_site(M.set_keys,keys); return M.has_keys()
 
 # ================= SETUP =================
 SERVER = None  # uvicorn's, when this file is the program that runs
@@ -889,7 +909,8 @@ def engines_do(what:str):
 def health():
     s=engines.states()  # a dead port takes seconds to refuse on Windows; the engines are watched in the background
     w=setup.writer()
-    return {"engine":s["comfy"],"voice":s["voice"],"writer":{"name":"Ollama","state":"ready" if w["running"] else "stopped","error":"" if w["has"] or not w["running"] else f"Its model {w['model']} is not on this computer yet."},
+    voice=next((s[v] for v in engines.VOICES if s[v]["state"] in ("ready","starting","failed")),s["voice"])
+    return {"engine":s["comfy"],"voice":voice,"writer":{"name":"Ollama","state":"ready" if w["running"] else "stopped","error":"" if w["has"] or not w["running"] else f"Its model {w['model']} is not on this computer yet."},
             "needs":setup.needs(),"restarting":restart.on}
 
 @app.get("/disk")

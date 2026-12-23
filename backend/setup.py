@@ -151,7 +151,7 @@ def damaged(part, new): part.unlink(); shutil.rmtree(new,ignore_errors=True); ra
 def unpack_speech(part, d):
     d["step"]="Unpacking"; new=DATA/"speech.new"; unpack(part,new); found=next((f.parent for f in new.rglob(SPEECH.name)),None)
     if not found: damaged(part,new)
-    engines.ALL["voice"].stop(); shutil.rmtree(SPEECH.parent,ignore_errors=True); move(found,SPEECH.parent); shutil.rmtree(new,ignore_errors=True)
+    [engines.ALL[v].stop() for v in engines.VOICES]; shutil.rmtree(SPEECH.parent,ignore_errors=True); move(found,SPEECH.parent); shutil.rmtree(new,ignore_errors=True)
 
 def unpack_dub(part, d):
     """One of dub.TOOLS: a program with its libraries, or a small model."""
@@ -177,4 +177,4 @@ def pull(d):
     raise M.Problem("Ollama stopped in the middle. Try again: it goes on from there.")
 
 M.GET.update(comfyui=lambda d: M.transfer(d,unpack_comfy), speech=lambda d: M.transfer(d,unpack_speech), dub=lambda d: M.transfer(d,unpack_dub), writer=pull)
-M.WITH.update(speech=(lambda: SPEECH.is_file(),lambda: get("speech")), dub=(lambda: all(map(dub.tool,dub.TOOLS)),lambda: get("dub")))
+M.WITH.update({s:(lambda: SPEECH.is_file(),lambda: get("speech")) for s in ("speech","steady")}, dub=(lambda: all(map(dub.tool,dub.TOOLS)),lambda: get("dub")))
