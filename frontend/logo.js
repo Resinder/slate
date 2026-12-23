@@ -1,11 +1,12 @@
 "use strict";
 // The logo room's result: not a finished picture but a drawing whose words, lettering, layout and colours can still be changed.
 // Every change goes to /logo/<id> and comes back drawn; the room and its form are in quick.js.
+let lFor=""; // where a logo chosen in the dialog goes: the film, the poster's form or the open poster
 let L=null, lOn="colour", lTimer=0, lTurn=0, lPast=[], lWant="";       // the open logo; the version on show; earlier states of it
 const VERSIONS=[["colour","In colour"],["white","White"],["black","Black"]];
 const logoFile=(x,on,ext)=>`/logo/${x.id}/${on}.${ext}?v=${x.at}`, lettersIn=(font,text)=>`/lettering/${encodeURIComponent(font)}.svg?text=${encodeURIComponent(text.trim().slice(0,40))}`;
 async function showLogo(x){
-  lWant=x?.id||""; if(!x){L=null; return put($("#edit"),"");}
+  lWant=x?.id||""; if(!x){if(L){L=null; put($("#edit"),"");} return;}
   if(L?.id===x.id&&$("#edit").firstChild) return;
   let l; try{l=await api("/logo/"+x.id);}catch(e){if(lWant===x.id){L=null; put($("#edit"),""); oops(e);} return;}
   if(page==="quick"&&lWant===x.id){L=l; lPast=[]; paintLogo();}
@@ -47,12 +48,13 @@ const logoActs={
   logoon:b=>{lOn=b.dataset.v; tellLogo();},
   logolayout:b=>{logoSet("layout",b.dataset.v); logoRows();}, logofont:b=>{logoSet("font",b.dataset.v); logoRows();},
   logoundo:()=>{const {at}=L; L={...lPast.pop(),at}; lStep=0; paintLogo(); $("#edit [data-act=logoundo]").focus(); saveLogo();},
-  // in a film: a logo made here goes in as the film's logo
-  ourlogo:async()=>{
+  // a logo made here goes into a film or on a poster
+  ourlogo:async b=>{lFor=b.dataset.to||"";
     let list; try{list=(await api("/gallery")).items.filter(x=>x.kind==="logo");}catch(e){return oops(e);} const d=$("#dialog"); d.className="logos"; d.onclose=()=>{d.innerHTML="";};
     d.innerHTML=`<div class="shead"><h2>Which logo?</h2><form method="dialog"><button class="icon quiet" aria-label="Close">${icon("x")}</button></form></div>`+(list.length?`<div class="fonts">${list.flatMap(x=>[["colour",""],["white"," in white"]].map(([on,say])=>`<button type="button" class="on${on}" data-act="takelogo" data-id="${x.id}" data-v="${on}" data-title="${esc(saveAs(x))}"><img src="${logoFile(x,on,"svg")}" alt="${esc(x.title)}${say}"></button>`)).join("")}</div>`
       :`<p>You have not made a logo yet.</p><a class="btn primary" href="#/make/logo" data-act="shut">Make one</a>`); d.showModal();
   },
   takelogo:async b=>{const {id,v,title}=b.dataset; b.disabled=true;
-    try{const r=await fetch(`/logo/${id}/${v}.png`); if(!r.ok) throw new Error("This logo is not there any more."); const blob=await r.blob(); await closed(); upload([new File([blob],title,{type:"image/png"})],"logo");}catch(e){oops(e); b.disabled=false;}},
+    try{const r=await fetch(`/logo/${id}/${v}.png`); if(!r.ok) throw new Error("This logo is not there any more."); const blob=await r.blob(); await closed(); const file=new File([blob],title,{type:"image/png"});
+      if(lFor==="form"){const el=$("#quick [name=logo]"), t=new DataTransfer(); t.items.add(file); el.files=t.files; showFile(el);} else if(lFor==="bill") posterTook("sign",file); else upload([file],"logo");}catch(e){oops(e); b.disabled=false;}},
 };

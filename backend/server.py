@@ -372,9 +372,12 @@ def poster_change(id:str, change:dict=Body(...)):
         except (ValueError,TypeError,AttributeError) as e: raise HTTPException(400,str(e) if type(e) is ValueError else "unknown choice")
     return show_poster(id)
 @app.get("/poster/{id}/{size}.{ext}")
-def poster_file(id:str, size:str, ext:str, w:int=0):
-    """One size as png, as jpg, small with w (its width), or as a page to print (print.pdf)."""
+def poster_file(id:str, size:str, ext:str, w:int=0, draft:str=""):
+    """One size as png, as jpg, small with w (its width), or as a page to print (print.pdf). draft: a changed design as JSON, which is not kept."""
     d=read_poster(id)["poster"]
+    if draft:
+        try: d=poster.bound({**d,**{k:v for k,v in json.loads(draft).items() if k in poster.DEFAULTS}})
+        except (ValueError,TypeError,AttributeError): raise HTTPException(400,"unknown choice")
     if size not in poster.SIZES or ext not in ("png","jpg","pdf") or ext=="pdf" and size!="print": raise HTTPException(404,"There is no such file.")
     full,pic,cut=poster_of(id,d); img=poster.draw(full,size,pic,cut,scale=min(1,max(64,w)/poster.SIZES[size][1]) if w else 1)
     if ext=="pdf": return Response(poster.pdf(img,595.28,841.89),media_type="application/pdf")

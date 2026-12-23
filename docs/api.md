@@ -23,7 +23,7 @@ curl http://127.0.0.1:7860/api/v1/jobs -H "Content-Type: application/json" -d "{
 ```json
 {"id": "3f9c1a7be204", "status": "queued", "url": "http://127.0.0.1:7860/api/v1/jobs/3f9c1a7be204"}
 ```
-`kind` is `image`, `video`, `music`, `voice`, [`logo`](#a-logo), [`film`](#a-film-in-one-call) or [`dub`](#a-video-in-another-language). For `voice` the prompt is what is said. More fields for the first four:
+`kind` is `image`, `video`, `music`, `voice`, [`logo`](#a-logo), [`poster`](#a-poster), [`film`](#a-film-in-one-call) or [`dub`](#a-video-in-another-language). For `voice` the prompt is what is said. More fields for the first four:
 
 - `fmt` (or `"fmt": "Custom"` with `cw` and `ch`), `fps`, `seconds` (video 1 to 60, music 5 to 240)
 - `look`, `shot`, `angle`, `lens`, `light`, `motion` (in `/options`: `looks`, `shots`, `angles`, `lenses`, `lights`, `cameras`), `imgmodel`, `lora`
@@ -57,6 +57,15 @@ lost when Slate Studio is closed before it.
 The files are a PNG with a clear ground and an SVG. Without `prompt` the logo is the name alone. More fields: `hues` (the colours in words), `font`
 and `layout` (in `/options`: `lettering`, `layouts`; the kinds of mark are `marks`), `start` (your sketch, drawn again as a clean mark; with
 `"keep": true` a finished mark, only traced). The id of the job is the id of the logo, open to changes in the Logo room.
+
+## A poster
+```json
+{"kind": "poster", "prompt": "The opening of a small coffee house on Saturday. The first cup is free.", "style": "photo"}
+```
+The files are one PNG for each of the six sizes (`<id>.square.png`, `portrait`, `story`, `wide`, `link`, `print`) and `<id>.print.pdf`. The writer
+makes the words in the language of the prompt; give `head`, `text`, `call` (the button) and `small` to write them yourself. More fields:
+`picture` (what the picture shows), `style` (`poster_styles` in `/options`), `font` (one of `lettering`), `start` (the id of your own picture, with
+`"keep": false` put into a new one) and `logo` (the id of a picture of your logo). The poster stays open to changes in the Poster room.
 
 ## A film in one call
 ```json

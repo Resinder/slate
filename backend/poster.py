@@ -108,16 +108,22 @@ def pill(w, h, r):
     """A box with round corners as a path."""
     q=r*.5523; return f"M{r} 0L{w-r} 0C{w-r+q} 0 {w} {r-q} {w} {r}L{w} {h-r}C{w} {h-r+q} {w-r+q} {h} {w-r} {h}L{r} {h}C{r-q} {h} 0 {h-r+q} 0 {h-r}L0 {r}C0 {r-q} {r-q} 0 {r} 0Z"
 
+@lru_cache(40)
+def kept(out, w, h): return logo.drawn(out,w,h,1)
+def drawn(out, w, h):
+    """Letters and shapes as a picture. Small ones are kept: while the picture is dragged about, the words stay the same."""
+    return (kept if w*h<1e6 else kept.__wrapped__)(tuple((tuple(ps),c) for ps,c in out),w,h)
+
 def pieces(d, what, wide, high, u, ground, middle=False):
     """The words of a design as pictures, one below the other, small enough for the box -> [(BGRA, room above it)], height. The headline gets what the others leave."""
     quiet=d["font"] if d["font"] in QUIET else "Modern"; s=1.0; upper=lambda t: logo.big({"name":d["head"]+d["text"],"tagline":d["call"]},t); what=[k for k in what if (d.get("mark") if k=="logo" else d[k].strip())]
     put=lambda paths,k,dx,dy: [logo.moved(p,k,dx,dy) for p in paths]
     def text(t, font, size, ink, most, tall):
         k,rows,w,h=fitted(t,font,round(wide),max(1,round(tall)),round(size,1),most)
-        return w,h,lambda: logo.drawn([(put(ps,k,-x*k+(w-l*k)/2*middle,y*k),ink) for ps,x,l,y in rows],max(1,w),max(1,h),1)
+        return w,h,lambda: drawn([(put(ps,k,-x*k+(w-l*k)/2*middle,y*k),ink) for ps,x,l,y in rows],max(1,w),max(1,h))
     def button(t, size):
         k,rows,w,h=fitted(t,quiet,round(wide-3.4*size),10**6,round(size,1),2); W,H=w+3.4*size,h+2.3*size
-        return W,H,lambda: logo.drawn([([pill(W,H,min(H/2,1.7*size))],d["accent"])]+[(put(ps,k,1.7*size-x*k+(w-l*k)/2,1.15*size+y*k),on(d["accent"])) for ps,x,l,y in rows],W,H,1)
+        return W,H,lambda: drawn([([pill(W,H,min(H/2,1.7*size))],d["accent"])]+[(put(ps,k,1.7*size-x*k+(w-l*k)/2,1.15*size+y*k),on(d["accent"])) for ps,x,l,y in rows],W,H)
     def sign(l):
         f=min(wide*.5/l.shape[1],.062*u*s/l.shape[0]*(1.5 if l.shape[0]>.7*l.shape[1] else 1)); w,h=(max(1,round(v*f)) for v in l.shape[1::-1]); return w,h,lambda: cv2.resize(l,(w,h),interpolation=cv2.INTER_AREA)
     for _ in range(14):
@@ -168,7 +174,7 @@ def draw(d, size, pic=None, cut=None, scale=1.0):
             into[:]=(p*a+bgr(g)*(1-a)+.5).astype(np.uint8)
             pile(c,out,(m if start else W-m-w) if wide else m,top+(tall-h)/2 if wide else top if start else H-foot-h,w)
     elif style=="words":
-        out,h=pieces(d,every,inner*(.86 if wide else 1),tall*.94,u,g); r=.56*min(W,H); over(c,logo.drawn([([pill(2*r,2*r,r)],tint(d))],2*r,2*r,1),W-r*.95,H-r*.95); pile(c,out,m,top+(tall-h)*(.5 if wide else .42),inner)
+        out,h=pieces(d,every,inner*(.86 if wide else 1),tall*.94,u,g); r=.56*min(W,H); over(c,drawn([([pill(2*r,2*r,r)],tint(d))],2*r,2*r),W-r*.95,H-r*.95); pile(c,out,m,top+(tall-h)*(.5 if wide else .42),inner)
     elif style in ("split","frame"):
         gap=m if style=="frame" else 0; start=d["side"]!="end"
         if wide:
@@ -188,7 +194,7 @@ def draw(d, size, pic=None, cut=None, scale=1.0):
             a,ah=pieces(d,every if low else ("head",),inner,tall*(.5 if low else .3),u,g,True); b,bh=([],0) if low else pieces(d,every[1:],inner,tall*.27,u,g,True); y0=top+(ah+.35*m if a else 0); y1=H if low else H-foot-(bh+.6*m if b else 0); x0,x1=(0 if "left" in ends else m),(W if "right" in ends else W-m)
         k=min((x1-x0)/sw,(y1-y0)/sh)*max(.4,zoom); pw,ph=max(1,round(sw*k)),max(1,round(sh*k)); to=at or (.5,.5)
         x=x1-pw if "right" in ends and x1==W else x0 if "left" in ends and x0==0 else (x0+x1-pw)/2+(to[0]-.5)*W; y=y1-ph if low else (y0+y1-ph)/2+(to[1]-.5)*H
-        r=.5*min(max(pw,ph)*1.02,1.25*min(x1-x0,y1-y0)); over(c,logo.drawn([([pill(2*r,2*r,r)],tint(d))],2*r,2*r,1),x+pw/2-r,y+ph/2-r)
+        r=.5*min(max(pw,ph)*1.02,1.25*min(x1-x0,y1-y0)); over(c,drawn([([pill(2*r,2*r,r)],tint(d))],2*r,2*r),x+pw/2-r,y+ph/2-r)
         if a: pile(c,a,m,top,inner,True)
         p=cv2.resize(s,(pw,ph),interpolation=cv2.INTER_AREA if k<1 else cv2.INTER_CUBIC); e=round(.03*u); dark=cv2.GaussianBlur(cv2.copyMakeBorder(p[...,3],e*2,e*2,e*2,e*2,cv2.BORDER_CONSTANT),(0,0),e*.6)
         over(c,np.dstack([np.zeros((*dark.shape,3),np.uint8),np.uint8(dark*.32)]),x-2*e,y-2*e+e*.7); over(c,p,x,y)

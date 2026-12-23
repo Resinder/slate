@@ -68,6 +68,8 @@ def test_order():
     # its files
     look=lambda b: cv2.imdecode(np.frombuffer(b,np.uint8),-1).shape; assert look(fetch(f"/poster/{id}/story.png"))==(1920,1080,3) and look(fetch(f"/poster/{id}/wide.jpg?w=480"))==(270,480,3) and fetch(f"/poster/{id}/print.pdf")[:5]==b"%PDF-"
     z=zipfile.ZipFile(io.BytesIO(fetch(f"/poster/{id}.zip"))); assert len(z.namelist())==7 and not z.testzip(), z.namelist()
+    kept=fetch(f"/outputs/{id}.png"); a=f"/poster/{id}/wide.jpg?w=240"; assert fetch(a)!=fetch(a+"&draft=%7B%22ground%22%3A%22%23ff0000%22%7D") and fetch(f"/outputs/{id}.png")==kept,"a draft is shown and not kept"
+    for bad in ("5","%7B%22zoom%22%3A%22big%22%7D","no"): fetch(a+"&draft="+bad,400)
     for no in (f"/poster/{id}/round.png",f"/poster/{id}/story.pdf",f"/poster/{id}/story.gif","/poster/"+"0"*12,"/poster/x.zip"): fetch(no,404)
 
     # a logo, another picture, the user's own one
