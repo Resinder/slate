@@ -21,6 +21,7 @@ CAPTIONS = {
 PLACES = ("bottom","middle","top"); CORNERS = ("","top left","top right","bottom left","bottom right")
 DEFAULTS = {"captions":"","captions_at":"bottom","captions_size":100,"captions_lang":"","accent":"#ffcb3d","title_text":"","lettering":"Elegant",
     "logo_at":"","logo_size":16,"card":False,"card_sec":3,"card_text":"","card_color":"#101012"}
+TEXTS = {"small":.05,"medium":.085,"large":.15}  # words on one scene: their size, as a part of the short side
 TITLE = (0.4,3.6)  # seconds: from, to
 
 def bound(st):
@@ -30,13 +31,14 @@ def bound(st):
     for k,lo,hi in (("captions_size",60,160),("logo_size",5,50),("card_sec",1,10)): st[k]=max(lo,min(hi,st[k]))
     for k in ("title_text","card_text"): st[k]=st[k][:300]
 def card_sec(st): return st["card_sec"] if st["card"] else 0
-def key(st, logo):
+def key(st, logo, written=()):
     """Everything that is to be seen, or None: then the film needs none of this."""
     k={}
     if st["captions"]: k|={x:st[x] for x in ("captions","captions_at","captions_size","captions_lang","accent")}
     if st["title_text"].strip(): k|={x:st[x] for x in ("title_text","lettering")}
     if st["card"]: k|={x:st[x] for x in ("card_sec","card_text","card_color","lettering")}|{"logo":logo}
     if logo and st["logo_at"]: k|={x:st[x] for x in ("logo_at","logo_size")}|{"logo":logo}
+    if any(w[0] for w in written): k|={"words":written,"lettering":st["lettering"]}
     return k or None
 
 # ---------------- words in time ----------------
@@ -77,8 +79,8 @@ def plain(text): return text.translate({123:"(",125:")",92:"/"})  # { } \ are co
 def capitals(text, lang): return (text.replace("i","İ") if lang in ("tr","az") else text).upper()
 def colour(c, alpha=0): return f"&H{alpha:02X}{c[5:7]}{c[3:5]}{c[1:3]}".upper()
 def dark(c): return sum(k*int(c[i:i+2],16) for k,i in ((.299,1),(.587,3),(.114,5)))<140
-def script(w, h, dur, st, lang, said, logo=False):
-    """The ASS script for a film of dur seconds, end card included."""
+def script(w, h, dur, st, lang, said, logo=False, words=()):
+    """The ASS script for a film of dur seconds, end card included. words: [(start, seconds, text, place, size)] of single scenes."""
     u=min(w,h); end=dur-card_sec(st); font,scale,_=LETTERING[st["lettering"]]; styles=[]; events=[]
     def clock(t): cs=max(0,round(t*100)); return f"{cs//360000}:{cs//6000%60:02}:{cs//100%60:02}.{cs%100:02}"
     def style(name, font, size, main, *, second="#ffffff", outline=0, shadow=0, italic=False, box=0, align=5, margin=0):
@@ -103,6 +105,10 @@ def script(w, h, dur, st, lang, said, logo=False):
                     grow=r"{\fscx86\fscy86\t(0,90,\fscx100\fscy100)}" if not i else ""
                     event("Caption",a,b if i+1<len(q) else stop,grow+"".join(rf"{{\c{accent}&}}{x.strip()}{{\r}} " if k==i else x for k,(x,_,_) in enumerate(q)).strip())
             else: event("Caption",q[0][1],stop,joined)
+    if words: style("Words",font,.085,"#ffffff",shadow=.004,outline=.0025,margin=h*.08)
+    for at,sec,text,place,size in words:  # on the layer of the captions: libass moves one of them when they would meet
+        put={"bottom":2,"middle":5,"top":8}[place]
+        event("Words",at,min(at+sec,end),rf"{{\an{put}\fs{TEXTS[size]*u*scale:.1f}\fad(300,300)}}"+r"\N".join(plain(x.strip()) for x in text.splitlines()))
     if st["title_text"].strip():
         style("Title",font,.16,"#ffffff",shadow=.004,outline=.0015); event("Title",TITLE[0],min(TITLE[1],end),r"{\fad(600,500)}"+lines(st["title_text"],.17,.075),2)
     if st["card"]:
@@ -115,9 +121,9 @@ def script(w, h, dur, st, lang, said, logo=False):
 
 # ---------------- drawing ----------------
 def quoted(path): return re.sub(r"([\\'\[\],;])",r"\\\1",re.sub(r"([\\':])",r"\\\1",Path(path).as_posix()))  # for a filter inside a filter graph
-def draw(source, out, before, encode, w, h, dur, st, lang, said, logo, fps=25, fade=False):
+def draw(source, out, before, encode, w, h, dur, st, lang, said, logo, fps=25, fade=False, words=()):
     """source: ffmpeg's input arguments. before: filters that bring it to w x h. logo: a picture file, or None."""
-    f=Path(out).with_name(f"{Path(out).stem}_{uuid.uuid4().hex[:6]}.ass"); f.write_text(script(w,h,dur,st,lang,said,bool(logo)),encoding="utf-8")
+    f=Path(out).with_name(f"{Path(out).stem}_{uuid.uuid4().hex[:6]}.ass"); f.write_text(script(w,h,dur,st,lang,said,bool(logo),words),encoding="utf-8")
     u=min(w,h); end=dur-card_sec(st); gap=round(u*.05); parts=[]; now="[t]"
     parts.append(f"[0:v]{before},ass=filename={quoted(f)}:fontsdir={quoted(FONTS)}[t]")
     if logo and st["logo_at"]:
@@ -131,10 +137,10 @@ def draw(source, out, before, encode, w, h, dur, st, lang, said, logo, fps=25, f
     finally: f.unlink(missing_ok=True)
     return out
 
-def finish(video, out, short, st, lang, said, logo, fps, fade):
+def finish(video, out, short, st, lang, said, logo, fps, fade, words=()):
     """The last pass: enlarge the film until its short side has that many lines (0: leave it), then draw on it. Its last card_sec(st) seconds become the end card."""
     w,h=P.ff_size(video); up=short/min(w,h) if short else 1; w,h=(round(x*up/2)*2 for x in (w,h))
-    return draw(["-i",video],out,f"scale={w}:{h}:flags=lanczos,setsar=1",["-map","0:a?","-c:a","copy","-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","17"],w,h,P.ff_dur(video),st,lang,said,logo,fps,fade)
+    return draw(["-i",video],out,f"scale={w}:{h}:flags=lanczos,setsar=1",["-map","0:a?","-c:a","copy","-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","17"],w,h,P.ff_dur(video),st,lang,said,logo,fps,fade,words)
 
 SAMPLE = "This is how your words look on the film."
 def sample(part, picture, out, w, h, st, lang, text, logo):

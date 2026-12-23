@@ -452,7 +452,7 @@ def film_render(fid:str, what:str=Body("film"), scene:str=Body(""), text:str=Bod
     end / voice / sound / score / cast / retouch / change: see film.render. scene: also the id of a cast member, for cast and retouch. who: the cast members change puts in the video."""
     with film.lock:
         idle(fid); ctx=get_film(fid)
-        if what not in ("film","stills","take","animate","image","rest","end","voice","sound","score","cast","retouch","change"): raise HTTPException(400,"unknown render")
+        if what not in ("film","stills","take","animate","image","rest","end","voice","sound","score","cast","retouch","change","speed","fit"): raise HTTPException(400,"unknown render")
         if what in ("end","cast","retouch") and not M.has("references"): raise HTTPException(400,"This needs FLUX.2 klein. You can download it on the Models page.")
         someone=next((c for c in ctx["cast"] if c["id"]==scene),None) if what in ("cast","retouch") else None; one=next((s for s in ctx["scenes"] if s["id"]==scene),None)
         if what=="retouch" and not (text.strip() and ((someone or one or {}).get("image"))): raise HTTPException(400,"Say what should change, in a picture that exists.")
@@ -461,6 +461,9 @@ def film_render(fid:str, what:str=Body("film"), scene:str=Body(""), text:str=Bod
             if not (one and film.take(ctx,one)): raise HTTPException(400,"This scene has no video yet.")
             if len(who)>4 or not all(any(c["id"]==w and c["image"] for c in ctx["cast"]) for w in who): raise HTTPException(400,"Choose up to four of the cast who have a picture.")
             if not (text.strip() or who): raise HTTPException(400,"Say what should change.")
+        if what in ("speed","fit"):
+            if not (one and film.own_take(one)): raise HTTPException(400,"This works with videos of your own.")
+            if not (text in ("fill","whole") if what=="fit" else re.fullmatch(r"\d(\.\d+)?",text) and .25<=float(text)<=8): raise HTTPException(400,"unknown choice")
         if what=="voice" and not (one and one["narration"]): raise HTTPException(400,"There is no line to say yet.")
         if what=="sound" and not (one and film.sounds(ctx,one)): raise HTTPException(400,"Say first what is heard in this scene.")
         if (what=="sound" or ctx["settings"]["sfx"] and what in ("film","take","animate","rest")) and not M.has("effects"):  # said now, not after an hour of work
@@ -497,9 +500,9 @@ def film_rewrite(fid:str, wish:str=Body(""), scene:str=Body(""), add:bool=Body(F
     return start_job(uuid.uuid4().hex[:12],work)
 
 @app.post("/film/{fid}/upload")
-def film_upload(fid:str, file:UploadFile=File(...), use:str=Form("picture"), scene:str=Form(""), at:int=Form(-1)):
-    """The user's own file. use: see film.prepare. scene: a scene, or for cast and voice a cast member. at: a picture or video becomes a new scene at this place."""
-    if use not in ("picture","end","cast","recording","music","voice","logo"): raise HTTPException(400,"unknown use")
+def film_upload(fid:str, file:UploadFile=File(...), use:str=Form("picture"), scene:str=Form(""), at:float=Form(-1)):
+    """The user's own file. use: see film.prepare. scene: a scene, or for cast and voice a cast member. at: a picture or video becomes a new scene at this place; a sound starts at this second."""
+    if use not in ("picture","end","cast","recording","music","voice","logo","sound") or at!=at: raise HTTPException(400,"unknown use")
     idle(fid); ctx=get_film(fid); raw=receive(file,fid)
     try: new=film.prepare(ctx,use,raw,file.filename)
     except ValueError as e: raise HTTPException(400,str(e))
@@ -509,6 +512,7 @@ def film_upload(fid:str, file:UploadFile=File(...), use:str=Form("picture"), sce
         idle(fid); ctx=get_film(fid)
         try: film.attach(ctx,use,scene,new,at)
         except KeyError: raise HTTPException(404,"This scene does not exist any more.")
+        except ValueError as e: raise HTTPException(400,str(e))
         film.save(ctx)
     return show(ctx)
 
