@@ -25,7 +25,7 @@ README = """{title}
 2. DaVinci Resolve: File > Import > Timeline. Premiere Pro: File > Import. Choose film.xml.
 3. If the clips are shown as offline, show the program this folder once. It finds all of them by name.
 
-Video 1: the scenes in order. The files are whole: what you trimmed off in Slate is still there when you pull the ends of a clip.
+Video 1: the scenes in order. The files are whole: what you trimmed off in Slate Studio is still there when you pull the ends of a clip.
 Video 2: what the film does between them: transitions, fades and the end card. Remove a piece to see a plain cut.
 Audio: {sound}, not mixed yet: the levels are the original ones, and the music is not lowered under the voice.
 Captions are in subtitles.srt. The opening title and the logo are not drawn on the clips.

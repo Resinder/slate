@@ -4,7 +4,7 @@ const Q={kind:"video",topic:""}; let qJob=null, qTimer=0;
 const QUICK={video:["What do you want to see?","A red fox crossing a frozen lake at dawn, low sun"],image:["What do you want to see?","A ceramic coffee cup on wet stone, morning light"],
   music:["What should it sound like?","Slow lo-fi beat with rain on a window"],voice:["What should be said?","Welcome back. Tonight we walk along the old harbour."]};
 function quickPage(){
-  page="quick"; document.title="Quick create · Slate";
+  page="quick"; document.title="Quick create · Slate Studio";
   app.innerHTML=`<div class="page quick"><form id="quick"></form><div><div id="qjob"></div><div id="library"></div></div></div>`;
   paintQuick(); paintLibrary(); const id=localStorage.getItem("slate.quick"); if(id&&!qJob) follow(id); else paintJob();
 }

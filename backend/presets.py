@@ -10,7 +10,7 @@ lock = threading.RLock()  # taken after film.lock and before library.lock
 def read():
     try: return json.loads((config.DATA/"presets.json").read_text(encoding="utf-8"))
     except FileNotFoundError: return []
-    except ValueError: raise ValueError(f"Slate cannot read your presets. Repair or delete {config.DATA/'presets.json'}.")
+    except ValueError: raise ValueError(f"Slate Studio cannot read your presets. Repair or delete {config.DATA/'presets.json'}.")
 def write(all):
     config.DATA.mkdir(parents=True,exist_ok=True); tmp=config.DATA/"presets.tmp"; tmp.write_text(json.dumps(all),encoding="utf-8"); os.replace(tmp,config.DATA/"presets.json")
 

@@ -53,7 +53,7 @@ def set_folders(folders):
     if folders.get("comfyui") and not comfy_in(folders["comfyui"]): raise M.Problem("There is no ComfyUI in this folder. It is the folder that holds main.py, or the one above it.")
     if folders.get("models"):
         try: to=Path(folders["models"]); to.mkdir(parents=True,exist_ok=True); test=to/"slate_test.tmp"; test.write_bytes(b""); test.unlink()
-        except OSError: raise M.Problem("Slate cannot write in this folder. Choose another one.")
+        except OSError: raise M.Problem("Slate Studio cannot write in this folder. Choose another one.")
     save(**folders); changed()
 
 # ---------------- getting what is missing ----------------
@@ -70,8 +70,8 @@ def get(what):
     """Put it on the download list."""
     if what=="comfyui":
         if COMFY_APP: raise M.Problem("ComfyUI is already here.")
-        if os.name!="nt": raise M.Problem("Slate can only install ComfyUI on Windows. Install it as its site describes, then tell Slate the folder.")
-        if disk(HOME)<UNPACKED: raise M.Problem(f"ComfyUI needs {UNPACKED//M.GB} GB on the disk that Slate is on. Make room, or install it elsewhere and tell Slate the folder.")
+        if os.name!="nt": raise M.Problem("Slate Studio can only install ComfyUI on Windows. Install it as its site describes, then tell Slate Studio the folder.")
+        if disk(HOME)<UNPACKED: raise M.Problem(f"ComfyUI needs {UNPACKED//M.GB} GB on the disk that Slate Studio is on. Make room, or install it elsewhere and tell Slate Studio the folder.")
         r,_=M.fetch_json(RELEASE); name=f"ComfyUI_windows_portable_{package()}.7z"; a=next((a for a in r["assets"] if a["name"]==name),None)
         if not a or not a["browser_download_url"].startswith("https://github.com/"): raise M.Problem("The newest ComfyUI has no download for this computer. Try again in a few hours.")
         M.add("ComfyUI",a["browser_download_url"],a["size"],(a.get("digest") or "").removeprefix("sha256:"),"",None,f"{r['tag_name']} for {name[25:-3].replace('_',' ')}","comfyui")
@@ -100,7 +100,7 @@ def unpack_comfy(part, d):
     app=comfy_in(new)
     if r.returncode or not app:
         print("unpack:",r.stderr[-600:]); shutil.rmtree(new,ignore_errors=True)
-        raise M.Problem(f"This Windows cannot unpack ComfyUI. Unpack {part} into {HOME} with 7-Zip (7-zip.org); Slate finds it there.")
+        raise M.Problem(f"This Windows cannot unpack ComfyUI. Unpack {part} into {HOME} with 7-Zip (7-zip.org); Slate Studio finds it there.")
     move(app.parent,to); shutil.rmtree(new,ignore_errors=True)
     ours=DATA/"models"  # what was downloaded before there was a ComfyUI: stay with that folder
     save(comfyui="",models=SETTINGS.get("models") or (str(ours) if ours.is_dir() and any(f!=part for f in ours.rglob("*") if f.is_file()) else ""))

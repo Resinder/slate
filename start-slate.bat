@@ -17,7 +17,7 @@ set "PY="
 call :own
 for %%P in (.venv\Scripts\python.exe python_embeded\python.exe ComfyUI_windows_portable\python_embeded\python.exe ..\python_embeded\python.exe ..\ComfyUI_windows_portable\python_embeded\python.exe ..\ComfyUI\ComfyUI_windows_portable\python_embeded\python.exe) do if not defined PY if exist "%%P" set "PY=%%P"
 if not defined PY (
-  echo Preparing Slate for its first start. This takes a few minutes...
+  echo Preparing Slate Studio for its first start. This takes a few minutes...
   if not exist data mkdir data
   curl -s -f -L -o data\uv.zip https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-pc-windows-msvc.zip
   certutil -hashfile data\uv.zip SHA256 2>nul | "%SystemRoot%\System32\find.exe" "4599e5fcab7f4eb1c1524c2ead0a95f825971b5d32015cdc22477193b4b7e27f" >nul && "%SystemRoot%\System32\tar.exe" -xf data\uv.zip -C data uv.exe && data\uv.exe python install 3.13 --install-dir data\python --no-bin --no-registry --no-cache --no-config
@@ -25,7 +25,7 @@ if not defined PY (
   call :own
 )
 if not defined PY (
-  echo Slate could not download Python. Check your internet connection and start Slate again.
+  echo Slate Studio could not download Python. Check your internet connection and start Slate Studio again.
   pause
   exit /b 1
 )
@@ -33,7 +33,7 @@ rem for the Python in data\python, which belongs to Slate alone
 set "PIP_BREAK_SYSTEM_PACKAGES=1"
 "%PY%" -I -c "import cv2,fastapi,imageio_ffmpeg,multipart,numpy,psutil,uvicorn" 2>nul || "%PY%" -I -m pip install --no-warn-script-location -r requirements.txt
 if errorlevel 1 (
-  echo The packages that Slate needs could not be installed. Check your internet connection and start Slate again.
+  echo The packages that Slate Studio needs could not be installed. Check your internet connection and start Slate Studio again.
   pause
   exit /b 1
 )
@@ -42,7 +42,7 @@ if errorlevel 1 (
 "%PY%" -I -s -X utf8 backend\server.py %OPEN%
 if not errorlevel 1 exit /b 0
 set "OPEN="
-echo Slate ended with an error and starts again in 5 seconds. Close this window to end it.
+echo Slate Studio ended with an error and starts again in 5 seconds. Close this window to end it.
 rem not timeout.exe: it does not wait without a console
 ping -n 6 127.0.0.1 >nul
 goto run

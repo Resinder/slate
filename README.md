@@ -22,7 +22,7 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
   writer what should be different ("make it night", "funnier") and it changes one scene, adds one, or changes the script. Every
   scene is checked against its description, and weak ones are redone. Regenerate one scene, trim it, keep every take, undo,
   and continue after a restart. Save a film's settings as a preset and start the next one from it. Or start from up to 8 of
-  your own pictures and videos: Slate looks at them and writes one scene for each, with or without a synopsis.
+  your own pictures and videos: Slate Studio looks at them and writes one scene for each, with or without a synopsis.
 - **Text** — captions in several styles and languages (also as an SRT file), an opening title, your logo and an end card.
 - **Change a video** — say what should be different ("make it winter", "in watercolour"), or put one of your people or products in
   it. The movement and the camera stay (Bernini-R). For a scene's take and for any video you upload.
@@ -49,25 +49,25 @@ Browser UI (frontend/)
         └── Ollama (:11434) ─────────── storyboards and picture checks
 ```
 
-Slate starts ComfyUI and the speech engine itself, watches them and starts them again after a crash. Its ComfyUI has its own
+Slate Studio starts ComfyUI and the speech engine itself, watches them and starts them again after a crash. Its ComfyUI has its own
 port and folders, so one that you use yourself is not disturbed. See [docs/architecture.md](docs/architecture.md) for the
 whole picture.
 
 ## What you need
 
-- A graphics card from NVIDIA. Slate is tested with 16 GB; the Models page says what fits yours.
+- A graphics card from NVIDIA. Slate Studio is tested with 16 GB; the Models page says what fits yours.
 - About 80 GB of disk space for the models that every film needs, 150 GB for all of them.
 - Windows 10 or 11 for the easy way below. Elsewhere you install ComfyUI and Python 3.11 or newer yourself.
 
-At the first start Slate opens its **setup page**. It shows what is missing and gets it with one button:
+At the first start Slate Studio opens its **setup page**. It shows what is missing and gets it with one button:
 
 | | What for | Who installs it |
 |---|---|---|
-| [ComfyUI](https://github.com/Comfy-Org/ComfyUI) and the models | pictures, video, music, effects | Slate |
-| [llama.cpp](https://github.com/ggml-org/llama.cpp) and its model | speech | Slate |
-| [Ollama](https://ollama.com/download) | storyboards and picture checks | you; Slate gets its model |
+| [ComfyUI](https://github.com/Comfy-Org/ComfyUI) and the models | pictures, video, music, effects | Slate Studio |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) and its model | speech | Slate Studio |
+| [Ollama](https://ollama.com/download) | storyboards and picture checks | you; Slate Studio gets its model |
 
-Programs that are there already are found and used. If Slate does not find one, or the models should go to another disk,
+Programs that are there already are found and used. If Slate Studio does not find one, or the models should go to another disk,
 enter the folder at the bottom of the setup page.
 
 ## Project layout
@@ -82,8 +82,8 @@ docs/       design docs & roadmap
 
 ## Running
 
-On Windows, double-click `start-slate.bat`. The first time it gets Python and its packages into the folder of Slate; nothing is
-installed in Windows itself. Then it starts Slate and its engines, and opens http://127.0.0.1:7860. Close its window to end Slate. `tools/make_shortcut.ps1` puts a shortcut on the
+On Windows, double-click `start-slate.bat`. The first time it gets Python and its packages into the folder of Slate Studio; nothing is
+installed in Windows itself. Then it starts Slate Studio and its engines, and opens http://127.0.0.1:7860. Close its window to end Slate Studio. `tools/make_shortcut.ps1` puts a shortcut on the
 desktop.
 
 Elsewhere:
@@ -101,7 +101,7 @@ See [docs/ROADMAP.md](docs/ROADMAP.md), and [docs/needs-analysis.md](docs/needs-
 
 ## License
 
-Slate's code is MIT, see [LICENSE](LICENSE). The font Instrument Sans is under the SIL Open Font License
+Slate Studio's code is MIT, see [LICENSE](LICENSE). The font Instrument Sans is under the SIL Open Font License
 ([OFL.txt](frontend/fonts/OFL.txt)). The models have their own licences. **Stable Audio 3 (sound effects) and
 LTX-2 (moving lips) are free only below a yearly revenue** of 1 and 10 million US dollars. Details are in the
 [needs analysis](docs/needs-analysis.md).
