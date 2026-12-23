@@ -209,13 +209,15 @@ def films(): return {"items":[film.card(c, running(c["fid"])) for c in film.all_
 @app.post("/film")
 def film_create(synopsis:str=Body(""), mode:str=Body("film"), cta:str=Body(""), scenes:int=Body(4), settings:dict=Body({}), blank:bool=Body(False)):
     """Start a film project: the AI writes the storyboard from the synopsis, or it starts with one empty scene."""
+    lang=settings.get("lang")
     if blank: plan={"scenes":[{}]}
     else:
         if not synopsis.strip(): raise HTTPException(400,"Describe the film first.")
-        ln=LANG_NAMES.get(settings.get("lang"),"English"); n=max(1,min(MAX_SCENES,scenes))
+        ln=LANG_NAMES.get(lang,planner.SAME); n=max(1,min(MAX_SCENES,scenes))
         talk=settings.get("dialogue") is True; plan=planner.plan_ad(synopsis,n,ln,cta,talk) if mode=="ad" else planner.plan_film(synopsis,n,ln,talk)
         if not plan: raise HTTPException(502,"The writer (Ollama) did not answer with a storyboard. Check that Ollama is running, or start with a blank storyboard.")
-    voice=str(settings.get("voice") or ""); ours=voice.startswith("lib:")
+    if lang not in LANG_NAMES: lang=plan.get("lang") or "en"
+    settings={"lyrics_lang":lang,**settings,"lang":lang}; voice=str(settings.get("voice") or ""); ours=voice.startswith("lib:")
     try: ctx=film.create(synopsis.strip(), mode, cta, {**settings,"voice":""} if ours else settings, plan)
     except (ValueError,TypeError) as e: raise HTTPException(400,f"bad settings: {e}")
     if ours: from_library(library.to_film,ctx,voice[4:],voice=True)

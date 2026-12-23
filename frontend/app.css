@@ -64,7 +64,7 @@ nav{display:flex;gap:2px;flex:1}
 nav a{padding:7px 13px;text-decoration:none;color:var(--dust);border-radius:9px;font-weight:500} nav a:hover{color:var(--chalk)} nav a[aria-current]{color:var(--chalk);background:var(--s2)}
 .lights{background:none;border-color:transparent;color:var(--dust);font-size:13px;gap:14px}
 .lights span{display:flex;align-items:center;gap:7px}
-.lamp{width:7px;height:7px;border-radius:50%;background:var(--line2)} .lamp.on{background:var(--ok)} .lamp.off{background:var(--tally)} .lamp.wait{background:var(--yellow)}
+.lamp{width:7px;height:7px;border-radius:50%;background:var(--line2)} .lamp.on{background:var(--ok)} .lamp.off{background:var(--tally)} .lamp.wait{background:var(--yellow)} .lamp.rest{background:none;box-shadow:inset 0 0 0 1.5px var(--ok)}
 .engines ul{list-style:none;padding:0;margin:18px 0} .engines li{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:baseline;padding:12px 0;border-top:1px solid var(--line)} .engines pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}
 #banner{background:var(--s2);border-left:3px solid var(--yellow);border-radius:var(--r);padding:10px 16px;margin:0 18px 12px;flex:none}
 #slot{display:none}
@@ -210,7 +210,7 @@ input[type=range]{width:100%;height:24px;margin:0;accent-color:var(--yellow);cur
 .rates label{display:grid;grid-template-columns:auto 30px 1fr;align-items:baseline;gap:9px;color:var(--chalk);padding:8px 0;margin:0;border-top:1px solid var(--line);cursor:pointer} .rates legend+label{border:0} .rates input{accent-color:var(--yellow);margin:0;width:16px;height:16px;align-self:center} .rates b{font-size:15px;font-variant-numeric:tabular-nums} .rates span{color:var(--dust);line-height:1.4}
 .ending{display:flex;gap:12px;align-items:flex-start;margin-bottom:16px} .ending>img,.ending>.ex{width:128px;aspect-ratio:16/10;object-fit:cover;border-radius:10px;flex:none} .ending .tools{margin:0;flex-direction:column;flex:1}
 .tall{min-height:260px;max-height:none}
-dialog.vox{width:min(94vw,640px);max-height:92vh;overflow-y:auto} dialog.vox .seg{margin-bottom:18px} dialog.vox .tries{margin:18px 0 0} dialog.vox .chips{margin:0} dialog.vox .btnrow{margin-bottom:12px}
+dialog.vox{width:min(94vw,640px);max-height:92vh;overflow-y:auto} dialog.vox .seg{margin-bottom:18px} dialog.vox .tries{margin:18px 0 0} dialog.vox .tries span{color:var(--dust)} dialog.vox .tries b{color:var(--chalk);font-weight:600;margin-right:6px} dialog.vox .chips{margin:0} dialog.vox .btnrow{margin-bottom:12px}
 
 /* ---- library ---- */
 .grid.kept{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))} #kept .chips{margin-bottom:22px} .kept .pic{aspect-ratio:1} .kept .tile{display:block}

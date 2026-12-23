@@ -59,6 +59,6 @@ Object.assign(acts,together(acts,{
   want:b=>{b.checked?wanted.add(b.dataset.id):wanted.delete(b.dataset.id); paintSetup();},
   getall:async()=>{const list=toGet(); adding=true; paintSetup();
     for(const [to,body] of list) try{got(await api(to,body));}catch(e){oops(e);}
-    adding=false; paintSetup();},
+    adding=false; paintSetup(); $("#loads")?.scrollIntoView({block:"center"});},  // the button is far below the progress
   drive:b=>{$("#places [name=models]").value=b.dataset.v;},
 }));

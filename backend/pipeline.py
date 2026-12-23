@@ -4,7 +4,7 @@ The picture graphs are in draw.py, starting the engines in engines.py, transport
 import base64, json, re, uuid, time, random, shutil, subprocess, threading, urllib.request, urllib.error
 from pathlib import Path
 from config import *
-import draw, engines, models
+import draw, engines, models, planner
 from draw import N
 
 # ---- HTTP helpers ----
@@ -137,12 +137,22 @@ def g_sfx(video_path, prompt, seconds):
     try: return comfy_run(g)
     finally: seen.unlink(missing_ok=True)
 
+ENGLISH=re.compile(r"\b(?:a|the|and|with|voice|very|man|woman|boy|girl|male|female|old|young|child|teenager|elderly|calm|sad|angry|afraid|happy|warm|soft|deep|slow|fast|loud|quiet|tired|\w+(?:ing|ed|ly))\b",re.I)
+_english={}  # what was translated once
+def in_english(words):
+    """The speech engine follows descriptions in English and hardly any in other languages, so the writer translates those.
+    shortcut: words without accents count as English when one of ENGLISH is among them; a language detector if that misses too much."""
+    if not words or words.isascii() and ENGLISH.search(words): return words
+    if words not in _english:
+        release("voice"); release("comfy")  # the writer needs the memory for a moment
+        if new:=planner.in_english(words): _english[words]=new
+    return _english.get(words,words)
 def g_voice(text, like=None, instruct="", how="", speed=0, effect_preset="", seed=0, plain=None):
     """A wav of somebody saying the text, in the language it is written in. like: a recording whose voice is copied; without
     one, instruct describes the voice. how: the way it is said (whispering, afraid). effect_preset: one of VOICE_EFFECTS;
     plain: a file for the recording without it, to copy the voice from."""
     text=" ".join(re.sub(r"^\s*[(（]([^)）]*)[)）]",r"\1 ",text).split()); seed=seed or random.randrange(1,2**31)  # what stands in brackets at the start is not said, it is a direction
-    said=", ".join(x for x in (re.sub("[()（）]"," ",y).strip() for y in (instruct,how)) if x); said=f"({said})" if said else ""
+    said=", ".join(x for x in (re.sub("[()（）]"," ",y).strip() for y in map(in_english,(instruct,how))) if x); said=f"({said})" if said else ""
     parts=[""]
     for s in re.split(r"(?<=[.!?…。！？])\s*(?=\S)",text):  # the engine loses its way in long texts
         if parts[-1] and len(parts[-1])+len(s)>=300: parts.append(s)

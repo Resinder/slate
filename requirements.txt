@@ -1,4 +1,4 @@
-# What Slate itself needs. The engines (ComfyUI, VoiceStudio, Ollama) bring their own.
+# What Slate itself needs. The engines (ComfyUI, llama.cpp, Ollama) bring their own.
 fastapi>=0.115
 uvicorn>=0.30
 python-multipart>=0.0.18

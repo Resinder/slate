@@ -11,8 +11,9 @@ docs/       roadmap, needs analysis and design docs
 ## Modules
 - **config.py**: service URLs, paths, limits and the vocabulary: formats, frame rates, camera moves, shots, angles, lenses,
   light, looks, transitions, voices. Each word has the text the model gets.
-- **engines.py**: finds, starts, watches and stops ComfyUI and VoiceStudio. ComfyUI runs on Slate's own port with its own
-  folders in `data/engine/`, without the user's add-ons. `ready(id)` waits for an engine and starts it when a job needs it.
+- **engines.py**: finds, starts, watches and stops ComfyUI and the speech engine. ComfyUI runs on Slate's own port with its own
+  folders in `data/engine/`, without the user's add-ons. The speech engine is llama.cpp's `llama-server` with VoxCPM2: it starts
+  with the first line somebody says, and is stopped when ComfyUI needs the memory or after five quiet minutes. `ready(id)` waits for an engine and starts it when a job needs it.
   An engine that ends three times in a row stays off, and the page shows its last words. Nothing starts before `start()`,
   so tests and scripts can import everything.
 - **draw.py**: ComfyUI graphs for pictures from words. Knows which family a model file belongs to, which text encoders and
@@ -106,7 +107,9 @@ wait and are sent when it returns.
 ## Engines: where this is going
 - **ComfyUI stays.** It runs the picture, video, music and effect models and manages their memory. Slate installs
   and starts it.
-- **VoiceStudio becomes optional.** Only its speech model is used, and that one is not licensed for ads (#42).
+- **VoiceStudio is gone** (December 2026). Its speech model was not licensed for ads. VoxCPM2 is, and runs in one small program
+  that Slate downloads (#42).
+- **Ollama could be next.** The same `llama-server` can run the writer's model.
 
 ## Principle
 Planning, checking, media engine, film projects and HTTP are separate modules. A new capability extends the right one,

@@ -198,8 +198,8 @@ def test_direction():
     HAVE.update(("references","lips")); real=planner.plan_film; got=[]
     plan={"title":"Two","style":"ink","cast":[{"name":"Mara","kind":"person","look":"an old woman in a red coat"},{"name":"Attic","kind":"place","look":"a dusty attic"}],"scenes":[
         {"visual":"Mara opens a box","seconds":2,"narration":"What is this?","cast":["Mara","Attic"],"speaker":"Mara","shot":"Close-up"},{"visual":"dust in the light","seconds":2,"narration":"Nobody knew.","cast":["Attic"]}]}
-    planner.plan_film=lambda *a,**k: got.append(a) or planner.normalize_plan(plan)
-    v=api("POST","/film",{"synopsis":"a box","settings":{"fmt":"Custom","cw":64,"ch":64,"dialogue":True,"qc_check":False}}); planner.plan_film=real; fid=v["fid"]
+    planner.plan_film=lambda *a,**k: got.append(a) or planner.normalize_plan({**plan,"lang":"Turkish"})
+    v=api("POST","/film",{"synopsis":"a box","settings":{"fmt":"Custom","cw":64,"ch":64,"dialogue":True,"qc_check":False}}); planner.plan_film=real; fid=v["fid"]; assert got[0][2]==planner.SAME and v["settings"]["lang"]==v["settings"]["lyrics_lang"]=="tr"  # the language of the synopsis
     mara,attic=v["cast"]; assert got[0][-1] is True and v["references"] and v["settings"]["fps"]==24 and v["scenes"][0]["cast"]==[mara["id"],attic["id"]] and v["scenes"][0]["talks"] and not v["scenes"][1]["talks"], v
     v=run(v); a,b=v["scenes"]; mara,attic=v["cast"]
     assert CALLS.count("klein")==4 and "image" not in CALLS and [c[0] for c in CALLS if len(c)==2]==["talk","clip"] and v["status"]=="done" and "24 fps" in probe(v["file"]), (CALLS,v)
@@ -261,7 +261,7 @@ def test_direction():
     # versions of the music
     assert len(v["tunes"])==1; first=v["tunes"][0]["wav"]; v=run(v,"score"); assert len(v["tunes"])==2 and v["tunes"][1]["used"] and CALLS==["music"] and v["status"]=="changed", v
     v=edit(v,tune=first); assert v["tunes"][0]["used"]; v=run(v); assert not CALLS and v["status"]=="done", CALLS; api("POST",f"/film/{fid}",{"tune":"x"},fail=400)
-    v=run(edit(v,settings={"tempo":90,"key":config.KEYS[0],"lyrics":"la la"})); assert CALLS==["music"] and ASKED[0][1]=={"tempo":90,"key":config.KEYS[0],"lyrics":"la la","language":"en"} and len(v["tunes"])==3, ASKED
+    v=run(edit(v,settings={"tempo":90,"key":config.KEYS[0],"lyrics":"la la"})); assert CALLS==["music"] and ASKED[0][1]=={"tempo":90,"key":config.KEYS[0],"lyrics":"la la","language":"tr"} and len(v["tunes"])==3, ASKED
     # without the models: words only, no lip sync, and the finished film stays finished
     # with the face check: a close-up of the face as another reference, except in wide shots, and a word about who came out wrong
     HAVE.add("faces"); up=TMP/"up.png"; shutil.copy(OUT/v["cast"][0]["image"],up); real=(faces.cv2,faces.close_up,faces.likest); faces.cv2=True; faces.close_up=lambda pic: up

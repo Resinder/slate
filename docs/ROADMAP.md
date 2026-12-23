@@ -45,12 +45,14 @@ Feature design docs live beside this file in `docs/`.
 - Slate runs ComfyUI itself, SwarmUI is not needed any more; programs and models are found instead of having fixed paths (#60, #1)
 - One launcher, `start-slate.bat` (#7), which also brings Python
 - A setup page that shows what is missing and gets it: ComfyUI, its add-on, the models and the writer's model (#2)
+- Voices that may be used in ads: VoxCPM2 in a small engine Slate downloads and runs itself, VoiceStudio is not needed any more (#42, first part; #60)
+- Voices in your own words and your own language, three to choose from, and how each line is said: whispering, afraid, tired but relieved
 
 ## Prioritized backlog
 The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
 
 **P1 — trust and quality (next)**
-- #42 Narration and sound effects that may be used commercially (needed for ads)
+- #42 Sound effects that may be used commercially (needed for ads)
 - #44 Match colours between scenes
 
 **P2 — creative control**

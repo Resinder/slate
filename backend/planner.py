@@ -2,8 +2,9 @@
 Any OpenAI-compatible chat API works (local Ollama by default, others through SLATE_LLM_*).
 Standard library only, because it runs in ComfyUI's embedded Python."""
 import os, re, json, uuid, urllib.request
-from config import MOTION_EN, SHOTS, ANGLES, LENSES, LIGHTS, TRANSITIONS
+from config import MOTION_EN, SHOTS, ANGLES, LENSES, LIGHTS, TRANSITIONS, LANG_NAMES
 
+SAME = "the language of the text above"  # instead of the name of a language
 LLM_BASE  = os.getenv("SLATE_LLM_BASE", "http://127.0.0.1:11434/v1")
 LLM_MODEL = os.getenv("SLATE_LLM_MODEL", "gemma4:12b")  # also checks the scenes (reviewer.py), so one download does both
 LLM_KEY   = os.getenv("SLATE_LLM_KEY", "")
@@ -51,7 +52,7 @@ def normalize_scene(s):
 
 KINDS = ("person","place","object")
 def normalize_plan(plan):
-    """Check and complete what the writer made: {title, style, cast, scenes}, or None when there is no scene in it.
+    """Check and complete what the writer made: {title, lang, style, cast, scenes}, or None when there is no scene in it.
     Scenes name the cast members they show by id. Someone without a look is only a name in the scene's text."""
     cast={}; out=[]
     for c in plan.get("cast") or []:
@@ -66,7 +67,8 @@ def normalize_plan(plan):
         out.append(s)
     if not out: return None
     out[0]["continues"]=False
-    return {"title":str(plan.get("title","")).strip()[:80], "style":str(plan.get("style","")).strip(), "cast":list(cast.values()), "scenes":out}
+    lang=str(plan.get("lang") or "").strip().lower(); lang=next((k for k,name in LANG_NAMES.items() if lang in (k,name.lower())),"")
+    return {"title":str(plan.get("title","")).strip()[:80], "lang":lang, "style":str(plan.get("style","")).strip(), "cast":list(cast.values()), "scenes":out}
 
 def _parse_plan(content):
     """The plan in the model's answer, also when there is other text or a code fence around it."""
@@ -84,7 +86,7 @@ def plan_film(synopsis, n_scenes, lang="English", dialogue=False):
     sysmsg="You are a film director. Output ONLY valid JSON, no prose, no markdown fences."
     usr=(f"Synopsis: {synopsis}\nBreak into exactly {n_scenes} scenes. "
          "First define ONE visual style and the CAST: one entry for EACH character, creature, important object or place that appears in more than one scene, not only the hero. Vary the shots and angles as a real director does. "
-         f'Return a JSON object: {{"story":"the synopsis retold in English, 1-3 sentences","title":"short film title in {lang}, 2-5 words",{LOOK},'
+         f'Return a JSON object: {{"lang":"the language of the synopsis, one of: {_one(LANG_NAMES)}","story":"the synopsis retold in English, 1-3 sentences","title":"short film title in {lang}, 2-5 words",{LOOK},'
          f'"scenes":[{{{SCENE},'
          f'"seconds":5,{_line(dialogue,"narration line for this scene in "+lang+", 8-14 words, telling the story instead of describing the picture, never repeating an earlier line",lang)},"music_mood":"short English music style/mood",{CONTINUES}}}]}}')
     return _plan(sysmsg, usr)
@@ -98,6 +100,11 @@ def translate(lines, lang):
             got=json.loads(re.search(r"\{.*\}",_llm_chat([{"role":"system","content":"You translate film subtitles. Output ONLY valid JSON."},{"role":"user","content":ask}],as_json=True),re.S).group(0))
             return {x:got[str(i)].strip() for i,x in enumerate(lines)}
         except Exception as e: print("translate:", repr(e)[:200])
+
+def in_english(words):
+    """A description of a voice, or of how somebody speaks, in English. None when the writer does not answer."""
+    try: return " ".join(_llm_chat([{"role":"system","content":"You translate short descriptions of a voice or of a way to speak into plain English. Keep the meaning and add nothing. Output ONLY the translation, in lower case."},{"role":"user","content":words}],timeout=120).split()).strip(' ."“”')[:300] or None
+    except Exception as e: print("in_english:", repr(e)[:200])
 
 def pick_model(hint, candidates):
     """Pick the best image model for the given style/brief from candidates. Trivial if 0-1; LLM chooses otherwise."""
@@ -121,7 +128,7 @@ def plan_ad(brief, n_scenes, lang="English", cta="", dialogue=False):
          f"Scene 1 must be a strong hook; the final scene delivers the call to action.{cta_txt} "
          "Keep it energetic and product-focused, short beats. "
          "First define ONE visual style and the CAST: the product, and every person or place that appears in more than one scene. "
-         f'Return a JSON object: {{"story":"the brief retold in English, 1-3 sentences","title":"short ad title in {lang}, 2-5 words",{LOOK},'
+         f'Return a JSON object: {{"lang":"the language of the brief, one of: {_one(LANG_NAMES)}","story":"the brief retold in English, 1-3 sentences","title":"short ad title in {lang}, 2-5 words",{LOOK},'
          f'"scenes":[{{{SCENE},'
          f'"seconds":3,{_line(dialogue,"punchy voiceover for this scene in "+lang+", 4-9 words, never repeating an earlier line",lang)},"music_mood":"short English music style/mood",{CONTINUES}}}]}}')
     return _plan(sysmsg, usr)

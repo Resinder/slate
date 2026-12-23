@@ -153,6 +153,9 @@ def test_voice_sample():
     for e in server.VOICE_EFFECTS: assert abs(say(line,effect_preset=e)-plain)<1,e  # ffmpeg knows each of them
     clean=OUT/"_t_plain.wav"; say(line,effect_preset="telephone",plain=clean); assert clean.is_file() and clean.read_bytes()!=files[-1].read_bytes(); clean.unlink()
     say(line,instruct="a tall (very) man (",how="(sad)"); assert got[0]["input"]=="(a tall  very  man, sad)"+line,got
+    asked=[]; real_writer=server.planner.in_english; server.planner.in_english=lambda x: asked.append(x) or {"küçük bir kız":"a little (girl)"}.get(x)
+    for _ in range(2): say(line,instruct="küçük bir kız",how="whispering"); assert got[0]["input"]=="(a little  girl, whispering)"+line,got
+    say(line,how="neseli"); assert got[0]["input"]=="(neseli)"+line and asked==["küçük bir kız","neseli"]; server.planner.in_english=real_writer  # no answer: the user's own words
     say(line,effect_preset="raw")  # an effect of an old film
     for f in (*files,ref,OUT/"_t_said.wav"): f.unlink()
     assert not list(OUT.glob("voice_*")); s.shutdown(); server.release,server.VOICE=real
