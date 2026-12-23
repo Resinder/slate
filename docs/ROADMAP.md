@@ -37,6 +37,10 @@ Feature design docs live beside this file in `docs/`.
 - Change a picture with words
 - Camera moves that really move the camera (#62)
 - 24 (default), 25, 30 and 60 pictures per second
+- Faces from photos: a cast member keeps the face of a real person, and every picture is checked against it
+- A library of people, places, things and voices for every film; cloned voices are kept there too (#37)
+- Speaking scenes keep the speaker in the picture, and the camera still moves
+- Captions in five styles and other languages, opening title, logo and end card (#36, first part)
 
 ## Prioritized backlog
 The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
@@ -50,14 +54,13 @@ The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
 - #30 Trim a scene (transitions and volume are done)
 - #45 Rewrite one scene with AI
 - #32 Saved styles and presets
-- #37 Save a cloned narrator voice for other films
 - #53 Restyle an uploaded video with AI
 - #54 Write a storyboard from uploaded pictures and videos
 - #55 Lower the music under speech in an uploaded video
 - #46 Compare newer video models with Wan 2.2
 
 **P2 — publishing**
-- #36 Ad kit: platform presets
+- #36 Platform presets (logo, title and end card are done)
 - #47 AI upscale for 1080p and 4K
 - #48 Export for a video editor
 
