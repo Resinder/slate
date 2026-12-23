@@ -41,13 +41,16 @@ Feature design docs live beside this file in `docs/`.
 - A library of people, places, things and voices for every film; cloned voices are kept there too (#37)
 - Speaking scenes keep the speaker in the picture, and the camera still moves
 - Captions in five styles and other languages, opening title, logo and end card (#36, first part)
+- Self-checks on every pull request (#50)
+- Slate runs ComfyUI itself, SwarmUI is not needed any more; programs and models are found instead of having fixed paths (#60, #1)
+- One launcher, `start-slate.bat` (#7)
 
 ## Prioritized backlog
 The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
 
 **P1 — trust and quality (next)**
 - #42 Narration and sound effects that may be used commercially (needed for ads)
-- #60 One engine instead of three: drop SwarmUI, make VoiceStudio optional
+- A setup page that shows what is missing and helps to get it
 - #44 Match colours between scenes
 
 **P2 — creative control**
@@ -65,13 +68,10 @@ The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
 - #48 Export for a video editor
 
 **P3 — distribution and upkeep**
-- #1 Portable configuration and `requirements.txt`
-- #2 One-command installer (much simpler after #60)
-- #50 Self-checks on every pull request
+- #2 One-command installer that also brings ComfyUI
 - #38 Lower peak memory
 - #49 Clean up intermediate files
-- #7 Finish the rebrand (launcher names)
 
 ## Notes
 - The recurring "it broke" was the memory reaper of the development tool killing services, not the pipeline. Start
-  Slate with the desktop shortcut or `start-slate.bat`, or register the logon task (see README).
+  Slate with the desktop shortcut or `start-slate.bat`.

@@ -1,0 +1,2 @@
+# cmd.exe loses its place in files with plain line feeds
+*.bat text eol=crlf

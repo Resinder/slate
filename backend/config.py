@@ -1,23 +1,38 @@
-"""Slate Studio — configuration: service URLs, paths, model names and lookup tables.
-Retarget a machine by editing here (full portability is tracked in ROADMAP #1)."""
+"""Slate Studio — configuration: service URLs, paths, model names and lookup tables. Nothing here is about one computer:
+the programs are looked for, and data/settings.json ({"comfyui","voicestudio","models"}: folders) says where when that fails."""
+import json, os, sys
 from pathlib import Path
 import imageio_ffmpeg
 
-# --- services ---
-SWARM = "http://127.0.0.1:7801"
-COMFY = SWARM + "/ComfyBackendDirect"   # ComfyUI managed by SwarmUI (audio graphs)
-VOICE = "http://127.0.0.1:3900"         # VoiceStudio TTS
-
 # --- paths ---
-COMFY_OUT = Path(r"D:/AI-Studio/ComfyUI/ComfyUI_windows_portable/ComfyUI/output")
-COMFY_IN  = Path(r"D:/AI-Studio/ComfyUI/ComfyUI_windows_portable/ComfyUI/input")
-HERE       = Path(__file__).parent              # backend/
+HERE       = Path(__file__).resolve().parent    # backend/
 FRONTEND   = HERE.parent / "frontend"           # frontend/ (UI)
 INDEX_HTML = FRONTEND / "index.html"
-MODELS = COMFY_OUT.parent / "models"             # one folder per kind: checkpoints, loras, vae, ...
-DATA = HERE.parent / "data"                     # what is known about models, API keys; never inside OUTDIR, which is served
+DATA = HERE.parent / "data"                     # settings, what is known about models, API keys; never inside OUTDIR, which is served
 OUTDIR = HERE / "outputs"; OUTDIR.mkdir(exist_ok=True)
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
+
+# --- engines (engines.py starts them) ---
+try: SETTINGS = json.loads((DATA/"settings.json").read_text(encoding="utf-8"))
+except (OSError,ValueError): SETTINGS = {}
+def comfy_in(folder):
+    """The ComfyUI in this folder, in the shapes it comes in (the code itself, the portable, inside SwarmUI), or None."""
+    return next((d for x in ("","ComfyUI","ComfyUI_windows_portable/ComfyUI","ComfyUI/ComfyUI_windows_portable/ComfyUI","SwarmUI/dlbackend/comfy/ComfyUI","dlbackend/comfy/ComfyUI")
+                 if (d:=Path(folder)/x).joinpath("main.py").is_file() and (d/"comfy").is_dir()),None)
+def find_comfy():
+    """Where the user says it is, else beside Slate, beside the Python that runs Slate, or in the home folder."""
+    if SETTINGS.get("comfyui"): return comfy_in(SETTINGS["comfyui"])
+    return next(filter(None,map(comfy_in,(HERE.parent,HERE.parent.parent,Path(sys.executable).parent.parent,Path.home()))),None)
+def voice_in(folder): return next((f for f in (Path(folder),Path(folder)/"VoiceStudio.exe") if f.is_file()),None)
+def find_voice():
+    if SETTINGS.get("voicestudio"): return voice_in(SETTINGS["voicestudio"])
+    return next(filter(None,map(voice_in,(HERE.parent.parent/"VoiceStudio",*(Path(os.environ[k])/x/"VoiceStudio" for k,x in (("LOCALAPPDATA","Programs"),("PROGRAMFILES","")) if k in os.environ)))),None)
+COMFY_APP, VOICE_APP = find_comfy(), find_voice()
+COMFY_PORT = 17860                              # Slate's own: a ComfyUI that the user runs keeps its port, folders and add-ons
+COMFY = f"http://127.0.0.1:{COMFY_PORT}"        # pictures, video, music, effects
+VOICE = "http://127.0.0.1:3900"                 # VoiceStudio: speech
+ENGINE = DATA / "engine"; COMFY_IN, COMFY_OUT = ENGINE/"input", ENGINE/"output"  # what goes to ComfyUI and comes from it; engines.py empties them
+MODELS = Path(SETTINGS["models"]) if SETTINGS.get("models") else COMFY_APP/"models" if COMFY_APP else DATA/"models"  # one folder per kind: checkpoints, loras, vae, ...
 
 # --- generation constants ---
 MAX_CLIP_FRAMES = 81  # ~5s @16fps base; safe single Wan clip on 16 GB VRAM. Lower if OOM.
@@ -25,33 +40,36 @@ QC_REGEN_THRESHOLD = 40  # default: scenes scoring below this (0-100) are auto-r
 MAX_SCENES = 24  # most scenes the planner is asked for; a hand-edited plan may have more
 MIN_FREE_RAM = 1<<30  # bytes; a job that leaves less than this for three seconds is stopped before the computer freezes
 QC_MAX_RETRIES = 3  # upper bound for auto-regenerate attempts per scene (each one is a full scene render)
-# name fragments that mark a model as NOT a text-to-image (first-frame) model
-IMG_EXCLUDE = ("ace_step","wan","ltx","rife","mmaudio","synchformer","bigvgan","umt5","upscal")
 NEG_WAN = "色调艳丽，过曝，静态，细节模糊不清，字幕，风格，作品，画作，画面，静止，整体发灰，最差质量，低质量，JPEG压缩残留，丑陋的，残缺的，多余的手指，画得不好的手部，画得不好的脸部，畸形的，毁容的，形态畸形的肢体，手指融合，静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走"
 
 # --- models ---
-SDXL = {"steps":28,"cfgscale":6}
-BASES = {  # base model, as Civitai names it -> SwarmUI settings to draw with it
-    "ZImageTurbo": {"steps":8,"cfgscale":1,"sampler":"res_multistep","scheduler":"simple"},
-    "ZImageBase": {"steps":30,"cfgscale":4},
-    "Flux.2 Klein 4B": {"steps":4,"cfgscale":1}, "Flux.2 Klein 9B": {"steps":4,"cfgscale":1},
-    "Flux.1 D": {"steps":20,"cfgscale":1}, "Flux.1 S": {"steps":4,"cfgscale":1},
-    "SDXL 1.0": SDXL, "Illustrious": SDXL, "Pony": SDXL, "NoobAI": SDXL, "SD 1.5": {"steps":25,"cfgscale":7},
+SDXL = {"steps":28,"cfg":6,"sampler":"dpmpp_2m","scheduler":"karras"}
+KLEIN, KLEIN_BASE = {"steps":4,"cfg":1}, {"steps":25,"cfg":4}  # base: the one that was not taught to be fast
+BASES = {  # base model, as Civitai names it -> how draw.py draws with it, where that is not euler, simple and no guidance
+    "ZImageTurbo": {"steps":8,"cfg":1,"sampler":"res_multistep"}, "ZImageBase": {"steps":30,"cfg":4},
+    "Flux.2 Klein 4B": KLEIN, "Flux.2 Klein 9B": KLEIN, "Flux.2 Klein 4B-base": KLEIN_BASE, "Flux.2 Klein 9B-base": KLEIN_BASE,
+    "Flux.1 D": {"steps":20,"cfg":1,"guidance":3.5}, "Flux.1 S": {"steps":4,"cfg":1},
+    "SDXL 1.0": SDXL, "Illustrious": SDXL, "Pony": SDXL, "NoobAI": SDXL, "SD 1.5": {**SDXL,"steps":25,"cfg":7},
 }
 HF_BASES = (  # the same, for the repository names Hugging Face uses
     (r"z-?_?image-?_?turbo","ZImageTurbo"), (r"flux\.?2-klein-(base-)?4b","Flux.2 Klein 4B"), (r"flux\.?2-klein-(base-)?9b","Flux.2 Klein 9B"),
     (r"flux\.?1-dev","Flux.1 D"), (r"flux\.?1-schnell","Flux.1 S"), (r"illustrious","Illustrious"), (r"pony","Pony"), (r"noobai","NoobAI"),
     (r"stable-diffusion-xl|sdxl","SDXL 1.0"), (r"stable-diffusion-v1-5","SD 1.5"))
 _ZIT, _WAN, _ACE, _MMA, _LTX, _CV = "Comfy-Org/Z-Image-Turbo", "Comfy-Org/Wan-2.2", "Comfy-Org/ACE-Step-1.5", "Kijai/MMAudio_safetensors", "Lightricks/LTX-2", "opencv/face_recognition_sface"
+PARTS = {  # text encoders and VAEs that picture models share: repository, path in it, model folder, bytes
+    "qwen_3_4b": (_ZIT,"split_files/text_encoders/qwen_3_4b.safetensors","text_encoders",8044982048),
+    "qwen_3_8b": ("Comfy-Org/flux2-klein-9B","split_files/text_encoders/qwen_3_8b_fp8mixed.safetensors","text_encoders",8664848742),
+    "t5xxl": ("comfyanonymous/flux_text_encoders","t5xxl_fp8_e4m3fn_scaled.safetensors","text_encoders",5157348688),
+    "clip_l": ("comfyanonymous/flux_text_encoders","clip_l.safetensors","text_encoders",246144152),
+    "ae": (_ZIT,"split_files/vae/ae.safetensors","vae",335304388),
+    "flux2-vae": ("Comfy-Org/flux2-dev","split_files/vae/flux2-vae.safetensors","vae",336213556),
+}
+SMOOTH = "film_net_fp16.safetensors"  # draws the pictures between two frames
 MODEL_SETS = [  # what Slate itself works with. about: the repository that describes it; files: repository, path in it, model folder, bytes
     {"id":"picture","name":"Z-Image Turbo","job":"Draws the first picture of every scene","about":"Tongyi-MAI/Z-Image-Turbo","files":[
-        (_ZIT,"split_files/diffusion_models/z_image_turbo_bf16.safetensors","diffusion_models",12309866400),
-        (_ZIT,"split_files/text_encoders/qwen_3_4b.safetensors","text_encoders",8044982048),
-        (_ZIT,"split_files/vae/ae.safetensors","vae",335304388)]},
+        (_ZIT,"split_files/diffusion_models/z_image_turbo_bf16.safetensors","diffusion_models",12309866400),PARTS["qwen_3_4b"],PARTS["ae"]]},
     {"id":"references","name":"FLUX.2 klein","job":"Keeps characters and places the same, and changes pictures as you ask","about":"black-forest-labs/FLUX.2-klein-4B","files":[
-        ("black-forest-labs/FLUX.2-klein-4b-fp8","flux-2-klein-4b-fp8.safetensors","diffusion_models",4070690344),
-        (_ZIT,"split_files/text_encoders/qwen_3_4b.safetensors","text_encoders",8044982048),
-        ("Comfy-Org/flux2-dev","split_files/vae/flux2-vae.safetensors","vae",336213556)]},
+        ("black-forest-labs/FLUX.2-klein-4b-fp8","flux-2-klein-4b-fp8.safetensors","diffusion_models",4070690344),PARTS["qwen_3_4b"],PARTS["flux2-vae"]]},
     {"id":"faces","name":"Face check","job":"Compares every face with the cast, and draws it again when it looks like somebody else","about":_CV,"ads":True,"licence":"MIT and Apache 2.0","files":[  # in the order faces.py loads them
         ("opencv/face_detection_yunet","face_detection_yunet_2023mar.onnx","faces",232589),
         (_CV,"face_recognition_sface_2021dec.onnx","faces",38696353)]},
@@ -61,7 +79,8 @@ MODEL_SETS = [  # what Slate itself works with. about: the repository that descr
         (_WAN,"split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors","loras",1226977424),
         (_WAN,"split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors","loras",1226977424),
         (_WAN,"split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors","text_encoders",6735906897),
-        (_WAN,"split_files/vae/wan_2.1_vae.safetensors","vae",253815318)]},
+        (_WAN,"split_files/vae/wan_2.1_vae.safetensors","vae",253815318),
+        ("Comfy-Org/frame_interpolation",f"frame_interpolation/{SMOOTH}","frame_interpolation",68882302)]},
     {"id":"lips","name":"LTX-2","job":"Makes characters speak: lips that follow the voice","about":_LTX,"ads":True,"licence":"LTX-2 Community: free below $10 million yearly revenue","files":[
         (_LTX,"ltx-2-19b-dev-fp8.safetensors","checkpoints",27078716018),
         (_LTX,"ltx-2-19b-distilled-lora-384.safetensors","loras",7674558424),
@@ -87,7 +106,7 @@ FORMATS = {  # 16 GB friendly; multiples of 16 for Wan
     "Classic 4:3 (736×560)": (736,560),
     "Feed 4:5 (560×704)": (560,704),
 }
-# frames per second of a film -> (how many frames RIFE makes of one, which of them are kept): the video model moves naturally at about 16
+# frames per second of a film -> (how many frames FILM makes of one, which of them are kept): the video model moves naturally at about 16
 FPS = {24:(3,2), 25:(3,2), 30:(2,1), 60:(4,1), 32:(2,1)}
 FPS_ABOUT = {24:"Cinema: films, series and most ads", 25:"European television", 30:"Phones, social media, screen recordings", 60:"Very smooth: sport, games, product close-ups"}  # 32 only for films from before there was a choice
 def base_rate(fps): up,nth=FPS[fps]; return fps*nth/up

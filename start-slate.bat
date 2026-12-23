@@ -1,18 +1,42 @@
 @echo off
-title Slate Studio Supervisor
-rem Keeps SwarmUI + VoiceStudio + the Slate server alive. Each is started detached;
-rem if any dies (crash / OOM) it is restarted within ~25s. Run this OUTSIDE Claude
-rem (double-click, or via the "SlateStudio" logon task) so nothing reaps it.
+rem Starts Slate, which starts its engines itself, and starts it again after a crash. Close the window to end everything.
+rem start-slate.bat quiet: without opening the browser, for example at every login.
+title Slate Studio
+cd /d "%~dp0"
+set "OPEN=--open"
+if /i "%~1"=="quiet" set "OPEN="
 
-:loop
-curl -s -o nul --max-time 3 http://127.0.0.1:7801/
-if errorlevel 1 start "SwarmUI Engine" /min cmd /c "cd /d D:\AI-Studio\SwarmUI && launch-windows.bat --launch_mode none"
+curl -s -f -o nul --max-time 3 http://127.0.0.1:7860/health
+if not errorlevel 1 (
+  if defined OPEN start "" http://127.0.0.1:7860
+  exit /b 0
+)
 
-curl -s -o nul --max-time 3 http://127.0.0.1:3900/.well-known/voicestudio-speech
-if errorlevel 1 start "VoiceStudio" /min "D:\AI-Studio\VoiceStudio\VoiceStudio.exe"
+rem its own Python, or the one that came with a portable ComfyUI next to this folder
+set "PY="
+for %%P in (.venv\Scripts\python.exe python_embeded\python.exe ComfyUI_windows_portable\python_embeded\python.exe ..\python_embeded\python.exe ..\ComfyUI_windows_portable\python_embeded\python.exe ..\ComfyUI\ComfyUI_windows_portable\python_embeded\python.exe) do if not defined PY if exist "%%P" set "PY=%%P"
+if not defined PY (
+  echo Preparing Slate for its first start...
+  py -3 -m venv .venv || python -m venv .venv
+  if exist .venv\Scripts\python.exe set "PY=.venv\Scripts\python.exe"
+)
+if not defined PY (
+  echo Slate needs Python 3.11 or newer. Install it from https://www.python.org/downloads/ and start Slate again.
+  pause
+  exit /b 1
+)
+"%PY%" -I -c "import cv2,fastapi,imageio_ffmpeg,multipart,numpy,psutil,uvicorn" 2>nul || "%PY%" -I -m pip install -r requirements.txt
+if errorlevel 1 (
+  echo The packages that Slate needs could not be installed. Check your internet connection and start Slate again.
+  pause
+  exit /b 1
+)
 
-curl -s -o nul --max-time 3 http://127.0.0.1:7860/health
-if errorlevel 1 start "Slate Server" /min "D:\AI-Studio\ComfyUI\ComfyUI_windows_portable\python_embeded\python.exe" -I -s "D:\AI-Studio\ai-studio-ui\backend\server.py"
-
-timeout /t 25 /nobreak >nul
-goto loop
+:run
+"%PY%" -I -s -X utf8 backend\server.py %OPEN%
+if not errorlevel 1 exit /b 0
+set "OPEN="
+echo Slate ended with an error and starts again in 5 seconds. Close this window to end it.
+rem not timeout.exe: it does not wait without a console
+ping -n 6 127.0.0.1 >nul
+goto run

@@ -16,6 +16,7 @@ def fake_engines():
         P.check_stop(); CALLS.append("klein"); ASKED.append((prompt,[Path(r).name for r in refs])); f=TMP/f"klein{next(n)}.png"
         P.ff("-f","lavfi","-i",f"testsrc=s={w}x{h}:d=1","-vf",hue(),"-frames:v","1",f); return f
     def talk(start,wav,prompt,sec,w,h,out,fps=32):
+        if "TINY" in prompt: raise P.Wandered("too small")
         CALLS.append(("talk",start)); ASKED.append((prompt,Path(wav).name)); d=max(sec,P.ff_dur(wav)+0.7)
         P.ff("-loop","1","-i",config.COMFY_IN/start,"-vf",f"scale={w}:{h},setsar=1","-r",fps,"-t",d,"-pix_fmt","yuv420p",out); return Path(out)
     def clip(start,prompt,frames,w,h,fps=32,end=None):
@@ -27,7 +28,7 @@ def fake_engines():
         P.ff("-f","lavfi","-i",f"sine=frequency={300+next(n)}:duration={sec}",f); return f
     P.release=lambda engine: None; reviewer.unload=lambda: None  # the real engines may be running
     models.has=lambda sid: sid in HAVE; P.klein=klein; P.talk=talk
-    P.swarm_first_frame=image; P.comfy_i2v=clip; P.image_models=lambda lora="":["m"]
+    P.first_frame=image; P.comfy_i2v=clip; P.image_models=lambda lora="":["m"]
     P.g_voice=lambda text,lang="en",profile="",like=None,**more: ASKED.append((text,more)) or LIKE.append(like and (like[1] or like[0].name)) or tone("voice",len(text)/15)
     P.g_music=lambda tags,sec,song=None,change=None,**more: ASKED.append((tags,more)) or MUSIC.append((song and round(P.ff_dur(song)),change)) or tone("music",sec); P.g_sfx=lambda v,p,sec: tone("sfx",sec)
     reviewer.verify_scene=lambda *a: {"match":SCORES.pop(0) if SCORES else 90,"depicts":"x","issues":"none"}
@@ -181,8 +182,8 @@ def test_uploads():
     CALLS.clear(); out=quick(video,kind="video"); assert not CALLS and 2.9<P.ff_dur(OUT/out)<3.1 and loud(out,0,3)>-30, (out,CALLS)
     out=quick(photo,kind="video",seconds=1); assert "image" not in CALLS and len(clips())==1 and out.endswith(".mp4"), (out,CALLS)
     MUSIC.clear(); quick(rec,kind="music",musicseconds=8,change=0.3); assert MUSIC==[(8,0.3)], MUSIC
-    sent=[]; P.base_params=lambda *a: {}; P.swarm_gen=lambda p: sent.append(p) or ["x"]; P.swarm_file=lambda x,dst: shutil.copy(TMP/"own.jpg",dst.with_suffix(".jpg"))
-    assert quick(photo,kind="image",change=0.7).endswith(".jpg") and sent[0]["initimagecreativity"]==0.7 and sent[0]["initimage"].startswith("data:image/png;base64,iVBOR"), sent[0].keys()
+    sent=[]; P.picture=lambda *a,src=None,change=1: sent.append((src.read_bytes()[:4],change)) or TMP/"own.jpg"
+    assert quick(photo,kind="image",change=0.7).endswith(".jpg") and sent==[(b"\x89PNG",0.7)], sent
     quick(video,400,kind="image"); quick(b"nothing",400,kind="video"); quick(photo,400,kind="music"); assert not list(OUT.glob("*_upload")), list(OUT.glob("*_upload"))
 
 def probe(name): return subprocess.run([P.FFMPEG,"-i",str(OUT/name)],capture_output=True,text=True).stderr
@@ -256,6 +257,9 @@ def test_direction():
         v=edit(v,scenes=[{**v["scenes"][0],"shot":shot},v["scenes"][1]]); v=run(v,"image",v["scenes"][0]["id"]); a=v["scenes"][0]
         assert len(ASKED[0][1])==refs and ("Image 3 shows the face of Mara up close. " in ASKED[0][0])==(shot=="medium") and a["strangers"]==["Mara"] and "likeness" not in a, (ASKED,a)
     faces.cv2,faces.close_up,faces.likest=real; HAVE.discard("faces"); v=run(edit(v,scenes=draft))
+    # a speaker too small for lip sync gets a clip like any other, and the film goes on
+    CALLS.clear(); s=v["scenes"]; s[0]["narration"]="TINY"; v=run(edit(v,scenes=s)); t=v["scenes"][0]["takes"][-1]; assert t["small"] and not t["lead"] and v["status"]=="done" and v["scenes"][0]["state"]=="ok" and ("talk" not in [c[0] for c in CALLS]), v
+    s=v["scenes"]; s[0]["narration"]="What is this?"; v=run(edit(v,scenes=s)); assert not v["scenes"][0]["takes"][-1]["small"]
     HAVE.clear(); v=api("GET",f"/film/{fid}"); assert not v["references"] and states(v)==["ok"]*2 and v["status"]=="done", v
     api("POST",f"/film/{fid}/render",{"what":"cast"},fail=400); assert api("DELETE",f"/item/{fid}")["ok"] and not list(OUT.glob(f"{fid}*"))
 

@@ -64,7 +64,8 @@ nav{display:flex;gap:2px;flex:1}
 nav a{padding:7px 13px;text-decoration:none;color:var(--dust);border-radius:9px;font-weight:500} nav a:hover{color:var(--chalk)} nav a[aria-current]{color:var(--chalk);background:var(--s2)}
 .lights{background:none;border-color:transparent;color:var(--dust);font-size:13px;gap:14px}
 .lights span{display:flex;align-items:center;gap:7px}
-.lamp{width:7px;height:7px;border-radius:50%;background:var(--line2)} .lamp.on{background:var(--ok)} .lamp.off{background:var(--tally)}
+.lamp{width:7px;height:7px;border-radius:50%;background:var(--line2)} .lamp.on{background:var(--ok)} .lamp.off{background:var(--tally)} .lamp.wait{background:var(--yellow)}
+.engines ul{list-style:none;padding:0;margin:18px 0} .engines li{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:baseline;padding:12px 0;border-top:1px solid var(--line)} .engines pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}
 #banner{background:var(--s2);border-left:3px solid var(--yellow);border-radius:var(--r);padding:10px 16px;margin:0 18px 12px;flex:none}
 #slot{display:none}
 .infilm nav,.infilm .lights span{font-size:0;gap:0} .infilm nav{display:none} .infilm .brand{font-size:0;gap:0} .infilm .lights{gap:6px;padding:0 6px}

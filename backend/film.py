@@ -369,7 +369,7 @@ def _retry(fn, n=2):
     for a in range(n):
         try: return fn()
         except Exception as e:
-            if a==n-1: raise
+            if a==n-1 or isinstance(e,P.Wandered): raise
             print("retrying after:", repr(e)[:300]); time.sleep(2)
 
 def first_said(ctx, key):
@@ -465,7 +465,7 @@ def draw(j, ctx, s):
         mdl=ctx["auto_model"]
     elif lora and mdl not in fits: raise RuntimeError(f"The style add-on “{lora}” does not work with the picture model “{mdl}”. Set the picture model to Auto, or choose another add-on.")
     j["step"]="Drawing the first image"
-    src=COMFY_IN/_retry(lambda: P.swarm_first_frame(prompt(ctx,s,still=True), mdl, *frame_size(ctx), f"{ctx['fid']}{s['id']}", lora, st.get("lora_weight",0.8)))
+    src=COMFY_IN/_retry(lambda: P.first_frame(prompt(ctx,s,still=True), mdl, *frame_size(ctx), f"{ctx['fid']}{s['id']}", lora, st.get("lora_weight",0.8)))
     return keep_picture(ctx,s["id"],src)
 
 def end_picture(j, ctx, s, start, new=False):
@@ -495,17 +495,21 @@ def new_take(j, ctx, i, chain=True):
         follows=prev_clip(ctx,i); start=P.last_frame_to_input(OUTDIR/follows, name)
     else: stills(j,ctx,[s],vet=True); image=s["image"]; start=P.to_input(OUTDIR/image, name)
     step=lambda part: j.__setitem__("step","Animating"+(f", {part}" if part else ""))
+    clip=None
     if said:
         step("the lips follow the voice"); line=spoken(ctx,s)
-        clip=_retry(lambda: P.talk(start, wav, line, s["seconds"], w, h, OUTDIR/f"{name}.mp4", fps))
-        if glides(s): P.glide(clip,s["motion"])
-    else:
+        try:
+            clip=_retry(lambda: P.talk(start, wav, line, s["seconds"], w, h, OUTDIR/f"{name}.mp4", fps))
+            if glides(s): P.glide(clip,s["motion"])
+        except P.Wandered: pass  # nobody sees lips that small: they speak in a clip like any other
+    lead,small=P.LEAD if clip else 0,bool(said and not clip)
+    if not clip:
         end=end_picture(j,ctx,s,COMFY_IN/start); end=end and P.to_input(end,name); t0=time.time()
         clip=_retry(lambda: P.render_one_scene(prompt(ctx,s), frames, start, w, h, name, step, fps, end))
         RATE=(time.time()-t0)/(frames*w*h/1e6)
     if s["motion"]=="handheld": P.handheld(clip)
     sec=P.ff_dur(clip); thumb=P.frame_at(clip, sec/2, OUTDIR/f"{name}.jpg")
-    s["takes"].append({"clip":clip.name,"thumb":thumb.name,"image":image,"follows":follows,"size":[w,h],"sec":sec,"qc":None,"fps":fps,"said":said,"lead":P.LEAD if said else 0})
+    s["takes"].append({"clip":clip.name,"thumb":thumb.name,"image":image,"follows":follows,"size":[w,h],"sec":sec,"qc":None,"fps":fps,"said":said,"lead":lead,"small":small})
     s["take"]=n; s["stale"]=False; save(ctx)
 
 def unchecked(ctx, s):

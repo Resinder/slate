@@ -101,7 +101,7 @@ def translate(lines, lang):
 def pick_model(hint, candidates):
     """Pick the best image model for the given style/brief from candidates. Trivial if 0-1; LLM chooses otherwise."""
     cands=[c for c in (candidates or []) if c]
-    if not cands: return "z_image_turbo_bf16"
+    if not cands: raise RuntimeError("No picture model is installed yet. Download one on the Models page.")
     if len(cands)==1: return cands[0]
     try:
         c=_llm_chat([{"role":"system","content":"You choose the best text-to-image model for a style. Reply with ONLY the exact model name from the list, nothing else."},

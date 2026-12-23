@@ -157,12 +157,12 @@ def fit(size, hw):
 # ---------------- what is installed ----------------
 MAIN = ("checkpoints","diffusion_models","unet")  # folders of complete models; the others hold parts of them
 def header(path):
-    """Tensor names and metadata of a safetensors file; raises ValueError for anything else."""
+    """{tensor name: shape} and the metadata of a safetensors file; raises ValueError for anything else."""
     with open(path,"rb") as f:
         n=int.from_bytes(f.read(8),"little")
         if not 2<=n<=100_000_000: raise ValueError("not a safetensors file")
         d=json.loads(f.read(n))
-    meta=d.pop("__metadata__",None) or {}; return list(d), meta
+    meta=d.pop("__metadata__",None) or {}; return {k:v["shape"] for k,v in d.items()}, meta
 
 def folder_of(keys):
     """The model folder a file belongs in, by its tensors: file names and site categories are often wrong."""
@@ -174,7 +174,7 @@ def folder_of(keys):
     return "diffusion_models"
 
 def known(name, folders=MAIN):
-    """What is known about a model, by the name SwarmUI uses: the path in its folder, with or without the extension."""
+    """What is known about a model, by its name: the path in its folder, with or without the extension."""
     n=name.replace("\\","/").removesuffix(".safetensors")
     return next((v for k,v in stored("models.json").items() if k.startswith(folders) and k.split("/",1)[1].removesuffix(".safetensors")==n),{})
 def kind(rel, info):
@@ -204,7 +204,7 @@ def installed():
     items=[]
     for rel,size in have.items():
         i=info.get(rel,{}); k=kind(rel,i)
-        items.append({"path":rel,"file":rel.rsplit("/",1)[-1],"kind":k,"size":size,"fit":fit(size,hw),"mine":rel in mine,"works":k=="picture" and i.get("base") in BASES,
+        items.append({"path":rel,"file":rel.rsplit("/",1)[-1],"kind":k,"size":size,"fit":fit(size,hw),"mine":rel in mine,
                       **{x:i.get(x) for x in ("name","by","about","base","words","images","ads","licence","url","site")}})
     items.sort(key=lambda i:(i["kind"],(i["name"] or i["file"]).lower()))
     start_scan(have,mine)
@@ -216,7 +216,7 @@ def delete(path):
     if not item or item["mine"] or item["kind"]=="part": raise Problem("Slate cannot delete this file.")
     if busy(): raise Problem("A render is running and may need this model. Try again when it is finished.")
     try: (MODELS/path).unlink()
-    except OSError: raise Problem("The file is in use. Close the engines, then try again.")
+    except OSError: raise Problem("The file is in use. Stop the engines (the lights at the top right), then try again.")
     with lock: d=stored("models.json"); d.pop(path,None); store("models.json",d)
 
 def hashes(path):
@@ -259,7 +259,7 @@ def start_scan(have, mine):
 
 # ---------------- downloads, one at a time ----------------
 DOWNLOADS = {}  # id -> what the UI shows. shortcut: the list is lost on a restart, but the .part file stays, so asking again goes on from there
-arrived = lambda: None  # server.py: tell the engines that there is a new model
+arrived = lambda path: None  # server.py: there is a new model (its path in MODELS); it may need more files
 def downloads(): return {"items":[{k:d[k] for k in ("id","name","file","size","done","status","error")} for d in list(DOWNLOADS.values())]}
 
 def add(name, url, size, sha, folder, info, file):
@@ -276,15 +276,19 @@ def safe_name(name):
     if not n.lower().endswith(".safetensors"): raise Problem("Only safetensors files can be downloaded.")
     return n
 
+def fetch(name, files):
+    """Queue files, as MODEL_SETS and PARTS list them, that are not here yet."""
+    for repo,path,folder,size in files:
+        if (MODELS/folder/Path(path).name).is_file(): continue
+        sha=next((f["sha"] for f in hugging_files(repo,path.__eq__)),"")
+        add(name,f"{HUGGING}/{repo}/resolve/main/{quote(path)}",size,sha,folder,None,Path(path).name)
+
 def download(site, id, file=""):
     """Queue a model: site "set" with a set's id, "civitai" with a version id, "huggingface" with a repository and a file."""
     if site=="set":
         s=next((s for s in MODEL_SETS if s["id"]==id),None)
         if not s: raise Problem("Unknown model.")
-        for repo,path,folder,size in s["files"]:
-            if (MODELS/folder/Path(path).name).is_file(): continue
-            sha=next((f["sha"] for f in hugging_files(repo,path.__eq__)),"")
-            add(s["name"],f"{HUGGING}/{repo}/resolve/main/{quote(path)}",size,sha,folder,None,Path(path).name)
+        fetch(s["name"],s["files"])
     elif site=="civitai":
         if not str(id).isdigit(): raise Problem("Unknown model.")
         v,_=fetch_json(f"{CIVITAI}/api/v1/model-versions/{id}")
@@ -323,12 +327,12 @@ def work():
         except Problem as e: d["error"],d["status"]=str(e),"error"
         except Exception as e: print("download:",repr(e)[:300]); d["error"],d["status"]="The download failed. Try again: it goes on from where it stopped.","error"
         if d["status"]=="done":
-            try: arrived()
-            except Exception as e: print("refresh:",repr(e)[:200])
+            try: arrived(f"{d['folder']}/{d['file']}")
+            except Exception as e: print("arrived:",repr(e)[:200])
 
 def transfer(d):
     """Download, check and put in its folder. False when the user stopped it; what arrived is kept for the next try."""
-    part=MODELS/f"slate_{d['id']}.part"; h=hashlib.sha256(); have=0; tries=0
+    MODELS.mkdir(parents=True,exist_ok=True); part=MODELS/f"slate_{d['id']}.part"; h=hashlib.sha256(); have=0; tries=0
     if part.is_file():
         with part.open("rb") as f:
             while b:=f.read(4<<20): h.update(b); have+=len(b)
@@ -360,6 +364,6 @@ def transfer(d):
     except ValueError: part.unlink(); raise Problem("This is not a valid safetensors file. It was deleted.")
     folder=d["folder"] or folder_of(keys); to=MODELS/folder/d["file"]; to.parent.mkdir(exist_ok=True)
     if to.exists(): to=to.with_name(f"{to.stem}-{d['id'][:6]}{to.suffix}")  # another model with the same file name
-    os.replace(part,to); d["file"]=to.name
+    os.replace(part,to); d["file"],d["folder"]=to.name,folder
     if d["info"]: remember(f"{folder}/{to.name}",d["info"])
     return True

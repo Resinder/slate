@@ -6,7 +6,7 @@ Local film and ad studio: synopsis → storyboard → narrated, scored film. Fas
 - Python: `D:/AI-Studio/ComfyUI/ComfyUI_windows_portable/python_embeded/python.exe -I -X utf8 <file>`
 - Tests, no GPU or engines needed: run each `backend/test_*.py`. `test_film.py` prints a deliberate "out of memory".
   Also run `node --check` on each `frontend/*.js`; they share one global scope.
-- Do not start, stop or restart SwarmUI, VoiceStudio or the Slate server unless the user asks. To try the UI, run
+- Do not start, stop or restart ComfyUI, VoiceStudio or the Slate server unless the user asks. To try the UI, run
   `server.app` on another port with a temporary `config.OUTDIR` and fake engines, as `test_film.py` does.
 - `backend/outputs/` holds the user's films. Never test on it.
 - `film.py` owns the manifest: hold `film.lock` around load → change → save.

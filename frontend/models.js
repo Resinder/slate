@@ -13,7 +13,7 @@ const TYPES={picture:"Picture model",lora:"Style add-on (LoRA)",video:"Video mod
 const typeOf=c=>c.kind?TYPES[c.kind]:c.type==="LORA"?TYPES.lora:c.type==="text-to-image"||c.type==="Checkpoint"?/video/i.test(c.base)?TYPES.video:TYPES.picture:c.type==="image-to-video"?TYPES.video:cap(c.type.replaceAll("-"," "));
 const active=()=>loads.some(d=>d.status==="waiting"||d.status==="running");
 // base models of the picture models on this computer: an add-on needs one of its own family
-const bases=()=>new Set([...(I?.sets.some(s=>s.id==="picture"&&!s.missing)?["ZImageTurbo"]:[]),...(I?.items||[]).filter(i=>i.kind==="picture"&&i.base).map(i=>i.base)]);
+const bases=()=>new Set(I?.bases);
 
 function modelsPage(){
   page="models"; document.title="Models · Slate";
@@ -41,13 +41,14 @@ const shelf=(title,note,tiles)=>`<div class="shelf"><h2>${title}</h2><span class
 
 function paintMine(){
   if(!I) return put($("#mbody"),`<p class="dust" style="margin-top:22px">Looking at your model folder…</p>`);
-  const rows=k=>I.items.map((i,n)=>[i,n]).filter(([i])=>i.kind===k&&!i.mine), has=bases(), works=i=>M.loras.some(l=>i.path==="loras/"+l.id.replaceAll("\\","/")+".safetensors")||!!i.base&&has.has(i.base), own=(k,title,note,only=()=>true)=>{const r=rows(k).filter(([i])=>only(i)); return r.length?shelf(title,note,r.map(([i,n])=>tile(i,"mine",n,[i.base,gb(i.size)].filter(Boolean).map(esc).join(", "))).join("")):"";};
+  const rows=k=>I.items.map((i,n)=>[i,n]).filter(([i])=>i.kind===k&&!i.mine), works=i=>i.works, own=(k,title,note,only=()=>true)=>{const r=rows(k).filter(([i])=>only(i)); return r.length?shelf(title,note,r.map(([i,n])=>tile(i,"mine",n,[i.base,gb(i.size)].filter(Boolean).map(esc).join(", "),needs(i))).join("")):"";};
   const parts=rows("part"), left=s=>loads.some(d=>(d.status==="waiting"||d.status==="running")&&s.files.some(f=>f.file===d.file));
+  function needs(i){const f=i.needs; if(!f.length) return ""; const on=left({files:f}); return `<p class="note small">It cannot draw yet: ${f.map(x=>esc(x.file)).join(" and ")} ${f.length>1?"are":"is"} missing.</p><div class="btnrow"><button class="primary" data-act="getparts" data-path="${esc(i.path)}"${on?" disabled":""}>${on?"Downloading…":"Download "+gb(f.reduce((a,x)=>a+x.size,0))}</button></div>`;}
   put($("#mbody"),(I.scanning?`<p class="note small" style="margin:18px 0 0">Asking Civitai and Hugging Face what your models are: ${esc(I.scanning)}</p>`:"")
     +`<div class="chain">${I.sets.map((s,n)=>`<article class="tile"><button class="open" data-act="model" data-from="set" data-n="${n}">${icon(KIND[s.id])}<h3>${esc(s.name)}</h3><p class="dust small">${esc(s.job)}</p>${s.missing?"":tags(s)}</button>${s.missing?`<div class="btnrow"><button class="primary" data-act="getset" data-id="${s.id}"${left(s)?" disabled":""}>${left(s)?"Downloading…":"Download "+gb(s.missing)}</button></div>`:""}</article>`).join("")}</div>`
-    +own("picture","Your picture models","Choose one in a film's settings, or let Auto decide")+own("lora","Your style add-ons","Choose one in a film's settings",works)
+    +own("picture","Your picture models","Choose one in a film's settings, or let Auto decide",works)+own("lora","Your style add-ons","Choose one in a film's settings",works)
     +own("lora","Add-ons without a model","None of your picture models works with these",i=>!works(i))
-    +own("video","Other video models","Slate does not use these yet")+own("music","Other music models","Slate does not use these yet")
+    +own("picture","Other picture models","Slate does not know how to draw with these",i=>!works(i))+own("video","Other video models","Slate does not use these yet")+own("music","Other music models","Slate does not use these yet")
     +(parts.length?`<details style="margin-top:42px"><summary>${parts.length} other file${parts.length===1?"":"s"}, for example text encoders and VAEs</summary><table class="parts">${parts.map(([i])=>`<tr><td>${esc(i.path)}</td><td>${gb(i.size)}</td></tr>`).join("")}</table></details>`:"")
     +`<p class="dust small" style="margin-top:26px">You can also copy model files into ${esc(I.folder)} yourself. <button class="quiet" data-act="rescan">Look for new files</button></p>`);
 }
@@ -58,7 +59,7 @@ function paintFind(){
   const has=bases();
   $("#find").innerHTML=field("Search",`<input type="search" data-z="q" value="${esc(Z.q)}" placeholder="for example: realistic, anime, film grain">`)
     +field("What",`<select data-z="kind">${["picture","lora","video"].map(k=>opt(k,TYPES[k]+"s",Z.kind)).join("")}</select>`)
-    +field("Made for",`<select data-z="base">${opt("","Any base model",Z.base)}${FAMILIES.map(b=>opt(b,b+(has.has(b)?" (installed)":""),Z.base)).join("")}</select>`)
+    +field("Made for",`<select data-z="base">${opt("","Any base model",Z.base)}${FAMILIES.map(b=>opt(b,b+(has.has(b)?" (you have a model)":""),Z.base)).join("")}</select>`)
     +field("From",`<select data-z="site">${opt("civitai","Civitai",Z.site)}${opt("huggingface","Hugging Face",Z.site)}</select>`)+`<button class="primary">Search</button>`;
   $("#find [data-z=base]").disabled=Z.kind==="video";
 }
@@ -74,7 +75,7 @@ async function find(more){
 }
 function paintFound(){
   const has=bases(), line=c=>{const missing=c.type==="LORA"&&c.base&&I&&!has.has(c.base); return `${esc(c.base||"by "+c.by)}${missing?". You have no picture model for it yet":""}`;};
-  put($("#found"),(Z.kind==="video"?`<p class="note small">Slate animates with Wan 2.2, which is among your installed models. Other video models are saved for use in SwarmUI; Slate does not use them yet.</p>`:"")
+  put($("#found"),(Z.kind==="video"?`<p class="note small">Slate animates with Wan 2.2, which is among your installed models. You can download other video models here for ComfyUI; Slate does not use them yet.</p>`:"")
     +(Z.items?.length?`<h2 class="sr">Results</h2><div class="grid">${Z.items.map((c,n)=>tile(c,"found",n,line(c))).join("")}</div>`:"")
     +(Z.error?`<div class="fail" role="alert">${esc(Z.error)}</div>`:"")
     +(Z.loading?`<p class="dust" style="margin-top:18px">Searching…</p>`:!Z.items?.length&&!Z.error?`<p class="dust">Nothing found${Z.next?" on this page":""}. Try another word or base model.</p>`:"")
@@ -148,11 +149,12 @@ document.addEventListener("input",e=>{
 Object.assign(acts,together(acts,{
   tab:b=>{Z.tab=b.dataset.v; paintTab();}, model:b=>openModel(b.dataset.from,+b.dataset.n), more:()=>find(true),
   get:b=>{const {c,v,files}=card, n=+b.dataset.n; b.disabled=true; queue(c.versions?{site:"civitai",id:c.versions[v].id,file:c.versions[v].files[n].name}:{site:"huggingface",id:c.id,file:files[n].name});},
+  getparts:b=>{b.disabled=true; queue({site:"parts",id:b.dataset.path,file:""});},
   getset:b=>{b.disabled=true; queue({site:"set",id:b.dataset.id,file:""});},
   unload:b=>api("/models/stop/"+b.dataset.id,{}).then(got,oops), again:b=>api("/models/again/"+b.dataset.id,{}).then(got,oops),
   delmodel:async b=>{const {path,title,size}=b.dataset; await new Promise(ok=>{const d=$("#dialog"); d.onclose=()=>{card=null; ok();}; d.close();});  // its close event comes late and would answer the question
     if(!await ask("Delete this model?",`“${title}” will be deleted from your disk. That frees ${size}.`,"Delete")) return;
     try{I=await api("/models/delete",{path}); toast(`${title} is deleted.`); if(page==="models"&&Z.tab==="mine") paintMine(); M=await api("/models");}catch(e){oops(e);}},
-  rescan:async b=>{b.disabled=true; try{const r=await api("/refresh",{}); if(!r.ok) throw new Error("SwarmUI does not answer, so it does not know about new files yet."); M=await api("/models");}catch(e){oops(e);} await loadMine(); b.disabled=false;},
+  rescan:async b=>{b.disabled=true; await loadMine(); try{M=await api("/models");}catch(e){oops(e);} b.disabled=false;},
   nokeys:()=>sendKeys({civitai:"",huggingface:""},"The saved keys are deleted."),
 }));

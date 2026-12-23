@@ -8,10 +8,7 @@ narration → a single mixed clip. It is built to run on consumer hardware
 (validated on a 16 GB RTX 5070 Ti) by generating long videos as **short chained
 clips** (each clip's last frame seeds the next) instead of one oversized render.
 
-> Status: **early / working prototype.** The core video pipeline (arbitrary
-> duration → chunked chained clips → concat → audio) works end to end. Paths are
-> currently machine-specific; portable config and a one-click installer are on
-> the roadmap (see Issues).
+> Status: **early, but it works from end to end.** An installer that also brings the engines is on the roadmap.
 
 ## What it does today
 
@@ -39,34 +36,37 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
 Browser UI (frontend/)
         │
    server.py  (FastAPI, :7860)  ── orchestrates everything
-        ├── SwarmUI (:7801) ─────────── image / first frames / model mgmt
-        │     └── managed ComfyUI ───── Wan 2.2 i2v, RIFE, LTX-2, ACE-Step, MMAudio
-        │          (ComfyBackendDirect)
-        └── VoiceStudio (:3900) ─────── narration (OmniVoice TTS)
+        ├── ComfyUI (:17860) ────────── Z-Image, FLUX.2 klein, Wan 2.2, LTX-2, ACE-Step, MMAudio
+        ├── VoiceStudio (:3900) ─────── speech (OmniVoice)
+        └── Ollama (:11434) ─────────── storyboards and picture checks
 ```
 
-The heavy lifting is done by external, independently-installed engines; Slate is
-the glue and the UX. See `pipeline.py` for the ComfyUI graphs and the chunk/chain
-logic (`chunk_frames`, `render_one_scene`), and [docs/architecture.md](docs/architecture.md)
-for the whole picture.
+Slate starts ComfyUI and VoiceStudio itself, watches them and starts them again after a crash. Its ComfyUI has its own
+port and folders, so one that you use yourself is not disturbed. See [docs/architecture.md](docs/architecture.md) for the
+whole picture.
 
-## Requirements (current)
+## What you need
 
-- NVIDIA GPU, ~16 GB VRAM
-- [SwarmUI](https://github.com/mcmonkeyprojects/SwarmUI) (manages a ComfyUI backend)
-- [ComfyUI](https://github.com/comfyanonymous/ComfyUI) with Wan 2.2 i2v, RIFE, ACE-Step and MMAudio
-- [VoiceStudio](https://github.com/debpalash/VoiceStudio) for narration
-- ffmpeg (bundled via `imageio-ffmpeg`)
-- Python 3 (the FastAPI server)
+- A graphics card from NVIDIA. Slate is tested with 16 GB; the Models page says what fits yours.
+- [ComfyUI](https://github.com/comfyanonymous/ComfyUI). The portable version for Windows is the easiest: unpack it next to
+  the folder of Slate. The models are downloaded on Slate's Models page.
+- [Ollama](https://ollama.com/download) with a model that sees pictures: `ollama pull gemma4:12b`.
+- [VoiceStudio](https://github.com/debpalash/VoiceStudio), for speech.
+- For sound effects: [ComfyUI-MMAudio](https://github.com/kijai/ComfyUI-MMAudio) in ComfyUI's `custom_nodes` folder.
+- Python 3.11 or newer, unless you have the portable ComfyUI: it brings one.
 
-Model set and exact node install are documented per-engine; a bootstrap installer
-that pulls the right models and nodes is planned.
+Slate looks for ComfyUI and VoiceStudio in the usual places. When they are somewhere else, write the folders in
+`data/settings.json`. `models` is only needed when the models are not in ComfyUI's own folder:
+
+```json
+{"comfyui": "D:/ComfyUI", "voicestudio": "D:/VoiceStudio", "models": "E:/models"}
+```
 
 ## Project layout
 
 ```
 backend/    Python: server.py (API), film.py (film projects), pipeline.py (media
-            engine), planner.py, reviewer.py (QC), models.py (Models page), library.py, titles.py
+            engine), draw.py (pictures), engines.py (starts ComfyUI and VoiceStudio), planner.py, reviewer.py (QC), models.py (Models page), library.py, titles.py
             (captions, title, logo, end card), config.py, tests
 frontend/   index.html, app.js, panels.js, craft.js, quick.js, library.js, models.js, icons.js, app.css, examples/ (no build step)
 docs/       design docs & roadmap
@@ -74,32 +74,18 @@ docs/       design docs & roadmap
 
 ## Running
 
-```
-python backend/server.py    # serves the UI on http://127.0.0.1:7860
-```
+On Windows, double-click `start-slate.bat`. It installs the Python packages when they are missing, starts Slate and its
+engines, and opens http://127.0.0.1:7860. Close its window to end Slate. `tools/make_shortcut.ps1` puts a shortcut on the
+desktop.
 
-On Windows, `AI-Studio.bat` starts SwarmUI, VoiceStudio and the UI together.
-
-### Keep it running (recommended)
-
-`start-slate.bat` is a **supervisor**: it starts all three services detached and
-restarts any that die (crash / OOM) within ~25s. Run it **outside** any tool that
-might reap background processes:
+Elsewhere:
 
 ```
-double-click  D:\AI-Studio\ai-studio-ui\start-slate.bat
+pip install -r requirements.txt
+python backend/server.py --open
 ```
 
-To launch it automatically at every login (fully permanent), register a logon task
-once (run in your own terminal):
-
-```
-schtasks /Create /SC ONLOGON /TN "SlateStudio" /TR "D:\AI-Studio\ai-studio-ui\start-slate.bat" /RL LIMITED /F
-schtasks /Run /TN "SlateStudio"
-```
-
-Then the studio is always up at http://127.0.0.1:7860, independent of any editor
-or agent session. Remove it with `schtasks /Delete /TN "SlateStudio" /F`.
+The lights at the top right show the engines. Click them to stop the engines when you need the memory for something else.
 
 ## Roadmap
 

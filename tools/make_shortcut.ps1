@@ -1,13 +1,11 @@
-# Create/refresh the "Slate Studio" desktop shortcut (supervisor launcher + Slate icon),
-# and remove the old AI-Studio shortcut.
-$desk = [Environment]::GetFolderPath('Desktop')
-$ws = New-Object -ComObject WScript.Shell
-$lnk = $ws.CreateShortcut((Join-Path $desk 'Slate Studio.lnk'))
-$lnk.TargetPath       = 'D:\AI-Studio\ai-studio-ui\start-slate.bat'
-$lnk.WorkingDirectory = 'D:\AI-Studio\ai-studio-ui'
-$lnk.IconLocation     = 'D:\AI-Studio\ai-studio-ui\slate.ico'
+# Puts a "Slate Studio" shortcut on the desktop. Run: powershell -ExecutionPolicy Bypass -File tools\make_shortcut.ps1
+$root = Split-Path $PSScriptRoot -Parent
+$file = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Slate Studio.lnk'
+$lnk = (New-Object -ComObject WScript.Shell).CreateShortcut($file)
+$lnk.TargetPath       = Join-Path $root 'start-slate.bat'
+$lnk.WorkingDirectory = $root
+$lnk.IconLocation     = Join-Path $root 'slate.ico'
 $lnk.WindowStyle      = 7   # minimized
-$lnk.Description      = 'Slate Studio — local AI film studio'
+$lnk.Description      = 'Slate Studio, the local film studio'
 $lnk.Save()
-Remove-Item (Join-Path $desk 'AI-Studio.lnk') -ErrorAction SilentlyContinue
-Write-Output ('created: ' + (Join-Path $desk 'Slate Studio.lnk'))
+Write-Output "created: $file"

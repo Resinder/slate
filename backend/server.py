@@ -1,9 +1,9 @@
 """Slate Studio — HTTP layer: FastAPI app, the job queue and endpoints.
-Film projects in film.py, media engine in pipeline.py, planning in planner.py, verification in reviewer.py, config in config.py."""
-import sys, os, json, re, shutil, uuid, threading, time, traceback, urllib.error, urllib.request
+Film projects in film.py, media engine in pipeline.py, planning in planner.py, verification in reviewer.py, starting ComfyUI and VoiceStudio in engines.py, config in config.py."""
+import sys, os, json, re, shutil, uuid, threading, time, traceback, urllib.error, webbrowser
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I/embedded python: script dir not on sys.path
-from concurrent.futures import ThreadPoolExecutor
-import film, library, planner, reviewer, titles
+from pathlib import Path
+import draw, engines, film, library, planner, reviewer, titles
 import models as M
 import pipeline as P
 from config import *
@@ -89,8 +89,7 @@ def run_job(j, jid, p):
         j["step"]="Drawing from your pictures"; a=P.klein(p["scene"],[P.own_photo(f,f.with_suffix(".png")) for f in p["refs"]],p["w"],p["h"]); dst=OUTDIR/f"{jid}{a.suffix}"; shutil.copy(a,dst)
     elif p["kind"]=="image":
         j["step"]=f"Drawing with {p['imgmodel']}"
-        imgs=P.swarm_gen({"images":1,"prompt":p["scene"]+P.trigger(p["lora"]),**P.base_params(p["imgmodel"],p["w"],p["h"],p["lora"]),**(P.redraw_params(src,p["w"],p["h"],p["change"]) if src else {})})
-        dst=P.swarm_file(imgs[-1],OUTDIR/f"{jid}.png")
+        a=P.picture(p["scene"],p["imgmodel"],p["w"],p["h"],p["lora"],src=src and P.own_photo(src,OUTDIR/f"{jid}_start.png"),change=p["change"]); dst=OUTDIR/f"{jid}{a.suffix}"; shutil.copy(a,dst)
     else:
         w,h,fps=p["w"],p["h"],p["fps"]; rate=base_rate(fps); frames=int(p["seconds"]*rate)+1; bp=MOTION_EN[p["motion"]]+" "+p["scene"]
         voice=sfx=music=None; tmp=[]; clip=src and P.probe(src)[0]=="video"
@@ -102,7 +101,7 @@ def run_job(j, jid, p):
             if P.probe(src)[1] and not p["sfx"]: sfx=P.own_sound(src,OUTDIR/f"{jid}_sound.wav")
         else:
             if src: start=P.to_input(P.own_photo(src,OUTDIR/f"{jid}_start.png"),jid)
-            else: j["step"]="Drawing the first image"; start=P.swarm_first_frame(p["scene"],p["imgmodel"],w,h,jid,p["lora"])
+            else: j["step"]="Drawing the first image"; start=P.first_frame(p["scene"],p["imgmodel"],w,h,jid,p["lora"])
             if voice and p["lips"]:
                 j["step"]="Animating, the lips follow the voice"; video=P.talk(start,voice,f'{p["topic"]}. The person speaks, the lips clearly forming the words: "{p["voicetext"]}"',p["seconds"],w,h,OUTDIR/f"{jid}_raw.mp4",fps); P.glide(video,p["motion"])
                 voice=P.build_track([(None,P.LEAD),(voice,P.ff_dur(video))],P.ff_dur(video),OUTDIR/f"{jid}_said.wav"); tmp.append(voice)
@@ -394,20 +393,14 @@ def options():
             "upscales":["None","1080p","4K"],"captions":{k:v["about"] for k,v in titles.CAPTIONS.items()},"places":titles.PLACES,"corners":titles.CORNERS[1:],"lettering":list(titles.LETTERING),"langs":LANG_NAMES,"defaults":film.DEFAULTS,"max_scenes":MAX_SCENES}
 
 @app.get("/models")
-def models():  # asks the engines: slow while they start
-    try: loras=P.loras()
-    except Exception: loras=[]
-    return {"image_models":P.image_models(),"loras":loras,"voices":voices(),"can":{k:M.has(k) for k in ("references","faces","lips","music","effects")}}
+def models():  # asks VoiceStudio: slow while it starts
+    return {"image_models":draw.usable(),"loras":P.loras(),"voices":voices(),"can":{k:M.has(k) for k in ("references","faces","lips","music","effects")}}
 
-@app.post("/refresh")
-def refresh():
-    """Rescan models (so newly added ones show up)."""
-    try:
-        P.jpost(SWARM+"/API/TriggerRefresh",{"session_id":P.jpost(SWARM+"/API/GetNewSession",{})["session_id"]})
-        return {"ok":True}
-    except Exception as e: return {"ok":False,"error":str(e)[:200]}
-
-M.busy=lambda: any(j["status"]=="running" for j in list(JOBS.values())); M.arrived=refresh
+def more_parts(path):
+    """Download the text encoders and the VAE that a picture model (its path in MODELS) still needs."""
+    m=next((m for m in draw.all_models().values() if f"{m['folder']}/{m['file']}"==path),None)
+    if m: M.fetch(Path(path).stem,[PARTS[p] for p in draw.missing(m)])
+M.busy=lambda: any(j["status"]=="running" for j in list(JOBS.values())); M.arrived=more_parts
 
 def ask_site(fn, *args):
     """Call a function that asks Civitai or Hugging Face; what goes wrong there reaches the user in words."""
@@ -418,7 +411,14 @@ def ask_site(fn, *args):
     except OSError: raise HTTPException(502,"The site did not answer. Check your internet connection.")
 
 @app.get("/models/installed")
-def models_installed(): return M.installed()
+def models_installed():
+    """What is there, whether Slate can work with it, and which files it still needs for that."""
+    r=M.installed(); mine={f"{m['folder']}/{m['file']}":m for m in draw.all_models().values()}; fits={m["family"] for m in mine.values()}
+    loras={"loras/"+l["file"] for l in draw.all_loras().values() if l["family"] in fits}
+    for i in r["items"]:
+        m=mine.get(i["path"]); i["works"]=bool(m) or i["path"] in loras
+        i["needs"]=[{"file":Path(PARTS[p][1]).name,"size":PARTS[p][3]} for p in (draw.missing(m) if m else [])]
+    return {**r,"bases":[b for b,f in draw.OF_BASE.items() if f in fits]}
 @app.get("/models/search")
 def models_search(site:str="civitai", q:str="", kind:str="picture", base:str="", cursor:str=""): return ask_site(M.search,site,q.strip()[:200],kind,base,cursor)
 @app.get("/models/files")
@@ -426,33 +426,41 @@ def models_files(repo:str): return {"files":ask_site(M.hugging_files,repo)}
 @app.get("/models/downloads")
 def models_downloads(): return M.downloads()
 @app.post("/models/download")
-def models_download(site:str=Body(...), id:str|int=Body(...), file:str=Body("")): return ask_site(M.download,site,id,file)
+def models_download(site:str=Body(...), id:str|int=Body(...), file:str=Body("")):
+    if site=="parts": ask_site(more_parts,id); return M.downloads()
+    return ask_site(M.download,site,id,file)
 @app.post("/models/stop/{did}")
 def models_stop(did:str): M.stop(did); return M.downloads()
 @app.post("/models/again/{did}")
 def models_again(did:str): M.again(did); return M.downloads()
 @app.post("/models/delete")
-def models_delete(path:str=Body(...,embed=True)): ask_site(M.delete,path); refresh(); return M.installed()
+def models_delete(path:str=Body(...,embed=True)): ask_site(M.delete,path); return models_installed()
 @app.post("/models/keys")
 def models_keys(keys:dict=Body(...)): M.set_keys(keys); return M.has_keys()
 
+def no_job(what):
+    if M.busy(): raise HTTPException(409,f"A render is running. {what} when it is done.")
 @app.post("/update")
 def update():
-    """Update backend components: SwarmUI (UpdateAndRestart) + ComfyUI. SwarmUI restarts."""
-    if any(j["status"]=="running" for j in JOBS.values()): raise HTTPException(409,"A render is running. Update when it is done.")
-    def work():
-        try: P.jpost(SWARM+"/API/UpdateAndRestart",{"session_id":P.jpost(SWARM+"/API/GetNewSession",{})["session_id"],"updateComfy":True},timeout=600)
-        except Exception as e: print("update:", repr(e)[:300])
-    threading.Thread(target=work,daemon=True).start()
-    return {"ok":True}
+    """Update ComfyUI. A job like any other, so nothing renders in the meantime."""
+    no_job("Update")
+    if not engines.updater(): raise HTTPException(400,"Slate can only update the portable version of ComfyUI. Update yours the way you installed it.")
+    def work(j): j["step"]="Updating ComfyUI"; engines.update()
+    return start_job(uuid.uuid4().hex[:12],work)
+@app.post("/engines/{what}")
+def engines_do(what:str):
+    if what=="start": engines.wake()
+    elif what=="stop": no_job("Stop the engines"); engines.stop()
+    else: raise HTTPException(404,"not found")
+    return health()
 
 @app.get("/health")
 def health():
-    def ok(u):
-        try: urllib.request.urlopen(u,timeout=3); return True
-        except Exception: return False
-    with ThreadPoolExecutor(3) as ex:  # a dead port takes seconds to refuse on Windows
-        return dict(zip(("engine","voice","writer"), ex.map(ok,(COMFY+"/system_stats",VOICE+"/.well-known/voicestudio-speech",planner.LLM_BASE+"/models"))))
+    s=engines.states()  # a dead port takes seconds to refuse on Windows; the engines are watched in the background
+    return {"engine":s["comfy"],"voice":s["voice"],"writer":{"name":"Ollama","state":"ready" if engines.answers(planner.LLM_BASE+"/models") else "stopped","error":""}}
 
 if __name__=="__main__":
-    import uvicorn; uvicorn.run(app,host="127.0.0.1",port=7860)
+    import uvicorn; engines.start()
+    if "--open" in sys.argv: threading.Timer(2,webbrowser.open,("http://127.0.0.1:7860",)).start()
+    try: uvicorn.run(app,host="127.0.0.1",port=7860)
+    finally: engines.end()
