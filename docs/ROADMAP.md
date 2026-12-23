@@ -49,6 +49,7 @@ Feature design docs live beside this file in `docs/`.
 - Voices in your own words and your own language, three to choose from, and how each line is said: whispering, afraid, tired but relieved
 - Ask the writer to change a scene, add one or go through the whole script (#45)
 - Presets: the look, format, voice, music style, text and quality settings of a film, for new films or the open one (#32)
+- A storyboard from up to 8 of your own pictures, one scene for each (#54, the pictures part)
 
 ## Prioritized backlog
 The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
@@ -60,7 +61,7 @@ The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
 **P2 — creative control**
 - #30 Trim a scene (transitions and volume are done)
 - #53 Restyle an uploaded video with AI
-- #54 Write a storyboard from uploaded pictures and videos
+- #54 Write a storyboard from uploaded videos (pictures are done)
 - #55 Lower the music under speech in an uploaded video
 - #46 Compare newer video models with Wan 2.2
 

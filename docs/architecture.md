@@ -3,7 +3,7 @@
 ## Layout
 ```
 backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, film.py, library.py, presets.py, models.py, setup.py, server.py, fonts/, test_*.py
-frontend/   index.html, app.js, panels.js, craft.js, quick.js, library.js, writer.js, presets.js, models.js, setup.js, icons.js, app.css, fonts/, examples/
+frontend/   index.html, app.js, panels.js, craft.js, quick.js, library.js, writer.js, presets.js, pictures.js, models.js, setup.js, icons.js, app.css, fonts/, examples/
             (plain JavaScript, no build step)
 docs/       roadmap, needs analysis and design docs
 ```
@@ -24,11 +24,12 @@ docs/       roadmap, needs analysis and design docs
   file into a picture, clip or sound the rest of the pipeline can use. `STOP` cancels the running job.
 - **planner.py**: writes the storyboard (`plan_film`, `plan_ad`) through an OpenAI-compatible LLM. Ollama by default,
   changeable with `SLATE_LLM_*`. The style goes into every picture prompt, so it holds no characters: their looks are
-  added to the scenes that show them.
+  added to the scenes that show them. With `seen`, what the user's pictures show, it makes one scene for each picture in their order;
+  after a second wrong count, a picture without a scene gets its own description. Shot, angle and light stay empty: they are in the picture.
 - **writer.py**: works on a storyboard that exists: changes one scene, adds one, or goes through the whole script. Each field of
   the answer is checked like one from a user, a field that only repeats the old words is dropped, and a scene the model forgot
   stays. An answer without use gets one more try. It changes nothing itself: it returns `[{id, set}]`, without `id` for a new scene.
-- **reviewer.py**: scores a frame against its description (`verify_scene`) and decides about retries (`improve`).
+- **reviewer.py**: scores a frame against its description (`verify_scene`) and decides about retries (`improve`). `describe` puts a picture into words.
   Ollama vision model, changeable with `SLATE_VLM_*`.
 - **film.py**: film projects, see below.
 - **faces.py**: finds faces, measures how much they look like the cast (`who`), makes face close-ups as extra references and
@@ -105,6 +106,7 @@ memory.
 - `craft.js`: choosing by example, listening, and the voice dialog.
 - `writer.js`: asking the writer, and putting its changes into the open film.
 - `presets.js`: saving a film's settings, and using them in a new film or, as an edit that can be undone, in the open one.
+- `pictures.js`: the pictures in the brief of a new film (`POST /film/pictures`, a job: look at each, write, save the film).
 - `quick.js`: `#/quick`. `library.js`: `#/library`, recording a voice, and saving to and adding from the library.
   `models.js`: `#/models`. `setup.js`: `#/setup`, where a new user begins.
 - `examples/`: one picture or clip for each word of the vocabulary, made with Slate itself. `test_server.py` fails if a

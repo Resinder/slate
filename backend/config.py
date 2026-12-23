@@ -34,6 +34,7 @@ MODELS = Path(SETTINGS["models"]) if SETTINGS.get("models") else COMFY_APP/"mode
 # --- generation constants ---
 MAX_CLIP_FRAMES = 81  # ~5s @16fps base; safe single Wan clip on 16 GB VRAM. Lower if OOM.
 QC_REGEN_THRESHOLD = 40  # default: scenes scoring below this (0-100) are auto-regenerated (tunable per film in the UI)
+MAX_PICTURES = 8  # a storyboard is written from at most so many
 MAX_SCENES = 24  # most scenes the planner is asked for; a hand-edited plan may have more
 MIN_FREE_RAM = 1<<30  # bytes; a job that leaves less than this for three seconds is stopped before the computer freezes
 QC_MAX_RETRIES = 3  # upper bound for auto-regenerate attempts per scene (each one is a full scene render)

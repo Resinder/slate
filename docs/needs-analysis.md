@@ -32,7 +32,7 @@ the material to someone else. From that follows what matters most, in this order
 
 | Stage | Covered | Missing |
 |---|---|---|
-| Idea → storyboard | AI writer for films and ads, blank storyboard, edit, reorder, undo, scenes and script rewritten on request, saved presets | A storyboard from uploaded files (#54) |
+| Idea → storyboard | AI writer for films and ads, blank storyboard, edit, reorder, undo, scenes and script rewritten on request, saved presets, a storyboard from your own pictures | A storyboard from uploaded videos (#54) |
 | Look | Ready looks or your own words, a cast that keeps its face, shot, angle, lens and light, positions, own picture or video per scene, changing a picture with words | Colour match between scenes (#44), restyling an uploaded video (#53) |
 | Models | Search and download from Civitai and Hugging Face, advice for this computer, style add-ons | Newer video and music models in the pipeline (#46) |
 | Motion | Any length, continuous shots, camera moves, a chosen last picture, transitions, 24 to 60 pictures per second, takes | Newer video models (#46), trimming (#30) |

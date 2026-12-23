@@ -209,21 +209,59 @@ def films(): return {"items":[film.card(c, running(c["fid"])) for c in film.all_
 @app.post("/film")
 def film_create(synopsis:str=Body(""), mode:str=Body("film"), cta:str=Body(""), scenes:int=Body(4), settings:dict=Body({}), style:str=Body(""), blank:bool=Body(False)):
     """Start a film project: the AI writes the storyboard from the synopsis, or it starts with one empty scene. style: the look, when the user chose one."""
+    if not (blank or synopsis.strip()): raise HTTPException(400,"Describe the film first.")
+    ctx=new_film(synopsis,mode,cta,scenes,settings,style,blank); film.save(ctx); return show(ctx)
+
+def new_film(synopsis, mode, cta, scenes, settings, style, blank=False, seen=(), fid=""):
+    """A film that is not saved yet. seen: what the user's pictures show, one for each scene. fid: its id, when it has files already."""
     lang=settings.get("lang"); voice=str(settings.get("voice") or ""); ours=voice.startswith("lib:")
     if ours: from_library(library.get,voice[4:])  # before the writer works for minutes
     if blank: plan={"scenes":[{}]}
     else:
-        if not synopsis.strip(): raise HTTPException(400,"Describe the film first.")
+        if not synopsis.strip() and lang not in LANG_NAMES: lang="en"  # there are no words whose language it could follow
         ln=LANG_NAMES.get(lang,planner.SAME); n=max(1,min(MAX_SCENES,scenes))
-        talk=settings.get("dialogue") is True; plan=planner.plan_ad(synopsis,n,ln,cta,talk) if mode=="ad" else planner.plan_film(synopsis,n,ln,talk)
+        talk=settings.get("dialogue") is True; plan=planner.plan_ad(synopsis,n,ln,cta,talk,seen=seen) if mode=="ad" else planner.plan_film(synopsis,n,ln,talk,seen=seen)
         if not plan: raise HTTPException(502,"The writer (Ollama) did not answer with a storyboard. Check that Ollama is running, or start with a blank storyboard.")
     if lang not in LANG_NAMES: lang=plan.get("lang") or "en"
     settings={"lyrics_lang":lang,**settings,"lang":lang}
     if style.strip(): plan["style"]=style.strip()[:4000]
     try: ctx=film.create(synopsis.strip(), mode, cta, {**settings,"voice":""} if ours else settings, plan)
     except (ValueError,TypeError) as e: raise HTTPException(400,f"bad settings: {e}")
+    ctx["fid"]=fid or ctx["fid"]
     if ours: from_library(library.to_film,ctx,voice[4:],voice=True)
-    film.save(ctx); return show(ctx)
+    return ctx
+
+@app.post("/film/pictures")
+def film_pictures(refs:list[UploadFile]=File(...), synopsis:str=Form(""), mode:str=Form("film"), cta:str=Form(""), settings:str=Form("{}"), style:str=Form("")):
+    """Start a film from the user's own pictures: a job that writes one scene for each, in this order. The synopsis may be empty. The result is the film's id."""
+    try: settings=json.loads(settings)
+    except ValueError: settings=None
+    if not isinstance(settings,dict): raise HTTPException(400,"bad settings")
+    if len(refs)>MAX_PICTURES: raise HTTPException(400,f"Use at most {MAX_PICTURES} pictures.")
+    fid=uuid.uuid4().hex[:12]; pics=[]
+    def clean():
+        if film.manifest(fid).is_file(): return
+        for f in OUTDIR.glob(f"{fid}_*"): f.unlink(missing_ok=True)
+    for n,file in enumerate(refs,1):
+        raw=receive(file,fid)
+        try: pics.append(film.prepare({"fid":fid},"end",raw,file.filename))  # end: pictures only
+        except (ValueError,RuntimeError) as e: print("pictures:",e)
+        finally: raw.unlink(missing_ok=True)
+        if len(pics)<n: clean(); raise HTTPException(400,f"Slate cannot read picture {n}. Save it as JPG or PNG and try again.")
+    def work(j):
+        P.release("comfy"); seen=[]
+        try:
+            for n,p in enumerate(pics,1):
+                j["step"]=f"Looking at picture {n} of {len(pics)}"; P.check_stop()
+                try: seen.append(reviewer.describe(OUTDIR/p["image"],"scene",True))
+                except OSError as e: print("describe:",e); raise RuntimeError("The scene checker (Ollama) did not answer. Check that it is running.")
+            j["step"]="Writing the storyboard"
+            try: ctx=new_film(synopsis.strip(),mode,cta,len(pics),settings,style,seen=seen,fid=fid)
+            except HTTPException as e: raise RuntimeError(e.detail)
+        finally: reviewer.unload()
+        for s,p in zip(ctx["scenes"],pics): film.attach(ctx,"picture",s["id"],p)
+        P.check_stop(); film.save(ctx); return fid
+    return start_job(fid,work,done=clean)
 
 @app.get("/film/{fid}")
 def film_get(fid:str):
@@ -412,7 +450,7 @@ def index(): return INDEX_HTML.read_text(encoding="utf-8")
 def options():
     return {"cameras":list(MOTION_EN),"shots":list(SHOTS),"angles":list(ANGLES),"lenses":list(LENSES),"lights":list(LIGHTS),"looks":LOOKS,"transitions":list(TRANSITIONS),
             "fps":[{"fps":k,"about":v} for k,v in FPS_ABOUT.items()],"voice_design":VOICE_DESIGN,"voice_effects":list(VOICE_EFFECTS),"keys":KEYS,"kinds":planner.KINDS,"formats":[{"name":k,"w":w,"h":h} for k,(w,h) in FORMATS.items()],
-            "upscales":["None","1080p","4K"],"captions":{k:v["about"] for k,v in titles.CAPTIONS.items()},"places":titles.PLACES,"corners":titles.CORNERS[1:],"lettering":list(titles.LETTERING),"langs":LANG_NAMES,"defaults":film.DEFAULTS,"max_scenes":MAX_SCENES}
+            "upscales":["None","1080p","4K"],"captions":{k:v["about"] for k,v in titles.CAPTIONS.items()},"places":titles.PLACES,"corners":titles.CORNERS[1:],"lettering":list(titles.LETTERING),"langs":LANG_NAMES,"defaults":film.DEFAULTS,"max_pictures":MAX_PICTURES,"max_scenes":MAX_SCENES}
 
 @app.get("/models")
 def models():
