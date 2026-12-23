@@ -1,6 +1,6 @@
 "use strict";
 // Slate Studio UI. Pages: #/ (films), #/film/<id> (workspace; its settings are in panels.js, its choosers in craft.js), #/quick (quick.js),
-// #/library (library.js), #/models (models.js). The server holds the film; this file shows it, saves edits as you type and never keeps anything that a reload would lose.
+// #/library (library.js), #/models (models.js), #/setup (setup.js). The server holds the film; this file shows it, saves edits as you type and never keeps anything that a reload would lose.
 const $=s=>document.querySelector(s), app=$("#app");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const url=f=>/^(\/|blob:)/.test(f)?f:"/outputs/"+encodeURIComponent(f);  // library files and new recordings bring their own address
@@ -47,29 +47,37 @@ function askText(title,text,yes){ // -> what was typed, or "" when cancelled
 }
 
 // ================= engines =================
-let H=null, wasDown=false, healthTimer=0;
+let H, met=false, seen="", again=false, healthTimer=0;  // H is null when Slate does not answer; met: it has answered once; again: it said that it starts again
 // what the server says about an engine: {name, state, error}. A stopped one is started by the first job that needs it.
 const light=e=>`<i class="lamp ${{ready:"on",starting:"wait",stopped:""}[e?.state]??"off"}"></i>`;
 async function health(){
   clearTimeout(healthTimer);
   let h=null; try{h=await (await fetch("/health",{signal:AbortSignal.timeout(12000)})).json();}catch{}
-  H=h;
-  const lamp=(e,name)=>`<span>${light(e)}${name}</span>`, up=k=>h[k].state==="ready";
+  if(h&&!met){met=true; if(h.needs.length&&!location.hash) location.hash="#/setup";}  // the first thing a new user needs
+  H=h; if(h) again=h.restarting;
+  const lamp=(e,name)=>`<span>${light(e)}${name}</span>`, now=h&&!h.restarting?`${h.engine.state} ${h.voice.state}`:"";
   put($("#lights"),lamp(h?.engine,"Picture")+lamp(h?.voice,"Voice")+lamp(h?.writer,"Writer")); if(enginesOpen()) paintEngines();
-  const trouble=(k,name,wait)=>{const {state,error}=h[k]; return state==="ready"||state==="stopped"?"":state==="starting"?`<b>The ${name} is starting.</b> ${wait}`
-    :`<b>The ${name} ${state==="missing"?"is missing":"does not start"}.</b> ${state==="missing"?esc(error):""} <button class="quiet" data-act="settings">Show details</button>`;};
-  const msg=!h?"<b>Slate has stopped.</b> Start Slate Studio from your desktop. This page reconnects by itself and then saves what you typed."
+  const msg=banner();
+  if(h&&(now!==seen||!O)) reconnect();
+  seen=now;
+  healthTimer=setTimeout(health,again?1500:msg||enginesOpen()?5000:20000);
+}
+function banner(){
+  if(H===undefined) return ""; const h=H, set=`<a class="btn" href="#/setup">Open the setup</a>`, here=page==="setup";
+  const trouble=(k,name,wait)=>{const {state,error}=h[k]; if(state==="missing") return here?"":`<b>The ${name} is missing.</b> ${esc(error)} ${set}`; return state==="ready"||state==="stopped"?"":state==="starting"?`<b>The ${name} is starting.</b> ${wait}`
+    :`<b>The ${name} does not start.</b> <button class="quiet" data-act="settings">Show details</button>`;};
+  const msg=again?"<b>Slate starts again</b> to use what is new. If a render is running, it finishes first."
+    :!h?"<b>Slate has stopped.</b> Start Slate Studio from your desktop. This page reconnects by itself and then saves what you typed."
+    :h.needs.length?here?"":`<b>Slate is not ready to make films yet.</b> Something it needs is missing. ${set}`
     :trouble("engine","picture engine","You can write and edit in the meantime.")||trouble("voice","voice engine","Films with narration wait for it.")
-    ||(!up("writer")?"<b>The writer (Ollama) is not running.</b> You can still start with a blank storyboard; pictures will not be checked.":"");
-  put($("#banner"),msg); $("#banner").hidden=!msg;
-  if(h&&(wasDown||!O)) reconnect();
-  wasDown=!h||!up("engine")||!up("voice");
-  healthTimer=setTimeout(health,msg||enginesOpen()?5000:20000);
+    ||(here?"":h.writer.state!=="ready"?"<b>The writer (Ollama) is not running.</b> You can still start with a blank storyboard; pictures will not be checked.":h.writer.error?`<b>The writer has no model yet.</b> ${esc(h.writer.error)} ${set}`:"");
+  put($("#banner"),msg); $("#banner").hidden=!msg; return msg;
 }
 async function reconnect(){
   try{
     if(!O){O=await api("/options"); route();}
     else if(page==="film"&&pending) flush().catch(oops);
+    if(page==="setup") loadSetup(true);
     M=await api("/models");  // slow while the engines start, so nothing waits for it
   }catch{return;}
   if(page==="film"&&!$("#fields").contains(document.activeElement)) paintFields(); if(page==="quick"&&!Q.topic) paintQuick();  // some choices need a model
@@ -309,8 +317,8 @@ function paintEngines(){
   const row=(e,name,what)=>`<li>${light(e)}<div><b>${esc(e?.name||name)}</b> <span class="dust">${what}</span>${e?.error?`<pre class="err small">${esc(e.error)}</pre>`:""}</div><span class="small">${SAY[e?.state]||"Unknown"}</span></li>`;
   put($("#dialog"),`<h2>Engines</h2><p class="dust">The programs that do the work. Slate starts them itself. Stop them when you need the memory for something else; the next render starts what it needs.</p>
     <ul>${row(H?.engine,"ComfyUI","pictures, video, music and effects")}${row(H?.voice,"VoiceStudio","speech")}${row(H?.writer,"Ollama","storyboards and picture checks")}</ul>
-    ${H&&!["ready"].includes(H.writer.state)?`<p class="note small">Slate does not start Ollama. Open it from your Start menu, or install it from <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer">ollama.com</a>.</p>`:""}
-    <form method="dialog" class="end"><button type="button" data-act="update"${H?"":" disabled"}>Update ComfyUI</button>${up(H?.engine)||up(H?.voice)?`<button type="button" data-act="engines" data-v="stop">Stop engines</button>`:`<button type="button" data-act="engines" data-v="start"${H?"":" disabled"}>Start engines</button>`}<button class="primary">Close</button></form>`);
+    ${H&&H.writer.state!=="ready"?`<p class="note small">Slate does not start Ollama. Open it from your Start menu, or install it from <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer">ollama.com</a>.</p>`:""}
+    <form method="dialog" class="end"><a class="btn quiet" href="#/setup">Setup and folders</a><button type="button" data-act="update"${H?"":" disabled"}>Update ComfyUI</button>${up(H?.engine)||up(H?.voice)?`<button type="button" data-act="engines" data-v="stop">Stop engines</button>`:`<button type="button" data-act="engines" data-v="start"${H?"":" disabled"}>Start engines</button>`}<button class="primary">Close</button></form>`);
 }
 
 // ================= events =================
@@ -347,7 +355,7 @@ const blankScene=f=>({...words(WORDS),seconds:5,continues:false,...f,id:newId(),
 function move(id,by){change(()=>{const i=F.scenes.findIndex(s=>s.id===id); F.scenes.splice(i+by,0,...F.scenes.splice(i,1));});}
 
 document.addEventListener("click",e=>{const b=e.target.closest("[data-act]"); if(b&&!b.disabled) acts[b.dataset.act](b);});
-document.addEventListener("submit",e=>{if(e.target.method==="dialog") return; e.preventDefault(); ({brief:()=>newFilm(false),quick:quickGo,find:()=>find(),keys:saveKeys,entry:saveEntry})[e.target.id](e.target);});
+document.addEventListener("submit",e=>{if(e.target.method==="dialog") return; e.preventDefault(); ({brief:()=>newFilm(false),quick:quickGo,find:()=>find(),keys:saveKeys,places:savePlaces,entry:saveEntry})[e.target.id](e.target);});
 document.addEventListener("input",e=>{
   const el=e.target, d=el.dataset, v=el.type==="checkbox"?el.checked:el.type==="number"||el.type==="range"||el.type==="radio"||d.d==="fps"?+el.value:el.value;
   if(d.f||d.c) document.querySelectorAll(`[data-with="${d.f||d.c}"]`).forEach(b=>b.disabled=!String(v).trim());  // buttons that need these words
@@ -433,8 +441,9 @@ async function route(){
   clearTimeout(pollTimer); document.body.classList.remove("infilm"); $("#slot").innerHTML="";
   if(!O){page=""; app.innerHTML=`<p class="page dust">Starting…</p>`; return;}  // health() calls again when Slate answers
   const h=location.hash, m=h.match(/^#\/film\/([0-9a-f]{12})$/);
-  document.querySelectorAll("nav a").forEach(a=>a.dataset.nav===({"#/quick":"quick","#/library":"library","#/models":"models"}[h]||"films")?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"));
-  if(m) await filmPage(m[1]); else if(h==="#/quick") quickPage(); else if(h==="#/library") libraryPage(); else if(h==="#/models") modelsPage(); else filmsPage();
+  document.querySelectorAll("nav a").forEach(a=>a.dataset.nav===({"#/quick":"quick","#/library":"library","#/models":"models","#/setup":"setup"}[h]||"films")?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"));
+  if(m) await filmPage(m[1]); else if(h==="#/quick") quickPage(); else if(h==="#/library") libraryPage(); else if(h==="#/models") modelsPage(); else if(h==="#/setup") setupPage(); else filmsPage();
+  banner();
 }
 window.addEventListener("hashchange",()=>{$("#dialog").close(); route();});  // Back leaves the page, so its dialog goes too
 window.addEventListener("load",()=>{route(); reconnect(); health();});  // models.js is there by then

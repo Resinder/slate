@@ -40,7 +40,7 @@ the material to someone else. From that follows what matters most, in this order
 | Voice | 12 languages, a voice made from a description and tried first, saved voices, characters with their own voice and moving lips, own recording or voice sample | A licence for commercial use (#42), saving a cloned voice for other films (#37) |
 | Music and effects | Genre, tempo, key, time and lyrics, versions to compare, your own song, effects from the picture, volumes, ducking, loudness | A licence for commercial use for effects (#42), lower music under speech in an uploaded video (#55) |
 | Publishing | 16:9, 9:16, 1:1, 21:9, 1080p and 4K | Real AI upscale (#47), subtitles (#35), end card and logo (#36), export for a video editor (#48) |
-| Running it | Survives restarts and failures, clear engine status, stop and continue, time estimate | Simple install (#1, #2), fewer engines (#60), disk cleanup (#49), automatic tests (#50) |
+| Running it | Survives restarts and failures, clear engine status, stop and continue, time estimate, a setup page that installs what is missing | Fewer engines (#60), disk cleanup (#49), automatic tests (#50) |
 
 ## The most important findings
 

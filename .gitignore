@@ -19,3 +19,7 @@ Thumbs.db
 
 # Model information and API keys
 /data/
+
+# The ComfyUI that the setup page installs
+/ComfyUI_windows_portable/
+/ComfyUI.new/
