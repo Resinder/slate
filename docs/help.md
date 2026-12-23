@@ -46,7 +46,7 @@ The storyboard and the timeline of a film or an ad. What you change is saved by 
 1. **Watch and read.** Switch between the film and its storyboard. <!-- #vtabs -->
 2. **Choose a scene.** Click it on the timeline. Drag it to move it, pull its edges to trim it. <!-- #strip -->
 3. **Change it.** With a scene chosen, its picture, movement, sound and text are here. Without one, these are the settings of the whole film: look, cast, voice, music, text, finish and story. <!-- #side -->
-4. **Look first, then render.** “Preview pictures” draws only the first picture of every scene, which is quick. “Render film” makes the whole film. <!-- #acts -->
+4. **Look first, then render.** “Preview pictures” draws only the first picture of every scene, which is quick. “Render film” makes the whole film. When it is finished, “Export” is here. <!-- #acts -->
 
 A changed scene is marked “Edited”, and “Update film” renders only what changed. You can stop at any time: what is finished is kept, and “Continue” goes on from there.
 
