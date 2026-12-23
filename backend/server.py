@@ -1,9 +1,9 @@
 """Slate Studio — HTTP layer: FastAPI app, the job queue and endpoints.
 Film projects in film.py, media engine in pipeline.py, planning in planner.py, verification in reviewer.py, starting ComfyUI and VoiceStudio in engines.py, config in config.py."""
-import sys, os, json, re, shutil, uuid, threading, time, traceback, urllib.error, webbrowser
+import sys, os, json, re, shutil, subprocess, uuid, threading, time, traceback, urllib.error, webbrowser
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I/embedded python: script dir not on sys.path
 from pathlib import Path
-import draw, engines, film, library, planner, reviewer, titles
+import draw, engines, film, library, planner, reviewer, setup, titles
 import models as M
 import pipeline as P
 from config import *
@@ -438,6 +438,28 @@ def models_delete(path:str=Body(...,embed=True)): ask_site(M.delete,path); retur
 @app.post("/models/keys")
 def models_keys(keys:dict=Body(...)): M.set_keys(keys); return M.has_keys()
 
+# ================= SETUP =================
+SERVER = None  # uvicorn's, when this file is the program that runs
+def restart():
+    """Start Slate again once nothing runs that would be lost: only at its start it looks for programs and folders."""
+    if restart.on: return
+    restart.on=M.hold=True
+    def work():
+        while M.busy() or any(d["status"]=="running" and d["how"] for d in list(M.DOWNLOADS.values())): time.sleep(.5)  # a model goes on from where it was
+        time.sleep(2)  # open pages hear of it, and do not say that Slate has stopped
+        if SERVER: SERVER.should_exit=True
+    threading.Thread(target=work,daemon=True).start()
+restart.on=False; setup.changed=restart
+
+@app.get("/setup")
+def setup_show(): return setup.status()
+@app.post("/setup/get")
+def setup_get(what:str=Body(...,embed=True)): ask_site(setup.get,what); return M.downloads()
+@app.post("/setup/folders")
+def setup_folders(folders:dict=Body(...)): ask_site(setup.set_folders,folders); return health()
+@app.post("/setup/restart")
+def setup_restart(): restart(); return health()
+
 def no_job(what):
     if M.busy(): raise HTTPException(409,f"A render is running. {what} when it is done.")
 @app.post("/update")
@@ -457,10 +479,15 @@ def engines_do(what:str):
 @app.get("/health")
 def health():
     s=engines.states()  # a dead port takes seconds to refuse on Windows; the engines are watched in the background
-    return {"engine":s["comfy"],"voice":s["voice"],"writer":{"name":"Ollama","state":"ready" if engines.answers(planner.LLM_BASE+"/models") else "stopped","error":""}}
+    w=setup.writer()
+    return {"engine":s["comfy"],"voice":s["voice"],"writer":{"name":"Ollama","state":"ready" if w["running"] else "stopped","error":"" if w["has"] or not w["running"] else f"Its model {w['model']} is not on this computer yet."},
+            "needs":setup.needs(),"restarting":restart.on}
 
 if __name__=="__main__":
-    import uvicorn; engines.start()
+    import uvicorn; engines.start(); M.resume()
     if "--open" in sys.argv: threading.Timer(2,webbrowser.open,("http://127.0.0.1:7860",)).start()
-    try: uvicorn.run(app,host="127.0.0.1",port=7860)
+    SERVER=uvicorn.Server(uvicorn.Config(app,host="127.0.0.1",port=7860,timeout_graceful_shutdown=5))
+    try: SERVER.run()
     finally: engines.end()
+    # shortcut: this process waits for the new one and keeps its memory (about 100 MB); it only happens during the setup
+    if restart.on: sys.exit(subprocess.call([sys.executable,*(a for a in sys.orig_argv[1:] if a!="--open")]))

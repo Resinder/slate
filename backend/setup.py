@@ -1,0 +1,132 @@
+"""Slate Studio — setup: what this computer still needs to make films, and getting it. ComfyUI, its add-on for sound effects
+and the writer's model go through the download list of models.py, like the models. Also where programs and models are kept."""
+import json, os, platform, shutil, subprocess, time, urllib.error, urllib.request, zipfile
+from pathlib import Path
+import config, engines, planner
+import models as M
+from config import *
+import psutil
+
+HOME = HERE.parent  # ComfyUI comes here, where config.find_comfy looks
+RELEASE = "https://api.github.com/repos/Comfy-Org/ComfyUI/releases/latest"
+NODES = "https://codeload.github.com/kijai/ComfyUI-MMAudio/zip/8eaeb72edc3aaf2059b57f2d96a1f6f689f19ae2"  # one version that was tried, not whatever is newest
+OLLAMA = planner.LLM_BASE.removesuffix("/v1")
+UNPACKED = 9*M.GB  # what the portable ComfyUI takes, and some room
+changed = lambda: None  # server.py: start Slate again, so that it finds what is new
+
+# ---------------- what is there ----------------
+def nodes():
+    d=COMFY_APP and COMFY_APP/"custom_nodes"; return bool(d and d.is_dir() and any("mmaudio" in x.name.lower() and x.is_dir() for x in d.iterdir()))
+def writer():
+    """Does the writer answer, and does it have the model Slate asks for?"""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(planner.LLM_BASE+"/models",headers={"Authorization":"Bearer "+planner.LLM_KEY}),timeout=3) as r: have=[m["id"] for m in json.loads(r.read())["data"] or []]
+    except urllib.error.HTTPError: return {"running":True,"has":True,"model":planner.LLM_MODEL}  # another service, which does not list its models
+    except (OSError,ValueError,KeyError,TypeError): return {"running":False,"has":False,"model":planner.LLM_MODEL}
+    return {"running":True,"has":planner.LLM_MODEL in have or planner.LLM_MODEL+":latest" in have,"model":planner.LLM_MODEL}
+def needs():
+    """What no film can be made without, and is missing."""
+    return [k for k,there in (("comfyui",COMFY_APP),("picture",M.has("picture")),("video",M.has("video"))) if not there]
+def disk(folder):
+    """The free space where this folder is, or will be."""
+    folder=Path(folder)
+    while not folder.is_dir() and folder!=folder.parent: folder=folder.parent
+    try: return shutil.disk_usage(folder).free
+    except OSError: return 0
+def disks():
+    return [{"path":p.mountpoint,"free":disk(p.mountpoint)} for p in psutil.disk_partitions() if p.fstype and "cdrom" not in p.opts and "ro" not in p.opts.split(",")]
+def status():
+    return {"windows":os.name=="nt","home":str(HOME),"comfyui":str(COMFY_APP or ""),"voicestudio":str(VOICE_APP or ""),"models":str(MODELS),"nodes":nodes(),"writer":{**writer(),"ollama":OLLAMA.endswith(":11434")},
+        "found":bool(not COMFY_APP and config.find_comfy() or not VOICE_APP and config.find_voice()),  # installed since Slate started
+        "own":{k:SETTINGS.get(k,"") for k in ("comfyui","voicestudio","models")},"free":disk(MODELS),"disks":disks()}
+
+# ---------------- where things are ----------------
+def save(**values):
+    SETTINGS.update(values); M.store("settings.json",{k:v for k,v in SETTINGS.items() if v})
+def set_folders(folders):
+    """The user says where the programs are and where the models go; an empty folder lets Slate look for itself again."""
+    folders={k:str(v).strip().strip('"') for k,v in folders.items() if k in ("comfyui","voicestudio","models")}
+    if any(d["status"]=="running" for d in M.DOWNLOADS.values()): raise M.Problem("Something is being downloaded. Stop it, or wait until it is there, and then change the folder.")
+    if any(f and not Path(f).is_absolute() for f in folders.values()): raise M.Problem("Give the whole path, for example D:\\AI\\models." if os.name=="nt" else "Give the whole path, for example /home/you/models.")
+    if folders.get("comfyui") and not comfy_in(folders["comfyui"]): raise M.Problem("There is no ComfyUI in this folder. It is the folder that holds main.py, or the one above it.")
+    if folders.get("voicestudio") and not voice_in(folders["voicestudio"]): raise M.Problem("There is no VoiceStudio.exe in this folder.")
+    if folders.get("models"):
+        try: to=Path(folders["models"]); to.mkdir(parents=True,exist_ok=True); test=to/"slate_test.tmp"; test.write_bytes(b""); test.unlink()
+        except OSError: raise M.Problem("Slate cannot write in this folder. Choose another one.")
+    save(**folders); changed()
+
+# ---------------- getting what is missing ----------------
+def package():
+    """The portable ComfyUI for the graphics card in this computer, as its releases call them."""
+    if platform.machine()=="ARM64": return "nvidia_arm64"
+    try: return "nvidia" if float(subprocess.run(["nvidia-smi","--query-gpu=compute_cap","--format=csv,noheader"],capture_output=True,text=True,timeout=10).stdout.split()[0])>=7.5 else "nvidia_cu126"  # GTX 10 series and older
+    except (OSError,ValueError,IndexError,subprocess.TimeoutExpired): pass
+    try: cards=subprocess.run(["powershell","-NoProfile","-Command","(Get-CimInstance Win32_VideoController).Name"],capture_output=True,text=True,timeout=30).stdout
+    except (OSError,subprocess.TimeoutExpired): cards=""
+    return "amd" if "Radeon" in cards else "intel" if "Arc" in cards else "nvidia"
+
+def get(what):
+    """Put it on the download list."""
+    if what=="comfyui":
+        if COMFY_APP: raise M.Problem("ComfyUI is already here.")
+        if os.name!="nt": raise M.Problem("Slate can only install ComfyUI on Windows. Install it as its site describes, then tell Slate the folder.")
+        if disk(HOME)<UNPACKED: raise M.Problem(f"ComfyUI needs {UNPACKED//M.GB} GB on the disk that Slate is on. Make room, or install it elsewhere and tell Slate the folder.")
+        r,_=M.fetch_json(RELEASE); name=f"ComfyUI_windows_portable_{package()}.7z"; a=next((a for a in r["assets"] if a["name"]==name),None)
+        if not a or not a["browser_download_url"].startswith("https://github.com/"): raise M.Problem("The newest ComfyUI has no download for this computer. Try again in a few hours.")
+        M.add("ComfyUI",a["browser_download_url"],a["size"],(a.get("digest") or "").removeprefix("sha256:"),"",None,f"{r['tag_name']} for {name[25:-3].replace('_',' ')}","comfyui")
+    elif what=="nodes":
+        if not nodes(): M.add("Sound effects add-on",NODES,0,"","",None,"ComfyUI-MMAudio","nodes")
+    elif what=="writer":
+        if not writer()["running"]: raise M.Problem("Ollama is not running. Install it, or open it from the Start menu, and try again.")
+        M.add("The writer",f"{OLLAMA}/api/pull#{planner.LLM_MODEL}",0,"","",None,planner.LLM_MODEL,"writer")
+    else: raise M.Problem("Unknown download.")
+
+def move(folder, to):
+    """Windows' virus scanner still holds files that have just been written."""
+    for n in range(10):
+        try: return os.rename(folder,to)
+        except PermissionError:
+            if n==9: raise
+            time.sleep(2)
+
+def unpack_comfy(part, d):
+    d["step"]="Unpacking. This takes a few minutes"; to=HOME/"ComfyUI_windows_portable"; new=HOME/"ComfyUI.new"; shutil.rmtree(new,ignore_errors=True)
+    if to.exists(): raise M.Problem(f"There is already a folder {to}, but no working ComfyUI in it. Rename or delete it, then try again.")
+    new.mkdir()
+    r=subprocess.run([Path(os.environ["SYSTEMROOT"])/"System32/tar.exe","-xf",part,"-C",new],capture_output=True,text=True,errors="replace")
+    app=comfy_in(new)
+    if r.returncode or not app:
+        print("unpack:",r.stderr[-600:]); shutil.rmtree(new,ignore_errors=True)
+        raise M.Problem(f"This Windows cannot unpack ComfyUI. Unpack {part} into {HOME} with 7-Zip (7-zip.org); Slate finds it there.")
+    move(app.parent,to); shutil.rmtree(new,ignore_errors=True)
+    ours=DATA/"models"  # what was downloaded before there was a ComfyUI: stay with that folder
+    save(comfyui="",models=SETTINGS.get("models") or (str(ours) if ours.is_dir() and any(f!=part for f in ours.rglob("*") if f.is_file()) else ""))
+    changed()
+
+def unpack_nodes(part, d):
+    if not COMFY_APP: raise M.Problem("It goes into ComfyUI. Install that first, then try again.")
+    d["step"]="Installing what it needs"; folder=COMFY_APP/"custom_nodes"; new=folder/"slate.new"; shutil.rmtree(new,ignore_errors=True)
+    try:
+        with zipfile.ZipFile(part) as z: z.extractall(new)
+    except zipfile.BadZipFile: part.unlink(); raise M.Problem("The file arrived damaged and was deleted. Try again.")
+    code=next(new.iterdir()); ENGINE.mkdir(parents=True,exist_ok=True); log=ENGINE/"setup.log"
+    with log.open("wb") as out: r=subprocess.run([engines.comfy_python(),"-s","-m","pip","install","-r",code/"requirements.txt"],stdin=subprocess.DEVNULL,stdout=out,stderr=subprocess.STDOUT)
+    if r.returncode: shutil.rmtree(new,ignore_errors=True); raise M.Problem(f"The add-on could not be installed. See {log}.")
+    move(code,folder/"comfyui-mmaudio"); shutil.rmtree(new,ignore_errors=True); changed()
+
+def pull(d):
+    """Ollama downloads its model itself, and goes on from where it was stopped."""
+    parts={}; ask=urllib.request.Request(OLLAMA+"/api/pull",json.dumps({"model":d["file"]}).encode(),{"Content-Type":"application/json"})
+    try:
+        with urllib.request.urlopen(ask,timeout=600) as r:
+            for line in r:
+                if d["stop"]: return False
+                x=json.loads(line)
+                if x.get("error"): raise M.Problem("Ollama says: "+str(x["error"])[:300])
+                if x.get("total"): parts[x["digest"]]=(x["total"],x.get("completed") or 0); d["size"],d["done"]=map(sum,zip(*parts.values()))
+                if x.get("status")=="success": return True
+    except urllib.error.HTTPError as e: raise M.Problem("Ollama says: "+e.read(300).decode(errors="replace"))
+    except urllib.error.URLError: raise M.Problem("Ollama is not running. Open it from the Start menu, then try again.")
+    raise M.Problem("Ollama stopped in the middle. Try again: it goes on from there.")
+
+M.GET.update(comfyui=lambda d: M.transfer(d,unpack_comfy), nodes=lambda d: M.transfer(d,unpack_nodes), writer=pull)

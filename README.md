@@ -8,7 +8,7 @@ narration → a single mixed clip. It is built to run on consumer hardware
 (validated on a 16 GB RTX 5070 Ti) by generating long videos as **short chained
 clips** (each clip's last frame seeds the next) instead of one oversized render.
 
-> Status: **early, but it works from end to end.** An installer that also brings the engines is on the roadmap.
+> Status: **early, but it works from end to end.** A setup page brings the engines and models.
 
 ## What it does today
 
@@ -48,34 +48,34 @@ whole picture.
 ## What you need
 
 - A graphics card from NVIDIA. Slate is tested with 16 GB; the Models page says what fits yours.
-- [ComfyUI](https://github.com/comfyanonymous/ComfyUI). The portable version for Windows is the easiest: unpack it next to
-  the folder of Slate. The models are downloaded on Slate's Models page.
-- [Ollama](https://ollama.com/download) with a model that sees pictures: `ollama pull gemma4:12b`.
-- [VoiceStudio](https://github.com/debpalash/VoiceStudio), for speech.
-- For sound effects: [ComfyUI-MMAudio](https://github.com/kijai/ComfyUI-MMAudio) in ComfyUI's `custom_nodes` folder.
-- Python 3.11 or newer, unless you have the portable ComfyUI: it brings one.
+- About 80 GB of disk space for the models that every film needs, 150 GB for all of them.
+- Windows 10 or 11 for the easy way below. Elsewhere you install ComfyUI and Python 3.11 or newer yourself.
 
-Slate looks for ComfyUI and VoiceStudio in the usual places. When they are somewhere else, write the folders in
-`data/settings.json`. `models` is only needed when the models are not in ComfyUI's own folder:
+At the first start Slate opens its **setup page**. It shows what is missing and gets it with one button:
 
-```json
-{"comfyui": "D:/ComfyUI", "voicestudio": "D:/VoiceStudio", "models": "E:/models"}
-```
+| | What for | Who installs it |
+|---|---|---|
+| [ComfyUI](https://github.com/Comfy-Org/ComfyUI) and the models | pictures, video, music, effects | Slate |
+| [Ollama](https://ollama.com/download) | storyboards and picture checks | you; Slate gets its model |
+| [VoiceStudio](https://github.com/debpalash/VoiceStudio) | speech | you, and only if you want speech |
+
+Programs that are there already are found and used. If Slate does not find one, or the models should go to another disk,
+enter the folder at the bottom of the setup page.
 
 ## Project layout
 
 ```
 backend/    Python: server.py (API), film.py (film projects), pipeline.py (media
-            engine), draw.py (pictures), engines.py (starts ComfyUI and VoiceStudio), planner.py, reviewer.py (QC), models.py (Models page), library.py, titles.py
+            engine), draw.py (pictures), engines.py (starts ComfyUI and VoiceStudio), planner.py, reviewer.py (QC), models.py (Models page), setup.py (setup page), library.py, titles.py
             (captions, title, logo, end card), config.py, tests
-frontend/   index.html, app.js, panels.js, craft.js, quick.js, library.js, models.js, icons.js, app.css, examples/ (no build step)
+frontend/   index.html, app.js, panels.js, craft.js, quick.js, library.js, models.js, setup.js, icons.js, app.css, examples/ (no build step)
 docs/       design docs & roadmap
 ```
 
 ## Running
 
-On Windows, double-click `start-slate.bat`. It installs the Python packages when they are missing, starts Slate and its
-engines, and opens http://127.0.0.1:7860. Close its window to end Slate. `tools/make_shortcut.ps1` puts a shortcut on the
+On Windows, double-click `start-slate.bat`. The first time it gets Python and its packages into the folder of Slate; nothing is
+installed in Windows itself. Then it starts Slate and its engines, and opens http://127.0.0.1:7860. Close its window to end Slate. `tools/make_shortcut.ps1` puts a shortcut on the
 desktop.
 
 Elsewhere:

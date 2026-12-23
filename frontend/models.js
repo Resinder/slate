@@ -11,6 +11,7 @@ const FITNOTE={slow:"It is larger than your card's memory, so part of it works f
 const tags=(c,fit=c.fit)=>`<div class="tags">${FIT[fit]?`<span class="${FIT[fit][0]}">${FIT[fit][1]}</span>`:""}${c.ads===false?`<span class="mid">Not for ads</span>`:""}</div>`;
 const TYPES={picture:"Picture model",lora:"Style add-on (LoRA)",video:"Video model",music:"Music model",part:"Part of a model"};
 const typeOf=c=>c.kind?TYPES[c.kind]:c.type==="LORA"?TYPES.lora:c.type==="text-to-image"||c.type==="Checkpoint"?/video/i.test(c.base)?TYPES.video:TYPES.picture:c.type==="image-to-video"?TYPES.video:cap(c.type.replaceAll("-"," "));
+const coming=s=>loads.some(d=>(d.status==="waiting"||d.status==="running")&&s.files.some(f=>f.file===d.file));  // is a missing file of this set on its way?
 const active=()=>loads.some(d=>d.status==="waiting"||d.status==="running");
 // base models of the picture models on this computer: an add-on needs one of its own family
 const bases=()=>new Set(I?.bases);
@@ -42,10 +43,10 @@ const shelf=(title,note,tiles)=>`<div class="shelf"><h2>${title}</h2><span class
 function paintMine(){
   if(!I) return put($("#mbody"),`<p class="dust" style="margin-top:22px">Looking at your model folder…</p>`);
   const rows=k=>I.items.map((i,n)=>[i,n]).filter(([i])=>i.kind===k&&!i.mine), works=i=>i.works, own=(k,title,note,only=()=>true)=>{const r=rows(k).filter(([i])=>only(i)); return r.length?shelf(title,note,r.map(([i,n])=>tile(i,"mine",n,[i.base,gb(i.size)].filter(Boolean).map(esc).join(", "),needs(i))).join("")):"";};
-  const parts=rows("part"), left=s=>loads.some(d=>(d.status==="waiting"||d.status==="running")&&s.files.some(f=>f.file===d.file));
-  function needs(i){const f=i.needs; if(!f.length) return ""; const on=left({files:f}); return `<p class="note small">It cannot draw yet: ${f.map(x=>esc(x.file)).join(" and ")} ${f.length>1?"are":"is"} missing.</p><div class="btnrow"><button class="primary" data-act="getparts" data-path="${esc(i.path)}"${on?" disabled":""}>${on?"Downloading…":"Download "+gb(f.reduce((a,x)=>a+x.size,0))}</button></div>`;}
+  const parts=rows("part");
+  function needs(i){const f=i.needs; if(!f.length) return ""; const on=coming({files:f}); return `<p class="note small">It cannot draw yet: ${f.map(x=>esc(x.file)).join(" and ")} ${f.length>1?"are":"is"} missing.</p><div class="btnrow"><button class="primary" data-act="getparts" data-path="${esc(i.path)}"${on?" disabled":""}>${on?"Downloading…":"Download "+gb(f.reduce((a,x)=>a+x.size,0))}</button></div>`;}
   put($("#mbody"),(I.scanning?`<p class="note small" style="margin:18px 0 0">Asking Civitai and Hugging Face what your models are: ${esc(I.scanning)}</p>`:"")
-    +`<div class="chain">${I.sets.map((s,n)=>`<article class="tile"><button class="open" data-act="model" data-from="set" data-n="${n}">${icon(KIND[s.id])}<h3>${esc(s.name)}</h3><p class="dust small">${esc(s.job)}</p>${s.missing?"":tags(s)}</button>${s.missing?`<div class="btnrow"><button class="primary" data-act="getset" data-id="${s.id}"${left(s)?" disabled":""}>${left(s)?"Downloading…":"Download "+gb(s.missing)}</button></div>`:""}</article>`).join("")}</div>`
+    +`<div class="chain">${I.sets.map((s,n)=>`<article class="tile"><button class="open" data-act="model" data-from="set" data-n="${n}">${icon(KIND[s.id])}<h3>${esc(s.name)}</h3><p class="dust small">${esc(s.job)}</p>${s.missing?"":tags(s)}</button>${s.missing?`<div class="btnrow"><button class="primary" data-act="getset" data-id="${s.id}"${coming(s)?" disabled":""}>${coming(s)?"Downloading…":"Download "+gb(s.missing)}</button></div>`:""}</article>`).join("")}</div>`
     +own("picture","Your picture models","Choose one in a film's settings, or let Auto decide",works)+own("lora","Your style add-ons","Choose one in a film's settings",works)
     +own("lora","Add-ons without a model","None of your picture models works with these",i=>!works(i))
     +own("picture","Other picture models","Slate does not know how to draw with these",i=>!works(i))+own("video","Other video models","Slate does not use these yet")+own("music","Other music models","Slate does not use these yet")
@@ -110,19 +111,19 @@ async function openModel(from,n){
 const got=r=>{loads=r.items; paintLoads(); watchLoads();};
 const queue=body=>api("/models/download",body).then(r=>{got(r); if(card) paintModel(); if(page==="models"&&Z.tab==="mine") paintMine(); toast("The download has started. You can go on working.");},oops);
 function paintLoads(){
-  put($("#loads"),loads.map(d=>{const run=d.status==="running", say={waiting:"Waiting for the one before it",running:`${gb(d.done)} of ${gb(d.size)}${d.left?`, ${about(d.left)} left`:""}`,done:"Installed",stopped:"Stopped. What has arrived is kept.",error:d.error}[d.status];
-    return `<div class="load"><div><b>${esc(d.name)}</b> <span class="dust small">${esc(d.file)}</span><div class="small ${d.status==="error"?"err":"dust"}">${esc(say)}</div></div><div>${d.status==="stopped"||d.status==="error"?`<button data-act="again" data-id="${d.id}">Try again</button> `:""}<button data-act="unload" data-id="${d.id}">${run||d.status==="waiting"?"Stop":"Remove from list"}</button></div>${run?`<progress max="${d.size||1}" value="${d.done}" aria-label="${esc(d.name)}"></progress>`:""}</div>`;}).join(""));
+  put($("#loads"),loads.map(d=>{const run=d.status==="running", say={waiting:"Waiting for the one before it",running:d.step||`${gb(d.done)}${d.size?` of ${gb(d.size)}`:""}${d.left?`, ${about(d.left)} left`:""}`,done:"Installed",stopped:"Stopped. What has arrived is kept.",error:d.error}[d.status];
+    return `<div class="load"><div><b>${esc(d.name)}</b> <span class="dust small">${esc(d.file)}</span><div class="small ${d.status==="error"?"err":"dust"}">${esc(say)}</div></div><div>${d.status==="stopped"||d.status==="error"?`<button data-act="again" data-id="${d.id}">Try again</button> `:""}${run&&d.step?"":`<button data-act="unload" data-id="${d.id}">${run||d.status==="waiting"?"Stop":"Remove from list"}</button>`}</div>${run?`<progress max="${d.size||1}"${d.step?"":` value="${d.done}"`} aria-label="${esc(d.name)}"></progress>`:""}</div>`;}).join(""));
 }
 let pace={};                         // id -> [time, bytes] when this page first saw it running
 function watchLoads(){
   clearTimeout(loadTimer);
   loadTimer=setTimeout(async()=>{
-    let r; try{r=(await api("/models/downloads")).items;}catch{return watchLoads();}
+    let r; try{const l=await api("/models/downloads"); r=l.items; if(l.restarting&&!again) health();}catch{return watchLoads();}
     const ready=r.filter(d=>d.status==="done"&&loads.some(o=>o.id===d.id&&o.status!=="done")), broke=r.find(d=>d.status==="error"&&loads.some(o=>o.id===d.id&&o.status!=="error"));
     for(const d of r) if(d.status==="running"){const [t,b]=pace[d.id]??=[Date.now(),d.done], s=(Date.now()-t)/1000; if(s>5&&d.done>b) d.left=(d.size-d.done)*s/(d.done-b);} else delete pace[d.id];
-    loads=r; if(page==="models") paintLoads();
-    if(broke&&page!=="models") toast(`${broke.name}: ${broke.error}`);
-    if(ready.length){toast(`${ready[0].name} is installed.`); if(page==="models") loadMine(); if(card) paintModel(); api("/models").then(m=>M=m,()=>{});}
+    loads=r; paintLoads(); if(page==="setup") paintSetup();
+    if(broke&&!$("#loads")) toast(`${broke.name}: ${broke.error}`);
+    if(ready.length){toast(`${ready[0].name} is installed.`); if(page==="models") loadMine(); if(page==="setup") loadSetup(true); if(card) paintModel(); api("/models").then(m=>M=m,()=>{});}
     if(active()) watchLoads();
   },loads.length?1000:0);
 }

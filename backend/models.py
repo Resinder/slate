@@ -258,18 +258,29 @@ def start_scan(have, mine):
     threading.Thread(target=scan,args=(have,mine),daemon=True).start()
 
 # ---------------- downloads, one at a time ----------------
-DOWNLOADS = {}  # id -> what the UI shows. shortcut: the list is lost on a restart, but the .part file stays, so asking again goes on from there
+DOWNLOADS = {}  # id -> what the UI shows and what the download needs; what is not done yet is also in downloads.json
 arrived = lambda path: None  # server.py: there is a new model (its path in MODELS); it may need more files
-def downloads(): return {"items":[{k:d[k] for k in ("id","name","file","size","done","status","error")} for d in list(DOWNLOADS.values())]}
+GET = {}      # how to get something that is not a model: "how" of the download -> function; setup.py adds its own
+hold = False  # Slate is about to start again: the rest of the list waits for that
+def downloads(): return {"items":[{k:d[k] for k in ("id","name","file","size","done","status","error","step","how")} for d in list(DOWNLOADS.values())],"restarting":hold}
 
-def add(name, url, size, sha, folder, info, file):
+def add(name, url, size, sha, folder, info, file, how=""):
     did=hashlib.sha1(url.encode()).hexdigest()[:12]
     with lock:
         if DOWNLOADS.get(did,{}).get("status") in ("waiting","running"): return
         DOWNLOADS.pop(did,None)
-        DOWNLOADS[did]={"id":did,"name":name,"file":file,"size":size,"done":0,"status":"waiting","error":"","folder":folder,"url":url,"sha":(sha or "").lower(),"info":info,"stop":False}
-        if not add.working: add.working=True; threading.Thread(target=work,daemon=True).start()
-add.working=False
+        DOWNLOADS[did]={"id":did,"name":name,"file":file,"size":size,"done":0,"status":"waiting","error":"","step":"","folder":folder,"url":url,"sha":(sha or "").lower(),"info":info,"how":how,"stop":False}
+        begin()
+def begin():
+    keep()
+    if not begin.working: begin.working=True; threading.Thread(target=work,daemon=True).start()
+begin.working=False
+def keep(): store("downloads.json",[d for d in DOWNLOADS.values() if d["status"]!="done"])
+def resume():
+    """Go on with what was not finished when Slate ended."""
+    with lock:
+        for d in stored("downloads.json"): DOWNLOADS[d["id"]]={**d,"step":"","stop":False,"status":"waiting" if d["status"]=="running" else d["status"]}
+        if DOWNLOADS: begin()
 
 def safe_name(name):
     n=re.sub(r'[<>:"/\\|?*,\x00-\x1f]',"_",name.replace("\\","/").rsplit("/",1)[-1]).strip(". ")[-150:]
@@ -311,27 +322,31 @@ def stop(did):
         d["stop"]=True
         if d["status"]=="waiting": d["status"]="stopped"
         elif d["status"]!="running": DOWNLOADS.pop(did)  # finished, failed or stopped before: take it off the list
+        keep()
 
 def again(did):
     with lock:
         d=DOWNLOADS.get(did)
-        if d and d["status"] in ("stopped","error"): add(*(d[k] for k in ("name","url","size","sha","folder","info","file")))
+        if d and d["status"] in ("stopped","error"): add(*(d[k] for k in ("name","url","size","sha","folder","info","file","how")))
 
 def work():
     while True:
         with lock:
             d=next((d for d in DOWNLOADS.values() if d["status"]=="waiting"),None)
-            if not d: add.working=False; return
+            if not d or hold: begin.working=False; return
             d["status"]="running"
-        try: d["status"]="done" if transfer(d) else "stopped"
+        try: d["status"]="done" if GET.get(d["how"],transfer)(d) else "stopped"
         except Problem as e: d["error"],d["status"]=str(e),"error"
         except Exception as e: print("download:",repr(e)[:300]); d["error"],d["status"]="The download failed. Try again: it goes on from where it stopped.","error"
-        if d["status"]=="done":
+        d["step"]=""
+        with lock: keep()
+        if d["status"]=="done" and not d["how"]:
             try: arrived(f"{d['folder']}/{d['file']}")
             except Exception as e: print("arrived:",repr(e)[:200])
 
-def transfer(d):
-    """Download, check and put in its folder. False when the user stopped it; what arrived is kept for the next try."""
+def transfer(d, place=None):
+    """Download, check and put in its folder; or let place(file, d) put it there, when it is not a model.
+    False when the user stopped it; what arrived is kept for the next try."""
     MODELS.mkdir(parents=True,exist_ok=True); part=MODELS/f"slate_{d['id']}.part"; h=hashlib.sha256(); have=0; tries=0
     if part.is_file():
         with part.open("rb") as f:
@@ -349,6 +364,7 @@ def transfer(d):
                     while not d["stop"] and (b:=r.read(1<<20)): f.write(b); h.update(b); have+=len(b); d["done"]=have; tries=0
             if have<d["size"] and not d["stop"]: raise OSError("the connection closed early")
         except urllib.error.HTTPError as e:
+            if d["how"] and e.code<500 and e.code!=416: raise Problem(f"The site does not give the file ({e.code}). Try again later.")
             site,terms=("Civitai","") if d["url"].startswith(CIVITAI) else ("Hugging Face"," who accepted its terms")
             if e.code in (401,403): raise Problem(f"{site} gives this file only to people with an account{terms}. Add your {site} API key, then try again.")
             if e.code in (404,410): raise Problem("This file is not available any more.")
@@ -360,6 +376,7 @@ def transfer(d):
         if tries>=6: raise Problem("The connection keeps failing. Try again later: the download goes on from where it stopped.")
         if tries: time.sleep(min(30,2**tries))
     if d["sha"] and h.hexdigest()!=d["sha"]: part.unlink(); raise Problem("The file arrived damaged and was deleted. Try again.")
+    if place: place(part,d); part.unlink(); return True
     try: keys=[] if d["file"].endswith(".onnx") else header(part)[0]  # ONNX only comes from MODEL_SETS
     except ValueError: part.unlink(); raise Problem("This is not a valid safetensors file. It was deleted.")
     folder=d["folder"] or folder_of(keys); to=MODELS/folder/d["file"]; to.parent.mkdir(exist_ok=True)

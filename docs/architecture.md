@@ -2,8 +2,8 @@
 
 ## Layout
 ```
-backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, reviewer.py, titles.py, film.py, library.py, models.py, server.py, fonts/, test_*.py
-frontend/   index.html, app.js, panels.js, craft.js, quick.js, library.js, models.js, icons.js, app.css, fonts/, examples/
+backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, reviewer.py, titles.py, film.py, library.py, models.py, setup.py, server.py, fonts/, test_*.py
+frontend/   index.html, app.js, panels.js, craft.js, quick.js, library.js, models.js, setup.js, icons.js, app.css, fonts/, examples/
             (plain JavaScript, no build step)
 docs/       roadmap, needs analysis and design docs
 ```
@@ -31,6 +31,12 @@ docs/       roadmap, needs analysis and design docs
   redraws small faces (`likest`). YuNet and SFace through OpenCV, on the processor; off when they are not installed.
 - **models.py**: the Models page. Finds what is installed, searches Civitai and Hugging Face, downloads (resumable, checked)
   and says what fits this computer's graphics card and memory. `MODEL_SETS` in `config.py` lists what Slate itself needs.
+  The download list is kept in `data/downloads.json` and goes on after a restart. An entry with `how` is not a model:
+  `GET[how]` gets it.
+- **setup.py**: the setup page. What is missing (`needs`: without it no film is made), and getting it through the same
+  list: ComfyUI's portable release for this graphics card, the MMAudio add-on in one tried version, the writer's model
+  through Ollama. Folders go to `data/settings.json`. Slate finds programs only when it starts, so `changed` makes
+  `server.py` start it again, once no job and no such download runs.
 - **titles.py**: captions, opening title, logo and end card, drawn by libass in one last pass after enlarging, so the letters
   are sharp in every size. `film.mix` keeps what is said when in the manifest (`said`); word times are estimated from the
   length of the words. The pictures in the Text panel (`/film/{fid}/text/{part}.jpg`) come from the same code. The fonts in
@@ -89,7 +95,7 @@ memory.
 - `panels.js`: the settings of the film (look, cast, voice, music, finish, story) and of a scene (picture, movement, sound).
 - `craft.js`: choosing by example, listening, and the voice dialog.
 - `quick.js`: `#/quick`. `library.js`: `#/library`, recording a voice, and saving to and adding from the library.
-  `models.js`: `#/models`.
+  `models.js`: `#/models`. `setup.js`: `#/setup`, where a new user begins.
 - `examples/`: one picture or clip for each word of the vocabulary, made with Slate itself. `test_server.py` fails if a
   word has none.
 
@@ -98,8 +104,8 @@ draws the form, so a refresh during a render never disturbs typing. Edits save t
 wait and are sent when it returns.
 
 ## Engines: where this is going
-- **ComfyUI stays.** It runs the picture, video, music and effect models and manages their memory. Slate starts it; an
-  installer should also bring it (#2).
+- **ComfyUI stays.** It runs the picture, video, music and effect models and manages their memory. Slate installs
+  and starts it.
 - **VoiceStudio becomes optional.** Only its speech model is used, and that one is not licensed for ads (#42).
 
 ## Principle

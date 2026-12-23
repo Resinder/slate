@@ -43,14 +43,14 @@ Feature design docs live beside this file in `docs/`.
 - Captions in five styles and other languages, opening title, logo and end card (#36, first part)
 - Self-checks on every pull request (#50)
 - Slate runs ComfyUI itself, SwarmUI is not needed any more; programs and models are found instead of having fixed paths (#60, #1)
-- One launcher, `start-slate.bat` (#7)
+- One launcher, `start-slate.bat` (#7), which also brings Python
+- A setup page that shows what is missing and gets it: ComfyUI, its add-on, the models and the writer's model (#2)
 
 ## Prioritized backlog
 The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
 
 **P1 — trust and quality (next)**
 - #42 Narration and sound effects that may be used commercially (needed for ads)
-- A setup page that shows what is missing and helps to get it
 - #44 Match colours between scenes
 
 **P2 — creative control**
@@ -68,7 +68,6 @@ The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
 - #48 Export for a video editor
 
 **P3 — distribution and upkeep**
-- #2 One-command installer that also brings ComfyUI
 - #38 Lower peak memory
 - #49 Clean up intermediate files
 

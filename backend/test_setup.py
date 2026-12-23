@@ -1,0 +1,87 @@
+"""Self-check for setup.py and the download list it uses. A small local server plays GitHub and Ollama: python test_setup.py"""
+import hashlib, io, json, os, sys, tarfile, tempfile, threading, time, zipfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).parent)); import config
+TMP=Path(tempfile.mkdtemp()); HOME=TMP/"slate"; HOME.mkdir()
+config.HERE=HOME/"backend"; config.DATA=HOME/"data"; config.ENGINE=config.DATA/"engine"; config.MODELS=config.DATA/"models"; config.COMFY_APP=config.VOICE_APP=None; config.SETTINGS.clear()
+import engines, planner, setup
+import models as M
+
+def packed(kind, files):
+    b=io.BytesIO()
+    if kind=="zip":
+        with zipfile.ZipFile(b,"w") as z:
+            for n,t in files.items(): z.writestr(n,t)
+    else:
+        with tarfile.open(fileobj=b,mode="w") as t:
+            for n,x in files.items(): i=tarfile.TarInfo(n); i.size=len(x); t.addfile(i,io.BytesIO(x))
+    return b.getvalue()
+COMFY=packed("tar",{"ComfyUI_windows_portable/ComfyUI/main.py":b"","ComfyUI_windows_portable/ComfyUI/comfy/x.py":b"","ComfyUI_windows_portable/ComfyUI/nodes.py":b"","ComfyUI_windows_portable/python_embeded/python.exe":b""})
+FILES={"/comfy":COMFY,"/nodes":packed("zip",{"ComfyUI-MMAudio-1/requirements.txt":"","ComfyUI-MMAudio-1/nodes.py":""})}
+have=[]; pulls=[]  # Ollama's models, and what was asked of it
+class Site(BaseHTTPRequestHandler):
+    def log_message(self,*a): pass
+    def do_GET(self):
+        b=FILES.get(self.path) or json.dumps({"tag_name":"v9","assets":[{"name":"ComfyUI_windows_portable_nvidia.7z","size":len(COMFY),"digest":"sha256:"+hashlib.sha256(COMFY).hexdigest(),"browser_download_url":"https://github.com/comfy"}]} if self.path=="/release" else {"data":[{"id":m} for m in have]}).encode()
+        self.send_response(200); self.send_header("Content-Length",str(len(b))); self.end_headers(); self.wfile.write(b)
+    def do_POST(self):
+        name=json.loads(self.rfile.read(int(self.headers["Content-Length"])))["model"]; pulls.append(name); self.send_response(200); self.end_headers()
+        for x in ({"status":"pulling manifest"},{"digest":"a","total":10,"completed":4},{"digest":"b","total":5},{"digest":"a","total":10,"completed":10},*([{"error":"no such model"}] if len(pulls)==1 else [{"status":"success"}])): self.wfile.write(json.dumps(x).encode()+b"\n")
+        if len(pulls)>1: have.append(name)
+web=ThreadingHTTPServer(("127.0.0.1",0),Site); threading.Thread(target=web.serve_forever,daemon=True).start(); URL=f"http://127.0.0.1:{web.server_port}"
+setup.RELEASE=URL+"/release"; setup.NODES=URL+"/nodes"; setup.OLLAMA=URL; planner.LLM_BASE=URL+"/v1"; setup.package=lambda: "nvidia"; setup.UNPACKED=0
+ask=M.ask; M.ask=lambda url,*a,**k: ask(url.replace("https://github.com",URL),*a,**k)
+
+def finished(n=0):
+    for _ in range(400):
+        d=M.downloads()["items"][n]
+        if d["status"] not in ("waiting","running"): return d
+        time.sleep(0.05)
+    raise AssertionError("the download hangs")
+def refused(fn,*a):
+    try: fn(*a)
+    except M.Problem as e: return str(e)
+    raise AssertionError("not refused")
+
+def main():
+    # nothing is here yet
+    s=setup.status(); assert setup.needs()==["comfyui","picture","video"] and not s["comfyui"] and s["free"]>0 and s["disks"] and s["writer"]["running"] and not s["writer"]["has"]
+    assert "Unknown" in refused(setup.get,"x")
+    starts=[]; setup.changed=lambda: starts.append(1)
+
+    # the writer's model: what Ollama says is shown, and trying again works
+    setup.get("writer"); d=finished(); assert d["status"]=="error" and "no such model" in d["error"] and (d["done"],d["size"])==(10,15),d
+    assert [x["how"] for x in M.stored("downloads.json")]==["writer"]
+    M.again(d["id"]); d=finished(); assert d["status"]=="done" and setup.writer()["has"] and pulls==[planner.LLM_MODEL]*2 and not M.stored("downloads.json"),d
+    M.DOWNLOADS.clear()
+
+    # the add-on waits for ComfyUI
+    setup.get("nodes"); assert "Install that first" in finished()["error"]; M.DOWNLOADS.clear()
+
+    # ComfyUI, on Windows: unpacked next to backend/, where config finds it; the models that were here before stay in use
+    if os.name=="nt":
+        (config.MODELS/"vae").mkdir(parents=True); (config.MODELS/"vae/x.safetensors").write_bytes(b"x")
+        setup.get("comfyui"); d=finished(); assert d["status"]=="done",d
+        assert config.comfy_in(HOME)==HOME/"ComfyUI_windows_portable/ComfyUI" and not (HOME/"ComfyUI.new").exists() and starts==[1] and len(list(config.MODELS.glob("*.part")))==1  # that of the add-on
+        assert M.stored("settings.json")=={"models":str(config.MODELS)}
+        M.DOWNLOADS.clear(); setup.get("comfyui"); assert "already a folder" in finished()["error"]; M.DOWNLOADS.clear()  # never over something that is there
+    else: assert "only install ComfyUI on Windows" in refused(setup.get,"comfyui")
+
+    # the add-on, into a ComfyUI
+    app=TMP/"other/ComfyUI"
+    for f in ("main.py","nodes.py","comfy/x.py","custom_nodes/x"): (app/f).parent.mkdir(parents=True,exist_ok=True); (app/f).write_text("")
+    setup.COMFY_APP=app; engines.comfy_python=lambda: sys.executable; setup.get("nodes"); d=finished()
+    assert d["status"]=="done" and setup.nodes() and (app/"custom_nodes/comfyui-mmaudio/nodes.py").is_file(),d
+    M.DOWNLOADS.clear()
+
+    # folders: checked before anything is saved
+    n=len(starts); assert "whole path" in refused(setup.set_folders,{"models":"models"}) and "no ComfyUI" in refused(setup.set_folders,{"models":str(TMP/"new"),"comfyui":str(TMP)}) and len(starts)==n
+    setup.set_folders({"models":f' "{TMP/"new"}" ',"comfyui":str(app),"x":"y"}); assert (TMP/"new").is_dir() and M.stored("settings.json")=={"models":str(TMP/"new"),"comfyui":str(app)} and len(starts)==n+1
+    setup.set_folders({"comfyui":""}); assert "comfyui" not in M.stored("settings.json")
+
+    # Slate starts again: the list waits, is kept, and goes on
+    M.hold=True; setup.COMFY_APP=None; setup.get("nodes"); time.sleep(0.2); assert M.downloads()["items"][0]["status"]=="waiting"
+    M.DOWNLOADS.clear(); M.hold=False; M.resume(); assert "Install that first" in finished()["error"]
+    print("ok: what is missing, ComfyUI, add-on, writer, folders, the list after a restart")
+main()
