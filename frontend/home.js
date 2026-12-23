@@ -106,7 +106,7 @@ function offer(files){
   d.className="offer"; d.onclose=()=>{URL.revokeObjectURL(show); d.innerHTML="";};
   d.innerHTML=`<div class="shead"><h2>What should happen with ${many?`these ${files.length} files`:"it"}?</h2><form method="dialog"><button class="icon quiet" aria-label="Close">${icon("x")}</button></form></div>
     ${kinds[0]==="sound"?`<audio src="${show}" controls></audio>`:kindOf(files[0])==="video"?`<video src="${show}" controls muted playsinline></video>`:`<img src="${show}" alt="">`}<p class="dust small">${esc(files.map(f=>f.name).join(", "))}</p>
-    <div class="uses">${uses.map((u,i)=>`<button type="button" data-act="offered" data-n="${i}">${icon(u.pic)}${many?u.name.replace(/\bit\b/,"them"):u.name}</button>`).join("")}</div>`;
+    <div class="uses">${uses.map((u,i)=>`<button type="button" data-act="offered" data-n="${i}">${icon(u.pic)}${many?u.name.replace(/\bit\b/,"them").replace("its background","their backgrounds"):u.name}</button>`).join("")}</div>`;
   d.showModal(); d.querySelector(".uses button").focus();
 }
 const saveAs=x=>(x.title.slice(0,40).replace(/[^\p{L}\p{N} ]+/gu,"").trim()||"Slate Studio")+x.file.slice(x.file.lastIndexOf("."));

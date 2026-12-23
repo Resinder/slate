@@ -310,11 +310,15 @@ def klein(prompt, refs, w, h):
     return comfy_run(g)
 
 def cutout(src, out):
-    """The subject of a picture without what is behind it -> a PNG with a clear ground, as large as the picture."""
-    g={"i":N("LoadImage",image=to_input(src,"cut")),"m":N("LoadBackgroundRemovalModel",bg_removal_name="birefnet.safetensors"),"r":N("RemoveBackground",bg_removal_model=["m",0],image=["i",0]),
-       "n":N("InvertMask",mask=["r",0]),"j":N("JoinImageWithAlpha",image=["i",0],alpha=["n",0]),"o":N("SaveImage",images=["j",0],filename_prefix="slate_still")}
+    """The subject of a picture without what is behind it -> a PNG with a clear ground, as large as the picture.
+    Either model at times takes a print for the subject and drops the cup or the sticker it is on, so what one of them sees stays: b, or a where it sees more.
+    shortcut: glass keeps what was seen through it. Lucida alone makes it clear, but also a framed poster; ask the user when that matters."""
+    mask=lambda n: N("RemoveBackground",bg_removal_model=["m"+n,0],image=["i",0]); both=lambda how,a,b: N("MaskComposite",destination=[a,0],source=[b,0],x=0,y=0,operation=how)
+    g={"i":N("LoadImage",image=to_input(src,"cut")),"ma":N("LoadBackgroundRemovalModel",bg_removal_name="birefnet.safetensors"),"mb":N("LoadBackgroundRemovalModel",bg_removal_name="lucida.safetensors"),
+       "a":mask("a"),"b":mask("b"),"more":both("subtract","a","b"),"all":both("add","b","more"),"n":N("InvertMask",mask=["all",0]),"j":N("JoinImageWithAlpha",image=["i",0],alpha=["n",0]),"o":N("SaveImage",images=["j",0],filename_prefix="slate_still")}
     img=cv2.imdecode(np.fromfile(comfy_run(g),np.uint8),cv2.IMREAD_UNCHANGED)
     if img[...,3].max()<128: raise RuntimeError("Slate Studio found nothing in this picture that stands before a background.")
+    img[...,3]=np.clip((img[...,3]-6.)*255/208,0,255)  # white paper comes out a little see-through, and a veil stays outside
     cv2.imencode(".png",own_colours(img))[1].tofile(out); return Path(out)
 def own_colours(img):
     """Take the old background out of the soft edges of a cut-out (BGRA), else hair and glass keep a rim of it.

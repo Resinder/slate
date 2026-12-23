@@ -403,6 +403,9 @@ def test_quick():
     P.comfy_run=cut; out=quick(photo,topic=" ",kind="image",cutout=True); assert not CALLS and len(graphs)==1 and out.endswith(".png") and cv2.imread(str(OUT/out),cv2.IMREAD_UNCHANGED).shape==(200,200,4), (out,CALLS)
     g=next(g for g in api("GET","/gallery")["items"] if g["file"]==out); assert g["title"]=="mine" and g["asked"]["cutout"] is True, g
     out=quick(None,kind="image",refs=[photo],cutout=True); assert CALLS==["klein"] and len(graphs)==2 and next(g for g in api("GET","/gallery")["items"] if g["file"]==out)["title"]=="a dog", (out,CALLS)
+    for seen in ({"a":.9,"b":.1},{"a":.2,"b":.8}):  # one model keeps only the print on the cup, the other the cup
+        see=lambda k: seen[k] if k in seen else min(1,max(0,see(n["destination"][0])+{"add":1,"subtract":-1}[n["operation"]]*see(n["source"][0]))) if (n:=graphs[0][k]["inputs"]) else 0
+        assert abs(see(graphs[0]["n"]["inputs"]["mask"][0])-max(seen.values()))<1e-9, seen
     for bad in ({"kind":"image"},{"kind":"image","cutout":True},{"kind":"video","cutout":True},{"kind":"voice"}): quick(None,422,topic=" ",**bad)
     quick(photo,422,topic="",kind="image"); img[...,3]=9; assert "found nothing" in quick(photo,topic="",kind="image",cutout=True); P.comfy_run=real
     # what lies hidden under clear ground is never shown to a model; a logo keeps its clear ground

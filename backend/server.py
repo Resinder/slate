@@ -152,7 +152,7 @@ def generate(kind:str=Form("video"),topic:str=Form(""),motion:str=Form("static")
     if fps not in FPS or motion not in MOTION_EN or beat not in ("2","3","4","6") or key not in ("",*KEYS): raise HTTPException(400,"unknown choice")
     cutout=cutout and kind=="image"; topic=topic.strip()
     if not (topic or cutout and file and file.filename): raise HTTPException(422,"Say in words what you want.")
-    if cutout and not M.has("cutout"): raise HTTPException(400,"Removing a background needs BiRefNet. You can download it on the Models page.")
+    if cutout and not M.has("cutout"): raise HTTPException(400,"Removing a background needs the Cut-out models. You can download them on the Models page.")
     said=speech(voice,instruct,speed,effect,seed,how); refs=[f for f in refs if f.filename][:4]
     restyle=restyle and kind=="video"
     if restyle and not M.has("change"): raise HTTPException(400,NO_CHANGE)
