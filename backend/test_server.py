@@ -28,6 +28,19 @@ def test_examples():  # the choosers show one picture or clip per word; slug() i
         assert not lost, f"no example for {kind}: {lost}"
     print("examples self-check OK")
 
+def test_memory_guard():
+    server.P.release=lambda engine: None; told=[]; real=server.watch_memory; server.watch_memory=lambda j: real(j,0.01)
+    def work(j):
+        for _ in range(500): server.P.check_stop(); time.sleep(0.01)
+    def run():
+        server.start_job("m",work,failed=told.append)
+        while server.JOBS["m"]["status"]=="running": time.sleep(0.02)
+        return server.JOBS["m"]
+    server.MIN_FREE_RAM=1<<60; j=run(); assert j["status"]=="error" and "memory" in j["error"] and told==[j["error"]], j
+    server.MIN_FREE_RAM=0; work=lambda j: "made"; assert run()["result"]=="made"  # the next job is not touched by the last stop
+    print("memory guard OK")
+
 if __name__ == "__main__":
     test_hardening()
+    test_memory_guard()
     test_examples()

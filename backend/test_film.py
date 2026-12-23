@@ -189,6 +189,7 @@ def probe(name): return subprocess.run([P.FFMPEG,"-i",str(OUT/name)],capture_out
 
 def test_direction():
     """Cast, references, lip sync, frame rate, end pictures, transitions, voices and versions of the music."""
+    assert [film.voice_start(*x) for x in ((3,5,False),(3,5,True),(3,3.3,True),(5,5,True),(0,5,True))]==[0.3,0.9,0.1,0,0]
     HAVE.update(("references","lips")); real=planner.plan_film; got=[]
     plan={"title":"Two","style":"ink","cast":[{"name":"Mara","kind":"person","look":"an old woman in a red coat"},{"name":"Attic","kind":"place","look":"a dusty attic"}],"scenes":[
         {"visual":"Mara opens a box","seconds":2,"narration":"What is this?","cast":["Mara","Attic"],"speaker":"Mara","shot":"Close-up"},{"visual":"dust in the light","seconds":2,"narration":"Nobody knew.","cast":["Attic"]}]}

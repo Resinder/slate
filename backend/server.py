@@ -1,12 +1,13 @@
 """Slate Studio — HTTP layer: FastAPI app, the job queue and endpoints.
 Film projects in film.py, media engine in pipeline.py, planning in planner.py, verification in reviewer.py, config in config.py."""
-import sys, os, json, re, shutil, uuid, threading, traceback, urllib.error, urllib.request
+import sys, os, json, re, shutil, uuid, threading, time, traceback, urllib.error, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I/embedded python: script dir not on sys.path
 from concurrent.futures import ThreadPoolExecutor
 import film, planner, reviewer
 import models as M
 import pipeline as P
 from config import *
+import psutil
 from fastapi import FastAPI, Form, Body, File, UploadFile, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -30,15 +31,27 @@ app.mount("/static", StaticFiles(directory=FRONTEND))
 GPU = threading.Lock()
 def running(jid): j=JOBS.get(jid); return j if j and j["status"]=="running" else None
 
+def watch_memory(j, every=1):
+    """Stops the job when the computer is about to run out of memory: a full memory freezes the whole computer."""
+    low=0
+    while j["active"]:
+        low=low+1 if psutil.virtual_memory().available<MIN_FREE_RAM else 0
+        if low==3: j["starved"]=True; P.STOP.set(); return
+        time.sleep(every)
+
 def start_job(jid, fn, failed=lambda msg:None, done=lambda:None, **extra):
     j=JOBS[jid]={"status":"running","step":"Waiting for the current job to finish","result":None,"error":None,"active":False,"cancel":False,**extra}
     def work():
         with GPU:
-            P.STOP.clear(); j["active"]=True
+            P.STOP.clear(); j["active"]=True; threading.Thread(target=watch_memory,args=(j,),daemon=True).start()
             try:
                 if j["cancel"]: raise P.Cancelled()
                 j["step"]="Starting"; j["result"]=fn(j); j["status"]="done"
-            except P.Cancelled: j["status"]="cancelled"
+            except P.Cancelled:
+                if j.get("starved") and not j["cancel"]:
+                    P.release("comfy"); j["error"]=f"Stopped at “{j['step']}”: this computer was almost out of memory. Close other programs, or choose a smaller format or shorter scenes, and render again. What is finished is kept."
+                    failed(j["error"])
+                j["status"]="error" if j["error"] else "cancelled"
             except Exception as e:
                 traceback.print_exc(); j["error"]=str(e)[:600] or repr(e); failed(j["error"]); j["status"]="error"
             finally: j["active"]=False; done()

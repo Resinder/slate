@@ -562,15 +562,20 @@ def compose(j, ctx, dur):
     while len(ctx["tunes"])>8: discard(ctx["tunes"].pop(0)["wav"])
     save(ctx); return m
 
+def voice_start(said, room, blend):
+    """Seconds into the scene at which a voice from off starts: a moment after the cut, or after the transition, if there is room."""
+    return round(max(0,min(0.3+(P.BLEND if blend else 0), room-said-0.2)),3) if said else 0
+
 def mix(j, ctx):
     """Stitch the takes in the film and master narration, effects and music. Sound that still fits is reused."""
     fid=ctx["fid"]; st=ctx["settings"]; tmp=[]; j["scene"]=None; j["eta"]=0
     takes=[take(ctx,s) for s in ctx["scenes"]]; clips=[OUTDIR/t["clip"] for t in takes]
     secs=[t["sec"]-(1/st["fps"] if i else 0) for i,t in enumerate(takes)]  # concat drops the shared first frame
     def out(name): tmp.append(OUTDIR/f"{fid}_{name}"); return tmp[-1]
-    voices=[wav for wav,_ in narrations(j,ctx,ctx["scenes"])]; j["scene"]=None
+    voices=narrations(j,ctx,ctx["scenes"]); j["scene"]=None
+    starts=[t.get("lead") or voice_start(sec,d,bool(i and s["enter"])) for i,(s,t,d,(_,sec)) in enumerate(zip(ctx["scenes"],takes,secs,voices))]
     j["step"]="Joining the scenes"; silent=P.concat_clips(clips, out("silent.mp4"), st["fps"], [TRANSITIONS.get(s["enter"],"") for s in ctx["scenes"]], st["fade"]); dur=P.ff_dur(silent)
-    voice=P.build_track([x for wav,d,t in zip(voices,secs,takes) for x in ((None,t.get("lead",0)),(wav,d-t.get("lead",0)))], dur, out("voice.wav")); music=None
+    voice=P.build_track([x for (wav,_),d,at in zip(voices,secs,starts) for x in ((None,at),(wav,d-at))], dur, out("voice.wav")); music=None
     if st["sfx"]:
         for s,t in zip(ctx["scenes"],takes):
             if clip_sound(t,s): continue  # the user's video brings its own
