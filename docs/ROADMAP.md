@@ -30,9 +30,10 @@ Feature design docs live beside this file in `docs/`.
 - Redesign: storyboard, layered timeline, render stages with a time estimate for the whole film
 - The writer keeps characters out of the style, so they no longer turn up in the wrong scenes
 - Cast: people, places and things keep their look in every scene (#31)
-- Direction by example: shot, angle, lens, light, look, camera moves, positions, last picture, transitions (#30, first part)
+- Direction by example: shot, angle, lens, light, look, camera moves, positions, last picture, transitions (#30)
 - Characters who speak, each with their own voice, and lips that follow the words
 - Voice designer: describe a voice, listen, keep it
+- Trim the start and the end of a take without rendering it again (#30)
 - Music: genre, tempo, key, time, lyrics, versions to compare (ACE-Step 1.5); sound mix
 - Change a picture with words
 - Camera moves that really move the camera (#62)
@@ -56,7 +57,6 @@ The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
 - #44 Match colours between scenes
 
 **P2 — creative control**
-- #30 Trim a scene (transitions and volume are done)
 - #45 Rewrite one scene with AI
 - #32 Saved styles and presets
 - #53 Restyle an uploaded video with AI

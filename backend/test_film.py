@@ -276,6 +276,31 @@ def test_direction():
     HAVE.clear(); v=api("GET",f"/film/{fid}"); assert not v["references"] and states(v)==["ok"]*2 and v["status"]=="done", v
     api("POST",f"/film/{fid}/render",{"what":"cast"},fail=400); assert api("DELETE",f"/item/{fid}")["ok"] and not list(OUT.glob(f"{fid}*"))
 
+def test_trim():
+    """The start and the end of a take are left out without a render: length, voice, captions, sound and what continues it."""
+    v=api("POST","/film",{"blank":True,"settings":{"fmt":"Custom","cw":64,"ch":64,"music":False}}); fid=v["fid"]; up=f"/film/{fid}/upload"
+    # every frame is a little brighter than the one before, and the sound starts after one second
+    video=media("grey.mp4","-f","lavfi","-i","nullsrc=s=64x64:d=3:r=24,geq=lum='16+2*N':cb=128:cr=128","-f","lavfi","-i","sine=f=500:d=2,adelay=1000|1000","-pix_fmt","yuv420p","-c:a","pcm_s16le","-f","matroska")
+    grey=lambda pic: P.ff("-i",pic,"-frames:v","1","-pix_fmt","gray",TMP/"g.pgm") and (TMP/"g.pgm").read_bytes()[-2000]*219/255/2
+    v=send(up,video); s=v["scenes"]+[{"visual":"on","seconds":2,"continues":True}]; v=run(edit(v,scenes=s)); assert abs(grey(config.COMFY_IN/clips()[0][1])-71)<2 and "trim" not in v["scenes"][0]["takes"][0]
+    whole=P.ff_dur(OUT/v["file"]); old=v["file"]; same=edit(v,scenes=v["scenes"]); assert same["status"]=="done"      # nothing trimmed, nothing changed
+    def cut(v,i,*ends): s=v["scenes"]; s[i]["trims"]=[None]*s[i]["take"]+[list(ends)]; return edit(v,scenes=s)
+    v=cut(v,0,1.01,0.5); assert v["scenes"][0]["takes"][0]["trim"]==[1,0.5] and v["status"]=="changed" and states(v)==["ok","ok"] and v["scenes"][1]["broken"], v     # whole frames; the next scene no longer fits
+    v=cut(v,0,0,0); assert "trim" not in v["scenes"][0]["takes"][0] and v["status"]=="done" and not v["scenes"][1]["broken"], v      # and back again
+    v=run(cut(v,0,1,0.5)); assert not CALLS and v["status"]=="done" and abs(P.ff_dur(OUT/v["file"])-(whole-1.5))<0.05 and loud(v["file"],0,0.5)>-30, (v,CALLS)      # its own sound moves along
+    v=run(v,"rest",v["scenes"][1]["id"]); assert len(clips())==1 and abs(grey(config.COMFY_IN/clips()[0][1])-59)<2 and not v["scenes"][1]["broken"], (v,CALLS)      # from the last frame that is shown
+    assert cut(v,0,1,0)["scenes"][1]["broken"]; v=cut(v,1,0.5,0); assert v["scenes"][1]["broken"]; v=cut(v,1,0,0); v=cut(v,0,1,0.5); assert not v["scenes"][1]["broken"]
+    # nothing is ever cut to less than half a second, and only numbers get in
+    v=cut(v,0,99,99); a,b=v["scenes"][0]["takes"][0]["trim"]; assert abs(3-a-b-film.KEEP)<0.05, (a,b)
+    for bad in ([1],[1,2,3],["x",1],[float("nan"),0],3): s=v["scenes"]; s[0]["trims"]=[bad]; api("POST",f"/film/{fid}",{"scenes":s},fail=400); del s[0]["trims"]
+    # the narrator: moved to where there is room, with a word about what does not fit
+    v=cut(v,0,0,0); s=v["scenes"]; s[0]["narration"]="x"*30; v=run(edit(v,scenes=s)); assert v["scenes"][0]["line"]["sec"]==2 and v["scenes"][0]["lost"]==0      # 15 letters a second
+    v=cut(v,0,0,0.8); assert v["scenes"][0]["lost"]==0; v=cut(v,0,0,1.5); assert v["scenes"][0]["lost"]==0.5, v
+    v=run(v); assert not CALLS and abs(film.load(fid)["said"][0][1]-1.5)<0.05, film.load(fid)["said"]
+    # moving lips keep their voice: it starts earlier, or loses its start
+    t={"lead":0.3,"sec":4,"trim":[0.2,0]}; assert film.placed(t,2,3.8,False)==(0.1,0) and film.placed({**t,"trim":[1,0]},2,3,False)==(0,0.7)
+    assert api("DELETE",f"/item/{fid}")["ok"]
+
 def test_quick():
     """Quick create with more to choose: a voice, a talking photo, a picture from pictures."""
     HAVE.update(("references","lips")); photo=media("own.jpg","-f","lavfi","-i","testsrc=s=300x200","-frames:v","1")
@@ -302,4 +327,4 @@ def test_migrate():
     assert [len(x["takes"]) for x in v["scenes"]]==[1,2,0] and b["take"]==1 and not b["broken"] and c["state"]=="new", v
 
 if __name__ == "__main__":
-    test_film(); test_uploads(); test_direction(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")
+    test_film(); test_uploads(); test_direction(); test_trim(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")

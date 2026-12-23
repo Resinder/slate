@@ -19,7 +19,7 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
 - **Speech** — describe a voice, listen, keep it. Characters speak with their own voice, and their lips follow the words.
 - **Music** — genre, tempo, key, time and lyrics (ACE-Step 1.5), standalone or as the score of a film.
 - **Film and ad** — a synopsis or brief becomes a storyboard you can edit, then one narrated film with music. Every
-  scene is checked against its description, and weak ones are redone. Regenerate one scene, keep every take, undo,
+  scene is checked against its description, and weak ones are redone. Regenerate one scene, trim it, keep every take, undo,
   and continue after a restart.
 - **Text** — captions in several styles and languages (also as an SRT file), an opening title, your logo and an end card.
 - **Models** — find picture models and style add-ons from Civitai and Hugging Face, see what each one is for and whether it
@@ -69,7 +69,7 @@ enter the folder at the bottom of the setup page.
 backend/    Python: server.py (API), film.py (film projects), pipeline.py (media
             engine), draw.py (pictures), engines.py (starts ComfyUI and the speech engine), planner.py, reviewer.py (QC), models.py (Models page), setup.py (setup page), library.py, titles.py
             (captions, title, logo, end card), config.py, tests
-frontend/   index.html, app.js, panels.js, craft.js, quick.js, library.js, models.js, setup.js, icons.js, app.css, examples/ (no build step)
+frontend/   index.html, app.js, trim.js, panels.js, craft.js, quick.js, library.js, models.js, setup.js, icons.js, app.css, examples/ (no build step)
 docs/       design docs & roadmap
 ```
 
