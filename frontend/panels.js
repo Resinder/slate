@@ -116,7 +116,8 @@ const filmPanels={
 };
 // "How it is said" is one text, "ill, whispering": the chips put known states in and take them out again
 const mannersIn=how=>how.split(",").map(x=>x.trim()).filter(Boolean);
-const manners=how=>[["body","What they are going through"],["mood","How they say it"]].map(([k,name])=>`<span class="lab">${name}</span>`+chips("manner",name,O.voice_how[k].map(x=>[x,cap(x)]),mannersIn(how.toLowerCase()))).join("")+(can("acting")?"":needs("Real sobs, gasps, shouts and laughs","Drama 3"));
+const manners=how=>[["body","What they are going through"],["mood","How they say it"]].map(([k,name])=>`<span class="lab">${name}</span>`+chips("manner",name,O.voice_how[k].map(x=>[x,cap(x)]),mannersIn(how.toLowerCase()))).join("")
+  +mannersIn(how.toLowerCase()).filter(x=>["body","mood"].some(k=>O.voice_how[k].includes(x))).map(x=>`<div class="mine">${listen(`/static/examples/manners/${slug(x)}.mp3`,"Hear an example")}<span>${cap(x)}, as Drama 3 says it</span></div>`).join("")+(can("acting")?"":needs("Real sobs, gasps, shouts and laughs","Drama 3"));
 function withManner(how,v){
   const all=mannersIn(how), rest=all.filter(x=>x.toLowerCase()!==v), now=(rest.length<all.length?rest:O.voice_how.body.includes(v)?[v,...all]:[...all,v]).join(", ");
   return now.length>120?how:now;  // the field holds no more

@@ -248,7 +248,7 @@ Somebody who says only a few words gets a voice that is less like theirs. The so
 - `help.js`: the "?" at the top right of every page. A guide opens by itself once on each page (`slate.guide.seen` in the browser) and frames the parts of
   the page one by one; it covers nothing that must be used, and Esc closes it. The same panel holds "Ask Slate". A new page needs a part in `docs/help.md`
   whose steps end with the selector of a real element: `test_help.py` fails without it.
-- `examples/`: one picture or clip for each word of the vocabulary, made with Slate itself. `test_server.py` fails if a
+- `examples/`: one picture, clip or recording for each word of the vocabulary, made with Slate itself. `test_server.py` fails if a
   word has none.
 
 `paint()` draws what the server derives and `paintFields()`
