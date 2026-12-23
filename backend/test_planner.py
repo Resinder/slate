@@ -47,5 +47,17 @@ hope this helps!'''
         write("", 3, seen=seen); assert planner.NO_WORDS in asked[1] and "\n1. a red door\n2. a girl\n3. a cat\n" in asked[1], asked[1]
     print("planner self-check OK")
 
+def test_ask():
+    """Ollama is asked with a context size and gives the memory back; any other service gets the usual form."""
+    import io, json
+    sent=[]; base,real=planner.LLM_BASE,planner.urllib.request.urlopen
+    def answer(r, timeout): sent.append((r.full_url,json.loads(r.data))); return io.BytesIO(json.dumps({"message":{"content":"a"},"choices":[{"message":{"content":"b"}}]}).encode())
+    planner.urllib.request.urlopen=answer
+    try:
+        assert planner._llm_chat([],as_json=True)=="a"; planner.LLM_BASE="https://example.com/v1"; assert planner._llm_chat([],as_json=True)=="b"
+    finally: planner.LLM_BASE,planner.urllib.request.urlopen=base,real
+    (u,o),(v,s)=sent; assert u.endswith(":11434/api/chat") and o["options"]["num_ctx"]==planner.LLM_CONTEXT and (o["keep_alive"],o["format"],o["think"])==(0,"json",False), o
+    assert v=="https://example.com/v1/chat/completions" and s["response_format"] and not {"options","think","format"}&set(s), s
+
 if __name__ == "__main__":
-    test_parse()
+    test_ask(); test_parse()

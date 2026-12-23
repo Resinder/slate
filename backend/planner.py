@@ -7,6 +7,7 @@ from config import MOTION_EN, SHOTS, ANGLES, LENSES, LIGHTS, TRANSITIONS, LANG_N
 SAME = "the language of the text above"  # instead of the name of a language
 LLM_BASE  = os.getenv("SLATE_LLM_BASE", "http://127.0.0.1:11434/v1")
 LLM_MODEL = os.getenv("SLATE_LLM_MODEL", "gemma4:12b")  # also checks the scenes (reviewer.py), so one download does both
+LLM_CONTEXT = 16384  # tokens for the question and the answer together; 24 scenes need about 5000, and gemma4 takes hardly more memory for it
 LLM_KEY   = os.getenv("SLATE_LLM_KEY", "")
 
 # a scene that continues starts from the previous scene's last frame; any other scene gets a first frame of its own
@@ -30,16 +31,14 @@ def _line(dialogue, narration, lang):
             f'"narration":"what the speaker says in this scene in {lang}, 5-14 spoken words that move the story on or answer the line before, without quotation marks or name; or the narrator\'s line when there is no speaker"')
 
 def _llm_chat(messages, timeout=300, as_json=False):
-    body={"model":LLM_MODEL,"messages":messages,"stream":False,"temperature":0.7,**({"response_format":{"type":"json_object"}} if as_json else {})}
-    if ":11434" in LLM_BASE: body["reasoning_effort"]="none"  # thinking makes a storyboard no better, only slower
-    h={"Content-Type":"application/json"}
+    body={"model":LLM_MODEL,"messages":messages,"stream":False}; h={"Content-Type":"application/json"}
     if LLM_KEY: h["Authorization"]="Bearer "+LLM_KEY
-    post=lambda url,body,timeout: urllib.request.urlopen(urllib.request.Request(url,data=json.dumps(body).encode(),headers=h),timeout=timeout).read()
-    r=json.loads(post(LLM_BASE+"/chat/completions",body,timeout))
-    if ":11434" in LLM_BASE:  # Ollama ignores keep_alive on this endpoint, and would keep the model on the GPU for 5 minutes
-        try: post(LLM_BASE.removesuffix("/v1")+"/api/generate",{"model":LLM_MODEL,"keep_alive":0},30)
-        except Exception as e: print("unload:", repr(e)[:200])
-    return r["choices"][0]["message"]["content"]
+    post=lambda url: json.loads(urllib.request.urlopen(urllib.request.Request(url,data=json.dumps(body).encode(),headers=h),timeout=timeout).read())
+    if ":11434" in LLM_BASE:  # Ollama's own endpoint: only there the model leaves the GPU at once, and the context has a size (else 4096 tokens below 24 GB, too few for a long film)
+        body.update({"think":False,"keep_alive":0,"options":{"temperature":0.7,"num_ctx":LLM_CONTEXT}},**({"format":"json"} if as_json else {}))  # thinking makes a storyboard no better, only slower
+        return post(LLM_BASE.removesuffix("/v1")+"/api/chat")["message"]["content"]
+    body.update({"temperature":0.7},**({"response_format":{"type":"json_object"}} if as_json else {}))
+    return post(LLM_BASE+"/chat/completions")["choices"][0]["message"]["content"]
 
 def normalize_scene(s):
     pick=lambda k,table,none="": v if (v:=str(s.get(k) or "").lower().strip()) in table else none

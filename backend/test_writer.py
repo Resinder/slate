@@ -50,7 +50,7 @@ def test_script():
     answers({"scenes":[{"scene":1,"speaker":"","narration":"Kapı açıldı."},{"scene":"2"},{"scene":3,"visual":"They walk"}],"removed":[]})
     got=writer.rewrite(ctx,"Rıza should not speak"); assert n(got)==[1,2,3] and [g["set"] for g in got]==[{"speaker":"","narration":"Kapı açıldı."},{},{}], got
     # a scene the writer forgot stays in its place; only "removed" removes
-    answers({"scenes":[{"scene":2,"how":"sad"},{"visual":"Rain."}]}); assert n(writer.rewrite(ctx,"x"))==[1,2,"new",3]
+    asked=answers({"scenes":[{"scene":2},{"visual":"Ada waits."}]},{"scenes":[{"scene":2,"how":"sad"},{"scene":"new","visual":"Rain."}]}); assert n(writer.rewrite(ctx,"x"))==[1,2,"new",3]
     answers({"scenes":[{"scene":1}],"removed":[2]}); assert n(writer.rewrite(ctx,"x"))==[1,3]
     answers({"scenes":[{"scene":3},{"scene":3},{"scene":1},"junk"],"removed":[2]}); got=writer.rewrite(ctx,"x"); assert n(got)==[3,1] and got[0]["set"]=={"continues":False}, got
     answers({"scenes":[],"removed":[1,2,3]},{"scenes":[{"scene":1},{"scene":2},{"scene":3}]}); refused("other words",ctx,"x")

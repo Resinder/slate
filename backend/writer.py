@@ -67,6 +67,7 @@ def script(ctx, said):
         if not isinstance(x,dict): continue
         n=number(x.get("scene",""))
         if s:=left.pop(n,None): got.append({"id":s["id"],"set":changes(ctx,s,x)})
+        elif not n and str(x.get("scene")).strip().lower()!="new": raise ValueError("a scene without its number")  # often one that exists: taking it as new would show it twice
         elif not 1<=n<=len(old) and len(got)<max(MAX_SCENES,len(old)): got.append({"set":created(ctx,x)})
     gone={number(n) for n in said.get("removed") or []}
     for n,s in left.items():
@@ -99,7 +100,7 @@ def ask(task, read):
 def rewrite(ctx, wish, sid="", add=False):
     """What the film's scenes would be: [{id, set: {field: value}}, or only {set} for a new scene].
     sid: change this scene, or with add write a new one after it; without sid the wish is about the whole script.
-    shortcut: Ollama may read only 4096 tokens at once; when a long film loses its first scenes, set OLLAMA_CONTEXT_LENGTH."""
+    shortcut: the whole script has to fit into LLM_CONTEXT, about 40 scenes; a film beyond that needs to be sent in parts."""
     old=ctx["scenes"]; same=[{"id":s["id"],"set":{}} for s in old]; i=next((n for n,s in enumerate(old) if s["id"]==sid),-1)
     near=lambda n,what: f"{what}: {shown(ctx,old[n],('visual','speaker','narration'))}\n" if 0<=n<len(old) else ""
     def really(got):
@@ -109,13 +110,15 @@ def rewrite(ctx, wish, sid="", add=False):
         lines="".join(f"{n}: {shown(ctx,s)}\n" for n,s in enumerate(old,1))
         return ask(f"{about(ctx)}The storyboard, scene by scene:\n{lines}Instruction for the whole script: {wish}\n{rules(ctx)}"
             'Return a JSON object {"scenes":[...],"removed":[]} with ALL the scenes in the order of the film. A scene that stays as it is: {"scene":its number}. A scene that changes: its number and only the fields that change. '
-            'A new scene, only if the instruction needs one: no number, and all the fields. "removed" has the numbers of scenes that must go, only if the instruction asks for it. Go through every scene: change each one that the instruction touches, and no other.\n'
+            'A new scene, only if the instruction needs one: "scene":"new" and all the fields. "removed" has the numbers of scenes that must go, only if the instruction asks for it. Go through every scene: change each one that the instruction touches, and no other.\n'
             f"The fields: {{{fields(ctx)}}}", lambda said: really(script(ctx,said)))
     if add:
         return ask(f"{about(ctx)}{near(i-1,'Earlier')}{near(i,'The scene before the new one')}{near(i+1,'The scene after the new one')}"
             f"Write ONE new scene for this place that moves the story on{': '+wish if wish else ''}. It must not repeat what the scenes around it show or say, and the film must still make sense after it. "
             f'"narration" is in {language(ctx)}, every other field in English.\nReturn a JSON object with all the fields: {{{fields(ctx)},{planner.CONTINUES}}}',
             lambda said: joined(ctx,same[:i+1]+[{"set":created(ctx,said)}]+same[i+1:]))
-    return ask(f"{about(ctx)}{near(i-1,'The scene before')}The scene to change: {shown(ctx,old[i])}\n{near(i+1,'The scene after')}Instruction: {wish}\n{rules(ctx)}"
-        f"Return a JSON object with only the fields of this scene that change. The fields: {{{fields(ctx)}}}",
+    return ask(f"{about(ctx)}Only to know the story, these stay as they are and nothing of them belongs in your answer:\n{near(i-1,'The scene before')}{near(i+1,'The scene after')}"
+        f"The scene to change: {shown(ctx,old[i])}\nInstruction for this scene: {wish}\n{rules(ctx)}"
+        "It keeps its own place, people and action unless the instruction is about them. Its line stays word for word unless the instruction is about what is said or the line would be wrong now.\n"
+        f'Return a JSON object with "plan" first, then only the fields of this scene that change: {{"plan":"in English: what the instruction asks for, which fields that touches, what stays",{fields(ctx)}}}',
         lambda said: really(same[:i]+[{**same[i],"set":changes(ctx,old[i],said)}]+same[i+1:]))
