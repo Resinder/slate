@@ -79,7 +79,7 @@ enter the folder at the bottom of the setup page.
 backend/    Python: server.py (API), film.py (film projects), stage.py (positions and poses), pipeline.py (media
             engine), draw.py (pictures), engines.py (starts ComfyUI and the speech engine), planner.py, writer.py (changes a storyboard), reviewer.py (QC), models.py (Models page), setup.py (setup page), api.py (public API), library.py, presets.py, titles.py
             (captions, title, logo, end card), grade.py (matching colours), export.py (platforms, video editors), config.py, tests
-frontend/   index.html, app.js, trim.js, panels.js, craft.js, quick.js, library.js, writer.js, presets.js, pictures.js, export.js, stage.js, models.js, setup.js, connect.js, icons.js, app.css, examples/ (no build step)
+frontend/   index.html, app.js, home.js, trim.js, panels.js, craft.js, quick.js, library.js, writer.js, presets.js, pictures.js, export.js, stage.js, models.js, setup.js, connect.js, icons.js, app.css, examples/ (no build step)
 docs/       design docs & roadmap
 ```
 

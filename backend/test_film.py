@@ -384,8 +384,14 @@ def test_quick():
         return r and (j["error"] or j["result"])
     HOW={"instruct":"female, low pitch","speed":0.8,"effect_preset":"","seed":0}
     out=quick(None,kind="voice",instruct="female, low pitch",speed=0.8,how=" sad "); assert out.endswith(".wav") and ASKED==[("a dog",{**HOW,"how":"sad"})], (out,ASKED)
+    # the result knows what was asked for, so that the page can ask again, and a sound can be drawn
+    g=api("GET","/gallery")["items"][0]; assert g["file"]==out and g["kind"]=="voice" and g["title"]=="a dog" and g["at"]>0, g
+    assert {k:g["asked"][k] for k in ("topic","how","speed","cw","files")}=={"topic":"a dog","how":" sad ","speed":0.8,"cw":64,"files":False} and "voicetext" not in g["asked"], g
+    with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/wave/{out}") as r: drawn=r.read().decode(); assert r.headers["Content-Type"]=="image/svg+xml" and drawn.count("M")==90, drawn[:300]
+    note=OUT/(out[:12]+".json"); note.unlink(); g=api("GET","/gallery")["items"][0]; assert (g["kind"],g["title"],g["asked"])==("voice","",None), g  # made before notes were kept
     out=quick(photo,kind="video",voicetext="Hello you.",lips=True,seconds=2,fps=60,shot="Close-up"); assert CALLS[1][0]=="talk" and "60 fps" in probe(out) and " Audio:" in probe(out), (out,CALLS)
     look,words=next(iter(config.LOOKS.items())); out=quick(None,kind="image",refs=[photo,photo],look=look); assert CALLS==["klein"] and len(ASKED[0][1])==2 and ASKED[0][0].startswith(words) and out.endswith(".png"), (out,CALLS,ASKED)
+    assert next(g for g in api("GET","/gallery")["items"] if g["file"]==out)["asked"]["files"] is True; api("GET",f"/wave/{out}",fail=404); api("GET","/wave/none.flac",fail=404)
     quick(None,400,kind="video",upscale="4K",detail=True); HAVE.add("detail"); CALLS.clear(); s=quick(None,kind="video",seconds=1,upscale="1080p",detail=True); assert "large" in CALLS and min(P.ff_size(OUT/s))==1080, s
     movie=media("quick.mp4","-f","lavfi","-i","testsrc=s=64x64:d=1:r=24","-pix_fmt","yuv420p"); quick(movie,400,kind="video",restyle=True); HAVE.add("change"); quick(photo,400,kind="video",restyle=True); quick(None,400,kind="video",restyle=True)
     out=quick(movie,kind="video",restyle=True,refs=[photo],look=look); assert CALLS==["change"] and ASKED[0][0]==f"a dog. Give the whole video this look: {words}" and len(ASKED[0][1])==1 and out.endswith(".mp4"), (out,CALLS,ASKED)
