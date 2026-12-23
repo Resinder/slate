@@ -110,12 +110,14 @@ def run_job(j, jid, p):
                 voice=P.build_track([(None,P.LEAD),(voice,P.ff_dur(video))],P.ff_dur(video),OUTDIR/f"{jid}_said.wav"); tmp.append(voice)
             else: video=P.render_one_scene(bp,frames,start,w,h,f"{jid}_raw",lambda part:j.__setitem__("step","Animating"+(f", {part}" if part else "")),fps)
             if p["motion"]=="handheld": P.handheld(video)
+        if p["detail"]: tmp.append(video); video=P.detail(video,OUTDIR/f"{jid}_large.mp4",fps,lambda part:j.__setitem__("step","Drawing fine detail"+(f", {part}" if part else "")))
         dur=P.ff_dur(video); tmp.append(video)
         if p["sfx"]: j["step"]="Making sound effects"; sfx=P.g_sfx(p["topic"],dur)
         if p["music"]: j["step"]="Composing music"; music=P.g_music(p["musicstyle"] or p["topic"],dur,**p["song"])
         j["step"]="Mixing the sound"; mixed=P.master_mix(video,voice,music,sfx,OUTDIR/f"{jid}_mixed.mp4"); tmp.append(mixed)
         dst=OUTDIR/f"{jid}.mp4"
-        if p["upscale"]!="None": j["step"]=f"Upscaling to {p['upscale']}"; P.upscale_video(mixed,dst,2160 if p["upscale"]=="4K" else 1080)
+        short=film.LARGE.get(p["upscale"],0)
+        if short and not (p["detail"] and short==P.LARGE): j["step"]=f"Upscaling to {p['upscale']}"; P.upscale_video(mixed,dst,short)
         else: shutil.copy(mixed,dst)
         for f in tmp: f.unlink(missing_ok=True)
     (OUTDIR/f"{jid}.json").write_text(json.dumps({"title":p["topic"][:200]}),encoding="utf-8")
@@ -128,10 +130,11 @@ def speech(voice, instruct, speed, effect, seed, how):
     except KeyError: raise HTTPException(404,"This voice is not in your library any more.")
     return {**who,"instruct":"" if voice else instruct.strip()[:300],"speed":0 if speed==1 else max(0.5,min(1.5,speed)),"effect_preset":effect,"seed":seed,**({"how":how} if (how:=how.strip()[:120]) else {})}
 
+NO_DETAIL="Drawing fine detail needs SeedVR2. You can download it on the Models page, or enlarge without it."
 @app.post("/generate")
 def generate(kind:str=Form("video"),topic:str=Form(...),motion:str=Form("static"),seconds:float=Form(5),imgmodel:str=Form("auto"),lora:str=Form(""),
     sfx:bool=Form(False),music:bool=Form(False),musicstyle:str=Form(""),voicetext:str=Form(""),voice:str=Form(""),
-    musicseconds:float=Form(30),fmt:str=Form("Square 1:1 (640²)"),cw:int=Form(0),ch:int=Form(0),upscale:str=Form("None"),
+    musicseconds:float=Form(30),fmt:str=Form("Square 1:1 (640²)"),cw:int=Form(0),ch:int=Form(0),upscale:str=Form("None"),detail:bool=Form(False),
     file:UploadFile=File(None),change:float=Form(0.5),refs:list[UploadFile]=File([]),look:str=Form(""),shot:str=Form(""),angle:str=Form(""),lens:str=Form(""),light:str=Form(""),fps:int=Form(24),lips:bool=Form(False),
     tempo:int=Form(0),key:str=Form(""),beat:str=Form("4"),lyrics:str=Form(""),lyrics_lang:str=Form("en"),instruct:str=Form(""),how:str=Form(""),speed:float=Form(1.0),effect:str=Form(""),seed:int=Form(0)):
     """file: the user's own picture (image, video), video (video) or song (music) to start from; change: how far a redraw or remix may go.
@@ -140,6 +143,7 @@ def generate(kind:str=Form("video"),topic:str=Form(...),motion:str=Form("static"
     said=speech(voice,instruct,speed,effect,seed,how); refs=[f for f in refs if f.filename][:4]
     if refs and not M.has("references"): raise HTTPException(400,"Drawing from pictures needs FLUX.2 klein. You can download it on the Models page.")
     if sfx and kind=="video" and not M.has("effects"): raise HTTPException(400,"Sound effects need Stable Audio 3. You can download it on the Models page.")
+    if detail and upscale in film.LARGE and kind=="video" and not M.has("detail"): raise HTTPException(400,NO_DETAIL)
     if lips and not M.has("lips"): raise HTTPException(400,"Lip sync needs LTX-2. You can download it on the Models page.")
     jid=uuid.uuid4().hex[:12]; w,h=P.resolve_fmt(fmt,cw,ch); src=None
     if file and file.filename:
@@ -149,7 +153,7 @@ def generate(kind:str=Form("video"),topic:str=Form(...),motion:str=Form("static"
         if not (sound if kind=="music" else got=="image" or kind=="video" and got=="video"):
             src.unlink(); raise HTTPException(400,f"This file is not {'music' if kind=='music' else 'a picture' if kind=='image' else 'a picture or video'} Slate can read.")
     p=dict(kind=kind,topic=topic,motion=motion,seconds=max(1,min(60,seconds)),imgmodel=imgmodel,lora=lora,sfx=sfx,music=music,musicstyle=musicstyle,
-        voicetext=voicetext,musicseconds=max(5,min(240,musicseconds)),w=w,h=h,upscale=upscale,src=src,change=max(0.05,min(1,change)),
+        voicetext=voicetext,musicseconds=max(5,min(240,musicseconds)),w=w,h=h,upscale=upscale,detail=detail and upscale in film.LARGE and min(w,h)<P.LARGE,src=src,change=max(0.05,min(1,change)),
         fps=fps,lips=lips,scene=", ".join(x for x in (LOOKS.get(look),SHOTS.get(shot),ANGLES.get(angle),topic.rstrip(" ,"),LIGHTS.get(light),LENSES.get(lens)) if x),refs=[receive(f,jid) for f in refs] if kind=="image" else [],
         song={k:v for k,v in (("tempo",tempo and max(40,min(220,tempo))),("key",key),("beat",beat if beat!="4" else ""),("lyrics",lyrics.strip()[:4000]),("language",lyrics_lang if lyrics.strip() else "")) if v},
         speech=said)
@@ -304,6 +308,7 @@ def film_render(fid:str, what:str=Body("film"), scene:str=Body(""), text:str=Bod
         if what=="sound" and not (one and film.sounds(ctx,one)): raise HTTPException(400,"Say first what is heard in this scene.")
         if (what=="sound" or ctx["settings"]["sfx"] and what in ("film","take","animate","rest")) and not M.has("effects"):  # said now, not after an hour of work
             raise HTTPException(400,"Sound effects need Stable Audio 3. You can download it on the Models page, or turn the effects off under Finish.")
+        if what=="film" and film.finer(ctx) and not M.has("detail"): raise HTTPException(400,NO_DETAIL)
         if what=="end" and not (one and one["ending"]): raise HTTPException(400,"Describe first how the scene ends.")
         if what=="cast" and not (someone["look"] if someone else not scene and any(c["look"] for c in ctx["cast"])): raise HTTPException(400,"Describe first how they look.")
         if what in ("voice","sound","score","cast") or someone: todo=[]
@@ -473,11 +478,11 @@ def index(): return INDEX_HTML.read_text(encoding="utf-8")
 def options():
     return {"cameras":list(MOTION_EN),"shots":list(SHOTS),"angles":list(ANGLES),"lenses":list(LENSES),"lights":list(LIGHTS),"looks":LOOKS,"transitions":list(TRANSITIONS),
             "fps":[{"fps":k,"about":v} for k,v in FPS_ABOUT.items()],"voice_design":VOICE_DESIGN,"voice_effects":list(VOICE_EFFECTS),"keys":KEYS,"kinds":planner.KINDS,"formats":[{"name":k,"w":w,"h":h} for k,(w,h) in FORMATS.items()],
-            "upscales":["None","1080p","4K"],"captions":{k:v["about"] for k,v in titles.CAPTIONS.items()},"places":titles.PLACES,"corners":titles.CORNERS[1:],"lettering":list(titles.LETTERING),"langs":LANG_NAMES,"defaults":film.DEFAULTS,"max_pictures":MAX_PICTURES,"max_scenes":MAX_SCENES,"platforms":PLATFORMS}
+            "upscales":["None",*film.LARGE],"captions":{k:v["about"] for k,v in titles.CAPTIONS.items()},"places":titles.PLACES,"corners":titles.CORNERS[1:],"lettering":list(titles.LETTERING),"langs":LANG_NAMES,"defaults":film.DEFAULTS,"max_pictures":MAX_PICTURES,"max_scenes":MAX_SCENES,"platforms":PLATFORMS}
 
 @app.get("/models")
 def models():
-    return {"image_models":draw.usable(),"loras":P.loras(),"voices":library.voices(),"can":{k:M.has(k) for k in ("references","faces","lips","speech","music","effects")}}
+    return {"image_models":draw.usable(),"loras":P.loras(),"voices":library.voices(),"can":{k:M.has(k) for k in ("references","faces","lips","speech","music","effects","detail")}}
 
 def more_parts(path):
     """Download the text encoders and the VAE that a picture model (its path in MODELS) still needs."""

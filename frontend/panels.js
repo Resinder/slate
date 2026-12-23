@@ -98,6 +98,7 @@ const filmPanels={
   finish:()=>{const st=F.settings; return `<fieldset class="field rates"><legend class="lab">Pictures per second</legend>${[...O.fps,...O.fps.some(f=>f.fps===st.fps)?[]:[{fps:st.fps,about:"How this film was made"}]].map(f=>`<label><input type="radio" name="fps" data-s="fps" value="${f.fps}"${f.fps===st.fps?" checked":""}><b>${f.fps}</b><span>${f.about}</span></label>`).join("")}</fieldset>`
     +(F.scenes.some(s=>s.takes.length)?`<p class="note small">Another number means rendering the movement of every scene again.</p>`:"")
     +field("Enlarge the film to",`<select data-s="upscale">${O.upscales.map(u=>opt(u,u==="None"?"Original size":u,st.upscale)).join("")}</select>`)
+    +(st.upscale==="None"?"":fineDetail(`data-s="detail"`,st.detail))
     +check(`data-s="fade"`,st.fade,"Fade in and out","The film opens from black and ends in black.")
     +check(`data-s="match"`,st.match,"Match colours between scenes","Scenes that look nearly the same get the same brightness and colours. A night stays a night.")
     +(st.match?slide(`data-s="match_by"`,"How much",st.match_by,0,100,10,"%"):"")
@@ -134,6 +135,7 @@ const sides={
       +mine("recording",s.recording,"Use my own recording",l&&s.recording?listen(l.wav):"")
       +(c?can("lips")?check(`data-f="lips"`,s.lips,"Move the lips","We see them say it. Best with the face large and turned to the camera, up to about 11 seconds."):needs("Moving lips","LTX-2"):"")+mood(s)+noises(s);},
 };
+const fineDetail=(attrs,on)=>can("detail")||on?check(attrs,on,"Draw fine detail","Skin, hair and cloth are drawn again instead of only made larger. About half a minute for every second of film.")+(can("detail")?"":needs("Fine detail","SeedVR2")):needs("Drawing fine detail","SeedVR2");
 const effectsOn=hint=>can("effects")||F.settings.sfx?check(`data-s="sfx"`,F.settings.sfx,"Sound effects",hint)+(can("effects")?"":needs("The effects","Stable Audio 3")):needs("Sound effects","Stable Audio 3");
 const brings=s=>s.state!=="new"&&!!current(s)?.sound&&!s.mute;
 // what is heard in a scene besides voices and music; a video with its own sound needs none

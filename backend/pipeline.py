@@ -1,7 +1,7 @@
 """Slate Studio — media engine: what ComfyUI and the speech engine are asked for, generators (pictures/video/music/SFX/voice),
 ffmpeg helpers, and the chunked frame-chained render. Pure orchestration; no HTTP layer.
 The picture graphs are in draw.py, starting the engines in engines.py, transport in server.py, planning in planner.py, verification in reviewer.py."""
-import base64, json, re, uuid, time, random, shutil, subprocess, threading, urllib.request, urllib.error
+import base64, json, math, re, uuid, time, random, shutil, subprocess, threading, urllib.request, urllib.error
 import numpy as np
 from pathlib import Path
 from config import *
@@ -212,6 +212,10 @@ def ff_dur(p):
             h,m,s=ln.split("Duration:")[1].split(",")[0].strip().split(":"); return int(h)*3600+int(m)*60+float(s)
     raise RuntimeError(f"cannot read media file: {p}")
 
+def frames(clip, fps):
+    """How many pictures a clip has at this rate."""
+    return int(re.findall(r"frame=\s*(\d+)",ff("-i",clip,"-map","0:v","-vf",f"fps={fps}","-f","null","-"))[-1])
+
 def ff_size(p):
     """(width, height) of a video or picture."""
     return tuple(map(int,re.search(r" Video: .*? (\d\d+)x(\d+)",ff("-i",p,"-frames:v","1","-f","null","-")).groups()))
@@ -410,6 +414,34 @@ def chunk_frames(total):
 def upscale_video(src, out, short):
     """Enlarge until the short side has that many lines: 1080p is 1920x1080, and 1080x1920 upright."""
     ff("-i",src,"-vf",f"scale=w='if(gt(iw,ih),-2,{int(short)})':h='if(gt(iw,ih),{int(short)},-2)':flags=lanczos","-c:v","libx264","-pix_fmt","yuv420p","-crf","17","-c:a","copy",out)
+
+LARGE = 1080  # lines on the short side that detail() draws. shortcut: 4K is that, enlarged; drawing 4K itself takes about 5 s a frame here, one frame at a time
+DETAIL_RATE = 0.65  # seconds per megapixel-frame, measured on an RTX 5070 Ti
+PIECE = 100   # million pixels drawn in one go, 49 frames of 1080p: all of them are in memory at once, 27 GB with everything else
+LAP = 4       # frames a piece sees of the one before; they are left out, so that it starts in step
+def larger(w, h): k=LARGE/min(w,h); return round(w*k/2)*2, round(h*k/2)*2
+def pieces(n, size):
+    """Cut n frames into pieces of at most size (4k+1 is what the model takes) that share LAP frames: [(start, end)]."""
+    count=max(1,math.ceil((n-LAP)/(size-LAP))); step=min(size-LAP, math.ceil(((n-LAP)/count+3)/4)*4-3)
+    return [(i*step, min(n,i*step+step+LAP)) for i in range(count)]
+def detail(src, out, fps, status=lambda s:None):
+    """Draw a silent clip again, larger, with the detail a larger picture has: skin, hair, cloth (SeedVR2)."""
+    only("detail"); w,h=larger(*ff_size(src)); cut=pieces(frames(src,fps),int(PIECE*1e6/w/h)//4*4+1); parts=[]
+    for i,(a,b) in enumerate(cut,1):
+        status(f"part {i} of {len(cut)}" if len(cut)>1 else ""); name=f"film_large_{uuid.uuid4().hex[:6]}.mp4"
+        ff("-i",src,"-an","-vf",f"fps={fps},trim=start_frame={a}:end_frame={b},setpts=PTS-STARTPTS","-r",fps,"-c:v","libx264","-pix_fmt","yuv420p","-crf","8",COMFY_IN/name)
+        parts.append(comfy_run({"v":N("LoadVideo",file=name),"c":N("GetVideoComponents",video=["v",0]),
+            "big":N("ImageScale",image=["c",0],upscale_method="lanczos",width=w,height=h,crop="disabled"),"pre":N("SeedVR2Preprocess",resized_images=["big",0]),
+            "vae":N("VAELoader",vae_name="seedvr2_ema_vae_fp16.safetensors"),"m":N("UNETLoader",unet_name="seedvr2_3b_old_int8_convrot.safetensors",weight_dtype="default"),
+            "enc":N("VAEEncode",pixels=["pre",0],vae=["vae",0]),"few":N("SeedVR2TemporalChunk",latent=["enc",0],temporal_overlap=1,chunking_mode="auto"),  # as many frames at once as the card holds
+            "con":N("SeedVR2Conditioning",model=["m",0],vae_conditioning=["few",0]),
+            "k":N("KSampler",model=["m",0],seed=7,steps=1,cfg=1,sampler_name="euler",scheduler="simple",denoise=1,positive=["con",0],negative=["con",1],latent_image=["few",0]),
+            "all":N("SeedVR2TemporalMerge",latents=["k",0],temporal_overlap=["few",1]),"dec":N("VAEDecode",samples=["all",0],vae=["vae",0]),
+            "post":N("SeedVR2PostProcessing",images=["dec",0],original_resized_images=["big",0],color_correction_method="lab"),
+            "cv":N("CreateVideo",images=["post",0],fps=float(fps)),"save":N("SaveVideo",video=["cv",0],filename_prefix="film_clip",format="auto",codec="auto")},1800))
+    ff(*(x for p in parts for x in ("-i",p)),"-filter_complex",";".join(f"[{i}:v]trim=start_frame={LAP*bool(i)},setpts=PTS-STARTPTS,fps={fps},settb=1/{fps}[v{i}]" for i in range(len(parts)))+";"
+        +"".join(f"[v{i}]" for i in range(len(parts)))+f"concat=n={len(parts)}:v=1[o]","-map","[o]","-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","15","-r",fps,out)
+    return out
 
 def frame_at(mp4, t, out_png):
     """Extract the frame at t seconds from mp4 as an image (for QC / thumbnails)."""

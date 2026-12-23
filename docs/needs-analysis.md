@@ -39,8 +39,8 @@ the material to someone else. From that follows what matters most, in this order
 | Checking | Score per scene, automatic redo, keep the best take, the picture is checked before it is animated | Check the joins between scenes |
 | Voice | 12 languages, a voice made from a description and tried first, saved voices, characters with their own voice and moving lips, own recording or voice sample, how each line is said, a licence for commercial use | Several people in one scene who talk to each other |
 | Music and effects | Genre, tempo, key, time and lyrics, versions to compare, your own song, effects from a description that can be tried first, volumes, ducking (also under speech in an uploaded video), loudness | |
-| Publishing | 16:9, 9:16, 1:1, 21:9, 1080p and 4K, subtitles, end card and logo, export for platforms and for a video editor | Real AI upscale (#47) |
-| Running it | Survives restarts and failures, clear engine status, stop and continue, time estimate, a setup page that installs what is missing, no leftovers on the disk | Automatic tests (#50) |
+| Publishing | 16:9, 9:16, 1:1, 21:9, 1080p and 4K, with detail drawn by AI, subtitles, end card and logo, export for platforms and for a video editor | |
+| Running it | Survives restarts and failures, clear engine status, stop and continue, time estimate, a setup page that installs what is missing, no leftovers on the disk, automatic tests on Windows and Linux | |
 
 ## The most important findings
 
@@ -55,6 +55,7 @@ the material to someone else. From that follows what matters most, in this order
 | ACE-Step 1.5 (or v1) | music | MIT (v1: Apache-2.0) | yes |
 | VoxCPM2 | narration and dialogue | Apache-2.0 | yes |
 | Stable Audio 3 medium | sound effects | Stability AI community licence | yes, below 1 million US dollars of revenue a year; read it first |
+| SeedVR2 3B | fine detail when a film is enlarged | Apache-2.0 | yes |
 | LTX-2 | moving lips | LTX-2 community licence | yes, below 10 million US dollars of revenue a year; read it first |
 
 Sources: the model cards. Not checked: RIFE, the writer and checker
@@ -67,6 +68,11 @@ Stable Audio 3 works from words, not from the picture, so a step or a door is no
 return it hits what was asked for more often: on 7 clips, an audio tagger gave the expected sounds 0.52 (MMAudio 0.39) and
 unwanted music or speech 0.01 (0.17), in about 2 seconds per effect instead of 7 to 10. Whether effects fit the action in time was not
 measured, and 7 clips are few.
+
+SeedVR2 was compared with Real-ESRGAN on two clips. Real-ESRGAN took 24.5 s and 49.9 s, SeedVR2 57 s and 59.6 s. But skin and beards
+looked like plastic with Real-ESRGAN, and its colours moved further from the original. Of SeedVR2 the older 3B weights are used, because the newer ones drew
+patterns on a sweater and on water. A 7-second clip at 1080p takes under 4 minutes on an RTX 5070 Ti and up to 27 GB of RAM, everything
+else on the computer included. Where two pieces meet, no jump was measured.
 
 **2. Checking the picture first saves the most time (built, #43).** A check takes 9 to 18 seconds; animating a scene takes
 minutes. Most failures (a wrong or missing subject) are already visible in the still. Check and redraw the still, and

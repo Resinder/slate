@@ -247,6 +247,7 @@ dialog.entry .end .quiet{margin-right:auto} dialog.entry .check{margin-top:18px}
 #quick .submit{position:sticky;bottom:14px;z-index:1;box-shadow:0 0 0 14px var(--s1)}
 .quick{display:grid;grid-template-columns:380px minmax(0,1fr);gap:28px;align-items:start}
 #quick{background:var(--s1);border-radius:20px;padding:18px} #quick h1{font-size:26px;margin-bottom:16px} #quick .seg{margin-bottom:20px;display:flex} #quick .seg button{flex:1}
+#quick:has([name=upscale] option[value=None]:checked) #fine{display:none}
 #quick .submit{width:100%;min-height:46px} .quick .shelf{margin-top:6px}
 .dropzone{position:relative;display:flex;align-items:center;gap:12px;border:1px dashed var(--line2);border-radius:var(--r);padding:12px 14px;color:var(--dust);font-size:14px} .dropzone:hover,.dropzone:focus-within{border-color:var(--yellow);color:var(--chalk)}
 .dropzone input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer} .dropzone span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
