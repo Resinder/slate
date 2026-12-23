@@ -812,7 +812,7 @@ def options():
 
 @app.get("/models")
 def models():
-    return {"image_models":draw.usable(),"loras":P.loras(),"voices":library.voices(),"can":{k:M.has(k) for k in ("references","faces","lips","speech","music","effects","detail","dub","cutout")}}
+    return {"image_models":draw.usable(),"loras":P.loras(),"voices":library.voices(),"can":{k:M.has(k) for k in ("references","faces","lips","speech","music","effects","detail","dub","cutout","acting")}}
 
 def more_parts(path):
     """Download the text encoders and the VAE that a picture model (its path in MODELS) still needs."""

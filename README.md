@@ -49,6 +49,7 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
 - **Sound effects** — made from words: what is heard in each scene, written by the writer or by you, and tried before you render (Stable Audio 3).
 - **Voices** — describe a voice in your own words or copy one from a recording, and give every character their own. Voices follow
   the story: who is ill, eats, runs or cries sounds like it, and the narrator stays steady. Every line can be set by hand (VoxCPM2, ZONOS3-Mini).
+  With Drama 3 they really sob, gasp, cough, shout and laugh. Built with Fish Audio.
 - **Dubbing** — a video in another language. Slate Studio writes down who says what, translates it, and says it in the voices of the same
   people; the music and sounds behind the voices stay. Every line can be corrected and said again. Only with voices you may use.
 - **API** — n8n, Make, scripts and other apps can order all of this, up to a whole film in one call: [docs/api.md](docs/api.md).
@@ -61,7 +62,7 @@ Browser UI (frontend/)
         │
    server.py  (FastAPI, :7860)  ── orchestrates everything
         ├── ComfyUI (:17860) ────────── Z-Image, FLUX.2 klein, Wan 2.2, LTX-2, ACE-Step, Stable Audio 3
-        ├── llama.cpp (:17861, :17862)  speech (VoxCPM2 acts, ZONOS3-Mini tells), only while somebody speaks
+        ├── llama.cpp (:17861-17863) ── speech (VoxCPM2, ZONOS3-Mini tells, Drama 3 acts), only while somebody speaks
         ├── whisper.cpp, sherpa-onnx ── what is said in a video and by whom, only while a video is dubbed
         └── Ollama (:11434) ─────────── storyboards and picture checks
 ```
@@ -120,6 +121,6 @@ See [docs/ROADMAP.md](docs/ROADMAP.md), and [docs/needs-analysis.md](docs/needs-
 ## License
 
 Slate Studio's code is MIT, see [LICENSE](LICENSE). The font Instrument Sans is under the SIL Open Font License
-([OFL.txt](frontend/fonts/OFL.txt)). The models have their own licences. **Stable Audio 3 (sound effects) and
-LTX-2 (moving lips) are free only below a yearly revenue** of 1 and 10 million US dollars. Details are in the
+([OFL.txt](frontend/fonts/OFL.txt)). The models have their own licences. **Stable Audio 3 (sound effects),
+LTX-2 (moving lips) and Drama 3 (acted lines) are free only below a yearly revenue** of 1, 10 and 0.5 million US dollars. Details are in the
 [needs analysis](docs/needs-analysis.md).

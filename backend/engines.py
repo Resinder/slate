@@ -4,7 +4,7 @@ tests, nothing here starts or stops anything."""
 import http.client, os, re, subprocess, sys, threading, time, urllib.request
 from pathlib import Path
 from config import *
-import psutil
+import models, psutil
 
 WAIT = 300  # seconds an engine may take until it answers
 
@@ -25,10 +25,10 @@ def comfy_command():
         "--user-directory",ENGINE/"user","--database-url",f"sqlite:///{(ENGINE/'comfy.db').as_posix()}","--disable-metadata","--fast","fp16_accumulation","cublas_ops",
         *(["--models-directory",MODELS] if SETTINGS.get("models") else []),"--disable-all-custom-nodes"]
 
-def speech(name, url, sid):
-    """llama.cpp's server with the two files of a model set. It rests until somebody speaks."""
+def speech(name, url, sid, more=lambda: ()):
+    """llama.cpp's server with the two files of a model set. It rests until somebody speaks. more: arguments that depend on this computer."""
     files=[MODELS/folder/name for s in MODEL_SETS if s["id"]==sid for _,name,folder,_ in s["files"]]
-    return Engine(name,SPEECH,url+"/health",lambda: [SPEECH,"-m",files[0],"-mm",files[1],"--host","127.0.0.1","--port",url.rsplit(":",1)[1],"-np",1,"-c",4096,"--no-webui"],SPEECH.parent,files,300)
+    return Engine(name,SPEECH,url+"/health",lambda: [SPEECH,"-m",files[0],"-mm",files[1],"--host","127.0.0.1","--port",url.rsplit(":",1)[1],"-np",1,"-c",4096,"--no-webui",*more()],SPEECH.parent,files,300)
 
 # the names Slate gives to what it sends to ComfyUI (pipeline.py), and those ComfyUI makes from Slate's prefixes
 OURS = re.compile(r"film_.+_[0-9a-f]{6}(\.\w+)?|(slate_(music|sfx|still|talk)|film_clip)_\d{5,}(_(_n)?|_cut)?\.\w+")  # sound has no _ after its number
@@ -100,11 +100,12 @@ class Engine:
         return [psutil.Process(c.pid) for c in psutil.net_connections("tcp") if c.pid and c.status==psutil.CONN_LISTEN and c.laddr.port==port]
 
 ALL = {"comfy":Engine("ComfyUI",COMFY_APP,COMFY+"/system_stats",comfy_command,COMFY_APP),
-       "voice":speech("Speech",VOICE,"speech"), "steady":speech("Steady speech",STEADY,"steady")}
-VOICES = ("voice","steady")  # voice acts (VoxCPM2) and can say everything; steady (ZONOS3-Mini) says what is calm, when it is installed
+       "voice":speech("Speech",VOICE,"speech"), "steady":speech("Steady speech",STEADY,"steady"),
+       "acting":speech("Acted speech",ACTED,"acting",lambda: ("-fit","off","-ngl",99) if models.hardware()["vram"]>=15*models.GB else ())}  # it needs 12.5 GB, and would leave some of it out to be careful
+VOICES = ("voice","steady","acting")  # voice (VoxCPM2) can say everything and make up a voice; when they are installed, steady (ZONOS3-Mini) says what is calm and acting (Drama 3) what is not
 MISSING = {"comfy":"Slate Studio needs ComfyUI for pictures, video, music and effects, and did not find it on this computer.",
            "voice":"Slate Studio has no voice yet. Get it on the Setup page.",
-           "steady":"ZONOS3-Mini is missing. Get it on the Models page."}
+           "steady":"ZONOS3-Mini is missing. Get it on the Models page.", "acting":"Drama 3 is missing. Get it on the Models page."}
 watching = threading.Event()
 
 def start():

@@ -1,5 +1,5 @@
 """Self-check for setup.py and the download list it uses. A small local server plays GitHub and Ollama: python test_setup.py"""
-import hashlib, io, json, os, platform, sys, tarfile, threading, time, zipfile
+import hashlib, io, json, os, platform, shutil, sys, tarfile, threading, time, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent)); import config, scratch
@@ -31,7 +31,7 @@ class Site(BaseHTTPRequestHandler):
         for x in ({"status":"pulling manifest"},{"digest":"a","total":10,"completed":4},{"digest":"b","total":5},{"digest":"a","total":10,"completed":10},*([{"error":"no such model"}] if len(pulls)==1 else [{"status":"success"}])): self.wfile.write(json.dumps(x).encode()+b"\n")
         if len(pulls)>1: have.append(name)
 web=ThreadingHTTPServer(("127.0.0.1",0),Site); threading.Thread(target=web.serve_forever,daemon=True).start(); URL=f"http://127.0.0.1:{web.server_port}"
-setup.RELEASE=URL+"/release"; setup.OLLAMA=URL; planner.LLM_BASE=URL+"/v1"; setup.package=lambda: "nvidia"; setup.UNPACKED=0; setup.LLAMA=URL+"/"
+setup.RELEASE=URL+"/release"; setup.OLLAMA=URL; planner.LLM_BASE=URL+"/v1"; setup.package=lambda: "nvidia"; setup.UNPACKED=0; setup.fast=lambda: (); setup.LLAMA=URL+"/"
 ask=M.ask; M.ask=lambda url,*a,**k: ask(url.replace("https://github.com",URL),*a,**k)
 
 def finished(n=0):
@@ -75,6 +75,14 @@ def main():
         assert M.program("speech") and config.SPEECH.read_bytes()==(b"2" if n else b"") and not (config.DATA/"speech.new").exists(); M.DOWNLOADS.clear()
     assert not M.has("speech")  # it still lacks its model
     FILES["/speech"]=b"<html>"; setup.SPEECH_BUILDS={pc:("speech",6,"")}; setup.get("speech"); assert "damaged" in finished()["error"] and M.program("speech"); M.DOWNLOADS.clear()
+
+    # the faster program for NVIDIA cards comes in two files, in any order, and takes the place of the other one when both are there
+    for order in (1,-1):
+        two=[(n,len(b),hashlib.sha256(b).hexdigest()) for n,b in (("prog",packed("zip",{"llama-server.exe":f"fast{order}","ggml-cuda.dll":""})),("cuda",packed("tar",{"x/cudart64_13.dll":b""}))) if not FILES.update({"/"+n:b})][::order]
+        shutil.rmtree(config.SPEECH.parent); config.SPEECH.parent.mkdir(); config.SPEECH.write_bytes(b"slow"); setup.fast=lambda: two
+        assert M.program("speech") and not M.program("acting"); M.WITH["acting"][1](); assert all(finished(i)["status"]=="done" for i in (0,1)),M.DOWNLOADS
+        assert M.program("acting") and config.SPEECH.read_text()==f"fast{order}" and (config.SPEECH.parent/"cudart64_13.dll").is_file() and not (config.DATA/"speech.fast").exists(); M.DOWNLOADS.clear()
+    setup.fast=lambda: (); config.SPEECH.with_name("ggml-cuda.dll").unlink(); assert M.program("acting")  # other cards use what there is
 
     # dubbing: two programs and two small models, each in its folder; only what is missing is fetched
     def part(path,b): FILES[path]=b; return (URL+path,len(b),hashlib.sha256(b).hexdigest())
