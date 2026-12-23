@@ -95,6 +95,12 @@ def guess_tempo(tags):
     return 72 if re.search("slow|ambient|calm|sad|tender|dreamy|lullaby|gentle|quiet|melanchol",tags,re.I) else 126 if re.search("techno|house|dance|energetic|fast|upbeat|driving|action|punk|chase",tags,re.I) else 98
 def guess_key(tags): return "A minor" if re.search("sad|dark|tense|minor|melanchol|myster|noir|horror|epic|lonely|storm",tags,re.I) else "C major"
 
+def peaks(f, n=90):
+    """How loud a sound is from beginning to end: n numbers from 0 to 1, to draw it."""
+    raw=subprocess.run([FFMPEG,"-v","error","-i",str(f),"-ac","1","-ar","4000","-f","f32le","-"],capture_output=True).stdout
+    p=[float(np.abs(a).max()) if len(a) else 0.0 for a in np.array_split(np.frombuffer(raw,np.float32),n)]
+    return [x/(max(p) or 1) for x in p]
+
 def pause(f):
     """The longest time in seconds that a piece is almost silent. One at its end counts double: the film would end without music."""
     raw=subprocess.run([FFMPEG,"-v","error","-i",str(f),"-ac","1","-ar","8000","-f","f32le","-"],capture_output=True).stdout

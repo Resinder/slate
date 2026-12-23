@@ -151,16 +151,13 @@ def make_film(c):
 def made(jid):
     """The finished file of a quick creation, or None."""
     return next((f for f in OUTDIR.glob(jid+".*") if f.suffix[1:] in srv.KINDS),None)
-def kind_of(f):
-    try: return json.loads(f.with_suffix(".json").read_text(encoding="utf-8"))["kind"]
-    except (OSError,ValueError,KeyError): t=srv.KINDS[f.suffix[1:]]; return "music" if t=="audio" else t  # made before the kind was kept
 
 def show(jid, base):
     """What a job is and what came out of it: from memory while it is there, and after a restart from what is on the disk."""
     if not re.fullmatch("[0-9a-f]{12}",jid): raise HTTPException(404,"There is no such job.")
     j=dict(srv.JOBS.get(jid) or {}); ctx=film.load(jid)  # the job first: one that ends in between must not show the film from before its last step
     if ctx: kind="film"; f=OUTDIR/ctx["file"] if ctx.get("file") else None; error=ctx.get("error")
-    else: f=made(jid); kind=j.get("kind") or (kind_of(f) if f else None); error=j.get("error")
+    else: f=made(jid); kind=j.get("kind") or (srv.about(f)["kind"] if f else None); error=j.get("error")
     if not kind: raise HTTPException(404,"There is no such job.")
     state=j.get("status","done")
     if state=="running": state="running" if j["active"] else "queued"; error=None
@@ -203,7 +200,7 @@ def jobs_add(request:Request, job:Annotated[Clip|Film,Body(discriminator="kind")
 @router.get("/jobs")
 def jobs_all(request:Request, limit:int=Query(20,ge=1,le=200)):
     """Jobs and finished work, the newest first."""
-    at={i["id"]:(OUTDIR/i["file"]).stat().st_mtime for i in srv.gallery()["items"]}|{c["fid"]:film.manifest(c["fid"]).stat().st_mtime for c in film.all_films() if c and c.get("file")}
+    at={i["id"]:i["at"] for i in srv.gallery()["items"]}|{c["fid"]:film.manifest(c["fid"]).stat().st_mtime for c in film.all_films() if c and c.get("file")}
     at|={i:j["at"] for i,j in list(srv.JOBS.items()) if j.get("kind")}
     out=[]
     for jid in sorted(at,key=at.get,reverse=True):

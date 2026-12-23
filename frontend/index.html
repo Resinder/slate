@@ -4,11 +4,15 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23ffcb3d'/><path d='M0 4h32v8H0z' fill='%23000'/><path d='M4 12l5-8h5l-5 8zM15 12l5-8h5l-5 8z' fill='%23f5f3ef'/></svg>">
 <link rel="stylesheet" href="/static/app.css">
 </head><body>
+<nav class="menu" aria-label="Main">
+  <a class="brand" href="#/"><i class="mark" aria-hidden="true"></i><span>Slate Studio</span></a>
+  <div id="rooms"></div>
+  <button class="lights" data-act="settings" title="Engines and models">Engines</button>
+</nav>
 <header class="top">
   <a class="brand" href="#/"><i class="mark" aria-hidden="true"></i>Slate Studio</a>
-  <nav aria-label="Main"><a href="#/" data-nav="films">Films</a><a href="#/quick" data-nav="quick">Quick create</a><a href="#/library" data-nav="library">Library</a><a href="#/models" data-nav="models">Models</a></nav>
   <div id="slot"></div>
-  <button class="lights" id="lights" data-act="settings" title="Engines and models">Engines</button>
+  <button class="lights" data-act="settings" title="Engines and models">Engines</button>
 </header>
 <div id="banner" role="status" aria-live="polite" hidden></div>
 <main id="app"></main>
@@ -19,6 +23,7 @@
 <script src="/static/icons.js"></script>
 <script src="/static/craft.js"></script>
 <script src="/static/panels.js"></script>
+<script src="/static/home.js"></script>
 <script src="/static/quick.js"></script>
 <script src="/static/library.js"></script>
 <script src="/static/trim.js"></script>

@@ -1,0 +1,108 @@
+"use strict";
+// The way in: the rooms of the studio and the menu that leads to them, the first page, everything that was made, and what a file can be used for.
+// A room makes one kind of thing. mode: what the writer plans (a film has its pages in app.js); kind: what /generate calls it (quick.js).
+const ROOMS=[
+  {id:"film",name:"Film",pic:"scenes",mode:"film",line:"From an idea to a finished film with voices and music",door:"looks/modern-cinema"},
+  {id:"ad",name:"Ad",pic:"ad",mode:"ad",line:"A spot with your product, logo and call to action",door:"looks/commercial"},
+  {id:"video",name:"Video",pic:"motion",kind:"video",line:"One clip, a photo that moves, or a new look for your own",door:"looks/science-fiction"},
+  {id:"picture",name:"Picture",pic:"picture",kind:"image",line:"Draw one, or change one you have",door:"looks/watercolour"},
+  {id:"music",name:"Music",pic:"music",kind:"music",line:"A song or a score, with or without singing"},
+  {id:"voice",name:"Voice",pic:"voice",kind:"voice",line:"A text, spoken by any voice, also by your own"},
+];
+const MENU=[["Make",ROOMS.map(r=>["#/make/"+r.id,r.name,r.pic])],["Keep",[["#/work","Your work","work"],["#/library","Library","story"]]],["Studio",[["#/models","Models","object"],["#/setup","Setup","mix"]]]];
+const roomOf=kind=>ROOMS.find(r=>r.kind===kind);
+function paintMenu(){
+  const at=location.hash.split("/").slice(0,3).join("/")||"#/", link=([to,name,pic])=>`<a href="${to}" data-k="${to}"${to===at?` aria-current="page"`:""}>${icon(pic)}<span>${name}</span></a>`;
+  put($("#rooms"),link(["#/","Home","home"])+MENU.map(([name,list])=>`<div class="${name.toLowerCase()}" role="group" aria-label="${name}"><b aria-hidden="true">${name}</b>${list.map(link).join("")}</div>`).join(""));
+}
+const go=to=>{if(location.hash===to) route(); else location.hash=to;};
+
+// ================= what was made: films and everything else as one kind of tile =================
+const filmWork=f=>({id:f.fid,room:f.mode==="ad"?"ad":"film",href:"#/film/"+f.fid,title:f.title,at:f.mtime,running:f.status==="running",badge:clock(f.seconds),thumb:f.thumb,seen:!!(f.thumb||f.file),
+  line:`${f.status==="running"?`<span class="live">Rendering</span>`:STATUS[f.status]}, ${f.scenes} scene${f.scenes===1?"":"s"}`,
+  media:f.file?`<video src="${url(f.file)}" poster="${f.thumb?url(f.thumb):""}" preload="none" muted loop playsinline></video>`:f.thumb?`<img src="${url(f.thumb)}" alt="" loading="lazy">`:icon("scenes")});
+const clipWork=x=>{const r=roomOf(x.kind); return {...x,room:r.id,href:`#/make/${r.id}/${x.id}`,title:x.title||"Untitled "+r.name.toLowerCase(),line:r.name,thumb:x.type==="image"?x.file:"",seen:true,
+  media:x.type==="video"?`<video src="${url(x.file)}#t=0.5" preload="metadata" muted loop playsinline></video>`:x.type==="image"?`<img src="${url(x.file)}" alt="" loading="lazy">`:`<img class="wave" src="/wave/${encodeURIComponent(x.file)}" alt="" loading="lazy">`};};
+const workTile=(x,line=x.line,now=false)=>`<article class="tile"><a href="${x.href}" data-k="w${x.id}"${now?` aria-current="true"`:""}><div class="pic">${x.media}${x.badge?`<span class="badge">${x.badge}</span>`:""}</div>
+  <h3>${esc(x.title)}</h3>${line?`<p class="dust small">${line}</p>`:""}</a><button class="icon" data-act="remove" data-id="${x.id}" data-title="${esc(x.title.slice(0,60))}" title="Delete" aria-label="Delete ${esc(x.title.slice(0,60))}">${icon("trash")}</button></article>`;
+let work=[], showing="", seeking="";     // everything, the newest first; on the page "Your work" the open filter and the words looked for
+async function paintWork(){
+  const here=page; let films,clips; try{[films,clips]=await Promise.all([api("/films"),api("/gallery")]);}catch{return;}
+  work=[...films.items.map(filmWork),...clips.items.map(clipWork)].sort((a,b)=>b.at-a.at); if(page!==here) return;
+  if(page==="home") paintHome(); else paintAll();
+  clearTimeout(pollTimer); if(work.some(x=>x.running)) pollTimer=setTimeout(paintWork,4000);
+}
+
+// ================= the first page =================
+// a sound that nobody made yet, for the door of a room without one
+const humming=n=>`<svg class="wave" viewBox="0 0 90 100" preserveAspectRatio="none" aria-hidden="true"><path d="${Array.from({length:90},(_,i)=>{const h=48*Math.max(.04,Math.abs(Math.sin(i*.9+n)*Math.cos(i*.23+n*2))*(.35+.65*Math.sin(Math.PI*i/90))); return `M${i+.5} ${(50-h).toFixed(1)}V${(50+h).toFixed(1)}`;}).join("")}"/></svg>`;
+function homePage(){
+  page="home"; document.title="Slate Studio";
+  app.innerHTML=`<div class="page home"><div class="glow"></div><div class="mhead"><h1>What do you want to make?</h1><button type="button" data-act="start">${icon("upload")}Start from a file</button></div><div id="doors"></div><div id="latest"></div></div>`;
+  paintHome(); paintWork();
+}
+function paintHome(){
+  const door=(r,i)=>{const last=work.find(x=>x.room===r.id&&x.seen);
+    return `<a class="door to${r.id}" href="#/make/${r.id}" data-k="d${r.id}">${last?last.media:r.door?`<img src="/static/examples/${r.door}.webp" alt="">`:humming(i)}<span><b>${r.name}</b>${r.line}</span></a>`;};
+  put($("#doors"),ROOMS.map(door).join(""));
+  glow($(".glow"),work.find(x=>x.thumb)?.thumb);
+  put($("#latest"),work.length?`<div class="shelf"><h2>Pick up where you left off</h2><a href="#/work" class="dust small">See all ${work.length}</a></div><div class="grid">${work.slice(0,8).map(x=>workTile(x)).join("")}</div>`:"");
+}
+
+// ================= your work =================
+function workPage(){
+  page="work"; document.title="Your work · Slate Studio";
+  app.innerHTML=`<div class="page"><div class="mhead"><h1>Your work</h1><input type="search" id="seek" aria-label="Search your work" placeholder="Search" value="${esc(seeking)}"></div><div id="all"></div></div>`;
+  $("#seek").oninput=e=>{seeking=e.target.value; paintAll();}; paintWork();
+}
+function paintAll(){
+  const words=seeking.toLowerCase().split(/\s+/).filter(Boolean), found=work.filter(x=>words.every(w=>x.title.toLowerCase().includes(w))), n=id=>found.filter(x=>x.room===id).length, list=found.filter(x=>!showing||x.room===showing);
+  put($("#all"),!work.length?`<div class="empty">${icon("work")}<h2>Nothing made yet</h2><p>Films, clips, pictures, music and voices are kept here.</p><a class="btn primary" href="#/">Make the first one</a></div>`
+    :`<div class="chips" role="group" aria-label="Show">${[{id:"",name:"All"},...ROOMS].filter(r=>!r.id||r.id===showing||work.some(x=>x.room===r.id)).map(r=>`<button type="button" class="chip" data-act="show" data-k="s${r.id}" data-v="${r.id}" aria-pressed="${r.id===showing}">${r.name} <span class="dust">${r.id?n(r.id):found.length}</span></button>`).join("")}</div>`
+    +(list.length?`<div class="grid">${list.map(x=>workTile(x)).join("")}</div>`:`<p class="dust">Nothing matches your search.</p>`));
+}
+
+// ================= what a file can be used for =================
+// One list for something made here and for the user's own file. room: where it goes; as: the field of that room's form that takes it; many: how many files at once; keep: an entry of the library.
+const FILMS=[{room:"film",many:99,pic:"scenes",name:"Start a film with it"},{room:"ad",many:99,pic:"ad",name:"Start an ad with it"}];
+const USES={
+  image:[{room:"video",as:"file",pic:"motion",name:"Make it move"},{room:"picture",as:"file",pic:"pen",name:"Draw it differently"},{room:"picture",as:"refs",many:4,needs:"references",pic:"plus",name:"Put it in a new picture"},...FILMS,{keep:"person",pic:"person",name:"Keep it in the library"}],
+  video:[{room:"video",as:"file",tick:"restyle",needs:"change",pic:"look",name:"Change what is in it"},{room:"video",as:"file",pic:"sound",name:"Give it a voice, music or effects"},...FILMS],
+  music:[{room:"music",as:"file",pic:"redo",name:"Play it differently"}],
+  voice:[{keep:"voice",pic:"voice",name:"Keep this voice in the library"}],
+};
+const usesOf=(kinds,n=1)=>(kinds.length>1?FILMS:USES[kinds[0]]).filter(u=>(u.many||1)>=n&&(!u.needs||can(u.needs)));
+let carried=null;                        // {files,use}: on their way into a room
+function carry(files,use){
+  if(!use.keep){carried={files,use}; return go("#/make/"+use.room);}
+  const [file]=files, got={file,name:file.name,url:URL.createObjectURL(file)}; openEntry(); E.kind=use.keep; if(use.keep==="voice") setSound(got); else{Object.assign(E,{photo:got,touched:true}); paintEntry();}
+}
+function unpack(){ // the room is open
+  if(!carried) return; const {files,use}=carried; carried=null; if(!use.as) return writing?toast("The writer is busy. Try again when the storyboard is ready."):addPics(files);
+  const el=$(`#quick [name=${use.as}]`), t=new DataTransfer(); if(!el) return;
+  files.forEach(f=>t.items.add(f)); el.files=t.files; el.dispatchEvent(new Event("change",{bubbles:true}));
+  const box=$("#quick [name=restyle]"); if(box&&use.as==="file"){box.checked=!!use.tick; if(use.tick) box.closest("details").open=true;}
+  $("#quick [name=topic]").focus();
+}
+const kindOf=f=>isSound(f)?"sound":/^(video|image)\//.exec(f.type)?.[1]||"";
+let offered=[];                          // the user's own files and what they can be used for, in the dialog that asks
+function offer(files){
+  const kinds=[...new Set(files.map(kindOf))], d=$("#dialog"); if(!files.length||d.open) return;
+  if(kinds.includes("")) return toast("Slate Studio works with pictures, videos and sound.");
+  if(kinds.includes("sound")&&files.length>1) return toast("One sound at a time, please.");
+  const uses=kinds[0]==="sound"?[...USES.music,...USES.voice]:usesOf(kinds,files.length), show=URL.createObjectURL(files[0]), many=files.length>1; offered=[files,uses];
+  d.className="offer"; d.onclose=()=>{URL.revokeObjectURL(show); d.innerHTML="";};
+  d.innerHTML=`<div class="shead"><h2>What should happen with ${many?`these ${files.length} files`:"it"}?</h2><form method="dialog"><button class="icon quiet" aria-label="Close">${icon("x")}</button></form></div>
+    ${kinds[0]==="sound"?`<audio src="${show}" controls></audio>`:kindOf(files[0])==="video"?`<video src="${show}" controls muted playsinline></video>`:`<img src="${show}" alt="">`}<p class="dust small">${esc(files.map(f=>f.name).join(", "))}</p>
+    <div class="uses">${uses.map((u,i)=>`<button type="button" data-act="offered" data-n="${i}">${icon(u.pic)}${many?u.name.replace(/\bit\b/,"them"):u.name}</button>`).join("")}</div>`;
+  d.showModal(); d.querySelector(".uses button").focus();
+}
+const saveAs=x=>(x.title.slice(0,40).replace(/[^\p{L}\p{N} ]+/gu,"").trim()||"Slate Studio")+x.file.slice(x.file.lastIndexOf("."));
+const homeActs={
+  start:()=>{const f=document.createElement("input"); Object.assign(f,{type:"file",accept:"image/*,video/*,audio/*",multiple:true,onchange:()=>offer([...f.files])}); f.click();},
+  offered:async b=>{const [files,uses]=offered, u=uses[b.dataset.n]; await closed(); carry(files,u);},
+  show:b=>{showing=b.dataset.v; paintAll();},
+  // something made here goes on like any other file
+  use:async b=>{const x=library.find(x=>x.id===b.dataset.id), u=usesOf([x.kind])[b.dataset.n]; b.disabled=true;
+    try{const r=await fetch(url(x.file)); if(!r.ok) throw new Error("This file is not there any more."); const blob=await r.blob(); carry([new File([blob],saveAs(x),{type:blob.type})],u);}catch(e){oops(e);} b.disabled=false;},
+};

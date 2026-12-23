@@ -56,19 +56,22 @@ div.mine{display:flex;align-items:center;gap:10px;background:var(--s2);border-ra
 .shapes i{display:block;border:1.75px solid currentColor;border-radius:3px}
 .shapes button[aria-pressed=true]{border-color:var(--yellow);color:var(--chalk)} .shapes button[aria-pressed=true] i{color:var(--yellow);background:color-mix(in srgb,var(--yellow) 22%,transparent)}
 
-/* ---- top bar ---- */
+/* ---- the menu of the studio, and the bar over the film ---- */
+body{--menu:212px;padding-left:var(--menu)} body.infilm{--menu:0px}
+.menu{position:fixed;z-index:3;inset:0 auto 0 0;width:var(--menu);display:flex;flex-direction:column;gap:22px;padding:20px 12px 14px;overflow:auto;border-right:1px solid var(--line)} .infilm .menu{display:none}
+.menu .brand{padding:0 10px} #rooms{display:grid;gap:2px} #rooms>div{display:grid;gap:2px;margin-top:18px} #rooms b{padding:0 10px 5px;font-size:12px;font-weight:500;color:#85827c}
+#rooms a{display:flex;align-items:center;gap:12px;min-height:38px;padding:0 10px;border-radius:9px;text-decoration:none;color:var(--dust);font-weight:500;transition:color .15s,background .15s} #rooms a:hover{color:var(--chalk)} #rooms a[aria-current]{color:var(--chalk);background:var(--s2)} #rooms a[aria-current] .i{color:var(--yellow)}
+.menu .lights{margin-top:auto;gap:12px;padding:8px 4px} body:not(.infilm) .top{display:none}
 .top{display:flex;align-items:center;gap:20px;padding:0 18px;min-height:60px;flex:none;position:relative;z-index:2}
 .brand{display:flex;align-items:center;gap:10px;font-size:19px;font-weight:700;font-stretch:88%;letter-spacing:-.02em;text-decoration:none}
 .mark{width:26px;height:21px;border-radius:5px;background:linear-gradient(var(--yellow),var(--yellow)) 0 100%/100% 60% no-repeat,repeating-linear-gradient(-60deg,var(--chalk) 0 5px,#000 5px 10px)}
-nav{display:flex;gap:2px;flex:1}
-nav a{padding:7px 13px;text-decoration:none;color:var(--dust);border-radius:9px;font-weight:500} nav a:hover{color:var(--chalk)} nav a[aria-current]{color:var(--chalk);background:var(--s2)}
 .lights{background:none;border-color:transparent;color:var(--dust);font-size:13px;gap:14px}
 .lights span{display:flex;align-items:center;gap:7px}
 .lamp{width:7px;height:7px;border-radius:50%;background:var(--line2)} .lamp.on{background:var(--ok)} .lamp.off{background:var(--tally)} .lamp.wait{background:var(--yellow)} .lamp.rest{background:none;box-shadow:inset 0 0 0 1.5px var(--ok)}
 .engines ul{list-style:none;padding:0;margin:18px 0} .engines li{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:baseline;padding:12px 0;border-top:1px solid var(--line)} .engines pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}
-#banner{background:var(--s2);border-left:3px solid var(--yellow);border-radius:var(--r);padding:10px 16px;margin:0 18px 12px;flex:none}
+#banner{background:var(--s2);border-left:3px solid var(--yellow);border-radius:var(--r);padding:10px 16px;margin:12px 18px;flex:none} .infilm #banner{margin-top:0}
 #slot{display:none}
-.infilm nav,.infilm .lights span{font-size:0;gap:0} .infilm nav{display:none} .infilm .brand{font-size:0;gap:0} .infilm .lights{gap:6px;padding:0 6px}
+.infilm .lights span{font-size:0;gap:0} .infilm .brand{font-size:0;gap:0} .infilm .lights{gap:6px;padding:0 6px}
 .infilm #slot{display:flex;flex:1;min-width:0;align-items:center;gap:12px}
 #title{flex:1;min-width:120px;font-size:19px;font-weight:600;font-stretch:88%;letter-spacing:-.01em;border-color:transparent;background:none;padding:4px 10px;text-overflow:ellipsis}
 #title:hover:enabled{border-color:var(--line)} #title:focus{background:var(--s1)}
@@ -76,7 +79,7 @@ nav a{padding:7px 13px;text-decoration:none;color:var(--dust);border-radius:9px;
 
 /* ---- pages, tiles ---- */
 .page{width:100%;max-width:1320px;margin:0 auto;padding:28px 28px 90px;position:relative}
-.glow{position:absolute;z-index:-1;inset:-60px calc(50% - 50vw) auto;height:640px;overflow:hidden;pointer-events:none;mask:linear-gradient(transparent 60px,#000 35%,transparent)}
+.glow{position:absolute;z-index:-1;inset:-60px calc(50% - (100vw - var(--menu))/2) auto;height:640px;overflow:hidden;pointer-events:none;mask:linear-gradient(transparent 60px,#000 35%,transparent)}
 .glow::before{content:"";position:absolute;inset:-80px;background:var(--amb) center/cover;filter:blur(70px) saturate(1.25);opacity:.34}
 main:has(.page){overflow:clip auto;z-index:0;position:relative}
 .hero{max-width:1040px;margin:3vh auto 0;display:flex;flex-direction:column;align-items:center;animation:rise .45s both}
@@ -96,6 +99,16 @@ main:has(.page){overflow:clip auto;z-index:0;position:relative}
 .examples{display:flex;flex-direction:column;align-items:center;gap:2px;margin-top:18px} .examples button{white-space:normal;color:var(--dust);background:none;border:0;min-height:34px;padding:4px 12px;font-weight:400} .examples button:hover:enabled{color:var(--chalk);background:none} .examples .i{color:var(--yellow);width:15px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .shelf{display:flex;align-items:baseline;gap:12px;margin:56px 0 18px} .shelf h2{font-size:24px}
+
+/* ---- the first page: a door for every room, with the last thing made there on it ---- */
+.home .mhead h1{font-size:clamp(34px,4.2vw,58px);line-height:1;font-stretch:75%} .mhead input[type=search]{width:min(100%,260px)} #all{margin-top:22px}
+#doors{display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(2,clamp(150px,23vh,230px));grid-auto-rows:124px;gap:12px;margin-top:28px}
+.door{position:relative;isolation:isolate;overflow:hidden;border-radius:var(--R);background:var(--s1);display:flex;align-items:flex-end;padding:16px 18px;text-decoration:none}
+.door.tofilm{grid-area:span 2/span 2;padding:24px 28px} .door.tovoice{grid-column:1/-1}
+.door>img,.door>video,.door>svg{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover;object-position:50% 30%;transition:transform .6s cubic-bezier(.2,.7,.3,1)} .door:hover>:first-child{transform:scale(1.03)}
+.door::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:linear-gradient(transparent 20%,#0b0b0ce0 88%);box-shadow:inset 0 0 0 1px var(--line)} .door:hover::before{box-shadow:inset 0 0 0 1px var(--yellow)}
+.door span{font-size:13px;line-height:1.35;color:#d8d5cf;text-shadow:0 1px 8px #000} .door b{display:block;color:var(--chalk);font-size:28px;line-height:1.1;font-weight:600;font-stretch:76%;margin-bottom:3px} .door.tofilm b{font-size:clamp(44px,5.4vw,76px);line-height:.95;margin-bottom:8px} .door.tofilm span{font-size:15px}
+.door>.wave{padding:0 0 34px;opacity:.55} .door.tovoice>.wave{padding:10px 18px 10px 44%;opacity:.7} .wave path{stroke:var(--yellow);stroke-width:.5}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:28px 18px}
 .tile{position:relative;min-width:0} .tile>a,.tile>.open{display:block;width:100%;text-decoration:none;padding:0;background:none!important;border:0;text-align:left;white-space:normal;border-radius:var(--R);font-weight:400}
 .pic{position:relative;aspect-ratio:16/10;background:var(--s1);border-radius:var(--R);overflow:hidden;display:grid;place-items:center;color:var(--dust)}
@@ -103,6 +116,7 @@ main:has(.page){overflow:clip auto;z-index:0;position:relative}
 .pic::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px var(--line);transition:box-shadow .2s;pointer-events:none} .tile>:hover .pic::after{box-shadow:inset 0 0 0 1px var(--line2)}
 .tile>:hover .pic img{transform:scale(1.035)}
 .pic .badge{position:absolute;z-index:1;right:9px;bottom:9px;background:#000b;border-radius:6px;padding:1px 7px;font-size:12px;color:var(--chalk);font-variant-numeric:tabular-nums}
+.pic .wave:is(img){object-fit:fill;padding:22% 9%;opacity:.8} .tile>[aria-current] .pic::after{box-shadow:inset 0 0 0 2px var(--yellow)!important}
 .pic>.i{width:34px;height:34px;stroke-width:1.25;color:#ffffff40}
 .tile h3{font-size:15px;font-weight:600;margin-top:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tile>.icon{position:absolute;z-index:1;top:8px;right:8px;width:34px;min-height:34px;background:#000a;border-color:transparent;opacity:0} .tile:hover>.icon,.tile>.icon:focus-visible{opacity:1}
@@ -244,16 +258,19 @@ dialog.entry h3{margin:20px 0 10px} dialog.entry .pic img{max-height:none;margin
 dialog.entry .end .quiet{margin-right:auto} dialog.entry .check{margin-top:18px}
 
 /* ---- quick create ---- */
-#quick .submit{position:sticky;bottom:14px;z-index:1;box-shadow:0 0 0 14px var(--s1)}
 .quick{display:grid;grid-template-columns:380px minmax(0,1fr);gap:28px;align-items:start}
-#quick{background:var(--s1);border-radius:20px;padding:18px} #quick h1{font-size:26px;margin-bottom:16px} #quick .seg{margin-bottom:20px;display:flex} #quick .seg button{flex:1}
+#quick{background:var(--s1);border-radius:20px;padding:18px} #quick h1{font-size:26px;margin-bottom:16px}
 #quick:has([name=upscale] option[value=None]:checked) #fine{display:none}
-#quick .submit{width:100%;min-height:46px} .quick .shelf{margin-top:6px}
+.send{position:sticky;bottom:14px;z-index:2;display:flex;gap:8px;background:var(--s1);box-shadow:0 0 0 14px var(--s1)} .send .primary{flex:1;min-height:46px} .send .pill{margin:0;min-height:46px;flex:none}
+#orders{display:grid;gap:8px} #orders>*{display:flex;flex-wrap:nowrap;align-items:center;gap:14px} #orders:not(:empty){margin-bottom:18px} .now .what{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .fail>span{flex:1}
+.made{margin:0} .made>video,.made>img{display:block;max-width:100%;max-height:62vh;margin:0 auto;border-radius:var(--R);background:var(--s1)} .made>audio{width:100%;margin-top:12px}
+.sounding{position:relative;height:clamp(140px,28vh,260px);background:var(--s1);border-radius:var(--R);overflow:hidden;cursor:pointer} .sounding img{width:100%;height:100%;padding:26px 0;opacity:.9} .sounding::after{content:"";position:absolute;inset:0;background:#141416b8;clip-path:inset(0 0 0 calc(var(--at,0)*100%))} .sounding::before{content:"";position:absolute;z-index:1;inset:12px auto;left:calc(var(--at,0)*100%);width:2px;background:var(--chalk)}
+.made h2{font-size:22px;margin:16px 0 12px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden} .made .btnrow{display:flex;flex-wrap:wrap;gap:8px}
+.out .grid{grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:18px 14px} .out .shelf{margin-top:40px} .out .tile h3{font-size:13px;font-weight:500}
 .dropzone{position:relative;display:flex;align-items:center;gap:12px;border:1px dashed var(--line2);border-radius:var(--r);padding:12px 14px;color:var(--dust);font-size:14px} .dropzone:hover,.dropzone:focus-within{border-color:var(--yellow);color:var(--chalk)}
-.dropzone input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer} .dropzone span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dropzone input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer} .dropzone>img{width:44px;height:44px;object-fit:cover;border-radius:7px;margin:-6px 0} .dropzone.full{border-style:solid;color:var(--chalk)} .dropzone .icon{position:relative;margin:-8px -8px -8px 0;flex:none} .dropzone:not(.full) .icon,.entrypic .dropzone .icon{display:none} .dropzone span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .empty{display:grid;justify-items:center;gap:8px;text-align:center;padding:12vh 20px;color:var(--dust)} .empty>.i{width:40px;height:40px;stroke-width:1.25;color:#ffffff40} .empty h2{color:var(--chalk);font-size:24px}
 details{border-top:1px solid var(--line);padding:14px 0} summary{cursor:pointer;margin-bottom:12px;font-weight:500}
-#qjob .now,#qjob .fail{margin-bottom:22px}
 
 /* ---- models ---- */
 .mhead{display:flex;align-items:center;justify-content:space-between;gap:12px 24px;flex-wrap:wrap} .mhead h1{font-size:38px;line-height:1.1;font-stretch:78%}
@@ -267,7 +284,7 @@ details{border-top:1px solid var(--line);padding:14px 0} summary{cursor:pointer;
 .sheet{list-style:none;padding:0;margin:26px 0 0} .sheet>li{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:6px 18px;padding:22px 0;border-top:1px solid var(--line2)}
 .sheet .num{font-size:38px;line-height:1;font-stretch:78%;color:var(--yellow)} .sheet .done .num{color:var(--ok)} .sheet .num .i{width:26px;height:26px} .sheet h2{font-size:20px} .sheet .path{overflow-wrap:anywhere}
 .sheet .state{display:flex;gap:8px;align-items:center;align-self:start;min-height:28px;white-space:nowrap} .sets{grid-column:2/-1;margin-top:8px} .sets .check,.sets .row{display:grid;grid-template-columns:38px minmax(0,1fr) auto 62px;gap:14px;align-items:center;margin:0;padding:11px 0;border-top:1px solid var(--line);font-size:15px} .sets .check input{order:0} .sets .got{display:grid;place-items:center;color:var(--ok)} .sets small{display:block;color:var(--dust);font-size:13px;line-height:1.4} .sets .tags{margin:0;justify-content:flex-end} .sets .size{text-align:right;font-variant-numeric:tabular-nums}
-.total{display:flex;align-items:center;justify-content:space-between;gap:14px 24px;flex-wrap:wrap;border-top:3px double var(--line2);padding:20px 0 34px} .total b{font-size:24px;font-stretch:78%} .drives{display:flex;gap:8px;flex-wrap:wrap;margin:-6px 0 16px} .drives button{min-height:32px;padding:4px 10px;font-size:13px}
+.total p{overflow-wrap:anywhere} .total{display:flex;align-items:center;justify-content:space-between;gap:14px 24px;flex-wrap:wrap;border-top:3px double var(--line2);padding:20px 0 34px} .total b{font-size:24px;font-stretch:78%} .drives{display:flex;gap:8px;flex-wrap:wrap;margin:-6px 0 16px} .drives button{min-height:32px;padding:4px 10px;font-size:13px}
 #find{display:grid;grid-template-columns:minmax(200px,1fr) repeat(3,minmax(150px,auto)) auto;gap:12px;align-items:end;margin:24px 0} #find .field{margin:0}
 .more{display:flex;justify-content:center;margin-top:30px}
 .parts{width:100%;border-collapse:collapse;font-size:13px} .parts td{padding:6px 12px 6px 0;border-top:1px solid var(--line);overflow-wrap:anywhere} .parts td:last-child{text-align:right;white-space:nowrap;padding:6px 0}
@@ -295,12 +312,17 @@ dialog.onstage{width:min(96vw,1180px);max-height:94vh;padding:0;overflow:hidden}
 #toast{position:fixed;inset:auto auto 26px 50%;margin:0;border:0;transform:translateX(-50%);background:var(--chalk);color:var(--ink);border-radius:12px;padding:11px 18px;display:flex;gap:14px;align-items:center;max-width:min(92vw,640px);box-shadow:0 12px 40px #000a;overflow-wrap:anywhere;font-weight:500;animation:pop .2s}
 @keyframes pop{from{opacity:0;transform:translate(-50%,10px)}}
 #toast button{background:var(--ink);color:var(--chalk);border:0;min-height:32px;padding:2px 12px}
-dialog{background:var(--s1);color:var(--chalk);border:1px solid var(--line2);border-radius:20px;padding:24px;width:min(92vw,560px);box-shadow:0 30px 100px #000c} dialog.media{width:min(94vw,980px)}
+dialog{background:var(--s1);color:var(--chalk);border:1px solid var(--line2);border-radius:20px;padding:24px;width:min(92vw,560px);box-shadow:0 30px 100px #000c}
+.uses{display:grid;gap:8px;margin-top:16px} .uses button{justify-content:flex-start;min-height:46px} .uses .i{color:var(--yellow)} dialog.offer video,dialog.offer img{max-height:34vh}
 dialog[open]{animation:rise .2s} dialog::backdrop{background:#000a;backdrop-filter:blur(6px)} dialog h2{font-size:24px;margin-bottom:10px}
 dialog video,dialog img{max-width:100%;max-height:66vh;display:block;margin:0 auto 14px;border-radius:12px} dialog audio{width:100%;margin-bottom:14px}
 dialog .end{display:flex;gap:8px;justify-content:flex-end;margin-top:20px;flex-wrap:wrap}
 dialog li{margin:8px 0} dialog ul{list-style:none;padding:0;margin:0 0 16px}
 
+@media (max-width:1180px){
+  body{--menu:84px} .menu{padding:18px 6px 12px;gap:16px} .menu .brand{justify-content:center;padding:0} .menu .brand span,#rooms b{display:none} #rooms>div{margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+  #rooms a{flex-direction:column;justify-content:center;gap:3px;min-height:50px;padding:0 2px;font-size:11.5px;text-align:center;line-height:1.1} .menu .lights span{font-size:0;gap:0}
+}
 @media (max-width:1000px){.chain{grid-template-columns:1fr 1fr} #find{grid-template-columns:1fr 1fr} #find .field:first-child{grid-column:1/-1}}
 @media (max-width:900px){
   .film{display:block} main:has(.film){display:block;overflow:auto} .film>*{margin-bottom:10px}
@@ -309,11 +331,17 @@ dialog li{margin:8px 0} dialog ul{list-style:none;padding:0;margin:0 0 16px}
   .quick{grid-template-columns:minmax(0,1fr)}
   .set{grid-template-columns:minmax(0,1fr);padding:4px 16px 16px} .onstage .shead,.onstage>.end{padding-inline:16px} .onstage .shead{flex-wrap:wrap;gap:8px} .onstage .shead .seg{order:1;flex-basis:100%;margin:0} .onstage .shead .seg button{flex:1} .lenses{grid-template-columns:1fr 1fr} .lookin{width:min(100%,calc(34vh*var(--shape)))}
 }
+@media (max-width:700px){  /* the menu is a bar under the thumb; the rooms are the doors of the first page */
+  body{--menu:0px} body:not(.infilm){padding-bottom:calc(58px + env(safe-area-inset-bottom))} body:not(.infilm) .top{display:flex;justify-content:space-between;min-height:52px} #slot:empty{display:none}
+  .menu{inset:auto 0 0;width:auto;padding:4px 6px calc(4px + env(safe-area-inset-bottom));background:var(--ink);border:0;border-top:1px solid var(--line);z-index:4;overflow:visible} .menu .brand,.menu .lights,#rooms .make{display:none}
+  #rooms{display:flex} #rooms>a,#rooms>div>a{flex:1} #rooms>div{display:flex;flex:2;margin:0;padding:0;border:0} body:not(.infilm) #toast{bottom:calc(70px + env(safe-area-inset-bottom))}
+  #doors{grid-template-columns:1fr 1fr;grid-template-rows:none;grid-auto-rows:128px;gap:10px;margin-top:18px} .door{padding:12px 14px} .door.tofilm{grid-area:auto/1/span 2/-1;padding:16px 18px} .door:not(.tofilm,.tovoice) span{font-size:12px} .door b{font-size:24px} .mhead button,.mhead input[type=search]{width:100%}
+}
 @media (max-width:600px){
   .sheet>li{grid-template-columns:34px minmax(0,1fr)} .sheet .num{font-size:26px} .sheet .state,.sets{grid-column:2} .sets .check,.sets .row{grid-template-columns:38px minmax(0,1fr) 56px;gap:4px 12px} .sets .tags{grid-row:2;grid-column:2/-1;justify-content:flex-start} .total button,.total .btn{width:100%}
   .entrypic{grid-template-columns:96px minmax(0,1fr)} .read{font-size:18px} .grid.kept{grid-template-columns:1fr 1fr}
   .shelf{flex-direction:column;gap:2px}
-  .page{padding:16px 14px 60px} .top{gap:10px;padding:0 12px} nav{gap:0} nav a{padding:7px;font-size:14px;white-space:nowrap} .lights span{font-size:0;gap:0} .lights{gap:6px;padding:0 4px} .brand{font-size:0}
+  .page{padding:16px 14px 60px} .top{gap:10px;padding:0 12px} .lights span{font-size:0;gap:0} .lights{gap:6px;padding:0 4px}
   .bar .gap{display:none} .pill{flex:1 1 40%;max-width:none} .pill select{flex:1} .bar>button{flex:1} .stages{display:none} .grid{grid-template-columns:1fr 1fr;gap:20px 12px}
 }
 @media (prefers-reduced-motion:reduce){*,::before,::after{animation:none!important;transition:none!important}}

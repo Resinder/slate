@@ -1,14 +1,40 @@
 "use strict";
-// Quick create: one clip, picture, song or spoken text without a film, and what was made before.
-const Q={kind:"video",topic:""}; let qJob=null, qTimer=0;
+// The rooms that make one thing without a film: a video, a picture, music, a voice. The form is on the left, the result on the right, the earlier ones below it.
+const Q={kind:"video",topic:""}, LEFT={};     // the open form; what was typed in the other rooms
 const QUICK={video:["What do you want to see?","A red fox crossing a frozen lake at dawn, low sun"],image:["What do you want to see?","A ceramic coffee cup on wet stone, morning light"],
   music:["What should it sound like?","Slow lo-fi beat with rain on a window"],voice:["What should be said?","Welcome back. Tonight we walk along the old harbour."]};
-function quickPage(){
-  page="quick"; document.title="Quick create · Slate Studio";
-  app.innerHTML=`<div class="page quick"><form id="quick"></form><div><div id="qjob"></div><div id="library"></div></div></div>`;
-  paintQuick(); paintLibrary(); const id=localStorage.getItem("slate.quick"); if(id&&!qJob) follow(id); else paintJob();
+let onShow="";                                // the result on show; without one it is the newest
+function roomPage(room,id=""){
+  const same=page==="quick"&&Q.kind===room.kind; onShow=id;
+  if(!same){
+    page="quick"; document.title=room.name+" · Slate Studio";
+    app.innerHTML=`<div class="page quick"><form id="quick"></form><div class="out"><div id="orders" aria-live="polite"></div><div id="result"></div><div id="library"></div></div></div>`; openRoom(room.kind);
+  }
+  paintOrders(); paintLibrary().then(()=>{if(!id) return; innerWidth<=900?$("#result")?.scrollIntoView():$("main").scrollTo(0,0);}); unpack();
 }
-const drop=(name,text,accept,more="")=>`<div class="dropzone">${icon("upload")}<span>${text}</span><input type="file" name="${name}" aria-label="${text}" accept="${accept}"${more}></div>`;
+// ---- the form: each room keeps what was typed while another one is open; files cannot be kept ----
+const picks=o=>Object.fromEntries(Object.keys(CHOICES).filter(k=>o[k]).map(k=>[k,o[k]]));
+const typedIn=()=>({...Object.fromEntries([...new FormData($("#quick"))].filter(([,v])=>typeof v==="string")),...picks(Q)});
+function openRoom(kind,v=LEFT[kind]||{}){for(const k in CHOICES) delete Q[k]; Object.assign(Q,{kind,topic:v.topic||"",...picks(v)}); paintQuick(); fillForm(v);}
+function fillForm(v){
+  const form=$("#quick"), usual=el=>el.type==="checkbox"?el.defaultChecked:el.tagName==="SELECT"?([...el.options].find(o=>o.defaultSelected)||el.options[0])?.value:el.defaultValue;
+  for(const el of form.elements){
+    if(!(el.name in v)||el.type==="file") continue; const x=String(v[el.name]);
+    if(el.type==="checkbox") el.checked=!!v[el.name]; else if(el.tagName!=="SELECT"||[...el.options].some(o=>o.value===x)) el.value=x;
+    if(el.type==="range") el.previousElementSibling.textContent=x+el.dataset.unit;
+  }
+  form.querySelectorAll("details").forEach(d=>{d.open=[...d.querySelectorAll("[name]")].some(el=>el.type!=="file"&&(el.type==="checkbox"?el.checked:el.value)!==usual(el));});
+}
+function refreshForm(){ // the models are known now, and some choices need one
+  const form=$("#quick"), a=document.activeElement, name=form.contains(a)&&a.name, at=a.selectionStart; if([...form.querySelectorAll("[type=file]")].some(f=>f.files.length)) return;
+  const v=typedIn(); paintQuick(); fillForm(v); if(name){const el=form.elements[name]; el?.focus(); if(el?.tagName==="TEXTAREA") el.setSelectionRange(at,at);}
+}
+const drop=(name,text,accept,more="")=>`<div class="dropzone">${icon("upload")}<span>${text}</span><input type="file" name="${name}" aria-label="${text}" accept="${accept}"${more}><button type="button" class="quiet icon" data-act="nofile" title="Remove" aria-label="Remove the file">${icon("x")}</button></div>`;
+function showFile(el){ // what a drop zone holds
+  const box=el.closest(".dropzone"), files=[...el.files]; box.classList.toggle("full",!!files.length);
+  box.querySelector("span").textContent=files.map(f=>f.name).join(", ")||el.getAttribute("aria-label");
+  box.firstElementChild.outerHTML=/^image\//.test(files[0]?.type)?`<img src="${URL.createObjectURL(files[0])}" alt="">`:icon(files.length?"check":"upload");
+}
 const songFields=d=>`<div class="pair">${field("Tempo (BPM)",`<input type="number" name="tempo" data-auto="1" min="40" max="220" placeholder="Automatic">`)}${field("Time",`<select name="beat">${beats("4")}</select>`)}</div>${field("Key: major sounds bright, minor sad",`<select name="key">${keys("")}</select>`)}`
   +field("Lyrics",`<textarea name="lyrics" placeholder="Leave empty for music without singing."></textarea>`)+field("They sing in",`<select name="lyrics_lang">${langs(d.lang)}</select>`);
 const speechFields=d=>`${can("speech")?"":needs("Speech","VoxCPM2")}${field("Voice from your library",`<select name="voice">${voices("")}</select>`)}
@@ -18,10 +44,10 @@ const speechFields=d=>`${can("speech")?"":needs("Speech","VoxCPM2")}${field("Voi
   ${field("Accent, for English",`<select name="v_accent">${opt("","Any","")}${O.voice_design.accent.map(w=>opt(w,plain(w),"")).join("")}</select>`)}
   <div class="pair">${field("Sound of the recording",`<select name="effect">${opt("","Clean","")}${O.voice_effects.map(e=>opt(e,cap(e),"")).join("")}</select>`)}${slide(`name="speed"`,"Pace",1,.5,1.5,.05,"×")}</div>`;
 function paintQuick(){
-  const k=Q.kind, d=O.defaults, [ask,hint]=QUICK[k], seg=v=>`<button type="button" data-act="kind" data-v="${v}" aria-pressed="${k===v}">${cap(v)}</button>`;
+  const k=Q.kind, d=O.defaults, [ask,hint]=QUICK[k], r=roomOf(k);
   const crafts=list=>`<div class="choices4">${list.map(c=>choice(c,Q[c]||(c==="motion"?"static":""))).join("")}</div>`, change=field("How much AI may change it",`<select name="change">${REMIX.slice(1).map(([v,n])=>opt(v,n,.5)).join("")}</select>`);
   const pictures=`<div class="pair">${field("Picture model",`<select name="imgmodel">${models("auto")}</select>`)}${field("Style add-on (LoRA)",`<select name="lora">${loras("")}</select>`)}</div>`;
-  $("#quick").innerHTML=`<h1>Quick create</h1><div class="seg" role="group" aria-label="Kind">${["video","image","music","voice"].map(seg).join("")}</div>`
+  $("#quick").innerHTML=`<h1>${r.name}</h1>`
     +field(ask,`<textarea name="topic" required data-q="topic" placeholder="${hint}">${esc(Q.topic)}</textarea>`)
     +({
       video:()=>crafts(["look","shot","angle","light","lens","motion"])
@@ -38,41 +64,66 @@ function paintQuick(){
       music:()=>genres(Q.topic)+field("Seconds",`<input type="number" name="musicseconds" min="5" max="240" value="30">`)+songFields(d)
         +`<div class="field"><span class="lab">Start from a song (optional)</span>${drop("file","A song: drop it here or click",ACCEPT.music)}</div>`+change,
       voice:()=>speechFields(d),
-    })[k]()+`<button class="primary submit">Create ${k}</button>`;
+    })[k]()+`<div class="send"><label class="pill" title="How many">${icon("copy")}<select name="count" aria-label="How many">${[1,2,3,4].map(n=>opt(n,n+"×",1)).join("")}</select></label><button class="primary">Make ${{image:"the picture",voice:"the voice",music:"the music"}[k]||"the video"}</button></div>`;
 }
 async function quickGo(form){
-  const fd=new FormData(form), size=fd.get("size"); fd.set("kind",Q.kind); if(!fd.get("file")?.size) fd.delete("file");
+  const fd=new FormData(form), size=fd.get("size"), count=+fd.get("count")||1, kind=Q.kind; fd.delete("count"); fd.set("kind",kind); if(!fd.get("file")?.size) fd.delete("file");
   const refs=fd.getAll("refs").filter(f=>f.size); fd.delete("refs"); if(refs.length>4) return toast("Choose up to four pictures."); refs.forEach(f=>fd.append("refs",f));
   if(size){const [w,h]=size.split("x"); fd.set("fmt","Custom"); fd.set("cw",w); fd.set("ch",h);}
-  if(Q.kind==="video"||Q.kind==="image") for(const k in CHOICES) if(Q[k]&&k!=="enter") fd.set(k,Q[k]);
+  if(kind==="video"||kind==="image") for(const k in CHOICES) if(Q[k]&&k!=="enter") fd.set(k,Q[k]);
   fd.set("instruct",instruct(Object.fromEntries(["gender","age","pitch","accent","style","own"].map(k=>[k,fd.get("v_"+k)||""])))); if(!fd.get("tempo")) fd.delete("tempo");
   if(fd.get("lips")&&!(fd.get("file")&&fd.get("voicetext").trim())) return toast("A talking picture needs a picture and something to say.");
   if(fd.get("restyle")&&!fd.get("file")) return toast("Choose the video that should be changed.");
-  const b=form.querySelector(".submit"); b.disabled=true;  // a large file takes a while to arrive
-  try{follow((await api("/generate",fd)).job_id);}catch(e){oops(e);} b.disabled=false;
+  const b=form.querySelector(".send .primary"); b.disabled=true;  // a large file takes a while to arrive
+  try{for(let i=0;i<count;i++){const {job_id:id}=await api("/generate",fd); going.push({id,kind,title:fd.get("topic").slice(0,80)}); watch();}}catch(e){oops(e);} b.disabled=false;
+  if(page!=="quick"||Q.kind!==kind) return;
+  if(onShow) location.hash="#/make/"+roomOf(kind).id;  // the new one is shown when it is ready
+  if(innerWidth<=900) $("#orders").scrollIntoView({block:"center"});
 }
-async function follow(id){ // shows the latest job; earlier ones still finish and land in the list
-  localStorage.setItem("slate.quick",id); clearTimeout(qTimer);
-  let j=null; try{j=await api("/status/"+id);}catch{}
-  if(localStorage.getItem("slate.quick")!==id) return;
-  if(j) qJob={id,...j}; paintJob();
-  if(!j||j.status==="running") qTimer=setTimeout(()=>follow(id),1500);
-  else{localStorage.removeItem("slate.quick"); if(page==="quick") paintLibrary(); if(j.status==="done") toast("Ready."); if(j.status!=="error") qJob=null; paintJob();}
+
+// ---- orders that are not finished: {id,kind,title,step,error}; they outlive a reload ----
+let going=[], qTimer=0, latest=null; try{const l=JSON.parse(localStorage.getItem("slate.quick")); if(Array.isArray(l)) going=l;}catch{}
+async function watch(){
+  localStorage.setItem("slate.quick",JSON.stringify(going)); paintOrders();
+  for(const g of going.filter(g=>!g.error)){
+    let j; try{j=await api("/status/"+g.id);}catch{continue;}
+    if(j.status==="running") g.step=j.step; else if(j.status==="error") g.error=j.error||"The engine stopped.";
+    else if(going.includes(g)){going=going.filter(x=>x!==g); if(j.status==="done") arrived(g);}
+  }
+  localStorage.setItem("slate.quick",JSON.stringify(going)); paintOrders();
+  clearTimeout(qTimer); if(going.some(g=>!g.error)) qTimer=setTimeout(watch,1500);
 }
-function paintJob(){
-  put($("#qjob"),!qJob?"":qJob.status==="error"?`<div class="fail" role="alert">${esc(qJob.error)}</div>`
-    :`<div class="now"><span class="live">Working</span><span>${esc(qJob.step)}</span><span class="grow"></span><button class="stop" data-act="qstop">Stop</button></div>`);
+function arrived(g){
+  const r=roomOf(g.kind); latest=g; if(page==="quick") paintLibrary(); else if(page==="home"||page==="work") paintWork();
+  if(page==="quick"&&Q.kind===g.kind&&!onShow) toast("Ready."); else toast(`${r.name} is ready.`,"showlatest","Show");
 }
-let library=[];
-const IDEAS=[["video","motion","A red fox crossing a frozen lake at dawn, low sun, breath in the cold air"],["image","picture","A ceramic coffee cup on wet stone, morning light, product photo"],["music","music","Slow lo-fi beat, rain on a window"],["voice","voice","Welcome back. Tonight we walk along the old harbour."]];
-async function paintLibrary(){
-  try{library=(await api("/gallery")).items;}catch{return;}
-  put($("#library"),library.length?`<div class="shelf"><h2>What you made</h2><span class="dust small">${library.length}</span></div><div class="grid">`+library.map((x,i)=>`<article class="tile"><button class="open" data-act="open" data-n="${i}"><div class="pic">${x.type==="video"?`<video src="${url(x.file)}#t=0.5" preload="metadata" muted loop playsinline></video>`:x.type==="image"?`<img src="${url(x.file)}" alt="" loading="lazy">`:icon("sound")}</div>
-    <h3>${esc(x.title||"Untitled "+x.type)}</h3></button><button class="icon" data-act="remove" data-id="${x.id}" data-title="${esc((x.title||"this "+x.type).slice(0,60))}" title="Delete" aria-label="Delete">${icon("trash")}</button></article>`).join("")+`</div>`
-    :`<div class="empty">${icon("spark")}<h2>One clip, one picture, one song</h2><p>For when you do not need a whole film. What you make is kept here.</p><div class="examples">${IDEAS.map(([k,pic,e])=>`<button type="button" data-act="idea" data-v="${k}" data-t="${esc(e)}">${icon(pic)}<span>${esc(e)}</span></button>`).join("")}</div></div>`);
+const paintOrders=()=>put($("#orders"),going.map(g=>g.error?`<div class="fail" role="alert"><span><b>${esc(g.title)}</b> ${esc(g.error)}</span><button type="button" class="quiet icon" data-act="qdrop" data-id="${g.id}" aria-label="Close">${icon("x")}</button></div>`
+  :`<div class="now"><span class="live">${roomOf(g.kind).name}</span><span class="what">${esc(g.title)}</span><span class="dust small">${esc(g.step||"Waiting for its turn")}</span><button type="button" class="stop" data-act="qstop" data-id="${g.id}" data-k="q${g.id}">Stop</button></div>`).join(""));
+
+// ---- the result, large, and the earlier ones ----
+let library=[];                               // everything made outside a film, of every kind
+const IDEAS={video:["A red fox crossing a frozen lake at dawn, low sun, breath in the cold air","Steam rising from a street kitchen at night, neon in the puddles","A paper boat drifts down a flooded alley, seen from very low"],
+  image:["A ceramic coffee cup on wet stone, morning light, product photo","A cinema poster for a story about a lighthouse, without text","A fisherman's hands mending a blue net, close"],
+  music:["Slow lo-fi beat, rain on a window","Epic orchestra, slow build, one deep drum","Upbeat funk with a clean guitar, thirty seconds for an ad"],
+  voice:["Welcome back. Tonight we walk along the old harbour.","Fresh bread, every morning from five. Come in while it is warm.","Nobody had opened that door for forty years. Until today."]};
+async function paintLibrary(){try{library=(await api("/gallery")).items;}catch{return;} if(page==="quick") paintResult();}
+function paintResult(){
+  const r=roomOf(Q.kind), list=library.filter(x=>x.kind===Q.kind).map(clipWork), x=list.find(x=>x.id===onShow)||list[0], u=x&&url(x.file);
+  put($("#result"),!x?`<div class="empty">${icon(r.pic)}<h2>${r.line}</h2><p>Describe it on the left, or begin with one of these.</p><div class="examples">${IDEAS[Q.kind].map(e=>`<button type="button" data-act="idea">${icon("spark")}<span>${esc(e)}</span></button>`).join("")}</div></div>`
+    :`<figure class="made">${x.type==="video"?`<video src="${u}" controls loop playsinline></video>`:x.type==="image"?`<img src="${u}" alt="${esc(x.title)}">`:`<div class="sounding">${x.media}</div><audio src="${u}" controls></audio>`}
+      <figcaption><h2>${esc(x.title)}</h2><div class="btnrow"><a class="btn primary" href="${u}" download="${esc(saveAs(x))}">${icon("download")}Download</a><button type="button" data-act="reuse" data-id="${x.id}" title="Put its words and settings back into the form">${icon("copy")}Reuse settings</button>
+      ${usesOf([x.kind]).map((u,i)=>`<button type="button" class="quiet" data-act="use" data-id="${x.id}" data-n="${i}">${icon(u.pic)}${u.name}</button>`).join("")}
+      <button type="button" class="quiet" data-act="remove" data-id="${x.id}" data-title="${esc(x.title.slice(0,60))}">${icon("trash")}Delete</button></div></figcaption></figure>`);
+  put($("#library"),list.length>1?`<div class="shelf"><h2>Made here</h2><span class="dust small">${list.length}</span></div><div class="grid">${list.map(y=>workTile(y,"",y.id===x.id)).join("")}</div>`:"");
 }
+// the drawn sound shows where it is, and a click on it goes there; the player below it does the same for the keyboard
+document.addEventListener("timeupdate",e=>{const w=e.target.previousElementSibling; if(w?.matches(".sounding")) w.style.setProperty("--at",e.target.currentTime/(e.target.duration||1));},true);
+document.addEventListener("click",e=>{const w=e.target.closest(".sounding"), a=w?.nextElementSibling; if(!a?.duration) return; const box=w.getBoundingClientRect(); a.currentTime=a.duration*(e.clientX-box.x)/box.width; a.play();});
 const quickActs={
-  idea:b=>{Q.kind=b.dataset.v; Q.topic=b.dataset.t; paintQuick(); $("#quick textarea").focus();}, kind:b=>{Q.kind=b.dataset.v; paintQuick();}, qstop:()=>api("/cancel/"+qJob.id,{}).catch(oops),
-  open:b=>{const x=library[b.dataset.n], u=url(x.file), d=$("#dialog"); d.className="media"; d.onclose=()=>d.innerHTML="";
-    d.innerHTML=(x.type==="video"?`<video src="${u}" controls autoplay loop></video>`:x.type==="image"?`<img src="${u}" alt="">`:`<audio src="${u}" controls autoplay></audio>`)+`<p>${esc(x.title)}</p><form method="dialog" class="end"><a class="btn primary" href="${u}" download>Download</a><button>Close</button></form>`; d.showModal();},
+  idea:b=>{Q.topic=$("#quick [name=topic]").value=b.textContent.trim(); $("#quick [name=topic]").focus();},
+  nofile:b=>{const el=b.previousElementSibling; el.value=""; showFile(el); el.focus();},
+  qstop:b=>api("/cancel/"+b.dataset.id,{}).catch(oops), qdrop:b=>{going=going.filter(g=>g.id!==b.dataset.id); watch();},
+  showlatest:()=>go(`#/make/${roomOf(latest.kind).id}/${latest.id}`),
+  reuse:b=>{const x=library.find(x=>x.id===b.dataset.id), a=x.asked||{topic:x.title}; openRoom(x.kind,{...a,v_own:a.instruct||"",...(a.cw&&{size:`${a.cw}x${a.ch}`})});
+    $("#quick").scrollIntoView({block:"start"}); $("#quick [name=topic]").focus({preventScroll:true}); toast(a.files?"The form is filled in. Choose your own files again.":"The form is filled in. Change what you like.");},
 };

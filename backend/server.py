@@ -124,7 +124,7 @@ def run_job(j, jid, p):
         if short and not (p["detail"] and short==P.LARGE): j["step"]=f"Upscaling to {p['upscale']}"; P.upscale_video(mixed,dst,short)
         else: shutil.copy(mixed,dst)
         for f in tmp: f.unlink(missing_ok=True)
-    (OUTDIR/f"{jid}.json").write_text(json.dumps({"title":p["topic"][:200],"kind":p["kind"]}),encoding="utf-8")
+    (OUTDIR/f"{jid}.json").write_text(json.dumps({"title":p["topic"][:200],"kind":p["kind"],"asked":p["asked"]}),encoding="utf-8")
     return dst.name
 
 def speech(voice, instruct, speed, effect, seed, how):
@@ -144,6 +144,7 @@ def generate(kind:str=Form("video"),topic:str=Form(...),motion:str=Form("static"
     tempo:int=Form(0),key:str=Form(""),beat:str=Form("4"),lyrics:str=Form(""),lyrics_lang:str=Form("en"),instruct:str=Form(""),how:str=Form(""),speed:float=Form(1.0),effect:str=Form(""),seed:int=Form(0)):
     """file: the user's own picture (image, video), video (video) or song (music) to start from; change: how far a redraw or remix may go.
     refs: pictures to draw a new one from, or for restyle to put in the video, called image 1, image 2, ... in the topic. restyle: change the video as the topic says. kind voice: the topic is spoken."""
+    asked={k:v for k,v in locals().items() if isinstance(v,(str,int,float)) and v}|{"files":bool(file and file.filename or any(f.filename for f in refs))}  # kept with the result, so that the page can ask again with a change
     if fps not in FPS or motion not in MOTION_EN or beat not in ("2","3","4","6") or key not in ("",*KEYS): raise HTTPException(400,"unknown choice")
     said=speech(voice,instruct,speed,effect,seed,how); refs=[f for f in refs if f.filename][:4]
     restyle=restyle and kind=="video"
@@ -161,7 +162,7 @@ def generate(kind:str=Form("video"),topic:str=Form(...),motion:str=Form("static"
             src.unlink(); raise HTTPException(400,f"This file is not {'music' if kind=='music' else 'a picture' if kind=='image' else 'a picture or video'} Slate Studio can read.")
         if restyle and got!="video": src.unlink(); raise HTTPException(400,"Choose a video to change, not a picture.")
     elif restyle: raise HTTPException(400,"Choose the video that should be changed.")
-    p=dict(kind=kind,topic=topic,restyle=restyle and topic.rstrip(" .")+(f". Give the whole video this look: {LOOKS[look]}" if look in LOOKS else ""),motion=motion,seconds=max(1,min(60,seconds)),imgmodel=imgmodel,lora=lora,sfx=sfx,music=music,musicstyle=musicstyle,
+    p=dict(asked=asked,kind=kind,topic=topic,restyle=restyle and topic.rstrip(" .")+(f". Give the whole video this look: {LOOKS[look]}" if look in LOOKS else ""),motion=motion,seconds=max(1,min(60,seconds)),imgmodel=imgmodel,lora=lora,sfx=sfx,music=music,musicstyle=musicstyle,
         voicetext=voicetext,musicseconds=max(5,min(240,musicseconds)),w=w,h=h,upscale=upscale,detail=detail and upscale in film.LARGE and min(w,h)<P.LARGE,src=src,change=max(0.05,min(1,change)),
         fps=fps,lips=lips,scene=", ".join(x for x in (LOOKS.get(look),SHOTS.get(shot),ANGLES.get(angle),topic.rstrip(" ,"),LIGHTS.get(light),LENSES.get(lens)) if x),refs=[receive(f,jid) for f in refs] if kind=="image" or restyle else [],
         song={k:v for k,v in (("tempo",tempo and max(40,min(220,tempo))),("key",key),("beat",beat if beat!="4" else ""),("lyrics",lyrics.strip()[:4000]),("language",lyrics_lang if lyrics.strip() else "")) if v},
@@ -187,16 +188,29 @@ def inside(folder, name):
 def out(name:str):
     f=inside(OUTDIR,name); return FileResponse(f) if f else JSONResponse({"error":"not found"},status_code=404)
 
+@app.get("/wave/{name}")
+def wave(name:str):
+    """A sound as a picture: how loud it is from beginning to end."""
+    f=inside(OUTDIR,name)
+    if not f or KINDS.get(f.suffix[1:])!="audio": raise HTTPException(404,"There is no such sound.")
+    lines="".join(f"M{i+.5} {50-48*max(p,.03):.1f}V{50+48*max(p,.03):.1f}" for i,p in enumerate(P.peaks(f)))
+    return Response(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 100" preserveAspectRatio="none"><path d="{lines}" fill="none" stroke="#ffcb3d" stroke-width="3" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>',
+                    media_type="image/svg+xml",headers={"Cache-Control":"max-age=31536000, immutable"})  # a result never changes under its name
+
+def about(f):
+    """What was asked for, from the note beside a result: title, kind and, for newer ones, the fields of the form."""
+    try: d=json.loads(f.with_suffix(".json").read_text(encoding="utf-8"))
+    except (OSError,ValueError): d={}  # made before notes were kept
+    return {"title":d.get("title",""),"kind":d.get("kind") or {"audio":"voice" if f.suffix==".wav" else "music"}.get(t:=KINDS[f.suffix[1:].lower()],t),"asked":d.get("asked")}
+
 @app.get("/gallery")
 def gallery():
-    """Quick-create outputs (id.ext), newest first. Films have their own list."""
+    """Everything made outside a film (id.ext), newest first. Films have their own list."""
     items=[]
     for f in sorted(OUTDIR.glob("*.*"), key=lambda p:p.stat().st_mtime, reverse=True):
         t=KINDS.get(f.suffix.lower()[1:])
         if t and re.fullmatch("[0-9a-f]{12}",f.stem) and not film.manifest(f.stem).exists():
-            try: title=json.loads(f.with_suffix(".json").read_text(encoding="utf-8"))["title"]
-            except (OSError,ValueError,KeyError): title=""  # made before titles were saved
-            items.append({"id":f.stem,"file":f.name,"type":t,"title":title})
+            items.append({"id":f.stem,"file":f.name,"type":t,"at":f.stat().st_mtime,**about(f)})
     return {"items":items}
 
 @app.delete("/item/{id}")

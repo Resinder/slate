@@ -1,6 +1,6 @@
 "use strict";
-// Slate Studio UI. Pages: #/ (films), #/film/<id> (workspace; its settings are in panels.js, its choosers in craft.js, the writer in writer.js), #/quick (quick.js),
-// #/library (library.js), #/models (models.js), #/setup (setup.js). The server holds the film; this file shows it, saves edits as you type and never keeps anything that a reload would lose.
+// Slate Studio UI. Pages: #/ (the way in) and #/work (home.js), #/make/<room>/<result> (film and ad here, the others in quick.js),
+// #/film/<id> (workspace; its settings are in panels.js, its choosers in craft.js, the writer in writer.js), #/library (library.js), #/models (models.js), #/setup (setup.js). The server holds the film; this file shows it, saves edits as you type and never keeps anything that a reload would lose.
 const $=s=>document.querySelector(s), app=$("#app");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const url=f=>/^(\/|blob:)/.test(f)?f:"/outputs/"+encodeURIComponent(f);  // library files and new recordings bring their own address
@@ -56,7 +56,7 @@ async function health(){
   if(h&&!met){met=true; if(h.needs.length&&!location.hash) location.hash="#/setup";}  // the first thing a new user needs
   H=h; if(h) again=h.restarting;
   const lamp=(e,name)=>`<span>${light(e)}${name}</span>`, now=h&&!h.restarting?`${h.engine.state} ${h.voice.state==="missing"}`:"";
-  put($("#lights"),lamp(h?.engine,"Picture")+lamp(h?.voice,"Voice")+lamp(h?.writer,"Writer")); if(enginesOpen()) paintEngines();
+  document.querySelectorAll(".lights").forEach(l=>put(l,lamp(h?.engine,"Picture")+lamp(h?.voice,"Voice")+lamp(h?.writer,"Writer"))); if(enginesOpen()) paintEngines();
   const msg=banner();
   if(h&&(now!==seen||!O)) reconnect();
   seen=now;
@@ -80,7 +80,7 @@ async function reconnect(){
     if(page==="setup") loadSetup(true);
     M=await api("/models");  // slow while the engines start, so nothing waits for it
   }catch{return;}
-  if(page==="film"&&!$("#fields").contains(document.activeElement)) paintFields(); if(page==="quick"&&!Q.topic) paintQuick();  // some choices need a model
+  if(page==="film"&&!$("#fields").contains(document.activeElement)) paintFields(); if(page==="quick") refreshForm();  // some choices need a model
   for(const [name,list] of [["voice",voices],["imgmodel",models],["lora",loras]])
     app.querySelectorAll(`[name=${name}],[data-s=${name}],[data-d=${name}]`).forEach(e=>{if(e!==document.activeElement) e.innerHTML=list(e.value);});
 }
@@ -108,14 +108,14 @@ const DRAFT={mode:"film",synopsis:"",cta:"",scenes:4,preset:"",style:"",settings
 const EXAMPLES={film:["A small robot in an abandoned city finds a flower and protects it through the winter.","A lighthouse keeper discovers that the light is keeping something asleep.","Two rival street musicians have to share one umbrella."],
   ad:["EcoBrew, a reusable cup that keeps coffee hot for six hours. For commuters.","A neighbourhood bakery that opens at 5 a.m. Warm, honest, a little funny.","Trail shoes made from recycled fishing nets."]};
 let writing=false;
-async function filmsPage(){
-  page="films"; document.title="Slate Studio";
-  app.innerHTML=`<div class="page"><div class="glow"></div><form class="hero" id="brief"></form><div id="shelf"></div></div>`; paintBrief(); paintShelf();
+function filmsPage(mode){
+  page="films"; document.title=(mode==="ad"?"Ad":"Film")+" · Slate Studio"; if(DRAFT.mode!==mode) Object.assign(DRAFT,{mode,scenes:mode==="ad"?3:4});
+  app.innerHTML=`<div class="page"><div class="glow"></div><form class="hero" id="brief"></form><div id="shelf"></div></div>`; paintBrief(); paintShelf(); unpack();
 }
 const pill=(name,pic,ctl)=>`<label class="pill" title="${name}">${icon(pic)}${ctl.replace(/^<(\w+)/,`<$1 aria-label="${name}"`)}</label>`;
 function paintBrief(){
   const s={...O.defaults,...DRAFT.settings}, ad=DRAFT.mode==="ad", box=$("#brief"), off=writing?" disabled":""; if(!box) return;
-  box.innerHTML=`<div class="kind"><div class="seg" role="group" aria-label="Kind"><button type="button" data-act="mode" data-v="film" aria-pressed="${!ad}">Film</button><button type="button" data-act="mode" data-v="ad" aria-pressed="${ad}">Ad</button></div><button type="button" class="quiet" data-act="presets">${icon("copy")}<span>${DRAFT.preset?"Preset: "+esc(presets.find(p=>p.id===DRAFT.preset)?.name):"Use a preset"}</span></button><button type="button" class="quiet" data-act="addpics"${writing||pics.length>=O.max_pictures?" disabled":""}>${icon("picture")}<span>${pics.length?"Add more files":"Start from pictures or videos"}</span></button></div>
+  box.innerHTML=`<div class="kind"><button type="button" class="quiet" data-act="presets">${icon("copy")}<span>${DRAFT.preset?"Preset: "+esc(presets.find(p=>p.id===DRAFT.preset)?.name):"Use a preset"}</span></button><button type="button" class="quiet" data-act="addpics"${writing||pics.length>=O.max_pictures?" disabled":""}>${icon("picture")}<span>${pics.length?"Add more files":"Start from pictures or videos"}</span></button></div>
     <h1>${ad?"What are you advertising?":"What is your film about?"}</h1>
     <div class="composer"><textarea id="synopsis" aria-label="${ad?"Product or brief":"Synopsis"}" data-d="synopsis" placeholder="${pics.length?"What should they tell together? You can leave this empty: Slate Studio looks at them and writes one scene for each. A video stays as it is.":ad?"The product, who it is for, and the feeling it should leave.":"A few sentences are enough. Slate Studio writes the scenes, and you change what you like before anything is rendered."}">${esc(DRAFT.synopsis)}</textarea>${picRow()}
       ${ad?`<input type="text" aria-label="Call to action" data-d="cta" placeholder="Call to action, for example: Order yours today" value="${esc(DRAFT.cta)}">`:""}
@@ -134,13 +134,10 @@ async function newFilm(blank){
 const STATUS={draft:"Storyboard",partial:"Partly rendered",changed:"Needs an update",done:"Finished"};
 async function paintShelf(){
   let items; try{items=(await api("/films")).items;}catch{return;}
-  if(page!=="films") return;
-  glow($(".glow"),items.find(f=>f.thumb)?.thumb);
-  put($("#shelf"),items.length?`<div class="shelf"><h2>Your films</h2><span class="dust small">${items.length}</span></div><div class="grid">`+items.map(f=>`
-    <article class="tile"><a href="#/film/${f.fid}"><div class="pic">${f.file?`<video src="${url(f.file)}" poster="${f.thumb?url(f.thumb):""}" preload="none" muted loop playsinline></video>`:f.thumb?`<img src="${url(f.thumb)}" alt="" loading="lazy">`:icon("scenes")}<span class="badge">${clock(f.seconds)}</span></div>
-      <h3>${esc(f.title)}</h3><p class="dust small">${f.status==="running"?`<span class="live">Rendering</span>`:STATUS[f.status]}, ${f.scenes} scene${f.scenes===1?"":"s"}</p></a>
-      <button class="icon" data-act="remove" data-id="${f.fid}" data-title="${esc(f.title)}" title="Delete" aria-label="Delete ${esc(f.title)}">${icon("trash")}</button></article>`).join("")+`</div>`:"");
-  clearTimeout(pollTimer); if(items.some(f=>f.status==="running")) pollTimer=setTimeout(paintShelf,4000);
+  if(page!=="films") return; items=items.map(filmWork).filter(x=>x.room===DRAFT.mode);
+  glow($(".glow"),items.find(x=>x.thumb)?.thumb);
+  put($("#shelf"),items.length?`<div class="shelf"><h2>Your ${DRAFT.mode}s</h2><span class="dust small">${items.length}</span></div><div class="grid">`+items.map(x=>workTile(x)).join("")+`</div>`:"");
+  clearTimeout(pollTimer); if(items.some(x=>x.running)) pollTimer=setTimeout(paintShelf,4000);
 }
 
 // ================= film workspace =================
@@ -154,10 +151,10 @@ let old=false;                       // look at the take although a picture for 
 const next=s=>s.state==="stale"&&s.image&&s.image!==current(s).image?s.image:null;
 async function filmPage(id){
   page="film"; clearTimeout(pollTimer); app.innerHTML=`<p class="page dust">Opening…</p>`;
-  try{F=await api("/film/"+id);}catch(e){page="lost"; app.innerHTML=`<div class="page"><p>${esc(e.message)}</p><p style="margin-top:14px"><a class="btn" href="#/">Back to films</a></p></div>`;return;}
+  try{F=await api("/film/"+id);}catch(e){page="lost"; app.innerHTML=`<div class="page"><p>${esc(e.message)}</p><p style="margin-top:14px"><a class="btn" href="#/work">Back to your work</a></p></div>`;return;}
   if(location.hash!=="#/film/"+id) return;
   sel=null; board=busy(); panel="look"; side="picture"; member=null; past=[]; rewritten.clear(); pending=false; document.body.classList.add("infilm");
-  $("#slot").innerHTML=`<a class="btn quiet icon" href="#/" title="Back to films" aria-label="Back to films">${icon("left")}</a><input type="text" id="title" aria-label="Title" data-g="title" value="${esc(F.title)}" maxlength="120"><span id="state" class="dust small"></span><div id="acts"></div>`;
+  $("#slot").innerHTML=`<a class="btn quiet icon" href="#/make/${F.mode==="ad"?"ad":"film"}" title="Back" aria-label="Back">${icon("left")}</a><input type="text" id="title" aria-label="Title" data-g="title" value="${esc(F.title)}" maxlength="120"><span id="state" class="dust small"></span><div id="acts"></div>`;
   app.innerHTML=`<div class="film"><div id="prog" aria-live="polite"></div><section id="view" aria-label="Viewer"><div id="vtabs"></div><div class="screen" id="screen"></div><div id="trim"></div><div id="cap"></div></section><div id="strip" role="group" aria-label="Timeline"></div>
     <aside id="side" aria-label="Settings"><div id="info"></div><fieldset id="fields"></fieldset></aside></div>`;
   paint(); paintFields(); poll();
@@ -333,8 +330,8 @@ function paintEngines(){
 
 // ================= events =================
 const together=(...parts)=>parts.reduce((all,p)=>{for(const k in p){if(k in all) throw new Error(`Two buttons are called ${k}`); all[k]=p[k];} return all;},{});
-const acts=together(craftActs,panelActs,quickActs,libraryActs,trimActs,writerActs,presetActs,pictureActs,exportActs,stageActs,{
-  mode:b=>{DRAFT.mode=b.dataset.v; DRAFT.scenes=DRAFT.mode==="ad"?3:4; paintBrief();}, example:b=>{DRAFT.synopsis=b.textContent.trim(); paintBrief(); $("#synopsis").focus();}, blank:()=>newFilm(true),
+const acts=together(craftActs,panelActs,homeActs,quickActs,libraryActs,trimActs,writerActs,presetActs,pictureActs,exportActs,stageActs,{
+  example:b=>{DRAFT.synopsis=b.textContent.trim(); paintBrief(); $("#synopsis").focus();}, blank:()=>newFilm(true),
   pick:b=>pick(b.dataset.id), film:()=>render("film"), stills:()=>render("stills"),
   rest:()=>render("rest",sel), repair:()=>{const s=F.scenes.find(s=>s.broken); if(s){pick(s.id); render("rest",s.id);}},
   retake:()=>render("take",sel), animate:()=>render("animate",sel), image:()=>render("image",sel), upload:b=>choose(b.dataset.use,b.dataset.id),
@@ -350,7 +347,7 @@ const acts=together(craftActs,panelActs,quickActs,libraryActs,trimActs,writerAct
   fmt:b=>{const v=b.dataset.v; if(page==="films"){DRAFT.settings.fmt=v; paintBrief();} else{F.settings.fmt=v; dirty(); paintFields();} $(`.shapes [data-k="${v}"]`).focus();},
   words:b=>{side="sound"; pick(b.dataset.id);}, hears:b=>{side="sound"; pick(b.dataset.id); $("#fields [data-f=sound]")?.focus();},
   remove:async b=>{const {id,title}=b.dataset; if(!await ask("Delete for good?",`“${title}” and all its files will be deleted from your disk.`,"Delete")) return;
-    try{const r=await api("/item/"+id,undefined,"DELETE"); if(!r.ok) toast("Some files are open in another program and could not be deleted.");}catch(e){oops(e);} page==="films"?paintShelf():paintLibrary();},
+    try{const r=await api("/item/"+id,undefined,"DELETE"); if(!r.ok) toast("Some files are open in another program and could not be deleted.");}catch(e){oops(e);} page==="films"?paintShelf():page==="quick"?paintLibrary():paintWork();},
   settings,
   shut:()=>$("#dialog").close(),
   engines:async b=>{b.disabled=true; try{H=await api("/engines/"+b.dataset.v,{});}catch(e){oops(e);} health();},
@@ -383,7 +380,7 @@ document.addEventListener("input",e=>{
   else if(d.s){if(el.type==="number"&&(!el.value&&!d.auto||!el.checkValidity())) return; F.settings[d.s]=v; dirty(); if(el.type==="checkbox"||d.s==="lora"||d.s==="upscale"){paintFields(); $(`[data-s="${d.s}"]`).focus();}}
 });
 document.addEventListener("change",e=>{ // a number outside its limits goes to the nearest limit
-  const el=e.target; if(el.closest(".dropzone")&&el.files[0]) el.previousElementSibling.textContent=[...el.files].map(f=>f.name).join(", ");
+  const el=e.target; if(el.closest(".dropzone")) return showFile(el);
   if(el.type!=="number"||el.checkValidity()&&(el.value||el.dataset.auto)) return;
   el.value=el.value?Math.max(+el.min,Math.min(+el.max,Math.round(+el.value))):el.defaultValue; if(!el.checkValidity()) el.value=el.defaultValue;
   el.dispatchEvent(new Event("input",{bubbles:true}));
@@ -441,7 +438,7 @@ document.addEventListener("dragover",e=>{
 document.addEventListener("drop",e=>{
   document.querySelectorAll(".over,.drop").forEach(x=>x.classList.remove("over","drop"));
   if(e.target.matches?.("input[type=file]")) return;
-  if(e.dataTransfer.files.length){e.preventDefault(); const files=[...e.dataTransfer.files]; if(e.target.closest?.("#screen")) dropped(files); else if(page==="films"&&!writing) addPics(files.filter(f=>!isSound(f))); return;}
+  if(e.dataTransfer.files.length){e.preventDefault(); const files=[...e.dataTransfer.files]; if(e.target.closest?.("#screen")) dropped(files); else if(page==="films"){if(!writing) addPics(files.filter(f=>!isSound(f)));} else if(["home","work","quick"].includes(page)) offer(files); return;}
   const shot=e.target.closest?.("#strip .shot[data-id]:not(.whole)"); if(!dragged||!shot||shot.dataset.id===dragged) return; e.preventDefault();
   change(()=>{const at=id=>F.scenes.findIndex(s=>s.id===id), to=at(shot.dataset.id), [s]=F.scenes.splice(at(dragged),1); F.scenes.splice(to,0,s);});  // it takes the place of the scene it is dropped on
 });
@@ -450,12 +447,13 @@ window.addEventListener("beforeunload",e=>{if(pending||saving){settle().catch(()
 
 async function route(){
   if(page==="film"&&(pending||saving)) try{await settle();}catch(e){oops(e); if(pending){location.hash="#/film/"+F.fid; return;}}  // stay: leaving would lose the edit
-  clearTimeout(pollTimer); document.body.classList.remove("infilm"); $("#slot").innerHTML="";
+  if(page==="quick") LEFT[Q.kind]=typedIn();
+  clearTimeout(pollTimer); document.body.classList.remove("infilm"); $("#slot").innerHTML=""; paintMenu();
   if(!O){page=""; app.innerHTML=`<p class="page dust">Starting…</p>`; return;}  // health() calls again when Slate answers
-  const h=location.hash, m=h.match(/^#\/film\/([0-9a-f]{12})$/);
-  document.querySelectorAll("nav a").forEach(a=>a.dataset.nav===({"#/quick":"quick","#/library":"library","#/models":"models","#/setup":"setup"}[h]||"films")?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"));
-  if(m) await filmPage(m[1]); else if(h==="#/quick") quickPage(); else if(h==="#/library") libraryPage(); else if(h==="#/models") modelsPage(); else if(h==="#/setup") setupPage(); else filmsPage();
+  const h=location.hash, m=h.match(/^#\/film\/([0-9a-f]{12})$/), [,make,id]=h.match(/^#\/make\/(\w+)(?:\/([0-9a-f]{12}))?$/)||[], room=ROOMS.find(r=>r.id===make);
+  if(h==="#/quick") return location.replace("#/make/video");  // its old address
+  if(m) await filmPage(m[1]); else if(room) room.mode?filmsPage(room.mode):roomPage(room,id); else if(h==="#/work") workPage(); else if(h==="#/library") libraryPage(); else if(h==="#/models") modelsPage(); else if(h==="#/setup") setupPage(); else homePage();
   banner();
 }
 window.addEventListener("hashchange",()=>{$("#dialog").close(); route();});  // Back leaves the page, so its dialog goes too
-window.addEventListener("load",()=>{route(); reconnect(); health();});  // models.js is there by then
+window.addEventListener("load",()=>{route(); reconnect(); health(); watch();});  // models.js is there by then
