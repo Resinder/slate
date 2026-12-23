@@ -45,7 +45,9 @@ memory.
 - **Direction**: shot, angle, lens, light, positions, camera move, the picture a scene ends on, and how it begins. An
   empty value leaves the choice to the model.
 - **Speech**: a scene is spoken by the narrator or by someone from the cast. With `lips` the mouth follows the
-  recording (LTX-2).
+  recording (LTX-2). Its prompt names only the people: words for things that are not in the picture make LTX-2 cut away.
+  It also closes the mouth when it moves the camera, so it always films standing still, and `pipeline.glide` makes the
+  move (`TALK_MOVES`) on the finished picture.
 - **Takes**: every render of a scene is kept, and `take` says which one is in the film. Changing the picture, camera,
   length or look of a rendered scene marks it *stale*.
 - **Status** is derived, never stored. `signature` lists what the finished file depends on; if it differs from the one

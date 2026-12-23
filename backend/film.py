@@ -223,6 +223,15 @@ def prompt(ctx, s, still=False):
     end=s["ending"].rstrip(" .,")
     return ("" if still else MOTION_EN[s["motion"]]+" ")+", ".join(x for x in [ctx["style"].rstrip(" .,"), SHOTS.get(s["shot"]), ANGLES.get(s["angle"]), describe(ctx,s), LIGHTS.get(s["light"]), LENSES.get(s["lens"])]
                      +([] if still else [end and f"in the end: {end}"]) if x)
+def people(ctx, s): return [c for c in members(ctx,s) if c["kind"]=="person"]
+def glides(s):
+    """Can the camera make this move while somebody speaks? One that begins closer would jump when the scene goes on from the last picture."""
+    return s["motion"] in TALK_MOVES and not (s["continues"] and TALK_MOVES[s["motion"]][0][0]>1)
+def spoken(ctx, s):
+    """The words for a clip in which somebody speaks: only the people. Somebody alone goes without a name: a "Lighthouse Keeper" made the camera look for a lighthouse."""
+    who=speaker(ctx,s); all_=people(ctx,s); look=who["look"].rstrip(" ."); names=[c["name"]+(f": {c['look'].rstrip(' .')}" if c["look"] else "") for c in all_]
+    return (f"{len(all_)} people stay together in the picture. {'. '.join(names)}. {who['name']} speaks" if len(all_)>1 else f"{look}. This person speaks" if look else "The person speaks")+(
+        ", the lips clearly forming "+("the words: "+json.dumps(s["narration"],ensure_ascii=False) if s["narration"] else "every word"))+(f". In the end: {s['ending'].rstrip(' .,')}" if s["ending"].strip(" .,") else "")
 def music_prompt(ctx):
     return ctx["settings"]["musicstyle"] or ", ".join(dict.fromkeys(s["music_mood"] for s in ctx["scenes"] if s["music_mood"])) or ctx["synopsis"] or "cinematic"
 def music_key(ctx):
@@ -284,7 +293,7 @@ def view(ctx, job=None):
     for i,s in enumerate(ctx["scenes"]):
         t=take(ctx,s); n=s.get("narr")
         scenes.append({**{k:v for k,v in s.items() if k not in ("narr","sfx","endkey","likeness")}, "recording":(recording(s) or {}).get("own"),
-            "line":n and {"wav":n["wav"],"sec":n["sec"],"fresh":bool(recording(s)) or n["key"]==narr_key(ctx,s)}, "talks":bool(mouth(ctx,s)) and not own_take(s), "strangers":strangers(ctx,s),
+            "line":n and {"wav":n["wav"],"sec":n["sec"],"fresh":bool(recording(s)) or n["key"]==narr_key(ctx,s)}, "talks":bool(mouth(ctx,s)) and not own_take(s), "still":not glides(s) and s["motion"] not in ("static","handheld"), "strangers":strangers(ctx,s),
             "state":"new" if not t else "stale" if s["stale"] or outdated(ctx,s) else "ok",
             "broken":bool(s["continues"] and t and not t.get("source") and i and t["follows"]!=prev_clip(ctx,i))})
     states=[s["state"] for s in scenes]; f=ctx.get("file"); f=f if f and (OUTDIR/f).is_file() else None
@@ -487,8 +496,9 @@ def new_take(j, ctx, i, chain=True):
     else: stills(j,ctx,[s],vet=True); image=s["image"]; start=P.to_input(OUTDIR/image, name)
     step=lambda part: j.__setitem__("step","Animating"+(f", {part}" if part else ""))
     if said:
-        step("the lips follow the voice"); line=f'{prompt(ctx,s)}. {speaker(ctx,s)["name"]} speaks, the lips clearly forming {"the words: "+json.dumps(s["narration"],ensure_ascii=False) if s["narration"] else "every word"}'
+        step("the lips follow the voice"); line=spoken(ctx,s)
         clip=_retry(lambda: P.talk(start, wav, line, s["seconds"], w, h, OUTDIR/f"{name}.mp4", fps))
+        if glides(s): P.glide(clip,s["motion"])
     else:
         end=end_picture(j,ctx,s,COMFY_IN/start); end=end and P.to_input(end,name); t0=time.time()
         clip=_retry(lambda: P.render_one_scene(prompt(ctx,s), frames, start, w, h, name, step, fps, end))

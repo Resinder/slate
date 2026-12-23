@@ -65,6 +65,7 @@ MODEL_SETS = [  # what Slate itself works with. about: the repository that descr
     {"id":"lips","name":"LTX-2","job":"Makes characters speak: lips that follow the voice","about":_LTX,"ads":True,"licence":"LTX-2 Community: free below $10 million yearly revenue","files":[
         (_LTX,"ltx-2-19b-dev-fp8.safetensors","checkpoints",27078716018),
         (_LTX,"ltx-2-19b-distilled-lora-384.safetensors","loras",7674558424),
+        (f"{_LTX}-19b-LoRA-Camera-Control-Static","ltx-2-19b-lora-camera-control-static.safetensors","loras",2214978664),
         ("Comfy-Org/ltx-2","split_files/text_encoders/gemma_3_12B_it_fp4_mixed.safetensors","text_encoders",9447702218)]},
     {"id":"music","name":"ACE-Step 1.5","job":"Composes the music, with tempo, key and sung words","about":"ACE-Step/Ace-Step1.5","files":[
         (_ACE,"checkpoints/ace_step_1.5_turbo_aio.safetensors","checkpoints",10025478736)]},
@@ -113,6 +114,13 @@ MOTION_EN = {
     "leading":"Leading shot: the subject walks toward us and the camera moves backward in front at the same speed, the face stays in view.",
     "aerial":"Aerial drone shot: the camera climbs high into the air and glides over the place, the subject becomes tiny far below.",
     "handheld":"The camera is locked on a tripod and does not move."}  # the model hardly shakes, so pipeline.handheld does it
+# the camera while somebody speaks: (zoom, x, y) at the first and the last frame; x and y say where in the picture the window sits, 0-1.
+# LTX-2 closes the mouth when it moves the camera, so it films standing still and pipeline.glide moves the finished picture
+TALK_MOVES = {
+    "dolly in":((1,.5,.35),(1.25,.5,.35)), "slow zoom":((1,.5,.35),(1.12,.5,.35)), "crash zoom":((1,.5,.35),(1.4,.5,.35)),
+    "dolly out":((1.25,.5,.35),(1,.5,.35)), "zoom out":((1.35,.5,.35),(1,.5,.35)),
+    **dict.fromkeys(("pan left","truck left"),((1.18,1,.4),(1.18,0,.4))), **dict.fromkeys(("pan right","truck right"),((1.18,0,.4),(1.18,1,.4))),
+    **dict.fromkeys(("tilt up","crane up"),((1.18,.5,1),(1.18,.5,0))), **dict.fromkeys(("tilt down","crane down"),((1.18,.5,0),(1.18,.5,1)))}
 SHOTS = {"extreme wide":"extreme wide shot, the subject is tiny in a vast place", "wide":"wide shot, the whole subject and its surroundings", "full":"full-length shot from some distance, the whole subject from the hair to the shoes, with room above the head and below the feet",
     "medium":"medium shot, the subject from the waist up", "close-up":"close-up, the face or object fills the frame", "extreme close-up":"extreme close-up of one detail",
     "over the shoulder":"over-the-shoulder shot, the blurred back of one person in the foreground, the other person faces the camera", "two shot":"two shot, both subjects in the frame",

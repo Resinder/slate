@@ -114,6 +114,7 @@ const sides={
     +`<div class="choices4">${["shot","angle","lens","light"].map(k=>choice(k,s[k])).join("")}</div>`
     +(s.continues&&F.scenes[0]!==s?`<p class="note small">This scene goes on where the last one ends, so the first picture is already there. These words guide its movement.</p>`:""),
   move:s=>choice("motion",s.motion).replace(`class="choice"`,`class="choice big"`)
+    +(s.talks&&s.still?`<p class="note small">The camera stands still here, because somebody speaks. ${s.continues?"In a scene that continues the previous shot it can only move closer.":"It can move closer, back, sideways, up or down."}</p>`:"")
     +(F.scenes[0]===s?"":check(`data-f="continues"`,s.continues,"Continue the previous shot","No cut: this scene starts from the last frame of the one before."))
     +(F.scenes[0]===s||s.continues?"":choice("enter",s.enter))
     +field("Seconds",`<input type="number" data-f="seconds" min="2" max="30" value="${s.seconds}">`)

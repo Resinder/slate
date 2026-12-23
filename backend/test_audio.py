@@ -49,7 +49,7 @@ def test_audio():
     for n in (17,81,98,200,481):  # never shorter than asked for: a short clip cuts its narration off
         c=server.chunk_frames(n); got=sum(c)-len(c)+1
         assert n<=got<=n+4*len(c) and all(x%4==1 and x<=server.MAX_CLIP_FRAMES for x in c), (n,c)
-    test_voice_sample(); test_probe(); test_short_sfx(); test_joining(); test_graphs()
+    test_voice_sample(); test_probe(); test_short_sfx(); test_joining(); test_glide(); test_graphs()
     print("audio self-check OK")
 
 def test_joining():
@@ -67,6 +67,17 @@ def test_joining():
     for x in clips+[f,OUT/"_t.ppm"]: x.unlink()
     assert server.FPS.keys()>=server.FPS_ABOUT.keys() and [server.base_rate(n) for n in (24,25,30,60)]==[16,25*2/3,15,15]
 
+def test_glide():
+    """A pan to the left shows the right side first; every move keeps length, size and sound."""
+    def left_edge(f,t): return server.frame_at(f,t,OUT/"_t.ppm").read_bytes()[-64*3*20:][0]
+    assert set(server.TALK_MOVES)<=set(server.MOTION_EN)
+    for move in server.TALK_MOVES:
+        f=_mk(["-f","lavfi","-i","color=black:s=64x64:r=24:d=1,drawbox=w=6:h=64:color=white:t=fill","-f","lavfi","-i","sine=d=1","-pix_fmt","yuv420p"],OUT/"_t_glide.mp4")
+        server.glide(f,move); said=server.ff("-i",f,"-f","null","-"); assert abs(server.ff_dur(f)-1)<0.08 and " 64x64" in said and "Audio" in said,(move,said)
+        a,b=left_edge(f,0),left_edge(f,.95); assert {"pan left":a<60<200<b,"pan right":b<60<200<a,"dolly out":a<150<200<b}.get(move,True),(move,a,b)
+    server.glide(f,"orbit"); assert not list(OUT.glob("*_g.mp4"))
+    f.unlink(); (OUT/"_t.ppm").unlink()
+
 def test_graphs():
     """What the engines are asked for: the frame rate, an end picture, references, a voice."""
     seen=[]; real=server.comfy_run,server.to_input,server.release,server.models.has
@@ -81,6 +92,7 @@ def test_graphs():
             server.comfy_i2v("a.png","p",33,64,64,fps,"b.png" if fps==24 else None); g=seen[-1]
             assert g["rife"]["inputs"]["multiplier"]==up and g["cv"]["inputs"]["fps"]==fps and ("nth" in g)==(nth>1) and ("last" in g)==(fps==24)
         out=server.talk("a.png",wav,"p",2,64,64,OUT/"_t_talk.mp4",24); g=seen[-1]
+        assert g["cam"]["inputs"]["lora_name"].endswith("-static.safetensors")
         assert "comfy" in seen and g["lv"]["inputs"]["length"]%8==1 and abs(server.ff_dur(out)-(3-3/24))<0.1 and not list(OUT.glob("*_said.wav"))  # Wan left the memory before LTX came
         try: server.talk("a.png",wav,"p",13,64,64,out); assert False
         except RuntimeError as e: assert "Split" in str(e)

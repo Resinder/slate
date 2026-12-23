@@ -257,7 +257,7 @@ function flush(){
     v.cast.forEach(n=>{const c=f.cast.find(x=>x.id===n.id); if(c) for(const k of ["image","own","sample"]) c[k]=n[k];});
     v.scenes.forEach((n,i)=>{const s=f.scenes.find(x=>x.id===n.id); if(!s) return;
       if(s.take===sent.scenes[i].take) s.take=n.take;
-      for(const k of ["takes","stale","state","broken","image","own","end","end_own","line","talks","recording"]) s[k]=n[k];});
+      for(const k of ["takes","stale","state","broken","image","own","end","end_own","line","talks","still","recording"]) s[k]=n[k];});
     drawn++; if(F===f){paint(); samples();}
   },e=>{if(!e.status) pending=true; throw e;}).finally(()=>saving=null);  // no answer: keep it and send it again on reconnect
 }

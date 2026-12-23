@@ -276,7 +276,9 @@ only.last=None
 LEAD = 0.3      # seconds before a character starts to speak
 TALK_MAX = 12   # seconds of one speaking clip. shortcut: a longer line would have to be cut between words and chained; do that when people ask for speeches
 def talk(start, wav, prompt, sec, w, h, out, fps=32):
-    """A clip of the picture (in ComfyUI input) speaking the wav, with LTX-2. The voice starts LEAD seconds in."""
+    """A clip of the picture (in ComfyUI input) speaking the wav, with LTX-2. The voice starts LEAD seconds in. The prompt is
+    about the people only: words for something that is not in the picture make the model cut to another place, and "tripod" draws one."""
+    prompt=f"Static shot, the picture does not move. One continuous shot. {prompt}"
     said=ff_dur(wav); sec=max(sec,LEAD+said+0.4)
     if sec>TALK_MAX: raise RuntimeError(f"This line takes {said:.0f} seconds to say, and lip sync works up to {TALK_MAX-1}. Split the line over two scenes, or switch lip sync off for this scene.")
     only("ltx"); tag=uuid.uuid4().hex[:6]; level,voice=(OUTDIR/f"{Path(out).stem}_{tag}{x}.wav" for x in ("_level","_said"))
@@ -288,13 +290,14 @@ def talk(start, wav, prompt, sec, w, h, out, fps=32):
         heard=to_input(build_track([(None,LEAD+skip/rate),(level,sec)],frames/rate,voice),"talk")
         for seed in (random.randint(1,2**31),random.randint(1,2**31)):
             g={"ck":N("CheckpointLoaderSimple",ckpt_name=ck),"av":N("LTXVAudioVAELoader",ckpt_name=ck),"lo":N("LoraLoaderModelOnly",model=["ck",0],lora_name="ltx-2-19b-distilled-lora-384.safetensors",strength_model=1.0),
+               "cam":N("LoraLoaderModelOnly",model=["lo",0],lora_name="ltx-2-19b-lora-camera-control-static.safetensors",strength_model=1.0),
                "te":N("LTXAVTextEncoderLoader",text_encoder="gemma_3_12B_it_fp4_mixed.safetensors",ckpt_name=ck,device="default"),"p":N("CLIPTextEncode",clip=["te",0],text=prompt),"z":N("ConditioningZeroOut",conditioning=["p",0]),
                "c":N("LTXVConditioning",positive=["p",0],negative=["z",0],frame_rate=float(rate)),
                # img_compression: from a clean picture the model likes to make a clip that does not move at all
                "im":N("LoadImage",image=start),"sc":N("ImageScale",image=["im",0],upscale_method="lanczos",width=gw,height=gh,crop="center"),"pp":N("LTXVPreprocess",image=["sc",0],img_compression=60),
                "lv":N("EmptyLTXVLatentVideo",width=gw,height=gh,length=frames,batch_size=1),"iv":N("LTXVImgToVideoInplace",vae=["ck",2],image=["pp",0],latent=["lv",0],strength=1.0,bypass=False),
                "la":N("LoadAudio",audio=heard),"ae":N("LTXVAudioVAEEncode",audio=["la",0],audio_vae=["av",0]),"mk":N("SolidMask",value=0.0,width=1024,height=1024),"am":N("SetLatentNoiseMask",samples=["ae",0],mask=["mk",0]),
-               "al":N("LTXVConcatAVLatent",video_latent=["iv",0],audio_latent=["am",0]),"g":N("CFGGuider",model=["lo",0],positive=["c",0],negative=["c",1],cfg=1.0),
+               "al":N("LTXVConcatAVLatent",video_latent=["iv",0],audio_latent=["am",0]),"g":N("CFGGuider",model=["cam",0],positive=["c",0],negative=["c",1],cfg=1.0),
                "s":N("ManualSigmas",sigmas="1.0, 0.99375, 0.9875, 0.98125, 0.975, 0.909375, 0.725, 0.421875, 0.0"),"k":N("KSamplerSelect",sampler_name="euler"),"r":N("RandomNoise",noise_seed=seed),
                "sa":N("SamplerCustomAdvanced",noise=["r",0],guider=["g",0],sampler=["k",0],sigmas=["s",0],latent_image=["al",0]),"sp":N("LTXVSeparateAVLatent",av_latent=["sa",0]),
                "d":N("VAEDecodeTiled",samples=["sp",0],vae=["ck",2],tile_size=512,overlap=64,temporal_size=64,temporal_overlap=8)}
@@ -396,6 +399,16 @@ def handheld(clip):
     """Sway like a camera held by hand, in place: a crop 5% smaller than the picture that wanders on slow sines which do not repeat."""
     w,h=ff_size(clip); out=clip.with_name(clip.stem+"_h.mp4")
     ff("-i",clip,"-vf",f"scale={w*2}:{h*2}:flags=bicubic,crop=iw*0.95:ih*0.95:x='(iw-ow)*(0.5+0.28*sin(2.1*t)+0.14*sin(5.3*t+1)+0.05*sin(13*t))':y='(ih-oh)*(0.5+0.26*sin(2.9*t)+0.16*sin(6.1*t+2)+0.05*sin(15*t))',scale={w}:{h},setsar=1",
+       "-c:v","libx264","-pix_fmt","yuv420p","-crf","15","-c:a","copy",out)
+    out.replace(clip); return clip
+
+def glide(clip, move):
+    """The camera moves of TALK_MOVES, in place, on a clip that was filmed standing still. perspective, unlike crop, does not jump from pixel to pixel."""
+    if move not in TALK_MOVES: return clip
+    n=float(re.findall(r"frame=\s*(\d+)",ff("-i",clip,"-map","0:v","-f","null","-"))[-1]); out=clip.with_name(clip.stem+"_g.mp4")
+    p=f"clip((on-{n*.15})/{n*.08},0,1)" if move=="crash zoom" else f"min(1,on/{n})"
+    z,x,y=(f"({a}+({b-a})*{p})" for a,b in zip(*TALK_MOVES[move])); l,t=f"(W-W/{z})*{x}",f"(H-H/{z})*{y}"; r,b=f"{l}+W/{z}",f"{t}+H/{z}"
+    ff("-i",clip,"-vf",f"perspective=x0='{l}':y0='{t}':x1='{r}':y1='{t}':x2='{l}':y2='{b}':x3='{r}':y3='{b}':interpolation=cubic:eval=frame",
        "-c:v","libx264","-pix_fmt","yuv420p","-crf","15","-c:a","copy",out)
     out.replace(clip); return clip
 

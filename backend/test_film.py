@@ -200,7 +200,7 @@ def test_direction():
     assert CALLS.count("klein")==4 and "image" not in CALLS and [c[0] for c in CALLS if len(c)==2]==["talk","clip"] and v["status"]=="done" and "24 fps" in probe(v["file"]), (CALLS,v)
     said=[x for x in ASKED if isinstance(x[1],dict)]; assert said[0]==("What is this?",{"instruct":"female, elderly"}) and said[1]==("Nobody knew.",{}), said
     drawn=[x for x in ASKED if isinstance(x[1],list) and x[1]]; assert drawn[0][1]==[mara["image"],attic["image"]] and drawn[0][0].startswith("Mara is the person from image 1. Attic is the place from image 2. ") and drawn[1][1]==[attic["image"]], drawn
-    assert a["line"]["fresh"] and a["takes"][0]["lead"]==P.LEAD and any('"What is this?"' in x[0] for x in ASKED), (a,ASKED)
+    assert a["line"]["fresh"] and a["takes"][0]["lead"]==P.LEAD and [x[0] for x in ASKED if '"What is this?"' in x[0]]==['an old woman in a red coat. This person speaks, the lips clearly forming the words: "What is this?"'], (a,ASKED)
 
     # the lips follow the words: another line makes that take out of date, but not the narrator's; "keep" accepts it
     s=v["scenes"]; s[0]["narration"]="Look at this!"; s[1]["narration"]="Nobody."; v=edit(v,scenes=s); assert states(v)==["stale","ok"] and not v["scenes"][0]["line"]["fresh"], v
