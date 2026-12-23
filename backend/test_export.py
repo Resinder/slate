@@ -1,0 +1,86 @@
+"""Self-check for the export, with the fake engines of test_film.py: the timeline is played back and compared with the film. Run: python test_export.py"""
+import sys, os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from test_film import *
+import uuid, zipfile
+import xml.etree.ElementTree as ET
+import export, faces
+from test_titles import grey
+
+def moving(start, prompt, frames, w, h, fps=32, end=None):
+    """A clip in which every picture is different, so that one frame too many or too few is seen."""
+    n=len(CALLS); CALLS.append(("clip",start)); f=TMP/f"moving{uuid.uuid4().hex}.mp4"; up,nth=config.FPS[fps]
+    P.ff("-f","lavfi","-i",f"testsrc2=s={w}x{h}:r={fps}","-vf",f"hue=h={n*67%360},rotate=t*{1+n%3}","-frames:v",str(frames*up//nth),"-pix_fmt","yuv420p","-crf","10",f); return f
+def pictures(f, fps):
+    raw=subprocess.run([P.FFMPEG,"-v","error","-i",str(f),"-vf",f"fps={fps},scale=32:20:flags=area,format=gray","-f","rawvideo","-"],capture_output=True).stdout
+    return [raw[i:i+640] for i in range(0,len(raw),640)]
+def far(a, b): return sum(abs(x-y) for x,y in zip(a,b))/len(a)
+def make(v, to, look="fill"): api("POST",f"/film/{v['fid']}/export",{"to":to,"look":look}); return wait(v["fid"])
+
+def played(v):
+    """Unpack a film's zip and check that its timeline shows the film, picture by picture. Returns the folder and the names on the second video track."""
+    d=TMP/uuid.uuid4().hex; zipfile.ZipFile(OUT/v["export"]["file"]).extractall(d); seq=ET.parse(d/"film.xml").getroot().find("sequence"); num=lambda e,k: int(e.find(k).text)
+    fps=v["settings"]["fps"]; real=pictures(OUT/v["file"],fps); total=num(seq,"duration"); assert total==len(real) and num(seq,"rate/timebase")==fps, (total,len(real))
+    files={f.get("id"):f.find("pathurl").text for f in seq.iter("file") if len(f)}; assert all((d/x).is_file() for x in files.values()) and {f.get("id") for f in seq.iter("file")}==set(files), files
+    shown=[None]*total; tracks=seq.findall("media/video/track")
+    for t in tracks:
+        last=0
+        for c in t.findall("clipitem"):
+            a,b,first,end=(num(c,k) for k in ("start","end","in","out")); assert last<=a<b<=total and b-a==end-first, (last,a,b,first,end); last=b
+            seen=pictures(d/files[c.find("file").get("id")],fps); assert len(seen)>=end; shown[a:b]=seen[first:end]
+    off=[(i,a and round(far(a,b),1)) for i,(a,b) in enumerate(zip(shown,real)) if a is None or far(a,b)>3]; assert not off, off
+    for t in seq.findall("media/audio/track"):
+        c,=t.findall("clipitem"); assert (num(c,"start"),num(c,"end"))==(0,total) and abs(P.ff_dur(d/files[c.find("file").get("id")])-total/fps)<.03
+    return d,[Path(files[c.find("file").get("id")]).stem for c in tracks[1].findall("clipitem")] if len(tracks)>1 else []
+
+def test_editor():
+    fake_engines(); P.comfy_i2v=moving; threading.Thread(target=lambda: uvicorn.run(server.app,host="127.0.0.1",port=PORT,log_level="error"),daemon=True).start()
+    for _ in range(50):
+        try: api("GET","/films"); break
+        except OSError: time.sleep(0.2)
+    v=api("POST","/film",{"synopsis":"x","settings":{"fmt":"Custom","cw":320,"ch":192,"sfx":True}}); fid=v["fid"]
+    api("POST",f"/film/{fid}/export",{"to":"editor"},fail=400); assert v["export"] is None   # nothing to export yet
+    v=run(edit(v,title="A & <B> \x07")); assert v["status"]=="done"
+    for bad in ({"to":"../x"},{"to":"tiktok","look":"stretch"}): api("POST",f"/film/{fid}/export",bad,fail=400)
+    api("POST","/film/f_nothing/export",{"to":"editor"},fail=404)
+
+    # only cuts: the scenes themselves, untouched, and nothing above them
+    CALLS.clear(); v=make(v,"editor"); assert not CALLS and v["status"]=="done" and v["export"]["to"]=="editor", CALLS
+    d,above=played(v); assert not above and sorted(x.name for x in d.iterdir())==["effects.wav","film.xml","music.wav","read me.txt","scene-01.mp4","scene-02.mp4","scene-03.mp4","subtitles.srt","voice.wav"]
+    ctx=film.load(fid); assert all((d/f"scene-{i+1:02}.mp4").read_bytes()==(OUT/film.take(ctx,s)["clip"]).read_bytes() for i,s in enumerate(ctx["scenes"]))
+    at,sec,_=ctx["said"][0]; vol=lambda a,b: loud(d/"voice.wav",a,b); assert vol(0,at-.05)<-60<-30<vol(at,at+sec) and vol(at+sec+.1,6)<-60, (vol(0,at-.05),vol(at,at+sec))
+
+    # a transition, fades and an end card: they are on the second track, and the timeline is still the film
+    old=OUT/v["export"]["file"]; v=edit(v,scenes=[{**s,"enter":["","","dissolve"][i]} for i,s in enumerate(v["scenes"])],settings={"fade":True})
+    api("POST",f"/film/{fid}/export",{"to":"editor"},fail=400); v=run(v); assert v["export"] is None and v["status"]=="done"
+    v=make(v,"editor"); assert not old.exists() and played(v)[1]==["fade-in","scene-03-dissolve","fade-out"]
+    v=run(edit(v,settings={"card":True,"card_sec":2,"card_text":"The end","music":False,"sfx":False,"upscale":"1080p"})); v=make(v,"editor")
+    d,above=played(v); assert above==["fade-in","scene-03-dissolve","end-card"] and not (d/"music.wav").exists() and not (d/"effects.wav").exists() and P.ff_size(d/"end-card.mp4")==(320,192), above
+    return v
+
+def test_platform(v):
+    # every shape: as long as the film, with its sound, and the text drawn for the new frame
+    keep=TMP/"film.mp4"; shutil.copy(OUT/v["file"],keep); dur=P.ff_dur(keep); CALLS.clear()
+    for to,look in (("tiktok","fill"),("feed","fit"),("youtube","fit"),("square","fill")):
+        v=make(v,to,look); f=OUT/v["export"]["file"]; p=config.PLATFORMS[to]
+        assert v["export"]["to"]==to and P.ff_size(f)==(p["w"],p["h"]) and abs(P.ff_dur(f)-dur)<.05 and abs(loud(f,0,dur)-loud(keep,0,dur))<1.5, (to,P.ff_size(f),P.ff_dur(f),dur)
+    assert not CALLS and v["status"]=="done" and len(list(OUT.glob(f"{v['fid']}_export*")))==1, CALLS
+    v=make(run(edit(v,settings={"card":False,"fade":False})),"tiktok"); plain=TMP/"plain.mp4"; shutil.copy(OUT/v["export"]["file"],plain); at=film.load(v["fid"])["said"][0][0]+.3
+    v=make(run(edit(v,settings={"captions":"Box"})),"tiktok"); P.frame_at(plain,at,TMP/"a.png"); P.frame_at(OUT/v["export"]["file"],at,TMP/"b.png")
+    P.ff("-i",TMP/"a.png","-i",TMP/"b.png","-filter_complex","blend=all_mode=difference",TMP/"c.png")
+    assert grey(TMP/"c.png",0,"iw*0.3:ih*0.05:iw*0.35:ih*0.75")>25 and grey(TMP/"c.png",0,"iw:ih*0.7:0:0")<3, "the caption belongs low in the middle of the new frame"
+
+def test_window():
+    was=faces.ready,faces.read,faces.find; media("wide.mp4","-f","lavfi","-i","testsrc=s=320x180:d=1"); clip=[TMP/"wide.mp4"]
+    class Im: shape=(180,320,3)
+    def at(*boxes, W=1080, H=1920): faces.find=lambda im: [(None,b) for b in boxes]; return export.window(clip,W,H,TMP)
+    try:
+        faces.ready=lambda: False; assert at((280,40,30,30))==(.5,.5)
+        faces.ready=lambda: True; faces.read=lambda p: Im
+        assert at()==(.5,.5) and at((280,40,30,30))[0]>.95 and at((280,40,30,30))[1]==.5 and abs(at((145,40,30,30))[0]-.5)<.02
+        assert .6<at((200,40,60,60),(10,40,10,10))[0]<.95   # not all of them fit: the large one
+        assert at((100,5,30,30),W=1920,H=540)[0]==.5 and at((100,5,30,30),W=1920,H=540)[1]<.05   # a wider frame moves up and down
+    finally: faces.ready,faces.read,faces.find=was
+
+if __name__ == "__main__":
+    test_window(); test_platform(test_editor()); shutil.rmtree(TMP,ignore_errors=True); print("export self-check OK")

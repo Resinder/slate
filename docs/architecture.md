@@ -2,8 +2,8 @@
 
 ## Layout
 ```
-backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, film.py, library.py, presets.py, models.py, setup.py, server.py, fonts/, test_*.py
-frontend/   index.html, app.js, panels.js, craft.js, quick.js, library.js, writer.js, presets.js, pictures.js, models.js, setup.js, icons.js, app.css, fonts/, examples/
+backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, export.py, film.py, library.py, presets.py, models.py, setup.py, server.py, fonts/, test_*.py
+frontend/   index.html, app.js, panels.js, craft.js, quick.js, library.js, writer.js, presets.js, pictures.js, export.js, models.js, setup.js, icons.js, app.css, fonts/, examples/
             (plain JavaScript, no build step)
 docs/       roadmap, needs analysis and design docs
 ```
@@ -46,6 +46,13 @@ docs/       roadmap, needs analysis and design docs
   are sharp in every size. `film.mix` keeps what is said when in the manifest (`said`); word times are estimated from the
   length of the words. The pictures in the Text panel (`/film/{fid}/text/{part}.jpg`) come from the same code. The fonts in
   `fonts/` are under the SIL Open Font License; for other scripts libass takes a font of the system.
+- **export.py**: `POST /film/{id}/export`, only for a film that is up to date; nothing is rendered again. A film keeps its last
+  export. The timing is the film's own: `film.lay`, `film.join` and `film.tracks` do the work for `film.mix` too.
+  - `editor`: a zip with the takes untouched on the first video track. Transitions, fades and the end card are cut out of the joined
+    film and lie on the second track, because a take has no pictures left after its end to blend with. The timeline is
+    Final Cut Pro 7 XML (`film.xml`). `test_export.py` plays it back and compares every picture with the film.
+  - a key of `PLATFORMS` (`config.py`: frame and length limits): the takes are cropped to the faces or put on a blurred copy
+    of themselves, joined again, and `titles.finish` draws the text for the new frame.
 - **library.py**: people, places, things and voices for every film, one folder each in `data/library/`, shaped like cast
   members. A film gets copies (`to_film`), so the library can change without changing a film. `lib:<id>` is a voice id
   wherever a voice can be chosen, except in a film's manifest.
@@ -107,6 +114,7 @@ memory.
 - `writer.js`: asking the writer, and putting its changes into the open film.
 - `presets.js`: saving a film's settings, and using them in a new film or, as an edit that can be undone, in the open one.
 - `pictures.js`: the pictures in the brief of a new film (`POST /film/pictures`, a job: look at each, write, save the film).
+- `export.js`: the Export dialog.
 - `quick.js`: `#/quick`. `library.js`: `#/library`, recording a voice, and saving to and adding from the library.
   `models.js`: `#/models`. `setup.js`: `#/setup`, where a new user begins.
 - `examples/`: one picture or clip for each word of the vocabulary, made with Slate itself. `test_server.py` fails if a

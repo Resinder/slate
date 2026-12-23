@@ -40,7 +40,8 @@ Feature design docs live beside this file in `docs/`.
 - Faces from photos: a cast member keeps the face of a real person, and every picture is checked against it
 - A library of people, places, things and voices for every film; cloned voices are kept there too (#37)
 - Speaking scenes keep the speaker in the picture, and the camera still moves
-- Captions in five styles and other languages, opening title, logo and end card (#36, first part)
+- Captions in five styles and other languages, opening title, logo and end card (#36)
+- Export: a film in the shape of a platform, or as clips, sound tracks and a timeline for a video editor (#36, #48)
 - Self-checks on every pull request (#50)
 - Slate runs ComfyUI itself, SwarmUI is not needed any more; programs and models are found instead of having fixed paths (#60, #1)
 - One launcher, `start-slate.bat` (#7), which also brings Python
@@ -66,9 +67,7 @@ The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
 - #46 Compare newer video models with Wan 2.2
 
 **P2 — publishing**
-- #36 Platform presets (logo, title and end card are done)
 - #47 AI upscale for 1080p and 4K
-- #48 Export for a video editor
 
 **P3 — distribution and upkeep**
 - #38 Lower peak memory
