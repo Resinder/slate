@@ -4,29 +4,36 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config
 TMP=Path(tempfile.mkdtemp()); config.OUTDIR=TMP/"out"; config.COMFY_IN=TMP/"in"; config.OUTDIR.mkdir(); config.COMFY_IN.mkdir()  # before the imports below copy them
-import film, pipeline as P, planner, reviewer, server, uvicorn
-PORT=7863; OUT=config.OUTDIR; CALLS=[]; SCORES=[]; LIKE=[]; MUSIC=[]; HOLD=threading.Event(); HOLD.set()
+import faces, film, models, pipeline as P, planner, reviewer, server, uvicorn
+PORT=7863; OUT=config.OUTDIR; CALLS=[]; SCORES=[]; LIKE=[]; MUSIC=[]; ASKED=[]; HAVE=set(); HOLD=threading.Event(); HOLD.set()
 
 def fake_engines():
     n=iter(range(10**6)); hue=lambda: f"hue=h={next(n)*47%360}"
     def image(prompt,model,w,h,tag,*lora):
         P.check_stop(); CALLS.append("image"); f=config.COMFY_IN/f"{tag}_{next(n)}.png"
         P.ff("-f","lavfi","-i",f"testsrc=s={w}x{h}:d=1","-vf",hue(),"-frames:v","1",f); return f.name
-    def clip(start,prompt,frames,w,h):
+    def klein(prompt,refs,w,h):
+        P.check_stop(); CALLS.append("klein"); ASKED.append((prompt,[Path(r).name for r in refs])); f=TMP/f"klein{next(n)}.png"
+        P.ff("-f","lavfi","-i",f"testsrc=s={w}x{h}:d=1","-vf",hue(),"-frames:v","1",f); return f
+    def talk(start,wav,prompt,sec,w,h,out,fps=32):
+        CALLS.append(("talk",start)); ASKED.append((prompt,Path(wav).name)); d=max(sec,P.ff_dur(wav)+0.7)
+        P.ff("-loop","1","-i",config.COMFY_IN/start,"-vf",f"scale={w}:{h},setsar=1","-r",fps,"-t",d,"-pix_fmt","yuv420p",out); return Path(out)
+    def clip(start,prompt,frames,w,h,fps=32,end=None):
         while not HOLD.is_set(): P.check_stop(); time.sleep(0.02)
-        P.check_stop(); CALLS.append(("clip",start)); f=TMP/f"clip{next(n)}.mp4"
-        P.ff("-loop","1","-i",config.COMFY_IN/start,"-vf",f"scale={w}:{h},setsar=1","-r","32","-frames:v",str(frames*2),"-pix_fmt","yuv420p",f); return f
+        P.check_stop(); CALLS.append(("clip",start)); ASKED.append((prompt,end)); up,nth=config.FPS[fps]; f=TMP/f"clip{next(n)}.mp4"
+        P.ff("-loop","1","-i",config.COMFY_IN/start,"-vf",f"scale={w}:{h},setsar=1","-r",fps,"-frames:v",str(frames*up//nth),"-pix_fmt","yuv420p",f); return f
     def tone(kind,sec):
         CALLS.append(kind); f=OUT/f"voice_{next(n)}.wav" if kind=="voice" else TMP/f"{kind}{next(n)}.wav"
         P.ff("-f","lavfi","-i",f"sine=frequency={300+next(n)}:duration={sec}",f); return f
     P.release=lambda engine: None; reviewer.unload=lambda: None  # the real engines may be running
+    models.has=lambda sid: sid in HAVE; P.klein=klein; P.talk=talk
     P.swarm_first_frame=image; P.comfy_i2v=clip; P.image_models=lambda lora="":["m"]
-    P.g_voice=lambda text,lang="en",profile="",like=None: LIKE.append(like and (like[1] or like[0].name)) or tone("voice",len(text)/15)
-    P.g_music=lambda tags,sec,song=None,change=None: MUSIC.append((song and round(P.ff_dur(song)),change)) or tone("music",sec); P.g_sfx=lambda v,p,sec: tone("sfx",sec)
+    P.g_voice=lambda text,lang="en",profile="",like=None,**more: ASKED.append((text,more)) or LIKE.append(like and (like[1] or like[0].name)) or tone("voice",len(text)/15)
+    P.g_music=lambda tags,sec,song=None,change=None,**more: ASKED.append((tags,more)) or MUSIC.append((song and round(P.ff_dur(song)),change)) or tone("music",sec); P.g_sfx=lambda v,p,sec: tone("sfx",sec)
     reviewer.verify_scene=lambda *a: {"match":SCORES.pop(0) if SCORES else 90,"depicts":"x","issues":"none"}
     plan={"title":"Robot","style":"ink","scenes":[{"visual":"a robot","seconds":2,"narration":"Hello there."},
         {"visual":"it walks","seconds":2,"narration":"","continues":True},{"visual":"a flower","seconds":2,"narration":""}]}
-    planner.plan_film=lambda *a: planner.normalize_plan(plan)
+    planner.plan_film=lambda *a,**k: planner.normalize_plan(plan)
 
 def api(method, path, body=None, fail=None):
     r=urllib.request.Request(f"http://127.0.0.1:{PORT}{path}", method=method, data=None if body is None else json.dumps(body).encode(), headers={"Content-Type":"application/json"})
@@ -40,8 +47,9 @@ def wait(fid, ok=True):
         time.sleep(0.1)
     raise AssertionError("render hangs")
 def send(path, data, fail=None, **fields):
-    form="".join(f'--B\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{x}\r\n' for k,x in fields.items())+'--B\r\nContent-Disposition: form-data; name="file"; filename="mine"\r\n\r\n'
-    r=urllib.request.Request(f"http://127.0.0.1:{PORT}{path}",data=form.encode()+data+b"\r\n--B--\r\n",headers={"Content-Type":"multipart/form-data; boundary=B"})
+    refs=fields.pop("refs",[]); form="".join(f'--B\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{x}\r\n' for k,x in fields.items())+('' if data is None else '--B\r\nContent-Disposition: form-data; name="file"; filename="mine"\r\n\r\n')
+    more=b"".join(b'--B\r\nContent-Disposition: form-data; name="refs"; filename="r"\r\n\r\n'+x+b"\r\n" for x in refs)
+    r=urllib.request.Request(f"http://127.0.0.1:{PORT}{path}",data=form.encode()+(b"" if data is None else data+b"\r\n")+more+b"--B--\r\n",headers={"Content-Type":"multipart/form-data; boundary=B"})
     try: d=json.loads(urllib.request.urlopen(r,timeout=30).read())
     except urllib.error.HTTPError as e: assert e.code==fail,(path,e.code,e.read()); return None
     assert not fail,(path,d); return d
@@ -51,7 +59,7 @@ def loud(name, a, b):
     t=subprocess.run([P.FFMPEG,"-ss",str(a),"-t",str(b-a),"-i",str(OUT/name),"-af","volumedetect","-f","null","-"],capture_output=True,text=True).stderr
     return float(t.split("max_volume: ")[1].split(" dB")[0])
 def edit(v, **e): return api("POST",f"/film/{v['fid']}",e)
-def run(v, what="film", scene=""): CALLS.clear(); api("POST",f"/film/{v['fid']}/render",{"what":what,"scene":scene}); return wait(v["fid"])
+def run(v, what="film", scene="", text=""): CALLS.clear(); ASKED.clear(); api("POST",f"/film/{v['fid']}/render",{"what":what,"scene":scene,"text":text}); return wait(v["fid"])
 def states(v): return [s["state"] for s in v["scenes"]]
 def clips(): return [c for c in CALLS if c[0]=="clip"]
 
@@ -177,12 +185,99 @@ def test_uploads():
     assert quick(photo,kind="image",change=0.7).endswith(".jpg") and sent[0]["initimagecreativity"]==0.7 and sent[0]["initimage"].startswith("data:image/png;base64,iVBOR"), sent[0].keys()
     quick(video,400,kind="image"); quick(b"nothing",400,kind="video"); quick(photo,400,kind="music"); assert not list(OUT.glob("*_upload")), list(OUT.glob("*_upload"))
 
+def probe(name): return subprocess.run([P.FFMPEG,"-i",str(OUT/name)],capture_output=True,text=True).stderr
+
+def test_direction():
+    """Cast, references, lip sync, frame rate, end pictures, transitions, voices and versions of the music."""
+    assert [film.voice_start(*x) for x in ((3,5,False),(3,5,True),(3,3.3,True),(5,5,True),(0,5,True))]==[0.3,0.9,0.1,0,0]
+    HAVE.update(("references","lips")); real=planner.plan_film; got=[]
+    plan={"title":"Two","style":"ink","cast":[{"name":"Mara","kind":"person","look":"an old woman in a red coat"},{"name":"Attic","kind":"place","look":"a dusty attic"}],"scenes":[
+        {"visual":"Mara opens a box","seconds":2,"narration":"What is this?","cast":["Mara","Attic"],"speaker":"Mara","shot":"Close-up"},{"visual":"dust in the light","seconds":2,"narration":"Nobody knew.","cast":["Attic"]}]}
+    planner.plan_film=lambda *a,**k: got.append(a) or planner.normalize_plan(plan)
+    v=api("POST","/film",{"synopsis":"a box","settings":{"fmt":"Custom","cw":64,"ch":64,"dialogue":True,"qc_check":False}}); planner.plan_film=real; fid=v["fid"]
+    mara,attic=v["cast"]; assert got[0][-1] is True and v["references"] and v["settings"]["fps"]==24 and v["scenes"][0]["cast"]==[mara["id"],attic["id"]] and v["scenes"][0]["talks"] and not v["scenes"][1]["talks"], v
+    v=run(v); a,b=v["scenes"]; mara,attic=v["cast"]
+    assert CALLS.count("klein")==4 and "image" not in CALLS and [c[0] for c in CALLS if len(c)==2]==["talk","clip"] and v["status"]=="done" and "24 fps" in probe(v["file"]), (CALLS,v)
+    said=[x for x in ASKED if isinstance(x[1],dict)]; assert said[0]==("What is this?",{"instruct":"female, elderly"}) and said[1]==("Nobody knew.",{}), said
+    drawn=[x for x in ASKED if isinstance(x[1],list) and x[1]]; assert drawn[0][1]==[mara["image"],attic["image"]] and drawn[0][0].startswith("Mara is the person from image 1. Attic is the place from image 2. ") and drawn[1][1]==[attic["image"]], drawn
+    assert a["line"]["fresh"] and a["takes"][0]["lead"]==P.LEAD and [x[0] for x in ASKED if '"What is this?"' in x[0]]==['an old woman in a red coat. This person speaks, the lips clearly forming the words: "What is this?"'], (a,ASKED)
+
+    # the lips follow the words: another line makes that take out of date, but not the narrator's; "keep" accepts it
+    s=v["scenes"]; s[0]["narration"]="Look at this!"; s[1]["narration"]="Nobody."; v=edit(v,scenes=s); assert states(v)==["stale","ok"] and not v["scenes"][0]["line"]["fresh"], v
+    s=v["scenes"]; s[0]["keep"]=True; v=edit(v,scenes=s); assert states(v)==["ok","ok"], v
+    s=v["scenes"]; s[0]["narration"]="What is this?"; v=edit(v,scenes=s); assert states(v)==["ok","ok"], v
+    s=v["scenes"]; s[0]["lips"]=False; v=edit(v,scenes=s); assert states(v)==["stale","ok"], v
+    s=v["scenes"]; s[0]["lips"]=True; s[0]["narration"]="Look at that!"; v=run(edit(v,scenes=s),"voice",a["id"]); assert CALLS==["voice"] and LIKE[-1]=="What is this?" and v["scenes"][0]["line"]["fresh"], (CALLS,LIKE)
+    v=run(v); assert len(CALLS)>1 and "klein" not in CALLS and v["status"]=="done" and len(v["scenes"][0]["takes"])==2, CALLS
+    # a voice that was tried out, for her: only her line is said again, in that voice
+    def heard(**e):
+        j=api("POST","/voice/try",{"text":"Hello there",**e})["job_id"]
+        while (x:=api("GET",f"/status/{j}"))["status"]=="running": time.sleep(0.02)
+        return x["result"]
+    api("POST","/voice/try",{"text":"x","instruct":"a robber"},fail=400); f=heard(instruct="male, elderly",effect=next(iter(config.VOICE_EFFECTS)))
+    api("POST",f"/film/{fid}/voice",{"file":"..\\x.wav"},fail=404); api("POST",f"/film/{fid}/voice",{"file":f,"member":"ffffff"},fail=404)
+    v=api("POST",f"/film/{fid}/voice",{"file":f,"member":mara["id"],"text":"Hello there"}); assert states(v)==["stale","ok"] and v["cast"][0]["sample"]["name"], v
+    LIKE.clear(); v=run(v); assert LIKE==["Hello there"] and v["status"]=="done", LIKE
+
+    # frame rate: every scene is made again; going back brings the film back
+    v=edit(v,settings={"fps":60}); assert states(v)==["stale"]*2; v=edit(v,settings={"fps":24}); assert v["status"]=="done"
+    api("POST",f"/film/{fid}",{"settings":{"fps":23}},fail=400); v=run(edit(v,settings={"fps":60})); assert "60 fps" in probe(v["file"]) and 4<P.ff_dur(OUT/v["file"])<4.6, v
+
+    # somebody looks different: only the scenes that show them change; their own picture is kept when the words change
+    c=v["cast"]; c[0]["look"]="a young woman"; v=edit(v,cast=c); assert states(v)==["stale","ok"] and v["cast"][0]["image"] is None and v["scenes"][0]["image"] is None and v["cast"][1]["image"], v
+    pic=(OUT/attic["image"]).read_bytes(); v=send(f"/film/{fid}/upload",pic,use="cast",scene=mara["id"]); assert v["cast"][0]["own"], v
+    c=v["cast"]; c[0]["look"]="a girl"; v=edit(v,cast=c); mine=v["cast"][0]["image"]; assert mine; v=run(v); assert CALLS.count("klein")==1 and ASKED[0][1][0]==mine and v["status"]=="done", (CALLS,ASKED)
+    v=run(v,"retouch",mara["id"],"make the coat blue"); assert v["cast"][0]["image"]!=mine and ASKED==[("make the coat blue. Keep everything else exactly as it is in image 1.",[mine])] and states(v)==["stale","ok"], (v,ASKED)
+    api("POST",f"/film/{fid}/render",{"what":"retouch","scene":mara["id"]},fail=400); v=run(v); old=v["scenes"][1]["image"]
+    v=run(v,"retouch",b["id"],"more dust"); assert v["scenes"][1]["image"]!=old and ASKED[0][1]==[old] and states(v)==["ok","stale"], v
+    v=run(v,"cast",attic["id"]); assert states(v)==["stale"]*2 and CALLS==["klein"], v
+    # removing somebody, and undo
+    full=v["cast"]; sc=v["scenes"]; v=edit(v,cast=full[1:]); assert v["scenes"][0]["cast"]==[attic["id"]] and v["scenes"][0]["speaker"]=="", v
+    v=edit(v,cast=full,scenes=sc); assert v["cast"][0]["image"]==full[0]["image"] and v["scenes"][0]["speaker"]==mara["id"], v; v=run(v)
+
+    # the picture a scene arrives at: drawn from its first one, or the user's own
+    s=v["scenes"]; s[1]["ending"]="the box is empty"; v=edit(v,scenes=s); assert states(v)==["ok","stale"] and v["scenes"][1]["image"]; v=run(v,"end",b["id"]); assert v["scenes"][1]["end"] and CALLS==["klein"], v
+    v=run(v); assert "klein" not in CALLS and [x[1] for x in ASKED if "box is empty" in x[0]][0].startswith("film_"), (CALLS,ASKED)
+    v=send(f"/film/{fid}/upload",pic,use="end",scene=b["id"]); assert v["scenes"][1]["end_own"] and states(v)==["ok","stale"]
+    s=v["scenes"]; s[1]["end_own"]=False; s[1]["ending"]=""; v=edit(v,scenes=s); assert v["scenes"][1]["end"] is None; v=run(v); assert v["status"]=="done"
+
+    # how scenes join, how loud the parts are and how the film ends need a new mix only
+    n=P.ff_dur(OUT/v["file"]); s=v["scenes"]; s[1]["enter"]=next(iter(config.TRANSITIONS)); v=edit(v,scenes=s,settings={"fade":True,"vol_music":0}); assert v["scenes"][1]["enter"] and v["status"]=="changed" and states(v)==["ok"]*2
+    v=run(v); assert not CALLS and v["status"]=="done" and abs(P.ff_dur(OUT/v["file"])-n)<0.1, (CALLS,n)
+    # versions of the music
+    assert len(v["tunes"])==1; first=v["tunes"][0]["wav"]; v=run(v,"score"); assert len(v["tunes"])==2 and v["tunes"][1]["used"] and CALLS==["music"] and v["status"]=="changed", v
+    v=edit(v,tune=first); assert v["tunes"][0]["used"]; v=run(v); assert not CALLS and v["status"]=="done", CALLS; api("POST",f"/film/{fid}",{"tune":"x"},fail=400)
+    v=run(edit(v,settings={"tempo":90,"key":config.KEYS[0],"lyrics":"la la"})); assert CALLS==["music"] and ASKED[0][1]=={"tempo":90,"key":config.KEYS[0],"lyrics":"la la","language":"en"} and len(v["tunes"])==3, ASKED
+    # without the models: words only, no lip sync, and the finished film stays finished
+    # with the face check: a close-up of the face as another reference, except in wide shots, and a word about who came out wrong
+    HAVE.add("faces"); up=TMP/"up.png"; shutil.copy(OUT/v["cast"][0]["image"],up); real=(faces.cv2,faces.close_up,faces.likest); faces.cv2=True; faces.close_up=lambda pic: up
+    faces.likest=lambda draw,people: (draw(),{p:0.05 for p in people}); draft=[dict(s) for s in v["scenes"]]
+    for shot,refs in (("medium",3),("wide",2)):
+        v=edit(v,scenes=[{**v["scenes"][0],"shot":shot},v["scenes"][1]]); v=run(v,"image",v["scenes"][0]["id"]); a=v["scenes"][0]
+        assert len(ASKED[0][1])==refs and ("Image 3 shows the face of Mara up close. " in ASKED[0][0])==(shot=="medium") and a["strangers"]==["Mara"] and "likeness" not in a, (ASKED,a)
+    faces.cv2,faces.close_up,faces.likest=real; v=run(edit(v,scenes=draft))
+    HAVE.clear(); v=api("GET",f"/film/{fid}"); assert not v["references"] and states(v)==["ok"]*2 and v["status"]=="done", v
+    api("POST",f"/film/{fid}/render",{"what":"cast"},fail=400); assert api("DELETE",f"/item/{fid}")["ok"] and not list(OUT.glob(f"{fid}*"))
+
+def test_quick():
+    """Quick create with more to choose: a voice, a talking photo, a picture from pictures."""
+    HAVE.update(("references","lips")); photo=media("own.jpg","-f","lavfi","-i","testsrc=s=300x200","-frames:v","1")
+    def quick(data,fail=None,**f):
+        CALLS.clear(); ASKED.clear(); r=send("/generate",data,fail,topic="a dog",fmt="Custom",cw=64,ch=64,**f)
+        while r and ((j:=api("GET",f"/status/{r['job_id']}"))["status"]=="running" or list(OUT.glob(f"{r['job_id']}_*"))): time.sleep(0.05)
+        return r and (j["error"] or j["result"])
+    HOW={"instruct":"female, low pitch","speed":0.8,"effect_preset":"","seed":0}
+    out=quick(None,kind="voice",instruct="female, low pitch",speed=0.8); assert out.endswith(".wav") and ASKED==[("a dog",HOW)], (out,ASKED)
+    out=quick(photo,kind="video",voicetext="Hello you.",lips=True,seconds=2,fps=60,shot="Close-up"); assert CALLS[1][0]=="talk" and "60 fps" in probe(out) and " Audio:" in probe(out), (out,CALLS)
+    look,words=next(iter(config.LOOKS.items())); out=quick(None,kind="image",refs=[photo,photo],look=look); assert CALLS==["klein"] and len(ASKED[0][1])==2 and ASKED[0][0].startswith(words) and out.endswith(".png"), (out,CALLS,ASKED)
+    quick(None,400,kind="image",refs=[b"nothing"]); quick(None,400,kind="video",fps=7); quick(None,400,kind="voice",instruct="evil"); assert not list(OUT.glob("*_upload")); HAVE.clear()
+
 def test_migrate():
     """A manifest from before film projects, with a scene that was redone but never reached the film."""
     fid="0123456789ab"; mk=lambda name: P.ff("-f","lavfi","-i","testsrc=s=64x64:d=2","-pix_fmt","yuv420p",OUT/name)
     for name in ("scene0","scene1"): mk(f"{fid}_{name}.mp4")
     mk(f"{fid}.mp4"); time.sleep(0.1); mk(f"{fid}_scene1r1.mp4")
-    sc=lambda i,clip: {"visual":f"v{i}","prompt":f"ink, v{i}, {config.MOTION_EN['orbit']}","planned_sec":4,"narration":"","clip":clip}
+    sc=lambda i,clip: {"visual":f"v{i}","prompt":f"ink, v{i}, {film.OLD_MOTION['orbit']}","planned_sec":4,"narration":"","clip":clip}
     (OUT/f"{fid}.job.json").write_text(json.dumps({"fid":fid,"synopsis":"old film","w":64,"h":64,"scenes":[sc(0,f"{fid}_scene0.mp4"),sc(1,f"{fid}_scene1r1.mp4"),sc(2,None)],
         "qc":[{"scene":1,"match":80,"depicts":"d","issues":"none"},{"scene":2,"match":None}]}))
     v=api("GET",f"/film/{fid}"); a,b,c=v["scenes"]
@@ -190,4 +285,4 @@ def test_migrate():
     assert [len(x["takes"]) for x in v["scenes"]]==[1,2,0] and b["take"]==1 and not b["broken"] and c["state"]=="new", v
 
 if __name__ == "__main__":
-    test_film(); test_uploads(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")
+    test_film(); test_uploads(); test_direction(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")

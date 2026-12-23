@@ -1,0 +1,81 @@
+"""Self-check for the library through the HTTP API, with the fake engines of test_film.py. Run: python test_library.py"""
+import sys, os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from test_film import *
+import library
+
+def form(data, fail=None, **files):
+    """POST /library; files: field=(file name, bytes)"""
+    head=lambda n,more="": f'--B\r\nContent-Disposition: form-data; name="{n}"{more}\r\n\r\n'.encode()
+    body=b"".join(head(k)+str(x).encode()+b"\r\n" for k,x in data.items())+b"".join(head(k,f'; filename="{n}"')+x+b"\r\n" for k,(n,x) in files.items())+b"--B--\r\n"
+    r=urllib.request.Request(f"http://127.0.0.1:{PORT}/library",data=body,headers={"Content-Type":"multipart/form-data; boundary=B"})
+    try: d=json.loads(urllib.request.urlopen(r,timeout=30).read())
+    except urllib.error.HTTPError as e: assert e.code==fail,(e.code,e.read()); return None
+    assert not fail,d; return d
+def fetch(path, code=200):
+    try: r=urllib.request.urlopen(f"http://127.0.0.1:{PORT}{path}",timeout=30); assert r.status==code,path; return r.read()
+    except urllib.error.HTTPError as e: assert e.code==code,(path,e.code)
+def job(r):
+    while (j:=api("GET",f"/status/{r['job_id']}"))["status"]=="running": time.sleep(0.05)
+    assert not j["error"],j; return j["result"]
+def items(): return api("GET","/library")["items"]
+def files(e): return list((config.DATA/"library"/e["id"]).iterdir())
+
+def test_library():
+    config.DATA=TMP/"data"; fake_engines(); P.jget=lambda *a,**k: [{"id":"p1","name":"Studio voice"}]; nobody="0"*12
+    photo=media("p.png","-f","lavfi","-i","testsrc=s=300x200","-frames:v","1"); voice=media("v.wav","-f","lavfi","-i","sine=d=4")
+    short=media("s.wav","-f","lavfi","-i","sine=d=1"); silent=media("n.wav","-f","lavfi","-i","anullsrc","-t","4")
+    threading.Thread(target=lambda: uvicorn.run(server.app,host="127.0.0.1",port=PORT,log_level="error"),daemon=True).start()
+    for _ in range(50):
+        try: assert items()==[]; break
+        except OSError: time.sleep(0.2)
+
+    # an entry: what cannot be used is refused and leaves nothing behind
+    form({"name":" "},400); form({"name":"x","kind":"evil"},400); form({"name":"x"},400,photo=("a.png",b"nothing")); form({"name":"x"},400,photo=("a.wav",voice))
+    form({"name":"x"},400,recording=("s.wav",short)); form({"name":"x"},400,recording=("n.wav",silent)); form({"name":"x","id":"../../etc"},404)
+    assert items()==[] and not list(OUT.glob("lib_*"))
+    a=form({"name":"Ayşe","look":"a woman, 30s","said":"These are the words."},photo=("a.png",photo),recording=("me.wav",voice)); lib="lib:"+a["id"]
+    assert a["own"] and a["sample"]["text"]=="These are the words." and len(files(a))==3 and fetch(a["image"])[:4]==b"\x89PNG" and fetch(a["sample"]["wav"])[:4]==b"RIFF", a
+    fetch(f"/library/{a['id']}/..%5C..%5C..%5Cp.png",404); fetch(f"/library/{nobody}/x",404); fetch("/library/nope/x",404)
+    b=form({"id":a["id"],"name":"Ayşe","look":"a woman, 40s","speed":1.2}); assert b["image"]==a["image"] and b["sample"]==a["sample"] and b["speed"]==1.2 and items()==[b], b
+    assert server.voices()==[{"id":lib,"name":"Ayşe"},{"id":"p1","name":"Studio voice"}]
+
+    # it speaks wherever a voice can be chosen
+    LIKE.clear(); job(api("POST","/voice/try",{"text":"Hello","voice":lib})); assert LIKE==["These are the words."], LIKE
+    api("POST","/voice/try",{"text":"Hello","voice":"lib:"+nobody},fail=404)
+    v=api("POST","/film",{"synopsis":"x","settings":{"fmt":"Custom","cw":64,"ch":64,"voice":lib}}); fid=v["fid"]
+    assert v["narrator"]=="Ayşe" and v["settings"]["voice"]=="" and (OUT/film.load(fid)["narrator"]["wav"]).is_file(), v
+    api("POST","/film",{"synopsis":"x","settings":{"voice":"lib:"+nobody}},fail=404); assert len(api("GET","/films")["items"])==1
+
+    # into the cast, and in the place of somebody who keeps the name the scenes use
+    bring=lambda fail=None,**b: api("POST",f"/film/{fid}/bring",b,fail); keep=lambda **b: api("POST",f"/film/{fid}/keep",b)
+    v=bring(entry=a["id"]); m=v["cast"][-1]; assert (m["name"],m["look"],m["own"],m["speed"])==("Ayşe","a woman, 40s",True,1.2) and m["image"].startswith(fid) and (OUT/m["image"]).is_file(), m
+    v=edit(v,cast=v["cast"]+[{"kind":"person","name":"Mara","look":"a girl"}]); mara=v["cast"][-1]["id"]
+    v=bring(entry=a["id"],member=mara); c=v["cast"][-1]; assert (c["id"],c["name"],c["look"],c["sample"]["name"])==(mara,"Mara","a woman, 40s","Ayşe"), c
+    bring(404,entry=nobody); bring(404,entry=a["id"],member="ffffff")
+
+    # back: updates the entry it came from; when that was deleted, makes a new one. The film keeps its own copies
+    v=edit(v,cast=[{**x,"look":"a queen"} if x["id"]==mara else x for x in v["cast"]]); keep(member=mara); assert [x["look"] for x in items()]==["a queen"]
+    assert api("DELETE",f"/library/{a['id']}")["ok"] and items()==[] and not (config.DATA/"library"/a["id"]).exists() and (OUT/c["image"]).is_file()
+    v=keep(member=mara); n,=items(); assert n["id"]!=a["id"] and v["cast"][-1]["saved"]==n["id"] and n["name"]=="Mara"
+
+    # nobody chose Tom's voice: it is the one the film heard first
+    v=edit(v,cast=v["cast"]+[{"kind":"person","name":"Tom","look":"a man"}]); tom=v["cast"][-1]["id"]; s=v["scenes"]
+    s[1].update(narration="I am Tom.",cast=[tom],speaker=tom); v=run(edit(v,scenes=s),"voice",s[1]["id"])
+    keep(member=tom); t=items()[0]; assert t["name"]=="Tom" and t["sample"]["text"]=="I am Tom.", t
+
+    # only a voice: from the narrator (again: the same entry), to a member, and to the narrator
+    keep(name="My voice"); w=items()[0]; assert (w["kind"],w["name"],w["sample"]["name"])==("voice","My voice","Ayşe") and "saved" not in w["sample"], w
+    keep(name="Mine"); assert len(items())==3 and items()[0]["id"]==w["id"]
+    v=bring(entry=w["id"],member=tom); c=v["cast"][-1]; assert (c["look"],c["sample"]["name"])==("a man","Mine") and len(v["cast"])==3, c
+    v=edit(v,settings={"voice":"p1"}); v=bring(entry=w["id"]); assert v["settings"]["voice"]=="" and v["narrator"]=="Mine"
+    thing=form({"name":"Lamp","kind":"object"}); bring(400,entry=thing["id"],voice=True)
+
+    # a picture in words; one broken entry does not hide the others
+    reviewer.describe=lambda f,kind: f"{kind} {f.name}"; e=form({"id":thing["id"],"name":"Lamp","kind":"object"},photo=("a.png",photo)); assert e["face"] is None
+    assert job(api("POST","/describe",{"file":e["image"],"kind":"object"})).startswith("object ") and job(api("POST","/describe",{"file":v["cast"][0]["image"]}))
+    for f in ("/library/x/../../y","..\\p.png",f"/library/{nobody}/x"): api("POST","/describe",{"file":f},fail=404)
+    (config.DATA/"library"/thing["id"]/"entry.json").write_text("{"); assert len(items())==3 and len(files(thing))==2
+
+if __name__ == "__main__":
+    test_library(); shutil.rmtree(TMP,ignore_errors=True); print("library self-check OK")

@@ -1,24 +1,35 @@
 """Writes the storyboard: synopsis -> scenes.
 Any OpenAI-compatible chat API works (local Ollama by default, others through SLATE_LLM_*).
 Standard library only, because it runs in ComfyUI's embedded Python."""
-import os, re, json, urllib.request
+import os, re, json, uuid, urllib.request
+from config import MOTION_EN, SHOTS, ANGLES, LENSES, LIGHTS, TRANSITIONS
 
 LLM_BASE  = os.getenv("SLATE_LLM_BASE", "http://127.0.0.1:11434/v1")
-LLM_MODEL = os.getenv("SLATE_LLM_MODEL", "huihui_ai/qwen2.5-abliterate:14b")
+LLM_MODEL = os.getenv("SLATE_LLM_MODEL", "gemma4:12b")  # also checks the scenes (reviewer.py), so one download does both
 LLM_KEY   = os.getenv("SLATE_LLM_KEY", "")
 
 # a scene that continues starts from the previous scene's last frame; any other scene gets a first frame of its own
 CONTINUES=('"continues":"true ONLY if this is the same uninterrupted shot as the previous scene (same place, same subject already in view), '
            'false when the place, time, subject or framing changes"')
 
+# No example of a style here: a local writer copies it into the film, whatever the story is.
 # The picture model draws whatever the text names, so a character described in the style turns up in every scene, also instead of another one.
-LOOK=('"style":"the visual style only, such as: 35 mm film, soft morning light, muted greens, 1930s. Name NO person, animal, object or place here, it is added to every scene",'
-      '"cast":[{"name":"short name as the scenes use it","look":"what this recurring character or product looks like: age, build, hair, clothes, material, colours; under 20 words"}]')
-SCENE=('"visual":"what the camera sees in THIS scene, English, present tense: who is there, one clear action, the place, the time of day. Do NOT repeat the style or the looks, they are added automatically",'
-       '"cast":["names from the cast above that are visible in this scene; whoever is named here must have an entry with a look above"],"motion":"one of: static, dolly in, dolly out, orbit, crane up, slow zoom, handheld"')
+LOOK=('"style":"the visual style only, 6-14 words: the medium, two or three colours and the mood that suit THIS story, in colour unless the synopsis asks for black and white. NO time of day, weather, person, animal, object or place here, it is added to every scene",'
+      '"cast":[{"name":"short English name as the scenes use it, one entry per character even if the story reveals who they are later","kind":"person, place or object (an animal counts as person)","look":"what it looks like in every scene: age, build, hair, clothes, material, colours; under 20 words"}]')
+_one=lambda table: ", ".join(k for k in table)
+SCENE=('"visual":"what the camera sees in THIS scene, English, present tense. Begin with the place, the time of day and the weather, and say them again in every scene, because each picture is drawn on its own; then who is there and one clear action. Do NOT repeat the style or the looks, they are added automatically",'
+       '"cast":["names from the cast above that are visible in this scene; whatever is named here must have an entry with a look above"],'
+       '"blocking":"where each one is in the frame and which way they face, under 15 words",'
+       f'"shot":"one of: {_one(SHOTS)}","angle":"one of: {_one(ANGLES)}","light":"one of: {_one(LIGHTS)}","motion":"one of: {_one(MOTION_EN)}"')
 
-def _llm_chat(messages, timeout=300):
-    body={"model":LLM_MODEL,"messages":messages,"stream":False,"temperature":0.7}
+def _line(dialogue, narration, lang):
+    if not dialogue: return f'"narration":"{narration}"'
+    return ('"speaker":"the name from the cast of the one person who speaks in this scene, seen from the front in a medium shot or close-up; empty when a narrator tells it",'
+            f'"narration":"what the speaker says in this scene in {lang}, 5-14 spoken words that move the story on or answer the line before, without quotation marks or name; or the narrator\'s line when there is no speaker"')
+
+def _llm_chat(messages, timeout=300, as_json=False):
+    body={"model":LLM_MODEL,"messages":messages,"stream":False,"temperature":0.7,**({"response_format":{"type":"json_object"}} if as_json else {})}
+    if ":11434" in LLM_BASE: body["reasoning_effort"]="none"  # thinking makes a storyboard no better, only slower
     h={"Content-Type":"application/json"}
     if LLM_KEY: h["Authorization"]="Bearer "+LLM_KEY
     post=lambda url,body,timeout: urllib.request.urlopen(urllib.request.Request(url,data=json.dumps(body).encode(),headers=h),timeout=timeout).read()
@@ -29,24 +40,32 @@ def _llm_chat(messages, timeout=300):
     return r["choices"][0]["message"]["content"]
 
 def normalize_scene(s):
-    return {"visual":str(s.get("visual","")).strip(),"motion":str(s.get("motion","static")).lower().strip(),
+    pick=lambda k,table,none="": v if (v:=str(s.get(k) or "").lower().strip()) in table else none
+    return {"visual":str(s.get("visual","")).strip(),"motion":pick("motion",MOTION_EN,"static"),"shot":pick("shot",SHOTS),"angle":pick("angle",ANGLES),
+        "lens":pick("lens",LENSES),"light":pick("light",LIGHTS),"enter":pick("enter",TRANSITIONS),"blocking":str(s.get("blocking") or "").strip()[:500],"ending":str(s.get("ending") or "").strip()[:1000],
+        "cast":list(dict.fromkeys(str(c) for c in s.get("cast") or [] if isinstance(c,str)))[:8],"speaker":str(s.get("speaker") or ""),"lips":s.get("lips") is not False,
         "seconds":max(2,min(30,int(float(s.get("seconds") or 5)))),
         "narration":str(s.get("narration","")).strip(),"music_mood":str(s.get("music_mood","")).strip(),
         "continues":str(s.get("continues","")).lower()=="true"}
 
+KINDS = ("person","place","object")
 def normalize_plan(plan):
-    """Check and complete what the writer made: {title, style, scenes}, or None when there is no scene in it.
-    The look of a cast member goes into the scenes that show it, so it is the same everywhere and can be edited there."""
-    looks={str(c.get("name","")).strip().lower():str(c.get("look","")).strip(" .") for c in plan.get("cast") or [] if isinstance(c,dict)}; out=[]
+    """Check and complete what the writer made: {title, style, cast, scenes}, or None when there is no scene in it.
+    Scenes name the cast members they show by id. Someone without a look is only a name in the scene's text."""
+    cast={}; out=[]
+    for c in plan.get("cast") or []:
+        c=c if isinstance(c,dict) else {}; name=str(c.get("name") or "").strip()[:60]; look=str(c.get("look") or "").strip(" .")
+        if name and look: cast.setdefault(name.lower(),{"id":uuid.uuid4().hex[:6],"kind":c["kind"] if c.get("kind") in KINDS else "person","name":name[:1].upper()+name[1:],"look":look})
+    who=lambda name: cast.get(str(name or "").strip().lower(),{}).get("id","")
     for raw in plan.get("scenes") or []:
         s=normalize_scene(raw)
         if not s["visual"]: continue
-        for name in dict.fromkeys(str(n).strip() for n in raw.get("cast") or []):
-            if looks.get(name.lower()): s["visual"]=f"{s['visual'].rstrip(' .')}. {name[:1].upper()+name[1:]}: {looks[name.lower()]}"
+        s["cast"]=[c for c in dict.fromkeys(who(n) for n in raw.get("cast") or []) if c]; s["speaker"]=who(raw.get("speaker"))
+        if s["speaker"] and s["speaker"] not in s["cast"]: s["cast"].insert(0,s["speaker"])
         out.append(s)
     if not out: return None
     out[0]["continues"]=False
-    return {"title":str(plan.get("title","")).strip()[:80], "style":str(plan.get("style","")).strip(), "scenes":out}
+    return {"title":str(plan.get("title","")).strip()[:80], "style":str(plan.get("style","")).strip(), "cast":list(cast.values()), "scenes":out}
 
 def _parse_plan(content):
     """The plan in the model's answer, also when there is other text or a code fence around it."""
@@ -54,20 +73,30 @@ def _parse_plan(content):
 
 def _plan(sysmsg, usr):
     for _ in range(2):  # a local model now and then returns broken JSON
-        try: return _parse_plan(_llm_chat([{"role":"system","content":sysmsg},{"role":"user","content":usr}]))
+        try: return _parse_plan(_llm_chat([{"role":"system","content":sysmsg},{"role":"user","content":usr}],as_json=True))
         except Exception as e: print("planner:", repr(e)[:200])
 
-def plan_film(synopsis, n_scenes, lang="English"):
-    """Synopsis -> {style, scenes:[{visual,motion,seconds,narration,music_mood}]}. None if the LLM is unreachable.
-    style = the visual style, put in front of every scene's prompt. Characters are described in the scenes that show them.
+def plan_film(synopsis, n_scenes, lang="English", dialogue=False):
+    """Synopsis -> a plan (see normalize_plan). None if the LLM is unreachable.
+    style = the visual style, put in front of every scene's prompt. dialogue: the characters speak, instead of a narrator.
     lang = language for the narration lines (visual prompts stay English for the image/video model)."""
     sysmsg="You are a film director. Output ONLY valid JSON, no prose, no markdown fences."
     usr=(f"Synopsis: {synopsis}\nBreak into exactly {n_scenes} scenes. "
-         "First define ONE visual style and the CAST: one entry for EACH character, creature or important object that appears in more than one scene, not only the hero. "
-         f'Return a JSON object: {{"title":"short film title, 2-5 words",{LOOK},'
+         "First define ONE visual style and the CAST: one entry for EACH character, creature, important object or place that appears in more than one scene, not only the hero. Vary the shots and angles as a real director does. "
+         f'Return a JSON object: {{"story":"the synopsis retold in English, 1-3 sentences","title":"short film title in {lang}, 2-5 words",{LOOK},'
          f'"scenes":[{{{SCENE},'
-         f'"seconds":5,"narration":"narration line for this scene in {lang}, 8-14 words, telling the story instead of describing the picture, never repeating an earlier line","music_mood":"short English music style/mood",{CONTINUES}}}]}}')
+         f'"seconds":5,{_line(dialogue,"narration line for this scene in "+lang+", 8-14 words, telling the story instead of describing the picture, never repeating an earlier line",lang)},"music_mood":"short English music style/mood",{CONTINUES}}}]}}')
     return _plan(sysmsg, usr)
+
+def translate(lines, lang):
+    """{line: the line in that language}, for captions. None when the writer does not answer."""
+    ask=(f"Translate these lines of a film into {lang}, as subtitles: natural and no longer than the original. "
+         f"Return a JSON object with the same keys: {json.dumps(dict(enumerate(lines)),ensure_ascii=False)}")
+    for _ in range(2):
+        try:
+            got=json.loads(re.search(r"\{.*\}",_llm_chat([{"role":"system","content":"You translate film subtitles. Output ONLY valid JSON."},{"role":"user","content":ask}],as_json=True),re.S).group(0))
+            return {x:got[str(i)].strip() for i,x in enumerate(lines)}
+        except Exception as e: print("translate:", repr(e)[:200])
 
 def pick_model(hint, candidates):
     """Pick the best image model for the given style/brief from candidates. Trivial if 0-1; LLM chooses otherwise."""
@@ -82,7 +111,7 @@ def pick_model(hint, candidates):
     except Exception:
         return cands[0]
 
-def plan_ad(brief, n_scenes, lang="English", cta=""):
+def plan_ad(brief, n_scenes, lang="English", cta="", dialogue=False):
     """Product/brief -> {style, scenes} tuned for a short commercial. Same shape as plan_film (reuses the render pipeline).
     Scene 1 is a hook; the last scene delivers the call to action."""
     sysmsg="You are a creative director for short video ads. Output ONLY valid JSON, no prose, no markdown fences."
@@ -90,8 +119,8 @@ def plan_ad(brief, n_scenes, lang="English", cta=""):
     usr=(f"Product / brief: {brief}\nCreate a punchy {n_scenes}-scene commercial. "
          f"Scene 1 must be a strong hook; the final scene delivers the call to action.{cta_txt} "
          "Keep it energetic and product-focused, short beats. "
-         "First define ONE visual style and the CAST: the product, and every person who appears in more than one scene. "
-         f'Return a JSON object: {{"title":"short ad title, 2-5 words",{LOOK},'
+         "First define ONE visual style and the CAST: the product, and every person or place that appears in more than one scene. "
+         f'Return a JSON object: {{"story":"the brief retold in English, 1-3 sentences","title":"short ad title in {lang}, 2-5 words",{LOOK},'
          f'"scenes":[{{{SCENE},'
-         f'"seconds":3,"narration":"punchy voiceover for this scene in {lang}, 4-9 words, never repeating an earlier line","music_mood":"short English music style/mood",{CONTINUES}}}]}}')
+         f'"seconds":3,{_line(dialogue,"punchy voiceover for this scene in "+lang+", 4-9 words, never repeating an earlier line",lang)},"music_mood":"short English music style/mood",{CONTINUES}}}]}}')
     return _plan(sysmsg, usr)

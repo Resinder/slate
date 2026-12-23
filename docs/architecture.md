@@ -2,15 +2,17 @@
 
 ## Layout
 ```
-backend/    config.py, pipeline.py, planner.py, reviewer.py, film.py, models.py, server.py, test_*.py
-frontend/   index.html, app.js, models.js, icons.js, app.css, fonts/   (plain JavaScript, no build step)
+backend/    config.py, pipeline.py, planner.py, reviewer.py, titles.py, film.py, library.py, models.py, server.py, fonts/, test_*.py
+frontend/   index.html, app.js, panels.js, craft.js, quick.js, library.js, models.js, icons.js, app.css, fonts/, examples/
+            (plain JavaScript, no build step)
 docs/       roadmap, needs analysis and design docs
 ```
 
 ## Modules
-- **config.py**: service URLs, paths, limits and lookup tables (formats, camera moves, languages).
+- **config.py**: service URLs, paths, limits and the vocabulary: formats, frame rates, camera moves, shots, angles, lenses,
+  light, looks, transitions, voices. Each word has the text the model gets.
 - **pipeline.py**: the media engine. SwarmUI and ComfyUI calls (`swarm_gen`, `comfy_run`, `comfy_i2v`), generators
-  (`g_music`, `g_sfx`, `g_voice`), ffmpeg helpers (`concat_clips`, `upscale_video`, `build_track`, `master_mix`), and
+  (`g_music`, `g_sfx`, `g_voice`), pictures drawn from reference pictures, lip sync, ffmpeg helpers (`concat_clips`, `upscale_video`, `build_track`, `master_mix`), and
   `render_one_scene`, which splits a long scene into chained clips. `probe` and the `own_*` helpers turn an uploaded
   file into a picture, clip or sound the rest of the pipeline can use. `STOP` cancels the running job.
 - **planner.py**: writes the storyboard (`plan_film`, `plan_ad`) through an OpenAI-compatible LLM. Ollama by default,
@@ -19,8 +21,17 @@ docs/       roadmap, needs analysis and design docs
 - **reviewer.py**: scores a frame against its description (`verify_scene`) and decides about retries (`improve`).
   Ollama vision model, changeable with `SLATE_VLM_*`.
 - **film.py**: film projects, see below.
+- **faces.py**: finds faces, measures how much they look like the cast (`who`), makes face close-ups as extra references and
+  redraws small faces (`likest`). YuNet and SFace through OpenCV, on the processor; off when they are not installed.
 - **models.py**: the Models page. Finds what is installed, searches Civitai and Hugging Face, downloads (resumable, checked)
   and says what fits this computer's graphics card and memory. `MODEL_SETS` in `config.py` lists what Slate itself needs.
+- **titles.py**: captions, opening title, logo and end card, drawn by libass in one last pass after enlarging, so the letters
+  are sharp in every size. `film.mix` keeps what is said when in the manifest (`said`); word times are estimated from the
+  length of the words. The pictures in the Text panel (`/film/{fid}/text/{part}.jpg`) come from the same code. The fonts in
+  `fonts/` are under the SIL Open Font License; for other scripts libass takes a font of the system.
+- **library.py**: people, places, things and voices for every film, one folder each in `data/library/`, shaped like cast
+  members. A film gets copies (`to_film`), so the library can change without changing a film. `lib:<id>` is a voice id
+  wherever a voice can be chosen, except in a film's manifest.
 - **server.py**: HTTP only. Jobs, one GPU lock, endpoints, and a middleware that refuses cross-site requests.
 
 ## Film projects
@@ -29,17 +40,27 @@ memory.
 
 - **Edit**: the UI sends the whole storyboard (`POST /film/{id}`); a removed scene stays on disk, so undo can bring it
   back.
+- **Cast**: people, places and things that come back. Each has one picture, drawn or uploaded, and a person can have a
+  voice. A scene lists who is in it, and its picture is drawn from theirs with an edit model (FLUX.2 klein) and checked for likeness (`faces.py`).
+- **Direction**: shot, angle, lens, light, positions, camera move, the picture a scene ends on, and how it begins. An
+  empty value leaves the choice to the model.
+- **Speech**: a scene is spoken by the narrator or by someone from the cast. With `lips` the mouth follows the
+  recording (LTX-2). Its prompt names only the people: words for things that are not in the picture make LTX-2 cut away.
+  It also closes the mouth when it moves the camera, so it always films standing still, and `pipeline.glide` makes the
+  move (`TALK_MOVES`) on the finished picture.
 - **Takes**: every render of a scene is kept, and `take` says which one is in the film. Changing the picture, camera,
   length or look of a rendered scene marks it *stale*.
 - **Status** is derived, never stored. `signature` lists what the finished file depends on; if it differs from the one
   saved with the file, the film is out of date.
 - **Render** (`POST /film/{id}/render`) brings the film up to date and redoes only stale scenes. Work is done in stages
-  (narration, pictures, motion, checks, effects, music, mix), because every change of engine reloads gigabytes.
+  (narration, cast, pictures, motion, checks, effects, music, mix), because every change of engine reloads gigabytes.
   `estimate` says how long the rest takes. `what` is one of:
   - `film`: everything that is stale, then the mix
   - `stills`: preview pictures only
   - `take`, `animate`, `image`: one scene with a new picture, with the same picture, or only a new picture
   - `rest`: one scene and those that continue its shot
+  - `voice`, `cast`, `end`, `score`: one spoken line, one cast picture, one last picture, or another version of the music
+  - `retouch`: change a picture with words; the rest of it stays
 - **Checking**: a new start picture is checked and redrawn before it is animated, then the clip is checked. A picture
   the user has already seen (previewed or uploaded) is never replaced.
 - **Continuous shots**: a take records which clip it follows. When that clip is replaced, the join is *broken* and the
@@ -52,11 +73,20 @@ memory.
     is added.
   - `recording`: replaces the scene's narration.
   - `music`: the film's music, looped or cut to length. With `remix` above 0, the music model reworks it.
-  - `voice`: the sample the narrator's voice is copied from.
+  - `voice`: the sample a voice is copied from, the narrator's or a cast member's.
+  - `cast`, `end`: your own picture of a cast member, or of how a scene ends.
 - `migrate` reads films made before this format.
 
 ## Frontend
-`app.js` has the pages `#/`, `#/film/<id>` and `#/quick`; `models.js` adds `#/models`. `paint()` draws what the server derives and `paintFields()`
+- `app.js`: the pages `#/` and `#/film/<id>`, saving, undo, the timeline.
+- `panels.js`: the settings of the film (look, cast, voice, music, finish, story) and of a scene (picture, movement, sound).
+- `craft.js`: choosing by example, listening, and the voice dialog.
+- `quick.js`: `#/quick`. `library.js`: `#/library`, recording a voice, and saving to and adding from the library.
+  `models.js`: `#/models`.
+- `examples/`: one picture or clip for each word of the vocabulary, made with Slate itself. `test_server.py` fails if a
+  word has none.
+
+`paint()` draws what the server derives and `paintFields()`
 draws the form, so a refresh during a render never disturbs typing. Edits save themselves. If the server is away, they
 wait and are sent when it returns.
 

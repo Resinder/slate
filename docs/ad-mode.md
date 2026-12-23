@@ -23,6 +23,10 @@ narration, music, QC, gallery).
 ## Defaults for ads
 - Scenes: 3 · Seconds/scene: ~3 · Format: Shorts 9:16 (social) · CTA in last scene.
 
+## Sound level
+The mix of every film, ads included, is mastered to −14 LUFS, the level YouTube and Spotify play at. Television asks for
+−23 (Europe) or −24 (US): change the level in an editor for that.
+
 ## Out of scope (later)
 - On-screen product name/logo overlay and end card.
 - Brand kit (colors/logo/font) injected into the style anchor.

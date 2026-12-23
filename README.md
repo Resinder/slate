@@ -15,12 +15,16 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
 
 ## What it does today
 
-- **Video** — any requested duration, split into safe chunks and chained for continuity, interpolated to 32 fps.
-- **Image** — single still, choice of model.
-- **Music** — text-to-music (ACE-Step), standalone or layered under a video.
+- **Video** — any requested duration, split into safe chunks and chained for continuity, at 24, 25, 30 or 60 fps.
+- **Image** — single still, choice of model, with your own people and products in it.
+- **Direction** — look, shot, angle, lens, light, camera move and transition, each chosen from an example. A cast of
+  people, places and things keeps its look in every scene.
+- **Speech** — describe a voice, listen, keep it. Characters speak with their own voice, and their lips follow the words.
+- **Music** — genre, tempo, key, time and lyrics (ACE-Step 1.5), standalone or as the score of a film.
 - **Film and ad** — a synopsis or brief becomes a storyboard you can edit, then one narrated film with music. Every
   scene is checked against its description, and weak ones are redone. Regenerate one scene, keep every take, undo,
   and continue after a restart.
+- **Text** — captions in several styles and languages (also as an SRT file), an opening title, your logo and an end card.
 - **Models** — find picture models and style add-ons from Civitai and Hugging Face, see what each one is for and whether it
   fits your graphics card, and download them in the app.
 - **Your own files** — upload pictures, videos, music, a recorded narration or a voice sample. Pictures are animated,
@@ -36,7 +40,7 @@ Browser UI (frontend/)
         │
    server.py  (FastAPI, :7860)  ── orchestrates everything
         ├── SwarmUI (:7801) ─────────── image / first frames / model mgmt
-        │     └── managed ComfyUI ───── Wan 2.2 i2v, RIFE, ACE-Step, MMAudio
+        │     └── managed ComfyUI ───── Wan 2.2 i2v, RIFE, LTX-2, ACE-Step, MMAudio
         │          (ComfyBackendDirect)
         └── VoiceStudio (:3900) ─────── narration (OmniVoice TTS)
 ```
@@ -62,8 +66,9 @@ that pulls the right models and nodes is planned.
 
 ```
 backend/    Python: server.py (API), film.py (film projects), pipeline.py (media
-            engine), planner.py, reviewer.py (QC), models.py (Models page), config.py, tests
-frontend/   index.html, app.js, models.js, icons.js, app.css (no build step)
+            engine), planner.py, reviewer.py (QC), models.py (Models page), library.py, titles.py
+            (captions, title, logo, end card), config.py, tests
+frontend/   index.html, app.js, panels.js, craft.js, quick.js, library.js, models.js, icons.js, app.css, examples/ (no build step)
 docs/       design docs & roadmap
 ```
 

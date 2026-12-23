@@ -1,8 +1,8 @@
 """Self-check for request hardening (no engines needed). Run: python test_server.py"""
-import sys, os, http.client, tempfile, threading, time
+import sys, os, re, http.client, tempfile, threading, time
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import server, uvicorn
+import config, server, uvicorn
 
 def test_hardening(port=7862):
     server.OUTDIR=Path(tempfile.mkdtemp())/"out"; server.OUTDIR.mkdir()
@@ -20,5 +20,27 @@ def test_hardening(port=7862):
     assert req("GET", "/", Host="evil.example")==400            # DNS rebinding
     print("server self-check OK")
 
+def test_examples():  # the choosers show one picture or clip per word; slug() is the one of craft.js
+    slug=lambda s: re.sub("[^a-z0-9]+", "-", s.lower()).strip("-"); folder=Path(__file__).parent.parent/"frontend"/"examples"
+    for kind, words, end in (("shots",config.SHOTS,"webp"), ("angles",config.ANGLES,"webp"), ("lenses",config.LENSES,"webp"), ("lights",config.LIGHTS,"webp"),
+                             ("looks",config.LOOKS,"webp"), ("cameras",config.MOTION_EN,"mp4"), ("transitions",config.TRANSITIONS,"mp4")):
+        lost=[w for w in words if not (folder/kind/f"{slug(w)}.{end}").is_file()]
+        assert not lost, f"no example for {kind}: {lost}"
+    print("examples self-check OK")
+
+def test_memory_guard():
+    server.P.release=lambda engine: None; told=[]; real=server.watch_memory; server.watch_memory=lambda j: real(j,0.01)
+    def work(j):
+        for _ in range(500): server.P.check_stop(); time.sleep(0.01)
+    def run():
+        server.start_job("m",work,failed=told.append)
+        while server.JOBS["m"]["status"]=="running": time.sleep(0.02)
+        return server.JOBS["m"]
+    server.MIN_FREE_RAM=1<<60; j=run(); assert j["status"]=="error" and "memory" in j["error"] and told==[j["error"]], j
+    server.MIN_FREE_RAM=0; work=lambda j: "made"; assert run()["result"]=="made"  # the next job is not touched by the last stop
+    print("memory guard OK")
+
 if __name__ == "__main__":
     test_hardening()
+    test_memory_guard()
+    test_examples()

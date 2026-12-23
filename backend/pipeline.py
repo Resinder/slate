@@ -106,11 +106,32 @@ def comfy_run(graph, timeout=1200):
         time.sleep(1.5)
     raise TimeoutError("ComfyUI generation timeout")
 
-def g_music(tags, seconds, song=None, change=0.5):
-    """Music from a description. With song (a file as long as wanted), change says how far to move away from it (0-1)."""
+N = lambda kind,**inputs: {"class_type":kind,"inputs":inputs}
+
+def guess_tempo(tags):
+    """Beats per minute for a description that may not name them."""
+    m=re.search(r"(\d{2,3}) ?bpm",tags,re.I)
+    if m: return max(40,min(220,int(m[1])))
+    return 72 if re.search("slow|ambient|calm|sad|tender|dreamy|lullaby|gentle|quiet|melanchol",tags,re.I) else 126 if re.search("techno|house|dance|energetic|fast|upbeat|driving|action|punk|chase",tags,re.I) else 98
+def guess_key(tags): return "A minor" if re.search("sad|dark|tense|minor|melanchol|myster|noir|horror|epic|lonely|storm",tags,re.I) else "C major"
+
+def g_music(tags, seconds, song=None, change=0.5, tempo=0, key="", beat="4", lyrics="", language="en"):
+    """Music from a description. With song (a file as long as wanted), change says how far to move away from it (0-1).
+    tempo 0 and key "" are chosen from the description; nobody sings without lyrics."""
     seed=random.randint(1,2**31)
+    if models.has("music"):
+        g={"ck":N("CheckpointLoaderSimple",ckpt_name="ace_step_1.5_turbo_aio.safetensors"),
+           "te":N("TextEncodeAceStepAudio1.5",clip=["ck",1],tags=tags,lyrics=lyrics.strip() or "[Instrumental]",seed=seed,bpm=int(tempo) or guess_tempo(tags),duration=float(seconds),timesignature=str(beat),language=language,
+                  keyscale=key or guess_key(tags),generate_audio_codes=not song,cfg_scale=2.0,temperature=0.85,top_p=0.9,top_k=0,min_p=0.0),
+           "zo":N("ConditioningZeroOut",conditioning=["te",0]),"la":N("EmptyAceStep1.5LatentAudio",seconds=float(seconds),batch_size=1),"ms":N("ModelSamplingAuraFlow",model=["ck",0],shift=3.0),
+           "ks":N("KSampler",model=["ms",0],positive=["te",0],negative=["zo",0],latent_image=["la",0],seed=seed,steps=8,cfg=1.0,sampler_name="euler",scheduler="simple",denoise=1.0),
+           "da":N("VAEDecodeAudio",samples=["ks",0],vae=["ck",2]),"sa":N("SaveAudio",audio=["da",0],filename_prefix="slate_music")}
+        if song: g["lo"]=N("LoadAudio",audio=to_input(song,"song")); g["la"]=N("VAEEncodeAudio",audio=["lo",0],vae=["ck",2]); g["ks"]["inputs"]["denoise"]=float(change)
+        return comfy_run(g)
+    # the older model, for who has not downloaded the new one: it knows tempo and key only as words
+    tags=", ".join(x for x in (tags,f"{tempo} bpm" if tempo else "",key) if x)
     g={"ck":{"class_type":"CheckpointLoaderSimple","inputs":{"ckpt_name":"ace_step_v1_3.5b.safetensors"}},
-       "te":{"class_type":"TextEncodeAceStepAudio","inputs":{"clip":["ck",1],"tags":tags,"lyrics":"","lyrics_strength":0.99}},
+       "te":{"class_type":"TextEncodeAceStepAudio","inputs":{"clip":["ck",1],"tags":tags,"lyrics":lyrics,"lyrics_strength":0.99}},
        "zo":{"class_type":"ConditioningZeroOut","inputs":{"conditioning":["te",0]}},
        "la":{"class_type":"EmptyAceStepLatentAudio","inputs":{"seconds":float(seconds),"batch_size":1}},
        "ms":{"class_type":"ModelSamplingSD3","inputs":{"model":["ck",0],"shift":5.0}},
@@ -139,13 +160,14 @@ def g_sfx(video_path, prompt, seconds):
        "save":{"class_type":"SaveAudio","inputs":{"audio":["samp",0],"filename_prefix":"lite_sfx"}}}
     return comfy_run(g)
 
-def g_voice(text, lang="en", profile="", like=None):
+def g_voice(text, lang="en", profile="", like=None, **more):
     """Narration wav. profile: a VoiceStudio voice profile id. Without one the engine invents a voice on every call,
-    so like=(wav, its text) makes it speak with the voice of an earlier recording."""
+    so like=(wav, its text) makes it speak with the voice of an earlier recording.
+    more: instruct (a designed voice, in the words of VOICE_DESIGN), speed, effect_preset, seed."""
     bnd="----lite"+uuid.uuid4().hex
     body="".join(f"--{bnd}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n"
                  for k,v in [("text",text),("language",lang),("engine","omnivoice")]+([("profile_id",profile)] if profile else [])
-                 +([("ref_text",like[1])] if like and like[1] and ff_dur(like[0])<=15 else [])).encode("utf-8")  # it refuses the text of a longer sample
+                 +([("ref_text",like[1])] if like and like[1] and ff_dur(like[0])<=15 else [])+[(k,v) for k,v in more.items() if v]).encode("utf-8")  # it refuses the text of a longer sample
     if like: body+=f'--{bnd}\r\nContent-Disposition: form-data; name="ref_audio"; filename="voice.wav"\r\nContent-Type: audio/wav\r\n\r\n'.encode()+Path(like[0]).read_bytes()+b"\r\n"
     body+=f"--{bnd}--\r\n".encode()
     out=OUTDIR/f"voice_{uuid.uuid4().hex}.wav"
@@ -168,6 +190,10 @@ def ff_dur(p):
             h,m,s=ln.split("Duration:")[1].split(",")[0].strip().split(":"); return int(h)*3600+int(m)*60+float(s)
     raise RuntimeError(f"cannot read media file: {p}")
 
+def ff_size(p):
+    """(width, height) of a video or picture."""
+    return tuple(map(int,re.search(r" Video: .*? (\d\d+)x(\d+)",ff("-i",p,"-frames:v","1","-f","null","-")).groups()))
+
 # ---- the user's own files ----
 def probe(path):
     """("image"|"video"|"audio"|None, has sound) of any file."""
@@ -186,17 +212,25 @@ def own_photo(src, out):
     ff("-i",src,"-vf","scale=w='min(2048,iw)':h='min(2048,ih)':force_original_aspect_ratio=decrease","-frames:v","1",out)
     return out
 
-def own_clip(src, w, h, out, sec=0):
-    """The user's video as a scene clip: the film's size, 32 fps, no sound. Holds its last frame until sec."""
+def own_clip(src, w, h, out, sec=0, fps=32):
+    """The user's video as a scene clip: the film's size and frame rate, no sound. Holds its last frame until sec."""
     # shortcut: HDR phone video is not tone-mapped and can look flat; add zscale+tonemap when that comes up
     enc=["-an","-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","18",out]
-    ff("-i",src,"-map","0:v:0","-vf",fill(w,h)+",fps=32",*enc); d=ff_dur(out)
-    if sec>d: ff("-i",src,"-map","0:v:0","-vf",fill(w,h)+f",fps=32,tpad=stop_mode=clone:stop_duration={sec-d:.3f}",*enc)
+    ff("-i",src,"-map","0:v:0","-vf",fill(w,h)+f",fps={fps}",*enc); d=ff_dur(out)
+    if sec>d: ff("-i",src,"-map","0:v:0","-vf",fill(w,h)+f",fps={fps},tpad=stop_mode=clone:stop_duration={sec-d:.3f}",*enc)
     return out
 
 def own_sound(src, out, sec=None, loop=False):
     """The sound of the user's file as a wav: the first sec seconds, with loop repeated to fill them."""
     ff(*(["-stream_loop","-1"] if loop else []),"-i",src,"-map","0:a:0","-ac","2","-ar","44100",*(["-t",f"{sec:.3f}"] if sec else []),out)
+    return out
+
+def own_voice(src, out):
+    """A sample to copy a voice from: the first minute. ValueError when there is too little to hear in it."""
+    own_sound(src,out,60); sec=ff_dur(out)
+    bad="Slate needs at least two seconds of the voice." if sec<2 else "This recording is almost silent. Check the microphone, or choose a louder one." \
+        if float(re.search(r"max_volume: (-?[\d.]+)",ff("-i",out,"-af","volumedetect","-f","null","-"))[1])<-35 else ""
+    if bad: out.unlink(); raise ValueError(bad)
     return out
 
 def redraw_params(src, w, h, change):
@@ -217,9 +251,70 @@ def swarm_first_frame(prompt, model, w, h, tag, lora="", weight=0.8):
     pics=[x for x in imgs if not x.lower().endswith((".mp4",".webm"))] or imgs
     return swarm_file(pics[-1], COMFY_IN/f"film_{tag}_{uuid.uuid4().hex[:6]}.png").name
 
-def comfy_i2v(start_name, prompt, frames, w=640, h=640):
-    """Wan 2.2 i2v (4-step lightning) + RIFE 32fps. start_name: a png in ComfyUI input."""
-    seed=random.randint(1,2**31)
+def klein(prompt, refs, w, h):
+    """Draw a picture with FLUX.2 klein -> file. refs: the pictures the prompt calls "image 1", "image 2", ...: people, places
+    or things to show again, or the picture to change."""
+    w,h=(max(256,round(x/16)*16) for x in (w,h))
+    g={"m":N("UNETLoader",unet_name="flux-2-klein-4b-fp8.safetensors",weight_dtype="default"),"c":N("CLIPLoader",clip_name="qwen_3_4b.safetensors",type="flux2",device="default"),"v":N("VAELoader",vae_name="flux2-vae.safetensors"),
+       "p":N("CLIPTextEncode",clip=["c",0],text=prompt),"z":N("ConditioningZeroOut",conditioning=["p",0]),"l":N("EmptyFlux2LatentImage",width=w,height=h,batch_size=1),
+       "s":N("Flux2Scheduler",steps=4,width=w,height=h),"k":N("KSamplerSelect",sampler_name="euler"),"r":N("RandomNoise",noise_seed=random.randint(1,2**31))}
+    pos,neg=["p",0],["z",0]
+    for i,f in enumerate(refs):
+        g|={f"i{i}":N("LoadImage",image=to_input(f,"ref")),f"t{i}":N("ImageScaleToTotalPixels",image=[f"i{i}",0],upscale_method="lanczos",megapixels=1.0,resolution_steps=16),f"e{i}":N("VAEEncode",pixels=[f"t{i}",0],vae=["v",0]),
+            f"rp{i}":N("ReferenceLatent",conditioning=pos,latent=[f"e{i}",0]),f"rn{i}":N("ReferenceLatent",conditioning=neg,latent=[f"e{i}",0])}
+        pos,neg=[f"rp{i}",0],[f"rn{i}",0]
+    g|={"g":N("CFGGuider",model=["m",0],positive=pos,negative=neg,cfg=1.0),"a":N("SamplerCustomAdvanced",noise=["r",0],guider=["g",0],sampler=["k",0],sigmas=["s",0],latent_image=["l",0]),
+        "d":N("VAEDecode",samples=["a",0],vae=["v",0]),"o":N("SaveImage",images=["d",0],filename_prefix="slate_still")}
+    return comfy_run(g)
+
+def only(family):
+    """Two video models do not fit in the memory of a normal PC: the last one leaves before the other comes."""
+    if only.last not in (None,family): release("comfy")
+    only.last=family
+only.last=None
+
+LEAD = 0.3      # seconds before a character starts to speak
+TALK_MAX = 12   # seconds of one speaking clip. shortcut: a longer line would have to be cut between words and chained; do that when people ask for speeches
+def talk(start, wav, prompt, sec, w, h, out, fps=32):
+    """A clip of the picture (in ComfyUI input) speaking the wav, with LTX-2. The voice starts LEAD seconds in. The prompt is
+    about the people only: words for something that is not in the picture make the model cut to another place, and "tripod" draws one."""
+    prompt=f"Static shot, the picture does not move. One continuous shot. {prompt}"
+    said=ff_dur(wav); sec=max(sec,LEAD+said+0.4)
+    if sec>TALK_MAX: raise RuntimeError(f"This line takes {said:.0f} seconds to say, and lip sync works up to {TALK_MAX-1}. Split the line over two scenes, or switch lip sync off for this scene.")
+    only("ltx"); tag=uuid.uuid4().hex[:6]; level,voice=(OUTDIR/f"{Path(out).stem}_{tag}{x}.wav" for x in ("_level","_said"))
+    rate=30 if fps==60 else fps; k=min(1,(832*480/(w*h))**0.5); gw,gh=(max(256,round(x*k/32)*32) for x in (w,h))
+    skip=3; frames=-(-round(sec*rate+skip)//8)*8+1  # skip: the first frames still show the compressed start picture
+    ck="ltx-2-19b-dev-fp8.safetensors"
+    try:
+        ff("-i",wav,"-af","loudnorm=I=-16:TP=-1.5","-ar","48000","-ac","2",level)
+        heard=to_input(build_track([(None,LEAD+skip/rate),(level,sec)],frames/rate,voice),"talk")
+        for seed in (random.randint(1,2**31),random.randint(1,2**31)):
+            g={"ck":N("CheckpointLoaderSimple",ckpt_name=ck),"av":N("LTXVAudioVAELoader",ckpt_name=ck),"lo":N("LoraLoaderModelOnly",model=["ck",0],lora_name="ltx-2-19b-distilled-lora-384.safetensors",strength_model=1.0),
+               "cam":N("LoraLoaderModelOnly",model=["lo",0],lora_name="ltx-2-19b-lora-camera-control-static.safetensors",strength_model=1.0),
+               "te":N("LTXAVTextEncoderLoader",text_encoder="gemma_3_12B_it_fp4_mixed.safetensors",ckpt_name=ck,device="default"),"p":N("CLIPTextEncode",clip=["te",0],text=prompt),"z":N("ConditioningZeroOut",conditioning=["p",0]),
+               "c":N("LTXVConditioning",positive=["p",0],negative=["z",0],frame_rate=float(rate)),
+               # img_compression: from a clean picture the model likes to make a clip that does not move at all
+               "im":N("LoadImage",image=start),"sc":N("ImageScale",image=["im",0],upscale_method="lanczos",width=gw,height=gh,crop="center"),"pp":N("LTXVPreprocess",image=["sc",0],img_compression=60),
+               "lv":N("EmptyLTXVLatentVideo",width=gw,height=gh,length=frames,batch_size=1),"iv":N("LTXVImgToVideoInplace",vae=["ck",2],image=["pp",0],latent=["lv",0],strength=1.0,bypass=False),
+               "la":N("LoadAudio",audio=heard),"ae":N("LTXVAudioVAEEncode",audio=["la",0],audio_vae=["av",0]),"mk":N("SolidMask",value=0.0,width=1024,height=1024),"am":N("SetLatentNoiseMask",samples=["ae",0],mask=["mk",0]),
+               "al":N("LTXVConcatAVLatent",video_latent=["iv",0],audio_latent=["am",0]),"g":N("CFGGuider",model=["cam",0],positive=["c",0],negative=["c",1],cfg=1.0),
+               "s":N("ManualSigmas",sigmas="1.0, 0.99375, 0.9875, 0.98125, 0.975, 0.909375, 0.725, 0.421875, 0.0"),"k":N("KSamplerSelect",sampler_name="euler"),"r":N("RandomNoise",noise_seed=seed),
+               "sa":N("SamplerCustomAdvanced",noise=["r",0],guider=["g",0],sampler=["k",0],sigmas=["s",0],latent_image=["al",0]),"sp":N("LTXVSeparateAVLatent",av_latent=["sa",0]),
+               "d":N("VAEDecodeTiled",samples=["sp",0],vae=["ck",2],tile_size=512,overlap=64,temporal_size=64,temporal_overlap=8)}
+            if fps>rate: g["rife"]=rife(["d",0],fps//rate)
+            g|={"cv":N("CreateVideo",images=["rife" if fps>rate else "d",0],fps=float(fps)),"o":N("SaveVideo",video=["cv",0],filename_prefix="slate_talk",format="auto",codec="auto")}
+            ff("-i",comfy_run(g,timeout=1800),"-an","-vf",f"trim=start_frame={skip*fps//rate},setpts=PTS-STARTPTS,"+fill(w,h),"-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","18",out)
+            if "freeze_start" not in ff("-i",out,"-vf","freezedetect=n=0.001:d=1.2","-f","null","-"): break
+        return Path(out)
+    finally:
+        for f in (level,voice): f.unlink(missing_ok=True)
+
+def rife(images, times): return N("RIFE VFI",ckpt_name="rife49.pth",frames=images,clear_cache_after_n_frames=10,multiplier=times,fast_mode=True,ensemble=True,scale_factor=1.0,dtype="float32",torch_compile=False,batch_size=1)
+
+def comfy_i2v(start_name, prompt, frames, w=640, h=640, fps=32, end=None):
+    """Wan 2.2 i2v, brought to the frame rate by RIFE. start_name: a png in ComfyUI input; end: one to arrive at. The speed-up LoRA
+    keeps the camera nearly still, so the first quarter, where the movement is decided, is made without it (k0). cfg 3.5 there burned the colours in 2 of 4 clips."""
+    seed=random.randint(1,2**31); up,nth=FPS[fps]; only("wan")
     g={"clip":{"class_type":"CLIPLoader","inputs":{"clip_name":"umt5_xxl_fp8_e4m3fn_scaled.safetensors","type":"wan","device":"default"}},
        "vae":{"class_type":"VAELoader","inputs":{"vae_name":"wan_2.1_vae.safetensors"}},
        "pos":{"class_type":"CLIPTextEncode","inputs":{"clip":["clip",0],"text":prompt}},
@@ -232,12 +327,15 @@ def comfy_i2v(start_name, prompt, frames, w=640, h=640):
        "shi":{"class_type":"ModelSamplingSD3","inputs":{"model":["lhi",0],"shift":5.0}},
        "slo":{"class_type":"ModelSamplingSD3","inputs":{"model":["llo",0],"shift":5.0}},
        "i2v":{"class_type":"WanImageToVideo","inputs":{"positive":["pos",0],"negative":["neg",0],"vae":["vae",0],"width":int(w),"height":int(h),"length":int(frames),"batch_size":1,"start_image":["img",0]}},
-       "khi":{"class_type":"KSamplerAdvanced","inputs":{"model":["shi",0],"add_noise":"enable","noise_seed":seed,"steps":4,"cfg":1.0,"sampler_name":"euler","scheduler":"simple","positive":["i2v",0],"negative":["i2v",1],"latent_image":["i2v",2],"start_at_step":0,"end_at_step":2,"return_with_leftover_noise":"enable"}},
+       "shi0":N("ModelSamplingSD3",model=["mhi",0],shift=5.0),
+       "k0":N("KSamplerAdvanced",model=["shi0",0],add_noise="enable",noise_seed=seed,steps=8,cfg=2.0,sampler_name="euler",scheduler="simple",positive=["i2v",0],negative=["i2v",1],latent_image=["i2v",2],start_at_step=0,end_at_step=2,return_with_leftover_noise="enable"),
+       "khi":{"class_type":"KSamplerAdvanced","inputs":{"model":["shi",0],"add_noise":"disable","noise_seed":seed,"steps":4,"cfg":1.0,"sampler_name":"euler","scheduler":"simple","positive":["i2v",0],"negative":["i2v",1],"latent_image":["k0",0],"start_at_step":1,"end_at_step":2,"return_with_leftover_noise":"enable"}},
        "klo":{"class_type":"KSamplerAdvanced","inputs":{"model":["slo",0],"add_noise":"disable","noise_seed":seed,"steps":4,"cfg":1.0,"sampler_name":"euler","scheduler":"simple","positive":["i2v",0],"negative":["i2v",1],"latent_image":["khi",0],"start_at_step":2,"end_at_step":4,"return_with_leftover_noise":"disable"}},
        "dec":{"class_type":"VAEDecode","inputs":{"samples":["klo",0],"vae":["vae",0]}},
-       "rife":{"class_type":"RIFE VFI","inputs":{"ckpt_name":"rife49.pth","frames":["dec",0],"clear_cache_after_n_frames":10,"multiplier":2,"fast_mode":True,"ensemble":True,"scale_factor":1.0,"dtype":"float32","torch_compile":False,"batch_size":1}},
-       "cv":{"class_type":"CreateVideo","inputs":{"images":["rife",0],"fps":32}},
+       "rife":rife(["dec",0],up), "cv":N("CreateVideo",images=["rife",0],fps=float(fps)),
        "save":{"class_type":"SaveVideo","inputs":{"video":["cv",0],"filename_prefix":"film_clip","format":"auto","codec":"auto"}}}
+    if nth>1: g["nth"]=N("VHS_SelectEveryNthImage",images=["rife",0],select_every_nth=nth,skip_first_images=0); g["cv"]["inputs"]["images"]=["nth",0]
+    if end: g["last"]=N("LoadImage",image=end); g["i2v"]["class_type"]="WanFirstLastFrameToVideo"; g["i2v"]["inputs"]["end_image"]=["last",0]
     return comfy_run(g, timeout=1800)
 
 def last_frame_to_input(mp4, tag):
@@ -248,18 +346,25 @@ def last_frame_to_input(mp4, tag):
     if not dst.exists(): ff("-i",mp4,"-update","1",dst)
     return name
 
-def concat_clips(clips, out):
-    """Concat clips; drop the first (shared/duplicate) frame of every clip after the first."""
-    if len(clips)==1: shutil.copy(clips[0],out); return out
-    cmd=[]
-    for c in clips: cmd+=["-i",c]
-    parts=[]
-    for i in range(len(clips)):
-        trim="" if i==0 else "trim=start_frame=1,"
-        parts.append(f"[{i}:v]{trim}setpts=PTS-STARTPTS[v{i}]")
-    fc=";".join(parts)+";"+"".join(f"[v{i}]" for i in range(len(clips)))+f"concat=n={len(clips)}:v=1[o]"
-    cmd+=["-filter_complex",fc,"-map","[o]","-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","18","-r","32",out]
-    ff(*cmd)
+BLEND = 0.6  # seconds a transition takes
+def concat_clips(clips, out, fps=32, enter=(), fade=False, hold=0):
+    """Concat clips; drop the first (shared/duplicate) frame of every clip after the first. enter: per clip the xfade transition it
+    comes in with, or ""; the clip before it holds its last frame meanwhile, so the sound stays in step. fade: from and to black. hold: seconds the
+    last picture stays (the end card is drawn on it, and then fades instead)."""
+    if len(clips)==1 and not fade and not hold: shutil.copy(clips[0],out); return out
+    cmd=[]; parts=[]; groups=[]; same=f"fps={fps},settb=1/{fps},format=yuv420p"  # groups: clips joined by cuts, [transition, labels, seconds]
+    for i,c in enumerate(clips):
+        cmd+=["-i",c]; parts.append(f"[{i}:v]{f'fps={fps},trim=start_frame=1,' if i else ''}setpts=PTS-STARTPTS,{same}[v{i}]")
+        blend=enter[i] if i and i<len(enter) else ""
+        if blend or not i: groups.append([blend,"",0.0])
+        groups[-1][1]+=f"[v{i}]"; groups[-1][2]+=ff_dur(c)-(1/fps if i else 0)
+    now=""; end=0.0
+    for n,(blend,labels,sec) in enumerate(groups):
+        parts.append(labels+f"concat=n={labels.count('[')}:v=1,{same}"+(f",tpad=stop_mode=clone:stop_duration={BLEND+0.2}" if n+1<len(groups) else "")+f"[g{n}]")
+        if n: parts.append(f"{now}[g{n}]xfade=transition={blend}:duration={min(BLEND,max(0.1,sec-0.1)):.3f}:offset={end:.3f}[x{n}]")
+        now=f"[{'x' if n else 'g'}{n}]"; end+=sec
+    parts.append(now+",".join([f"tpad=stop_mode=clone:stop_duration={hold}"]*bool(hold)+["fade=t=in:d=0.8"]*fade+[f"fade=t=out:st={max(0,end-1):.3f}:d=1"]*(fade and not hold) or ["null"])+"[o]")
+    ff(*cmd,"-filter_complex",";".join(parts),"-map","[o]","-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","18","-r",fps,out)
     return out
 
 def chunk_frames(total):
@@ -268,26 +373,44 @@ def chunk_frames(total):
     steps=max(17,int(total))-1; n=-(-steps//(MAX_CLIP_FRAMES-1))
     return [-(-steps//(4*n))*4+1]*n  # Wan temporal stride 4 -> 4k+1
 
-def upscale_video(src, out, target_h):
-    ff("-i",src,"-vf",f"scale=-2:{int(target_h)}:flags=lanczos","-c:v","libx264","-pix_fmt","yuv420p","-crf","17","-c:a","copy",out)
+def upscale_video(src, out, short):
+    """Enlarge until the short side has that many lines: 1080p is 1920x1080, and 1080x1920 upright."""
+    ff("-i",src,"-vf",f"scale=w='if(gt(iw,ih),-2,{int(short)})':h='if(gt(iw,ih),{int(short)},-2)':flags=lanczos","-c:v","libx264","-pix_fmt","yuv420p","-crf","17","-c:a","copy",out)
 
 def frame_at(mp4, t, out_png):
     """Extract the frame at t seconds from mp4 as an image (for QC / thumbnails)."""
     ff("-ss",f"{max(0,t):.2f}","-i",mp4,"-frames:v","1",out_png)
     return out_png
 
-def render_one_scene(prompt, frames, start, w, h, name, status=lambda s:None):
-    """Animate from the start image (a file in ComfyUI input) for any length: chunked, each chunk continues from
-    the previous one's last frame. Returns the clip OUTDIR/name.mp4."""
+def render_one_scene(prompt, frames, start, w, h, name, status=lambda s:None, fps=32, end=None):
+    """Animate from the start image (a file in ComfyUI input, like end, the picture to arrive at) for any length: chunked, each
+    chunk continues from the previous one's last frame. frames: at base_rate(fps). Returns the clip OUTDIR/name.mp4."""
     lens=chunk_frames(frames); chunks=[]
     for ci,f in enumerate(lens):
         status(f"part {ci+1} of {len(lens)}" if len(lens)>1 else "")
         if ci: start=last_frame_to_input(chunks[-1], f"{name}c{ci}")
         loc=OUTDIR/f"{name}_c{ci}.mp4"
-        shutil.copy(comfy_i2v(start, prompt+", cinematic, smooth motion, highly detailed", f, w, h), loc); chunks.append(loc)
-    clip=OUTDIR/f"{name}.mp4"; concat_clips(chunks, clip)
+        shutil.copy(comfy_i2v(start, prompt+", cinematic, smooth motion, highly detailed", f, w, h, fps, end if ci==len(lens)-1 else None), loc); chunks.append(loc)
+    clip=OUTDIR/f"{name}.mp4"; concat_clips(chunks, clip, fps)
     for c in chunks: c.unlink(missing_ok=True)
     return clip
+
+def handheld(clip):
+    """Sway like a camera held by hand, in place: a crop 5% smaller than the picture that wanders on slow sines which do not repeat."""
+    w,h=ff_size(clip); out=clip.with_name(clip.stem+"_h.mp4")
+    ff("-i",clip,"-vf",f"scale={w*2}:{h*2}:flags=bicubic,crop=iw*0.95:ih*0.95:x='(iw-ow)*(0.5+0.28*sin(2.1*t)+0.14*sin(5.3*t+1)+0.05*sin(13*t))':y='(ih-oh)*(0.5+0.26*sin(2.9*t)+0.16*sin(6.1*t+2)+0.05*sin(15*t))',scale={w}:{h},setsar=1",
+       "-c:v","libx264","-pix_fmt","yuv420p","-crf","15","-c:a","copy",out)
+    out.replace(clip); return clip
+
+def glide(clip, move):
+    """The camera moves of TALK_MOVES, in place, on a clip that was filmed standing still. perspective, unlike crop, does not jump from pixel to pixel."""
+    if move not in TALK_MOVES: return clip
+    n=float(re.findall(r"frame=\s*(\d+)",ff("-i",clip,"-map","0:v","-f","null","-"))[-1]); out=clip.with_name(clip.stem+"_g.mp4")
+    p=f"clip((on-{n*.15})/{n*.08},0,1)" if move=="crash zoom" else f"min(1,on/{n})"
+    z,x,y=(f"({a}+({b-a})*{p})" for a,b in zip(*TALK_MOVES[move])); l,t=f"(W-W/{z})*{x}",f"(H-H/{z})*{y}"; r,b=f"{l}+W/{z}",f"{t}+H/{z}"
+    ff("-i",clip,"-vf",f"perspective=x0='{l}':y0='{t}':x1='{r}':y1='{t}':x2='{l}':y2='{b}':x3='{r}':y3='{b}':interpolation=cubic:eval=frame",
+       "-c:v","libx264","-pix_fmt","yuv420p","-crf","15","-c:a","copy",out)
+    out.replace(clip); return clip
 
 def build_track(items, total_dur, out):
     """items: [(wav|None, scene_seconds)] for all scenes in order. Place each scene's audio (narration or SFX) at its scene offset; fit to total_dur. None if no audio."""
@@ -305,9 +428,9 @@ def build_track(items, total_dur, out):
     ff(*cmd)
     return out
 
-def master_mix(video, voice, music, sfx, out):
+def master_mix(video, voice, music, sfx, out, volume=(1,1,1)):
     """Film audio master: loudnorm narration, duck music under it, then bring the whole mix to -14 LUFS, the level of
-    streaming sites, with peaks under -1.5 dB. Copies video if no audio."""
+    streaming sites, with peaks under -1.5 dB. volume: of voice, music and effects; 1 is Slate's own balance. Copies video if no audio."""
     vdur=ff_dur(video); cmd=["-i",video]; idx={}; n=1
     for key,path in (("voice",voice),("music",music),("sfx",sfx)):
         if path: cmd+=["-i",str(path)]; idx[key]=n; n+=1
@@ -315,19 +438,19 @@ def master_mix(video, voice, music, sfx, out):
     fc=[]; mix=[]
     if "voice" in idx:
         if "music" in idx:
-            fc.append(f"[{idx['voice']}:a]loudnorm=I=-16:TP=-1.5:LRA=11,asplit=2[vmix][vsc]")
+            fc.append(f"[{idx['voice']}:a]loudnorm=I=-16:TP=-1.5:LRA=11,asplit=2[v0][vsc];[v0]volume={volume[0]}[vmix]")
         else:
-            fc.append(f"[{idx['voice']}:a]loudnorm=I=-16:TP=-1.5:LRA=11[vmix]")
+            fc.append(f"[{idx['voice']}:a]loudnorm=I=-16:TP=-1.5:LRA=11,volume={volume[0]}[vmix]")
         mix.append("[vmix]")
     if "music" in idx:
         fade=f"afade=t=out:st={max(0,vdur-2):.3f}:d=2"  # end on a fade, not a cut
         if "voice" in idx:
-            fc.append(f"[{idx['music']}:a]{fade},volume=0.6[m0];[m0][vsc]sidechaincompress=threshold=0.05:ratio=6:attack=20:release=300[m]")
+            fc.append(f"[{idx['music']}:a]{fade},volume={0.6*volume[1]:.3f}[m0];[m0][vsc]sidechaincompress=threshold=0.05:ratio=6:attack=20:release=300[m]")
         else:
-            fc.append(f"[{idx['music']}:a]{fade},volume=0.85[m]")
+            fc.append(f"[{idx['music']}:a]{fade},volume={0.85*volume[1]:.3f}[m]")
         mix.append("[m]")
     if "sfx" in idx:
-        fc.append(f"[{idx['sfx']}:a]volume=0.7[s]"); mix.append("[s]")
+        fc.append(f"[{idx['sfx']}:a]volume={0.7*volume[2]:.3f}[s]"); mix.append("[s]")
     fc.append("".join(mix)+f"amix=inputs={len(mix)}:duration=longest:normalize=0"); gain=0
     if "voice" in idx or "music" in idx:  # effects alone keep their level: a quiet scene stays quiet
         lufs=float(re.findall(r"I:\s+(\S+) LUFS",ff(*cmd,"-filter_complex",";".join(fc)+",ebur128[a]","-map","[a]","-t",f"{vdur:.3f}","-f","null","-"))[-1])
