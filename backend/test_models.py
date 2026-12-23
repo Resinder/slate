@@ -49,6 +49,11 @@ def get(id, file):
     raise AssertionError("the download hangs")
 
 def main():
+    # a video shows its first picture; adult ones and other kinds are left out
+    v=lambda t,level,name: {"type":t,"nsfwLevel":level,"url":f"https://x/k/original=true/{name}"}
+    assert M.pictures({"images":[v("video",1,"a.mp4"),v("video",4,"b.mp4"),v("audio",1,"c.mp3"),v("image",1,"d.png")]})==["https://x/k/anim=false,width=450/a.mp4","https://x/k/width=450/d.png"]
+    assert all(isinstance(n,str) and size>0 for n,size in M.cards())
+
     # what fits: nothing is hidden, only labelled
     hw=M.hardware(); assert [M.fit(n*M.GB,hw) for n in (6,14,20,60)]==["fits","fits","slow","large"] and M.fit(1,{"vram":0,"ram":0})=="unknown"
 
@@ -101,6 +106,22 @@ def main():
     i=M.installed(); mine={x["file"]:x for x in i["items"]}
     assert mine["mine.safetensors"]["name"]=="My model" and mine["mine.safetensors"]["kind"]=="picture" and mine["lora.safetensors"]["kind"]=="lora" and not i["scanning"]
     assert all(s["missing"]==s["size"] for s in i["sets"]) and [s["ads"] for s in i["sets"]]==[True]*11
+    # what to get: more on a larger card, never more than it can run, and always enough for a film
+    real=M.hardware; advice=[]
+    for n in (6,8,12,16,24):
+        M.hardware=lambda: {"gpu":"card","vram":n*M.GB,"ram":32*M.GB}
+        sets={s["id"]:s for s in M.installed()["sets"]}; good={i for i,s in sets.items() if s["advised"]}; advice.append(good)
+        assert {i for i,s in sets.items() if s["needed"]}=={"video","picture" if n>=12 else "references"}<=good and all(bool(s["why"])!=s["advised"] for s in sets.values()),(n,good)
+        assert not any(sets[i]["fit"]=="large" for i in good)
+    M.hardware=real; assert all(a<=b for a,b in zip(advice,advice[1:])) and "change" not in advice[0] and "lips" in advice[-1], advice
+    assert "picture" not in advice[1]
+
+    # a model whose pictures were not taken before is asked for again, without reading its file
+    hashes,M.hashes=M.hashes,None; key=next(k for k in M.stored("models.json") if k.endswith("/lora.safetensors")); M.remember(key,{**M.stored("models.json")[key],"images":[]}); M.installed()
+    for _ in range(100):
+        if not M.scan.now: break
+        nap(0.05)
+    M.hashes=hashes; assert M.stored("models.json")[key]["images"]==["https://x/a.jpg"]
     # delete: only what the user added
     (config.MODELS/"vae").mkdir(); (config.MODELS/"vae/part.safetensors").write_bytes(b"\0"*2_000_000)
     for path in ("vae/part.safetensors","../models.json","checkpoints/none.safetensors"):

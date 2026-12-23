@@ -37,7 +37,7 @@ docs/       roadmap, needs analysis and design docs
 - **stage.py**: where the people of a scene are, in metres, and the camera that sees them, see [The stage](#the-stage).
 - **faces.py**: finds faces, measures how much they look like the cast (`who`), makes face close-ups as extra references and
   redraws small faces (`likest`). YuNet and SFace through OpenCV, on the processor; off when they are not installed.
-- **models.py**: the Models page. Finds what is installed, searches Civitai and Hugging Face, downloads (resumable, checked)
+- **models.py**: the Models page. Knows the graphics card (the engine, `nvidia-smi`, or the system tells it), marks which model sets suit it (`advise`), finds what is installed, searches Civitai and Hugging Face, downloads (resumable, checked)
   and says what fits this computer's graphics card and memory. `MODEL_SETS` in `config.py` lists what Slate itself needs.
   The download list is kept in `data/downloads.json` and goes on after a restart. An entry with `how` is not a model:
   `GET[how]` gets it.

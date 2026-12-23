@@ -3,7 +3,7 @@ engine and the writer's model go through the download list of models.py, like th
 and who may use the API from another computer."""
 import hashlib, hmac, json, os, platform, secrets, shutil, socket, subprocess, tarfile, time, urllib.error, urllib.request, uuid, zipfile
 from pathlib import Path
-import config, dub, engines, planner
+import config, draw, dub, engines, planner
 import models as M
 from config import *
 import psutil
@@ -40,7 +40,7 @@ def writer():
     return {"running":True,"has":planner.LLM_MODEL in have or planner.LLM_MODEL+":latest" in have,"model":planner.LLM_MODEL}
 def needs():
     """What no film can be made without, and is missing."""
-    return [k for k,there in (("comfyui",COMFY_APP),("picture",M.has("picture")),("video",M.has("video"))) if not there]
+    return [k for k,there in (("comfyui",COMFY_APP),("picture",M.has("picture") or draw.usable()),("video",M.has("video"))) if not there]
 def disk(folder):
     """The free space where this folder is, or will be."""
     folder=Path(folder)

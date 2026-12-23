@@ -27,6 +27,7 @@ Feature design docs live beside this file in `docs/`.
 - Check a scene's picture before animating it (#43)
 - Renders in stages: a four-scene film takes 11 minutes instead of 28 on an RTX 5070 Ti (#38, first part)
 - Models page: search and download picture models and style add-ons, with what fits this computer (#58)
+- Models page: recognises the graphics card of any make, says which models suit it and gets them with one button; video models show their pictures and play (#90)
 - Redesign: storyboard, layered timeline, render stages with a time estimate for the whole film
 - The writer keeps characters out of the style, so they no longer turn up in the wrong scenes
 - Cast: people, places and things keep their look in every scene (#31)
