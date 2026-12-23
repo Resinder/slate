@@ -5,14 +5,14 @@ const PARTS={visual:"the picture",cast:"who is in it",blocking:"where everyone i
   speaker:"who speaks",how:"how it is said",narration:"the words",music_mood:"the music"};
 let thinking=null;                   // {fid, text} while the writer works: one thing at a time
 let rewritten=new Set();             // scenes the writer changed last, marked until the next time
-const alike=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const unchanged=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 
 // The scenes with the writer's changes. was: the scenes it read. What the user changed or added meanwhile stays.
 function merged(now,was,got,make){
   const before=new Map(was.map(s=>[s.id,s])), kept=new Set(got.map(g=>g.id)), touched=new Map(), find=id=>now.find(s=>s.id===id), fresh=[];
-  for(const g of got){const s=g.id&&find(g.id); if(s) for(const k in g.set) if(alike(s[k],before.get(g.id)[k])){s[k]=g.set[k]; if(k in PARTS) touched.set(g.id,[...touched.get(g.id)||[],k]);}}
-  const gone=s=>before.has(s.id)&&!kept.has(s.id)&&alike(words(s),words(before.get(s.id))), order=got.map(g=>g.id).filter(id=>before.has(id));
-  let out=now.filter(s=>!gone(s)); const moved=!alike(order,was.map(s=>s.id).filter(id=>kept.has(id)));
+  for(const g of got){const s=g.id&&find(g.id); if(s) for(const k in g.set) if(unchanged(s[k],before.get(g.id)[k])){s[k]=g.set[k]; if(k in PARTS) touched.set(g.id,[...touched.get(g.id)||[],k]);}}
+  const gone=s=>before.has(s.id)&&!kept.has(s.id)&&unchanged(words(s),words(before.get(s.id))), order=got.map(g=>g.id).filter(id=>before.has(id));
+  let out=now.filter(s=>!gone(s)); const moved=!unchanged(order,was.map(s=>s.id).filter(id=>kept.has(id)));
   if(moved){  // the writer moved scenes
     out=order.map(find).filter(Boolean); now.forEach((s,i)=>{if(!out.includes(s)&&!gone(s)) out.splice(i?out.indexOf(now[i-1])+1:0,0,s);});
   }
