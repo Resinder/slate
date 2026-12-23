@@ -1,5 +1,5 @@
 "use strict";
-// Slate Studio UI. Pages: #/ (films), #/film/<id> (workspace; its settings are in panels.js, its choosers in craft.js), #/quick (quick.js),
+// Slate Studio UI. Pages: #/ (films), #/film/<id> (workspace; its settings are in panels.js, its choosers in craft.js, the writer in writer.js), #/quick (quick.js),
 // #/library (library.js), #/models (models.js), #/setup (setup.js). The server holds the film; this file shows it, saves edits as you type and never keeps anything that a reload would lose.
 const $=s=>document.querySelector(s), app=$("#app");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
@@ -40,10 +40,10 @@ function ask(title,text,yes){
     d.innerHTML=`<h2>${esc(title)}</h2><p>${esc(text)}</p><form method="dialog" class="end"><button value="">Cancel</button><button class="stop" value="yes">${esc(yes)}</button></form>`;
     d.returnValue=""; d.onclose=()=>ok(d.returnValue==="yes"); d.showModal();});
 }
-function askText(title,text,yes){ // -> what was typed, or "" when cancelled
+function askText(title,text,yes,free=false){ // -> what was typed, or null when cancelled; free: it may be nothing
   return new Promise(ok=>{const d=$("#dialog"); d.className="";
-    d.innerHTML=`<h2>${esc(title)}</h2><form method="dialog"><p id="hint">${esc(text)}</p><textarea required aria-label="${esc(title)}" aria-describedby="hint"></textarea><div class="end"><button value="" formnovalidate>Cancel</button><button class="primary" value="yes">${esc(yes)}</button></div></form>`;
-    d.returnValue=""; d.onclose=()=>ok(d.returnValue==="yes"?d.querySelector("textarea").value.trim():""); d.showModal(); d.querySelector("textarea").focus();});
+    d.innerHTML=`<h2>${esc(title)}</h2><form method="dialog"><p id="hint">${esc(text)}</p><textarea${free?"":" required"} aria-label="${esc(title)}" aria-describedby="hint"></textarea><div class="end"><button value="" formnovalidate>Cancel</button><button class="primary" value="yes">${esc(yes)}</button></div></form>`;
+    d.returnValue=""; d.onclose=()=>ok(d.returnValue==="yes"?d.querySelector("textarea").value.trim():null); d.showModal(); d.querySelector("textarea").focus();});
 }
 
 // ================= engines =================
@@ -156,7 +156,7 @@ async function filmPage(id){
   page="film"; clearTimeout(pollTimer); app.innerHTML=`<p class="page dust">Opening…</p>`;
   try{F=await api("/film/"+id);}catch(e){page="lost"; app.innerHTML=`<div class="page"><p>${esc(e.message)}</p><p style="margin-top:14px"><a class="btn" href="#/">Back to films</a></p></div>`;return;}
   if(location.hash!=="#/film/"+id) return;
-  sel=null; board=busy(); panel="look"; side="picture"; member=null; past=[]; pending=false; document.body.classList.add("infilm");
+  sel=null; board=busy(); panel="look"; side="picture"; member=null; past=[]; rewritten.clear(); pending=false; document.body.classList.add("infilm");
   $("#slot").innerHTML=`<a class="btn quiet icon" href="#/" title="Back to films" aria-label="Back to films">${icon("left")}</a><input type="text" id="title" aria-label="Title" data-g="title" value="${esc(F.title)}" maxlength="120"><span id="state" class="dust small"></span><div id="acts"></div>`;
   app.innerHTML=`<div class="film"><div id="prog" aria-live="polite"></div><section id="view" aria-label="Viewer"><div id="vtabs"></div><div class="screen" id="screen"></div><div id="cap"></div></section><div id="strip" role="group" aria-label="Timeline"></div>
     <aside id="side" aria-label="Settings"><div id="info"></div><fieldset id="fields"></fieldset></aside></div>`;
@@ -175,6 +175,7 @@ function paint(){ // everything that comes from the server; the form fields are 
     +(F.file?`<a class="btn ${F.status==="done"?"primary":""}" href="${url(F.file)}" download="${esc(F.title)}.mp4">${icon("download")}Download</a>`:""));
   const at=j&&F.scenes.findIndex(s=>s.id===j.scene)+1;
   put($("#prog"),uploading?`<div class="now"><span>Adding your file…</span></div>`:run?`<div class="now"><span class="live">Rendering</span><span>${at?`Scene ${at} of ${n}: `:""}${esc(j.step)}</span><span class="dust small">${j.eta?about(j.eta)+" left":""}</span><span class="grow"></span>${j.what==="film"?stages(j.step):""}</div>`
+    :thinking?.fid===F.fid?`<div class="now"><span class="live">Writing</span><span>${esc(thinking.text)}</span><span class="dust small">You can go on meanwhile.</span></div>`
     :F.error?`<div class="fail" role="alert"><b>The render stopped with an error.</b> Finished scenes are kept. ${esc(F.error)}</div>`:"");
   paintView(); paintStrip(); paintInfo();
 }
@@ -190,7 +191,7 @@ const planned=()=>F.scenes.reduce((a,s)=>a+((s.state!=="new"&&current(s)?.sec)||
 // what a small picture of a scene says about it
 function flag(s){
   const m=current(s)?.qc?.match;
-  return busy()&&F.job?.scene===s.id?`<span class="live">Now</span>`:s.state==="stale"?`<span class="flag">Edited</span>`:s.state==="new"?(thumb(s)?`<span class="dust">Preview</span>`:""):m==null?"":`<span class="${m>=70?"":m>=F.settings.qc_threshold?"flag":"bad"}">${m}%</span>`;
+  return busy()&&F.job?.scene===s.id?`<span class="live">Now</span>`:rewritten.has(s.id)?`<span class="flag">Rewritten</span>`:s.state==="stale"?`<span class="flag">Edited</span>`:s.state==="new"?(thumb(s)?`<span class="dust">Preview</span>`:""):m==null?"":`<span class="${m>=70?"":m>=F.settings.qc_threshold?"flag":"bad"}">${m}%</span>`;
 }
 const says=s=>F.settings.narrate?s.recording||s.narration:"";
 const speaker=s=>{const c=F.cast.find(c=>c.id===s.speaker); return c?`<b>${esc(nameless(c))}</b> `:"";};
@@ -245,7 +246,8 @@ function paintInfo(){ // the selected scene's takes and actions
     +(!pic&&done&&!chained&&!s.own&&!t.source?tool("animate","motion","New motion","Keep the first picture, only the movement changes"):"")
     +tool("image","picture",s.image||done?"New picture":"Draw picture","Only draw a new first picture; quick")+tool("upload","upload","Use my file","Start from your own picture, or use your own video",` data-use="picture"`)
     +(s.own&&!(t?.source&&s.image===t.image)?tool("disown","x","Remove mine","Remove your picture from this scene"):"")
-    +(thumb(s)&&!chained&&!t?.source&&can("references")?tool("retouch","pen","Change picture","Say what should be different; the rest stays"):"")+`</div>`;
+    +(thumb(s)&&!chained&&!t?.source&&can("references")?tool("retouch","pen","Change picture","Say what should be different; the rest stays"):"")
+    +tool("rewrite","spark","Ask the writer","Say what should be different in this scene; the writer changes the words")+tool("between","plus","Add scene after","The writer adds a scene that fits between this one and the next")+`</div>`;
   if(t?.source) h+=t.sound?check(`data-f="mute" data-k="mute"${run}`,s.mute,"Mute the video's own sound"):"";
   if(chained) h+=`<p class="note small">One shot with scene ${i}: it starts from that scene's last frame. A picture of its own turns it into a cut.</p>`;
   put($("#info"),h+`<div class="seg" role="group" aria-label="Scene settings">${SIDES.map(([v,n])=>`<button data-act="side" data-v="${v}" data-k="s${v}" aria-pressed="${side===v}">${n}</button>`).join("")}</div>`);
@@ -278,7 +280,7 @@ let past=[];
 const snap=()=>{past.push(JSON.stringify({scenes:F.scenes,settings:F.settings,cast:F.cast,style:F.style})); past=past.slice(-40);};
 function undo(){
   if(busy()||!past.length) return; Object.assign(F,JSON.parse(past.pop()));
-  if(!scene()) sel=null; $("#toast").hidden=true; paint(); paintFields(); dirty();
+  if(!scene()) sel=null; rewritten.clear(); $("#toast").hidden=true; paint(); paintFields(); dirty();
 }
 function change(fn){snap(); fn(); paint(); paintFields(); dirty();}
 
@@ -286,7 +288,7 @@ function change(fn){snap(); fn(); paint(); paintFields(); dirty();}
 let stopping=false, goal="";
 const DONE={image:"The picture is ready.",stills:"The pictures are ready.",cast:"The pictures of the cast are ready.",end:"The last picture is ready.",retouch:"The picture is changed.",voice:"This is how it sounds.",score:"The new music is ready. Listen to it under Versions."};
 async function render(what,id="",text=""){
-  try{await settle(); const v=await api(`/film/${F.fid}/render`,{what,scene:id,text}); past=[]; stopping=false; goal=what; old=false; F=v; if(what==="film"||what==="stills"){sel=null; board=true;} paint(); paintFields(); poll();}
+  try{await settle(); const v=await api(`/film/${F.fid}/render`,{what,scene:id,text}); past=[]; rewritten.clear(); stopping=false; goal=what; old=false; F=v; if(what==="film"||what==="stills"){sel=null; board=true;} paint(); paintFields(); poll();}
   catch(e){oops(e);}
 }
 function poll(){
@@ -323,7 +325,7 @@ function paintEngines(){
 
 // ================= events =================
 const together=(...parts)=>parts.reduce((all,p)=>{for(const k in p){if(k in all) throw new Error(`Two buttons are called ${k}`); all[k]=p[k];} return all;},{});
-const acts=together(craftActs,panelActs,quickActs,libraryActs,{
+const acts=together(craftActs,panelActs,quickActs,libraryActs,writerActs,{
   mode:b=>{DRAFT.mode=b.dataset.v; DRAFT.scenes=DRAFT.mode==="ad"?3:4; paintBrief();}, example:b=>{DRAFT.synopsis=b.textContent.trim(); paintBrief(); $("#synopsis").focus();}, blank:()=>newFilm(true),
   pick:b=>pick(b.dataset.id), film:()=>render("film"), stills:()=>render("stills"),
   rest:()=>render("rest",sel), repair:()=>{const s=F.scenes.find(s=>s.broken); if(s){pick(s.id); render("rest",s.id);}},
@@ -349,7 +351,7 @@ const acts=together(craftActs,panelActs,quickActs,libraryActs,{
 });
 const newId=()=>[...crypto.getRandomValues(new Uint8Array(3))].map(b=>b.toString(16).padStart(2,"0")).join("");
 // everything the user says about a scene; its files and takes are the server's
-const WORDS={visual:"",motion:"static",narration:"",music_mood:"",shot:"",angle:"",lens:"",light:"",enter:"",blocking:"",ending:"",speaker:"",lips:false,cast:[]};
+const WORDS={visual:"",motion:"static",narration:"",how:"",music_mood:"",shot:"",angle:"",lens:"",light:"",enter:"",blocking:"",ending:"",speaker:"",lips:false,cast:[]};
 const words=s=>Object.fromEntries(Object.keys(WORDS).map(k=>[k,k==="cast"?[...s.cast]:s[k]]));
 const blankScene=f=>({...words(WORDS),seconds:5,continues:false,...f,id:newId(),takes:[],take:null,stale:false,state:"new",broken:false,image:null,own:false,end:null,end_own:false,line:null});
 function move(id,by){change(()=>{const i=F.scenes.findIndex(s=>s.id===id); F.scenes.splice(i+by,0,...F.scenes.splice(i,1));});}

@@ -2,8 +2,8 @@
 
 ## Layout
 ```
-backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, reviewer.py, titles.py, film.py, library.py, models.py, setup.py, server.py, fonts/, test_*.py
-frontend/   index.html, app.js, panels.js, craft.js, quick.js, library.js, models.js, setup.js, icons.js, app.css, fonts/, examples/
+backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, film.py, library.py, models.py, setup.py, server.py, fonts/, test_*.py
+frontend/   index.html, app.js, panels.js, craft.js, quick.js, library.js, writer.js, models.js, setup.js, icons.js, app.css, fonts/, examples/
             (plain JavaScript, no build step)
 docs/       roadmap, needs analysis and design docs
 ```
@@ -25,6 +25,9 @@ docs/       roadmap, needs analysis and design docs
 - **planner.py**: writes the storyboard (`plan_film`, `plan_ad`) through an OpenAI-compatible LLM. Ollama by default,
   changeable with `SLATE_LLM_*`. The style goes into every picture prompt, so it holds no characters: their looks are
   added to the scenes that show them.
+- **writer.py**: works on a storyboard that exists: changes one scene, adds one, or goes through the whole script. Each field of
+  the answer is checked like one from a user, a field that only repeats the old words is dropped, and a scene the model forgot
+  stays. An answer without use gets one more try. It changes nothing itself: it returns `[{id, set}]`, without `id` for a new scene.
 - **reviewer.py**: scores a frame against its description (`verify_scene`) and decides about retries (`improve`).
   Ollama vision model, changeable with `SLATE_VLM_*`.
 - **film.py**: film projects, see below.
@@ -52,7 +55,9 @@ Each film is one manifest, `outputs/<id>.job.json`. It is the only source of tru
 memory.
 
 - **Edit**: the UI sends the whole storyboard (`POST /film/{id}`); a removed scene stays on disk, so undo can bring it
-  back.
+  back. When the words of a rendered scene come back too, its take and picture are valid again (`taken_back`).
+- **Writer** (`POST /film/{id}/rewrite`): a job that answers what would be different. The UI puts that into the film as one edit,
+  so undo, saving and *stale* need nothing extra, and what the user changed while the writer worked stays.
 - **Cast**: people, places and things that come back. Each has one picture, drawn or uploaded, and a person can have a
   voice. A scene lists who is in it, and its picture is drawn from theirs with an edit model (FLUX.2 klein) and checked for likeness (`faces.py`).
 - **Direction**: shot, angle, lens, light, positions, camera move, the picture a scene ends on, and how it begins. An
@@ -95,6 +100,7 @@ memory.
 - `app.js`: the pages `#/` and `#/film/<id>`, saving, undo, the timeline.
 - `panels.js`: the settings of the film (look, cast, voice, music, finish, story) and of a scene (picture, movement, sound).
 - `craft.js`: choosing by example, listening, and the voice dialog.
+- `writer.js`: asking the writer, and putting its changes into the open film.
 - `quick.js`: `#/quick`. `library.js`: `#/library`, recording a voice, and saving to and adding from the library.
   `models.js`: `#/models`. `setup.js`: `#/setup`, where a new user begins.
 - `examples/`: one picture or clip for each word of the vocabulary, made with Slate itself. `test_server.py` fails if a

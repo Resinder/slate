@@ -103,7 +103,7 @@ const filmPanels={
     +`<h3>Quality</h3>`+check(`data-s="qc_check"`,st.qc_check,"Check every scene","Compares the picture with your description and scores it.")
     +(st.qc_check?check(`data-s="autofix"`,st.autofix,"Redo weak scenes by itself","A weak picture is redrawn before it is animated, a weak take is rendered again. The best one is kept."):"")
     +(st.qc_check&&st.autofix?`<div class="pair">${field("Redo below (0-100)",`<input type="number" data-s="qc_threshold" min="0" max="100" value="${st.qc_threshold}">`)}${field("Tries per scene",`<input type="number" data-s="qc_retries" min="1" max="3" value="${st.qc_retries}">`)}</div>`:"");},
-  story:()=>field(F.mode==="ad"?"Brief":"Synopsis",`<textarea class="tall" data-g="synopsis">${esc(F.synopsis)}</textarea>`)+(F.cta?`<p class="note small">Call to action: ${esc(F.cta)}</p>`:""),
+  story:()=>`<button type="button" class="full" data-act="script">${icon("spark")}Ask the writer to change the script</button>`+field(F.mode==="ad"?"Brief":"Synopsis",`<textarea class="tall" data-g="synopsis">${esc(F.synopsis)}</textarea>`)+(F.cta?`<p class="note small">Call to action: ${esc(F.cta)}</p>`:""),
 };
 const MANNERS=["whispering","excited","sad","angry","afraid","laughing"];
 const chip=(act,id,on,pic,name)=>`<button type="button" class="chip${pic?" who":""}" data-act="${act}" data-id="${id}" data-k="${act}${id}" aria-pressed="${on}">${pic}${esc(name)}</button>`;

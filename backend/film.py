@@ -119,6 +119,13 @@ def outdate(s, picture=True):
     """What the scene shows was changed: its take is out of date, and so is its picture unless it is the user's own."""
     s["stale"]=s["stale"] or bool(s["takes"]) and not own_take(s)
     if picture and not s["own"]: s["image"]=None
+    s.pop("before",None)
+def taken_back(s, was):
+    """Remembers what a scene had before its words changed, and gives it back when they return (undo): the take fits again. Anything else that happened to the scene ends that."""
+    words=lambda x: [x[k] for k in DRAWN+MOVED]; had=lambda x,*more: {k:x[k] for k in ("stale","image","end",*more)}; now=lambda x: had(x,"take","own")
+    b=was.get("before"); b=b if b and b["now"]==now(was) else {"words":words(was),"had":had(was)}
+    if b["words"]==words(s): s.update(b["had"])
+    else: s["before"]={**b,"now":now(s)}
 
 def edit(ctx, e):
     """Apply an edit from the UI. Scenes and cast come as full lists, matched by id: that covers edit, add, remove and reorder."""
@@ -163,6 +170,7 @@ def edit(ctx, e):
             if any(was[k]!=s[k] for k in MOVED): outdate(s,picture=False)
             if x.get("end_own") is False and s["end_own"]: s.update(end_own=False,end=None); outdate(s,picture=False)
             if was["ending"]!=s["ending"] and not s["end_own"]: s["end"]=None
+            if any(was[k]!=s[k] for k in DRAWN+MOVED): taken_back(s,was)
             t=x.get("take")
             if t!=s["take"] and isinstance(t,int) and 0<=t<len(s["takes"]):
                 s["take"]=t; s["stale"]=False
@@ -179,7 +187,7 @@ def edit(ctx, e):
         here=[c for c in s["cast"] if c in known]
         if style!=ctx["style"] or here!=s["cast"] or fresh&set(here): s["cast"]=here; outdate(s)
         if s["speaker"] not in known: s["speaker"]=""
-        if size!=frame_size(ctx) and not s["own"]: s["image"]=None
+        if size!=frame_size(ctx) and not s["own"]: s["image"]=None; s.pop("before",None)
     return ctx
 
 # ---------------- what is current, what is missing ----------------
@@ -294,7 +302,7 @@ def view(ctx, job=None):
     scenes=[]
     for i,s in enumerate(ctx["scenes"]):
         t=take(ctx,s); n=s.get("narr")
-        scenes.append({**{k:v for k,v in s.items() if k not in ("narr","sfx","endkey","likeness")}, "recording":(recording(s) or {}).get("own"),
+        scenes.append({**{k:v for k,v in s.items() if k not in ("narr","sfx","endkey","likeness","before")}, "recording":(recording(s) or {}).get("own"),
             "line":n and {"wav":n["wav"],"sec":n["sec"],"fresh":bool(recording(s)) or n["key"]==narr_key(ctx,s)}, "talks":bool(mouth(ctx,s)) and not own_take(s), "still":not glides(s) and s["motion"] not in ("static","handheld"), "strangers":strangers(ctx,s),
             "state":"new" if not t else "stale" if s["stale"] or outdated(ctx,s) else "ok",
             "broken":bool(s["continues"] and t and not t.get("source") and i and t["follows"]!=prev_clip(ctx,i))})

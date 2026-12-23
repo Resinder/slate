@@ -3,7 +3,7 @@ Film projects in film.py, media engine in pipeline.py, planning in planner.py, v
 import sys, os, json, re, shutil, subprocess, uuid, threading, time, traceback, urllib.error, webbrowser
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I/embedded python: script dir not on sys.path
 from pathlib import Path
-import draw, engines, film, library, planner, reviewer, setup, titles
+import draw, engines, film, library, planner, reviewer, setup, titles, writer
 import models as M
 import pipeline as P
 from config import *
@@ -261,6 +261,15 @@ def film_render(fid:str, what:str=Body("film"), scene:str=Body(""), text:str=Bod
             c=film.load(fid); c["error"]=msg; film.save(c)
         start_job(fid, lambda j: film.render(j,ctx,what,scene,text[:1000]), failed, what=what, scene=scene or None)
     return show(ctx)
+
+@app.post("/film/{fid}/rewrite")
+def film_rewrite(fid:str, wish:str=Body(""), scene:str=Body(""), add:bool=Body(False)):
+    """The writer changes a scene, adds one after it, or goes through the whole script (no scene). The film stays as it is: the UI gets what would be different."""
+    idle(fid); ctx=get_film(fid); wish=wish.strip()[:1000]
+    if not (wish or add): raise HTTPException(400,"Say what should change.")
+    if (scene or add) and not any(s["id"]==scene for s in ctx["scenes"]): raise HTTPException(404,"This scene does not exist any more.")
+    def work(j): j["step"]="Writing"; P.release("comfy"); return {"scenes":writer.rewrite(ctx,wish,scene,add)}
+    return start_job(uuid.uuid4().hex[:12],work)
 
 @app.post("/film/{fid}/upload")
 def film_upload(fid:str, file:UploadFile=File(...), use:str=Form("picture"), scene:str=Form("")):
