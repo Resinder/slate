@@ -10,7 +10,7 @@ and a graphics studio, and to be used by other programs as well:
 
 | Studio | Covered | Next |
 |---|---|---|
-| Film and ads | See the table below | Pages that follow the job (#81) |
+| Film and ads | See the table below; own videos, photos and music on a timeline | Free sounds on the timeline, words and speed of a clip (#87) |
 | Voice-over | Voices designed or copied, how a line is said, moving lips, a video in another language with the sounds behind the voices kept | Lips that follow the dubbed words |
 | Music | Songs and scores in versions, sound effects | |
 | Graphics | Pictures from words or from your own, with people and products that stay the same; logos with real lettering, as SVG and PNG | Cut-outs, posters, a brand kit (#80) |
@@ -122,5 +122,6 @@ VoiceStudio only the speech model was used. ComfyUI is worth keeping. The reason
 ## Not planned
 
 - **User accounts, teams, cloud.** Slate runs on one machine for one person.
-- **A full video editor.** Trims, transitions and volume cover most needs; for more, export to a real editor.
+- **Everything a professional video editor has.** The timeline is one row of clips, for people who know Movie Maker. Several video tracks, masks and key
+  frames belong in a real editor, and the export opens there.
 - **A plugin system.** The engines are already replaceable behind `pipeline.py`.

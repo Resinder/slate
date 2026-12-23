@@ -23,7 +23,7 @@ function paintExport(){
     <button type="button" data-act="export" data-v="editor"${off}>Make the zip</button>`;
 }
 async function startExport(to){
-  try{await settle(); F=await api(`/film/${F.fid}/export`,{to,look:EX.look}); past=[]; stopping=false; goal="export"; $("#dialog").close(); paint(); paintFields(); poll();}catch(e){oops(e);}
+  try{await settle(); F=await api(`/film/${F.fid}/export`,{to,look:EX.look}); forget(); stopping=false; goal="export"; $("#dialog").close(); paint(); paintFields(); poll();}catch(e){oops(e);}
 }
 const exportActs={
   exports:exportDialog, export:b=>startExport(b.dataset.v==="editor"?"editor":EX.to),

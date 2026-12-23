@@ -3,6 +3,10 @@
 // goes: data-g film, data-s settings, data-f the selected scene, data-c the open cast member (see the input listener in app.js).
 const PANELS=[["look","look","Look"],["cast","person","Cast"],["voice","voice","Voice"],["music","music","Music"],["text","text","Text"],["finish","mix","Finish"],["story","story","Story"]];
 const SIDES=[["picture","Picture"],["move","Movement"],["sound","Sound"]];
+// a clip of the user's own on the timeline of the Edit room has no words for a model
+const joint=s=>F.mode==="edit"&&!s.continues&&(s.photo||s.state!=="new"&&!!current(s)?.source);
+const sidesOf=s=>joint(s)?[["move",s.photo?"Photo":"Clip"],["sound","Sound"]]:SIDES;
+const sideOf=s=>sidesOf(s).some(([v])=>v===side)?side:"move";
 const REMIX=[[0,"Not at all"],[.3,"A little"],[.5,"Clearly"],[.7,"A lot"]];
 const STRENGTH=[[.4,"Light"],[.6,"Soft"],[.8,"Normal"],[1,"Strong"],[1.2,"Very strong"]];
 const BEATS=[["4","4/4, most songs"],["3","3/4, a waltz"],["2","2/4, a march"],["6","6/8, rocking"]];
@@ -78,15 +82,16 @@ function textPanel(){
       +slide(`data-s="card_sec"`,"Seconds",st.card_sec,1,10,1," s")+tint("Background","card_color"):"");
 }
 const filmPanels={
-  look:()=>{const st=F.settings; return choice("look",lookOf(F.style)).replace("Automatic",F.style?"Your own words":"Choose a look")
+  look:()=>{const st=F.settings, format=`<span class="lab">Format</span>${shapes(st.fmt,true)}<div class="field"></div>`
+    +(st.fmt==="Custom"?`<div class="pair">${field("Width",`<input type="number" data-s="cw" min="256" max="1920" step="16" value="${st.cw}">`)}${field("Height",`<input type="number" data-s="ch" min="256" max="1920" step="16" value="${st.ch}">`)}</div>`:"");
+    return (F.mode==="edit"?format+`<h3>For scenes made with AI</h3>`:"")+choice("look",lookOf(F.style)).replace("Automatic",F.style?"Your own words":"Choose a look")
     +field("The look in words, used in every scene",`<textarea data-g="style" placeholder="Medium, light, colours. English works best.">${esc(F.style)}</textarea>`)
-    +`<span class="lab">Format</span>${shapes(st.fmt,true)}<div class="field"></div>`
-    +(st.fmt==="Custom"?`<div class="pair">${field("Width",`<input type="number" data-s="cw" min="256" max="1920" step="16" value="${st.cw}">`)}${field("Height",`<input type="number" data-s="ch" min="256" max="1920" step="16" value="${st.ch}">`)}</div>`:"")
+    +(F.mode==="edit"?"":format)
     +(F.scenes.some(s=>s.takes.length)?`<p class="note small">Another format or look means rendering the scenes again. Your takes are kept if you switch back.</p>`:"")
     +field("Picture model",`<select data-s="imgmodel">${models(st.imgmodel)}</select>`)
     +`<div class="pair">${field("Style add-on (LoRA)",`<select data-s="lora">${loras(st.lora||"")}</select>`)}${st.lora?field("Its strength",`<select data-s="lora_weight">${STRENGTH.map(([v,n])=>opt(v,n,st.lora_weight??.8)).join("")}</select>`):`<p class="dust small hint">Gives every picture a style. <a href="#/models">Find add-ons</a></p>`}</div>`
     +(st.lora&&F.scenes.some(s=>s.image)?`<p class="note small">Used for pictures drawn from now on.</p>`:"")+`<h3>Preset</h3><p class="dust small">Keep these settings under a name for your other films.</p><div class="tools"><button type="button" data-act="savepreset">${icon("plus")}Save as preset</button><button type="button" data-act="presets">${icon("copy")}Use a preset</button></div>`
-    +`<h3>Your own material</h3><button type="button" class="mine" data-act="upload" data-use="picture">${icon("upload")}Add pictures or videos as scenes</button>`;},
+    +(F.mode==="edit"?"":`<h3>Your own material</h3><button type="button" class="mine" data-act="upload" data-use="picture">${icon("upload")}Add pictures or videos as scenes</button>`);},
   cast:castPanel,
   voice:()=>{const st=F.settings, saved=M.voices.find(v=>v.id===st.voice)?.name, name=st.voice?saved||"Saved voice":F.narrator||""; return check(`data-s="narrate"`,st.narrate,"Spoken words","The narrator, and characters who speak. A scene gets longer when its words need it.")
     +(!st.narrate?"":field("Language",`<select data-s="lang">${langs(st.lang)}</select>`)
@@ -111,6 +116,11 @@ const filmPanels={
 };
 const MANNERS=["whispering","excited","sad","angry","afraid","laughing"];
 const chip=(act,id,on,pic,name)=>`<button type="button" class="chip${pic?" who":""}" data-act="${act}" data-id="${id}" data-k="${act}${id}" aria-pressed="${on}">${pic}${esc(name)}</button>`;
+const asPhoto=s=>check(`data-f="photo"`,s.photo,"Keep it a still photo","It stands still, or the camera moves over it slowly. Off: the video model brings it to life.");
+const ownMove=s=>(s.photo?asPhoto(s)+field("Seconds",`<input type="number" data-f="seconds" min="0.5" max="60" step="any" value="${s.seconds}">`)
+    +`<span class="lab">Camera over the photo</span><div class="chips" role="group" aria-label="Camera over the photo">${["static",...Object.keys(O.glides)].map(m=>`<button type="button" class="chip" data-act="glide" data-v="${m}" data-k="g${m}" aria-pressed="${s.motion===m}">${m==="static"?"Still":nameOf("motion",m)}</button>`).join("")}</div>`
+    :`<p class="note small">Pull the edges of the clip on the timeline to trim it, or press S to split it at the play head.</p>`)
+  +(F.scenes[0]===s?"":choice("enter",s.enter));
 const mini=c=>`<span class="face">${face(c)}</span>`;
 const sides={
   picture:s=>field("What we see",`<textarea data-f="visual" placeholder="Who does what, and where. English works best.">${esc(s.visual)}</textarea>`)
@@ -119,7 +129,7 @@ const sides={
     +(!goesOn(s)&&s.stage.length?"":field(can("references")?"Or in words":"Where everyone is",`<input type="text" data-f="blocking" value="${esc(s.blocking)}" placeholder="for example: Ada left, the door behind her">`))
     +`<div class="choices4">${["shot","angle","lens","light"].map(k=>choice(k,s[k])).join("")}</div>`
     +(s.continues&&F.scenes[0]!==s?`<p class="note small">This scene goes on where the last one ends, so the first picture is already there. These words guide its movement.</p>`:""),
-  move:s=>choice("motion",s.motion).replace(`class="choice"`,`class="choice big"`)
+  move:s=>joint(s)||s.photo?ownMove(s):(s.image&&s.own&&!current(s)?.source?asPhoto(s):"")+choice("motion",s.motion).replace(`class="choice"`,`class="choice big"`)
     +(s.talks&&s.still?`<p class="note small">The camera stands still here, because somebody speaks. ${s.continues?"In a scene that continues the previous shot it can only move closer.":"It can move closer, back, sideways, up or down."}</p>`:"")
     +(F.scenes[0]===s?"":check(`data-f="continues"`,s.continues,"Continue the previous shot","No cut: this scene starts from the last frame of the one before."))
     +(F.scenes[0]===s||s.continues?"":choice("enter",s.enter))
@@ -150,7 +160,7 @@ const noises=s=>(s.state!=="new"&&current(s)?.sound?`<h3>The sound of your video
 const mood=s=>F.settings.music&&!F.song?field("Mood of the music here",`<input type="text" data-f="music_mood" value="${esc(s.music_mood)}" placeholder="for example: hopeful piano">`):"";
 function paintFields(){
   if(page!=="film"||!F) return; const s=scene(), el=$("#fields"); el.disabled=busy();
-  el.innerHTML=s?sides[side](s):filmPanels[panel](); samples(); stageThumbs();
+  el.innerHTML=s?sides[sideOf(s)](s):filmPanels[panel](); samples(); stageThumbs();
 }
 const someone=b=>F.cast.find(c=>c.id===b.dataset.id);
 const WISHES=[["Night","Make it a clear night with cold moonlight."],["Winter","Make it deep winter: snow on everything and a pale grey sky."],["Rain","Make it a rainy day: wet ground, dark clouds and falling rain."],["Golden hour","Give it the low, warm light just before sunset."],
@@ -166,6 +176,7 @@ function changeDialog(){ // -> what to change about the selected scene's video, 
     d.querySelector("form").onsubmit=()=>{}; d.onclick=()=>setTimeout(check); d.onclose=()=>{d.onclick=d.oninput=null; ok(d.returnValue==="yes"?[box.value.trim(),who()]:null);}; d.showModal(); box?.focus();});
 }
 const panelActs={
+  glide:b=>change(()=>{const s=scene(); s.motion=b.dataset.v; if(s.state==="ok") s.state="stale";}),
   change:async()=>{const id=sel, wish=await changeDialog(); if(wish) render("change",id,...wish);}, putin:b=>b.setAttribute("aria-pressed",b.getAttribute("aria-pressed")!=="true"),
   wish:b=>{const t=$("#dialog textarea"); t.value=b.dataset.v; t.focus();},
   side:b=>{side=b.dataset.v; paintInfo(); paintFields();}, member:b=>{member=member===b.dataset.id?null:b.dataset.id; paintFields(); document.querySelector(`[data-k="m${b.dataset.id}"]`)?.focus();},

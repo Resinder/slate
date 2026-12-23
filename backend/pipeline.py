@@ -428,7 +428,7 @@ LARGE = 1080  # lines on the short side that detail() draws. shortcut: 4K is tha
 DETAIL_RATE = 0.65  # seconds per megapixel-frame, measured on an RTX 5070 Ti
 PIECE = 100   # million pixels drawn in one go, 49 frames of 1080p: all of them are in memory at once, 27 GB with everything else
 LAP = 4       # frames a piece sees of the one before; they are left out, so that it starts in step
-def larger(w, h): k=LARGE/min(w,h); return round(w*k/2)*2, round(h*k/2)*2
+def larger(w, h, lines=LARGE): k=lines/min(w,h); return round(w*k/2)*2, round(h*k/2)*2
 def pieces(n, size):
     """Cut n frames into pieces of at most size (4k+1 is what the model takes) that share LAP frames: [(start, end)]."""
     count=max(1,math.ceil((n-LAP)/(size-LAP))); step=min(size-LAP, math.ceil(((n-LAP)/count+3)/4)*4-3)
@@ -508,14 +508,24 @@ def handheld(clip):
     out.replace(clip); return clip
 
 def glide(clip, move):
-    """The camera moves of TALK_MOVES, in place, on a clip that was filmed standing still. perspective, unlike crop, does not jump from pixel to pixel."""
+    """The camera moves of TALK_MOVES, in place, on a clip that was filmed standing still."""
     if move not in TALK_MOVES: return clip
     n=float(re.findall(r"frame=\s*(\d+)",ff("-i",clip,"-map","0:v","-f","null","-"))[-1]); out=clip.with_name(clip.stem+"_g.mp4")
+    ff("-i",clip,"-vf",moving(move,n),"-c:v","libx264","-pix_fmt","yuv420p","-crf","15","-c:a","copy",out)
+    out.replace(clip); return clip
+
+def moving(move, n):
+    """The filter for a camera move over n frames. perspective, unlike crop, does not jump from pixel to pixel."""
     p=f"clip((on-{n*.15})/{n*.08},0,1)" if move=="crash zoom" else f"min(1,on/{n})"
     z,x,y=(f"({a}+({b-a})*{p})" for a,b in zip(*TALK_MOVES[move])); l,t=f"(W-W/{z})*{x}",f"(H-H/{z})*{y}"; r,b=f"{l}+W/{z}",f"{t}+H/{z}"
-    ff("-i",clip,"-vf",f"perspective=x0='{l}':y0='{t}':x1='{r}':y1='{t}':x2='{l}':y2='{b}':x3='{r}':y3='{b}':interpolation=cubic:eval=frame",
-       "-c:v","libx264","-pix_fmt","yuv420p","-crf","15","-c:a","copy",out)
-    out.replace(clip); return clip
+    return f"perspective=x0='{l}':y0='{t}':x1='{r}':y1='{t}':x2='{l}':y2='{b}':x3='{r}':y3='{b}':interpolation=cubic:eval=frame"
+
+def photo(src, out, w, h, sec, fps, move=""):
+    """A picture as a clip of sec seconds and one frame (join leaves the first one out): still, or with a move of TALK_MOVES. The move is made on a larger picture, so that its closest point is still sharp."""
+    n=round(sec*fps)+1; path=TALK_MOVES.get(move); k=max(z for z,_,_ in path) if path else 1
+    ff("-i",src,"-vf",f"{fill(*(round(x*k/2)*2 for x in (w,h)))},format=yuv420p,loop=loop=-1:size=1,setpts=N/{fps}/TB"+(f",{moving(move,n)},scale={w}:{h},setsar=1" if path else ""),
+       "-r",fps,"-frames:v",n,"-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","16",out)
+    return handheld(out) if move=="handheld" else out
 
 def build_track(items, total_dur, out):
     """items: [(wav|None, scene_seconds[, seconds of the wav to skip])] for all scenes in order. Place each scene's audio (narration or SFX) at its scene offset; fit to total_dur. None if no audio."""

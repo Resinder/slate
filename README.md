@@ -27,6 +27,9 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
   scene is checked against its description, and weak ones are redone. Regenerate one scene, trim it, keep every take, undo,
   and continue after a restart. Save a film's settings as a preset and start the next one from it. Or start from up to 8 of
   your own pictures and videos: Slate Studio looks at them and writes one scene for each, with or without a synopsis.
+- **Edit** — your own videos, photos and music on a timeline, as in the editing programs you know: drop files, drag clips, pull their edges, split,
+  copy, undo, and play it at once. No model is needed. A photo stands still or the camera glides over it, and an AI scene can stand beside your clips.
+  Films and ads have the same timeline.
 - **Text** — captions in several styles and languages (also as an SRT file), an opening title, your logo and an end card.
 - **Change a video** — say what should be different ("make it winter", "in watercolour"), or put one of your people or products in
   it. The movement and the camera stay (Bernini-R). For a scene's take and for any video you upload.
@@ -85,7 +88,7 @@ enter the folder at the bottom of the setup page.
 backend/    Python: server.py (API), film.py (film projects), stage.py (positions and poses), logo.py (logos), pipeline.py (media
             engine), draw.py (pictures), engines.py (starts ComfyUI and the speech engine), planner.py, writer.py (changes a storyboard), dub.py and split.py (dubbing), reviewer.py (QC), models.py (Models page), setup.py (setup page), api.py (public API), library.py, presets.py, titles.py
             (captions, title, logo, end card), grade.py (matching colours), export.py (platforms, video editors), config.py, tests
-frontend/   index.html, app.js, home.js, trim.js, panels.js, craft.js, quick.js, logo.js, dub.js, library.js, writer.js, presets.js, pictures.js, export.js, stage.js, models.js, setup.js, connect.js, icons.js, app.css, examples/ (no build step)
+frontend/   index.html, app.js, home.js, rough.js, timeline.js, trim.js, panels.js, craft.js, quick.js, logo.js, dub.js, library.js, writer.js, presets.js, pictures.js, export.js, stage.js, models.js, setup.js, connect.js, icons.js, app.css, examples/ (no build step)
 docs/       design docs & roadmap
 ```
 

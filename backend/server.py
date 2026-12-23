@@ -497,8 +497,8 @@ def film_rewrite(fid:str, wish:str=Body(""), scene:str=Body(""), add:bool=Body(F
     return start_job(uuid.uuid4().hex[:12],work)
 
 @app.post("/film/{fid}/upload")
-def film_upload(fid:str, file:UploadFile=File(...), use:str=Form("picture"), scene:str=Form("")):
-    """The user's own file. use: see film.prepare. scene: a scene, or for cast and voice a cast member."""
+def film_upload(fid:str, file:UploadFile=File(...), use:str=Form("picture"), scene:str=Form(""), at:int=Form(-1)):
+    """The user's own file. use: see film.prepare. scene: a scene, or for cast and voice a cast member. at: a picture or video becomes a new scene at this place."""
     if use not in ("picture","end","cast","recording","music","voice","logo"): raise HTTPException(400,"unknown use")
     idle(fid); ctx=get_film(fid); raw=receive(file,fid)
     try: new=film.prepare(ctx,use,raw,file.filename)
@@ -507,7 +507,7 @@ def film_upload(fid:str, file:UploadFile=File(...), use:str=Form("picture"), sce
     finally: raw.unlink(missing_ok=True)
     with film.lock:
         idle(fid); ctx=get_film(fid)
-        try: film.attach(ctx,use,scene,new)
+        try: film.attach(ctx,use,scene,new,at)
         except KeyError: raise HTTPException(404,"This scene does not exist any more.")
         film.save(ctx)
     return show(ctx)
@@ -641,7 +641,7 @@ def stage_preview(scene:dict=Body(...), w:int=Body(832), h:int=Body(480)):
 
 @app.get("/options")
 def options():
-    return {"cameras":list(MOTION_EN),"shots":list(SHOTS),"angles":list(ANGLES),"lenses":list(LENSES),"lights":list(LIGHTS),"looks":LOOKS,"transitions":list(TRANSITIONS),
+    return {"cameras":list(MOTION_EN),"shots":list(SHOTS),"angles":list(ANGLES),"lenses":list(LENSES),"lights":list(LIGHTS),"looks":LOOKS,"transitions":list(TRANSITIONS),"glides":TALK_MOVES,
             "poses":[{"name":k,"group":p["group"],"about":p["words"],"tags":p["tags"],"thing":p.get("thing"),"tall":p.get("tall",1.75)} for k,p in stage.POSES.items()],
             "actions":[{"name":k,"about":p["words"],"from":p["from"],"to":p["to"],"path":p.get("path",[0,0,0])} for k,p in stage.ACTIONS.items()],"gazes":stage.GAZES,"most_on_stage":stage.MOST,
             "fps":[{"fps":k,"about":v} for k,v in FPS_ABOUT.items()],"voice_design":VOICE_DESIGN,"voice_effects":list(VOICE_EFFECTS),"keys":KEYS,"kinds":planner.KINDS,"formats":[{"name":k,"w":w,"h":h} for k,(w,h) in FORMATS.items()],
