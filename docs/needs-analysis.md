@@ -10,7 +10,7 @@ and a graphics studio, and to be used by other programs as well:
 
 | Studio | Covered | Next |
 |---|---|---|
-| Film and ads | See the table below; own videos, photos and music on a timeline | Free sounds on the timeline, words and speed of a clip (#87) |
+| Film and ads | See the table below; own videos, photos, music and sounds on a timeline, words and speed of a clip | Transitions in the quick preview, freeze frames (#87) |
 | Voice-over | Voices designed or copied, how a line is said, moving lips, a video in another language with the sounds behind the voices kept | Lips that follow the dubbed words |
 | Music | Songs and scores in versions, sound effects | |
 | Graphics | Pictures from words or from your own, with people and products that stay the same; logos with real lettering, as SVG and PNG | Cut-outs, posters, a brand kit (#80) |

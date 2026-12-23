@@ -244,6 +244,12 @@ def lettering(font:str, text:str=""):
     try: return Response(logo.sample(text,font),media_type="image/svg+xml",headers={"Cache-Control":"max-age=86400"})
     except ValueError as e: raise HTTPException(404,str(e))
 
+@app.get("/lettering/{font}.ttf")
+def lettering_font(font:str):
+    """The font itself: the quick preview writes with it."""
+    if font not in titles.LETTERING: raise HTTPException(404,"There is no such lettering.")
+    return FileResponse(titles.FONTS/titles.LETTERING[font][2],media_type="font/ttf",headers={"Cache-Control":"max-age=86400"})
+
 # ================= OUTPUT FILES =================
 KINDS = {"mp4":"video","webm":"video","wav":"audio","flac":"audio","mp3":"audio","png":"image","jpg":"image","jpeg":"image","webp":"image"}
 
@@ -649,7 +655,7 @@ def options():
             "poses":[{"name":k,"group":p["group"],"about":p["words"],"tags":p["tags"],"thing":p.get("thing"),"tall":p.get("tall",1.75)} for k,p in stage.POSES.items()],
             "actions":[{"name":k,"about":p["words"],"from":p["from"],"to":p["to"],"path":p.get("path",[0,0,0])} for k,p in stage.ACTIONS.items()],"gazes":stage.GAZES,"most_on_stage":stage.MOST,
             "fps":[{"fps":k,"about":v} for k,v in FPS_ABOUT.items()],"voice_design":VOICE_DESIGN,"voice_effects":list(VOICE_EFFECTS),"keys":KEYS,"kinds":planner.KINDS,"formats":[{"name":k,"w":w,"h":h} for k,(w,h) in FORMATS.items()],
-            "upscales":["None",*film.LARGE],"captions":{k:v["about"] for k,v in titles.CAPTIONS.items()},"places":titles.PLACES,"corners":titles.CORNERS[1:],"lettering":list(titles.LETTERING),"marks":list(logo.MARKS),"layouts":logo.LAYOUTS,"langs":LANG_NAMES,"defaults":film.DEFAULTS,"max_pictures":MAX_PICTURES,"max_scenes":MAX_SCENES,"platforms":PLATFORMS}
+            "upscales":["None",*film.LARGE],"captions":{k:v["about"] for k,v in titles.CAPTIONS.items()},"places":titles.PLACES,"corners":titles.CORNERS[1:],"lettering":list(titles.LETTERING),"text_sizes":{f:{k:v*x[1] for k,v in titles.TEXTS.items()} for f,x in titles.LETTERING.items()},"max_sounds":film.SOUNDS_MAX,"marks":list(logo.MARKS),"layouts":logo.LAYOUTS,"langs":LANG_NAMES,"defaults":film.DEFAULTS,"max_pictures":MAX_PICTURES,"max_scenes":MAX_SCENES,"platforms":PLATFORMS}
 
 @app.get("/models")
 def models():

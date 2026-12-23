@@ -63,7 +63,8 @@ Feature design docs live beside this file in `docs/`.
 - Dubbing: a video in another language, in the voices of its people, with the sounds behind the voices kept; every line can be corrected (#78).
   Not yet: lips that follow the new words
 - Pages that follow the job: a room for each kind of work, and one page for everything made (#81)
-- Edit: own videos, photos and music on a timeline, without any model; the same timeline for films and ads (#87, first part)
+- Edit: own videos, photos and music on a timeline, without any model; the same timeline for films and ads (#87)
+- Edit: sounds at any second, words on a clip, its speed, its volume, and how it sits in the frame (#87)
 
 ## Prioritized backlog
 The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
@@ -71,7 +72,7 @@ The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
 **P1 — a studio for everything (next)**
 - #80 Graphics: cut-outs, posters and social pictures, a brand kit (logos and lettering as SVG are done)
 - #79 3D objects from a picture or words
-- #87 Edit, second part: free sounds on a lane of their own, transitions dropped between clips, words, speed and volume of a clip
+- #87 Edit, later: transitions in the quick preview, freeze frames, dropping files and results into the fields of the other rooms
 
 **P2 — creative control**
 - #46 Compare newer video models with Wan 2.2

@@ -4,8 +4,8 @@
 let T=0;                                                    // the play head, in seconds of the film
 let watching=false;                                         // the viewer shows the film although a scene is selected
 let rolling=false, ahead=false, ticked=0, looped=0, spot=0, viewer="";  // ahead: changed since the server last said what is rendered; spot: the time on show
-const deck={line:new Audio(),own:new Audio(),music:new Audio()};
-const ROUGH=`<div class="rough" data-act="roll"><video muted playsinline preload="auto"></video><video muted playsinline preload="auto"></video><img alt="" hidden><p class="txt" hidden></p><p class="said" hidden></p></div>`;
+const deck={line:new Audio(),own:new Audio(),music:new Audio()}, laid=new Map();  // laid: a player for each sound of tones.js
+const ROUGH=`<div class="rough" data-act="roll"><video muted playsinline preload="auto"></video><video muted playsinline preload="auto"></video><div class="photo" hidden><img alt="" hidden><img alt=""></div><p class="txt" hidden></p><p class="said" hidden></p><p class="put" hidden></p></div>`;
 
 const bare=s=>s.state==="new"&&!s.image&&!s.visual&&!s.narration&&!s.recording;                 // nothing in it yet
 const plays=s=>s.state!=="new"&&!(s.photo&&s.state==="stale")?current(s):null;  // the take that is seen; a changed photo is shown as it will be
@@ -32,7 +32,7 @@ function cue(v,at){ // the video stands at this time, or goes on from there
 }
 function show(t=T){
   const box=$("#screen>.rough"); spot=t; if(!box||!F.scenes.length) return;
-  const i=clipAt(t), s=F.scenes[i], o=Math.min(span(s,i),t-starts()[i]), k=plays(s), vids=[...box.querySelectorAll("video")], [img]=box.getElementsByTagName("img"), [txt,said]=box.querySelectorAll("p");
+  const i=clipAt(t), s=F.scenes[i], o=Math.min(span(s,i),t-starts()[i]), k=plays(s), vids=[...box.querySelectorAll("video")], photo=box.querySelector(".photo"), [back,img]=photo.children, [txt,said,put]=box.querySelectorAll("p");
   const key=(s,t)=>s.id+t.clip, load=(v,s,t,i)=>{if(v.dataset.key===key(s,t)) return; v.dataset.key=key(s,t); v.src=url(t.clip); v.currentTime=first(t,i);};
   let on=null;
   if(k){
@@ -41,11 +41,21 @@ function show(t=T){
     const n=F.scenes[i+1], after=n&&plays(n), other=vids.find(v=>v!==on); if(after) load(other,n,after,i+1);  // the next clip waits at its first frame
   }
   for(const v of vids){v.classList.toggle("on",v===on); if(v!==on&&!v.paused) v.pause();}
-  img.hidden=!!k||!s.image; if(!img.hidden){if(img.dataset.f!==s.image){img.dataset.f=s.image; img.src=url(s.image);} img.style.transform=s.photo?moved(s,Math.min(1,o/span(s,i))):"none";}
+  photo.hidden=!!k||!s.image; if(!photo.hidden){if(img.dataset.f!==s.image){img.dataset.f=s.image; img.src=back.src=url(s.image);} back.hidden=!(s.photo&&(s.fit?s.fit==="whole":s.whole)); photo.style.transform=s.photo?moved(s,Math.min(1,o/span(s,i))):"none";}
   txt.hidden=!!k||!!s.image; if(!txt.hidden) txt.textContent=s.visual||(F.mode==="edit"?"An empty clip":`Scene ${i+1} is not rendered yet.`);
-  const words=F.settings.narrate?s.narration:""; said.hidden=!words; if(words&&said.textContent!==words) said.textContent=words;
+  const words=F.settings.narrate?s.narration:""; said.hidden=!words; if(words&&said.textContent!==words) said.textContent=words; said.classList.toggle("up",!!s.text&&s.text_at==="bottom");
+  put.hidden=!s.text; if(s.text){ // as titles.py writes it: a font size there is the height of a line
+    const font=F.settings.lettering, high=O.text_sizes[font][s.text_size]*100; if(put.textContent!==s.text) put.textContent=s.text; put.dataset.at=s.text_at;
+    put.style.cssText=`font-family:"slate ${font}";line-height:${high}cqmin;font-size:${high/letterFace(font)}cqmin;opacity:${rolling?Math.max(0,Math.min(1,o/.3,(span(s,i)-o)/.3)):1}`;
+  }
 }
-const mute=()=>Object.values(deck).forEach(a=>a.pause());
+const faces=new Map();
+function letterFace(name){ // the height of a line in this lettering, beside its font size; loads the font
+  let f=faces.get(name); if(!f){faces.set(name,f={high:1.2}); new FontFace("slate "+name,`url(/lettering/${encodeURIComponent(name)}.ttf)`).load().then(x=>{
+    document.fonts.add(x); const c=document.createElement("canvas").getContext("2d"); c.font=`100px "slate ${name}"`; const m=c.measureText("x"); f.high=(m.fontBoundingBoxAscent+m.fontBoundingBoxDescent)/100; if(page==="film") show(spot);}).catch(()=>{});}
+  return f.high;
+}
+const mute=()=>[...Object.values(deck),...laid.values()].forEach(a=>a.pause());
 function sounds(){ // what is heard at the play head
   const i=clipAt(T), s=F.scenes[i], st=F.settings, o=T-starts()[i], t=plays(s), l=spoken(s), part=x=>x/100;
   const hold=(a,file,at,vol)=>{
@@ -58,7 +68,12 @@ function sounds(){ // what is heard at the play head
   const at=l&&o-(t?.lead?t.lead-ends(t)[0]:Math.max(0,Math.min(.3+(i&&s.enter&&!s.continues?.6:0),span(s,i)-l.sec-.2)));  // as in placed() of film.py
   let talk=hold(deck.line,l&&at>=0&&at<l.sec&&l.wav,at,part(st.vol_voice));
   const own=t?.sound&&!s.mute, from=(t?ends(t)[0]:0)+o; if(own&&s.speech) talk=true;
-  hold(deck.own,own?t.sound:st.sfx&&s.effect?.fresh&&s.effect.wav,from,own&&s.speech?part(st.vol_voice):.7*part(st.vol_sfx));
+  hold(deck.own,own?t.sound:st.sfx&&s.effect?.fresh&&s.effect.wav,from,part(s.vol)*(own&&s.speech?part(st.vol_voice):.7*part(st.vol_sfx)));
+  for(const [id,a] of laid) if(!F.sounds.some(x=>x.id===id)){a.pause(); laid.delete(id);}
+  for(const x of F.sounds){
+    const p=T-x.at, on=p>=0&&p<x.len, soft=x.fade?Math.min(1,x.len/2):0; if(on&&x.talk) talk=true; if(!on&&!laid.has(x.id)) continue; if(!laid.has(x.id)) laid.set(x.id,new Audio());
+    hold(laid.get(x.id),on&&x.wav,x.from+p,part(x.vol)*(x.talk?part(st.vol_voice):.7*part(st.vol_sfx))*(soft?Math.min(1,p/soft,(x.len-p)/soft):1));
+  }
   const m=st.music&&F.music; hold(deck.music,m?.wav,m?T%m.sec:0,(talk?.35:.85)*part(st.vol_music)*Math.min(1,(planned()-T)/2));
 }
 function tick(now){

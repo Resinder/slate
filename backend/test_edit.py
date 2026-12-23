@@ -13,7 +13,8 @@ def test_edit():
         except OSError: time.sleep(0.2)
     v=api("POST","/film",{"blank":True,"mode":"edit","settings":{"fmt":"Custom","cw":256,"ch":144}}); at=f"/film/{v['fid']}/upload"
     assert (v["mode"],v["settings"]["music"],v["settings"]["upscale"],v["settings"]["fps"],len(v["scenes"]))==("edit",False,"1080p",30,1), v
-    assert api("GET","/options")["glides"]["dolly in"]
+    o=api("GET","/options"); assert o["glides"]["dolly in"] and o["max_sounds"] and o["text_sizes"].keys()==set(o["lettering"]), o["text_sizes"]
+    assert urllib.request.urlopen(f"http://127.0.0.1:{PORT}/lettering/Elegant.ttf").read(4)==b"\0\1\0\0"  # the quick preview writes with it
 
     # the first file fills the empty scene, the next ones go where they are dropped
     v=send(at,picture("red.png","red"),at=0); assert len(v["scenes"])==1 and v["scenes"][0]["photo"], v
