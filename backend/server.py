@@ -244,6 +244,12 @@ def lettering(font:str, text:str=""):
     try: return Response(logo.sample(text,font),media_type="image/svg+xml",headers={"Cache-Control":"max-age=86400"})
     except ValueError as e: raise HTTPException(404,str(e))
 
+@app.get("/lettering/{font}.ttf")
+def lettering_font(font:str):
+    """The font itself: the quick preview writes with it."""
+    if font not in titles.LETTERING: raise HTTPException(404,"There is no such lettering.")
+    return FileResponse(titles.FONTS/titles.LETTERING[font][2],media_type="font/ttf",headers={"Cache-Control":"max-age=86400"})
+
 # ================= OUTPUT FILES =================
 KINDS = {"mp4":"video","webm":"video","wav":"audio","flac":"audio","mp3":"audio","png":"image","jpg":"image","jpeg":"image","webp":"image"}
 
@@ -452,7 +458,7 @@ def film_render(fid:str, what:str=Body("film"), scene:str=Body(""), text:str=Bod
     end / voice / sound / score / cast / retouch / change: see film.render. scene: also the id of a cast member, for cast and retouch. who: the cast members change puts in the video."""
     with film.lock:
         idle(fid); ctx=get_film(fid)
-        if what not in ("film","stills","take","animate","image","rest","end","voice","sound","score","cast","retouch","change"): raise HTTPException(400,"unknown render")
+        if what not in ("film","stills","take","animate","image","rest","end","voice","sound","score","cast","retouch","change","speed","fit"): raise HTTPException(400,"unknown render")
         if what in ("end","cast","retouch") and not M.has("references"): raise HTTPException(400,"This needs FLUX.2 klein. You can download it on the Models page.")
         someone=next((c for c in ctx["cast"] if c["id"]==scene),None) if what in ("cast","retouch") else None; one=next((s for s in ctx["scenes"] if s["id"]==scene),None)
         if what=="retouch" and not (text.strip() and ((someone or one or {}).get("image"))): raise HTTPException(400,"Say what should change, in a picture that exists.")
@@ -461,6 +467,9 @@ def film_render(fid:str, what:str=Body("film"), scene:str=Body(""), text:str=Bod
             if not (one and film.take(ctx,one)): raise HTTPException(400,"This scene has no video yet.")
             if len(who)>4 or not all(any(c["id"]==w and c["image"] for c in ctx["cast"]) for w in who): raise HTTPException(400,"Choose up to four of the cast who have a picture.")
             if not (text.strip() or who): raise HTTPException(400,"Say what should change.")
+        if what in ("speed","fit"):
+            if not (one and film.own_take(one)): raise HTTPException(400,"This works with videos of your own.")
+            if not (text in ("fill","whole") if what=="fit" else re.fullmatch(r"\d(\.\d+)?",text) and .25<=float(text)<=8): raise HTTPException(400,"unknown choice")
         if what=="voice" and not (one and one["narration"]): raise HTTPException(400,"There is no line to say yet.")
         if what=="sound" and not (one and film.sounds(ctx,one)): raise HTTPException(400,"Say first what is heard in this scene.")
         if (what=="sound" or ctx["settings"]["sfx"] and what in ("film","take","animate","rest")) and not M.has("effects"):  # said now, not after an hour of work
@@ -497,9 +506,9 @@ def film_rewrite(fid:str, wish:str=Body(""), scene:str=Body(""), add:bool=Body(F
     return start_job(uuid.uuid4().hex[:12],work)
 
 @app.post("/film/{fid}/upload")
-def film_upload(fid:str, file:UploadFile=File(...), use:str=Form("picture"), scene:str=Form(""), at:int=Form(-1)):
-    """The user's own file. use: see film.prepare. scene: a scene, or for cast and voice a cast member. at: a picture or video becomes a new scene at this place."""
-    if use not in ("picture","end","cast","recording","music","voice","logo"): raise HTTPException(400,"unknown use")
+def film_upload(fid:str, file:UploadFile=File(...), use:str=Form("picture"), scene:str=Form(""), at:float=Form(-1)):
+    """The user's own file. use: see film.prepare. scene: a scene, or for cast and voice a cast member. at: a picture or video becomes a new scene at this place; a sound starts at this second."""
+    if use not in ("picture","end","cast","recording","music","voice","logo","sound") or at!=at: raise HTTPException(400,"unknown use")
     idle(fid); ctx=get_film(fid); raw=receive(file,fid)
     try: new=film.prepare(ctx,use,raw,file.filename)
     except ValueError as e: raise HTTPException(400,str(e))
@@ -509,6 +518,7 @@ def film_upload(fid:str, file:UploadFile=File(...), use:str=Form("picture"), sce
         idle(fid); ctx=get_film(fid)
         try: film.attach(ctx,use,scene,new,at)
         except KeyError: raise HTTPException(404,"This scene does not exist any more.")
+        except ValueError as e: raise HTTPException(400,str(e))
         film.save(ctx)
     return show(ctx)
 
@@ -645,7 +655,7 @@ def options():
             "poses":[{"name":k,"group":p["group"],"about":p["words"],"tags":p["tags"],"thing":p.get("thing"),"tall":p.get("tall",1.75)} for k,p in stage.POSES.items()],
             "actions":[{"name":k,"about":p["words"],"from":p["from"],"to":p["to"],"path":p.get("path",[0,0,0])} for k,p in stage.ACTIONS.items()],"gazes":stage.GAZES,"most_on_stage":stage.MOST,
             "fps":[{"fps":k,"about":v} for k,v in FPS_ABOUT.items()],"voice_design":VOICE_DESIGN,"voice_effects":list(VOICE_EFFECTS),"keys":KEYS,"kinds":planner.KINDS,"formats":[{"name":k,"w":w,"h":h} for k,(w,h) in FORMATS.items()],
-            "upscales":["None",*film.LARGE],"captions":{k:v["about"] for k,v in titles.CAPTIONS.items()},"places":titles.PLACES,"corners":titles.CORNERS[1:],"lettering":list(titles.LETTERING),"marks":list(logo.MARKS),"layouts":logo.LAYOUTS,"langs":LANG_NAMES,"defaults":film.DEFAULTS,"max_pictures":MAX_PICTURES,"max_scenes":MAX_SCENES,"platforms":PLATFORMS}
+            "upscales":["None",*film.LARGE],"captions":{k:v["about"] for k,v in titles.CAPTIONS.items()},"places":titles.PLACES,"corners":titles.CORNERS[1:],"lettering":list(titles.LETTERING),"text_sizes":{f:{k:v*x[1] for k,v in titles.TEXTS.items()} for f,x in titles.LETTERING.items()},"max_sounds":film.SOUNDS_MAX,"marks":list(logo.MARKS),"layouts":logo.LAYOUTS,"langs":LANG_NAMES,"defaults":film.DEFAULTS,"max_pictures":MAX_PICTURES,"max_scenes":MAX_SCENES,"platforms":PLATFORMS}
 
 @app.get("/models")
 def models():

@@ -3,7 +3,7 @@
 ## Layout
 ```
 backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, logo.py, dub.py, split.py, library.py, presets.py, models.py, setup.py, api.py, server.py, fonts/, test_*.py
-frontend/   index.html, app.js, home.js, rough.js, timeline.js, trim.js, panels.js, craft.js, quick.js, logo.js, dub.js, library.js, writer.js, presets.js, pictures.js, export.js, stage.js, models.js, setup.js, connect.js, icons.js, app.css, fonts/, examples/
+frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, quick.js, logo.js, dub.js, library.js, writer.js, presets.js, pictures.js, export.js, stage.js, models.js, setup.js, connect.js, icons.js, app.css, fonts/, examples/
             (plain JavaScript, no build step)
 docs/       roadmap, needs analysis and design docs
 ```
@@ -45,7 +45,7 @@ docs/       roadmap, needs analysis and design docs
   list: ComfyUI's portable release for this graphics card, the writer's model
   through Ollama. Folders go to `data/settings.json`. Slate finds programs only when it starts, so `changed` makes
   `server.py` start it again, once no job and no such download runs.
-- **titles.py**: captions, opening title, logo and end card, drawn by libass in one last pass after enlarging, so the letters
+- **titles.py**: captions, opening title, words on a clip, logo and end card, drawn by libass in one last pass after enlarging, so the letters
   are sharp in every size. `film.mix` keeps what is said when in the manifest (`said`); word times are estimated from the
   length of the words. The pictures in the Text panel (`/film/{fid}/text/{part}.jpg`) come from the same code. The fonts in
   `fonts/` are under the SIL Open Font License; for other scripts libass takes a font of the system.
@@ -113,6 +113,7 @@ memory.
   - `rest`: one scene and those that continue its shot
   - `voice`, `sound`, `cast`, `end`, `score`: one spoken line, one scene's sound effects, one cast picture, one last picture, or another version of the music
   - `retouch`: change a picture with words; the rest of it stays
+  - `speed`, `fit`: an uploaded clip faster or slower (0.25 to 8 times), or placed in the frame another way. Both are new takes cut from its `source`
 - **Checking**: a new start picture is checked and redrawn before it is animated, then the clip is checked. A picture
   the user has already seen (previewed or uploaded) is never replaced.
 - **Continuous shots**: a take records which clip it follows. When that clip is replaced, the join is *broken* and the
@@ -133,9 +134,13 @@ memory.
     or redone, and is refitted from its source when the format or the narration changes. Without `scene`, a new scene
     is added.
   - `recording`: replaces the scene's narration.
+  - `sound`: a piece of sound that lies at any second of the film (`at`). The film keeps them in `sounds`, with place, trim, volume, fade, and whether
+    somebody speaks in it; `lay_sounds` puts them into the mix.
   - `music`: the film's music, looped or cut to length. With `remix` above 0, the music model reworks it.
   - `voice`: the sample a voice is copied from, the narrator's or a cast member's.
   - `cast`, `end`: your own picture of a cast member, or of how a scene ends.
+- **In the frame**: what has another shape than the film fills the frame, or is seen whole before a blurred copy of itself (`fit`). Left to itself, the
+  Edit room does the second when the shapes differ by more than half.
 - `migrate` reads films made before this format.
 
 ## The stage
@@ -201,10 +206,12 @@ Somebody who says only a few words gets a voice that is less like theirs. The so
 ## Frontend
 - `app.js`: the pages `#/` and `#/film/<id>`, saving, undo.
 - `timeline.js`: the timeline: its tools, the time scale, dragging, pulling edges, splitting, copying, keys and dropped files. Mouse, pen, finger and keyboard.
-- `rough.js`: the play head (`T`), and playing a film before it is rendered: the browser shows the clips, voices and music one after another. Titles,
+- `tones.js`: the user's own sounds under the clips: their lane, their settings, moving, trimming and splitting them.
+- `rough.js`: the play head (`T`), and playing a film before it is rendered: the browser shows the clips, voices and music one after another, with the words
+  on a clip and the user's own sounds. Titles,
   captions and transitions come with the render. When the film is up to date, the player shows the finished file, and the play head follows it.
 - `trim.js`: the two handles under the player.
-- `panels.js`: the settings of the film (look, cast, voice, music, finish, story) and of a scene (picture, movement, sound).
+- `panels.js`: the settings of the film (look, cast, voice, music, finish, story) and of a scene (picture, movement, sound, text).
 - `craft.js`: choosing by example, listening, and the voice dialog.
 - `writer.js`: asking the writer, and putting its changes into the open film.
 - `presets.js`: saving a film's settings, and using them in a new film or, as an edit that can be undone, in the open one.

@@ -122,8 +122,7 @@ def for_platform(j, ctx, tmp, p, look):
     for i,c in enumerate(clips):
         P.check_stop(); j["step"]=f"Framing scene {i+1} of {len(clips)}"
         if look=="fit":
-            vf=(f"split[a][b];[a]{P.fill(W//8*2,H//8*2)},gblur=sigma={W/100:.1f},eq=brightness=-0.08,scale={W}:{H},setsar=1[back];"
-                f"[b]scale={W}:{H}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,setsar=1[whole];[back][whole]overlay=(W-w)/2:(H-h)/2")
+            vf=P.framed(W,H,True)
         else:
             if not (i and scenes[i]["continues"]):  # one shot, one place: a continued scene must not jump
                 n=next((n for n in range(i+1,len(scenes)) if not scenes[n]["continues"]),len(scenes))
@@ -133,6 +132,6 @@ def for_platform(j, ctx, tmp, p, look):
         new.append(tmp/f"{i}.mp4"); P.ff("-i",c,"-filter_complex",f"[0:v]{vf}[o]","-map","[o]","-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","16",new[-1])
     P.check_stop(); gains=film.even(j,ctx,takes); j["step"]="Joining the scenes"; joined=film.join(ctx,takes,new,gains,tmp/"joined.mp4"); full=tmp/"full.mp4"
     P.ff("-i",joined,"-i",OUTDIR/ctx["file"],"-map","0:v","-map","1:a?","-c","copy",full)
-    if not titles.key(st,film.logo(ctx)): return full
+    if not titles.key(st,film.logo(ctx),film.written(ctx)): return full
     P.check_stop(); j["step"]="Adding the text"; pic=film.logo(ctx); lang=st["captions"] and st["captions_lang"] or st["lang"]
-    return titles.finish(full,tmp/"text.mp4",0,st,lang,ctx.get("said") or [],pic and OUTDIR/pic,st["fps"],st["fade"])
+    return titles.finish(full,tmp/"text.mp4",0,st,lang,ctx.get("said") or [],pic and OUTDIR/pic,st["fps"],st["fade"],ctx.get("words") or [])

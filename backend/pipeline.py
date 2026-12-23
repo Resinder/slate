@@ -224,7 +224,7 @@ def frames(clip, fps):
 
 def ff_size(p):
     """(width, height) of a video or picture."""
-    return tuple(map(int,re.search(r" Video: .*? (\d\d+)x(\d+)",ff("-i",p,"-frames:v","1","-f","null","-")).groups()))
+    return tuple(map(int,re.findall(r" Video: .*? (\d\d+)x(\d+)",ff("-i",p,"-frames:v","1","-f","null","-"))[-1]))  # the last line is what comes out: a phone's video turned upright
 
 # ---- the user's own files ----
 def probe(path):
@@ -239,17 +239,30 @@ def probe(path):
 
 def fill(w, h): return f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1"  # as Wan does with a start image
 
+def framed(w, h, whole=False):
+    """The filter that puts a picture in a frame of w x h: it fills the frame, or is seen whole before a blurred copy of itself."""
+    if not whole: return fill(w,h)
+    return (f"split[a][b];[a]{fill(w//8*2,h//8*2)},gblur=sigma={w/100:.1f},eq=brightness=-0.08,scale={w}:{h},setsar=1[back];"
+            f"[b]scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,setsar=1[whole];[back][whole]overlay=(W-w)/2:(H-h)/2")
+
 def own_photo(src, out):
     """Also turns a phone photo upright. Smaller than the camera's: nothing here renders above 1920."""
     ff("-i",src,"-vf","scale=w='min(2048,iw)':h='min(2048,ih)':force_original_aspect_ratio=decrease","-frames:v","1",out)
     return out
 
-def own_clip(src, w, h, out, sec=0, fps=32):
+def own_clip(src, w, h, out, sec=0, fps=32, speed=1, whole=False):
     """The user's video as a scene clip: the film's size and frame rate, no sound. Holds its last frame until sec."""
+    # shortcut: slow motion shows pictures twice; draw the ones in between with a frame interpolation model when that looks rough
     # shortcut: HDR phone video is not tone-mapped and can look flat; add zscale+tonemap when that comes up
     enc=["-an","-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","18",out]
-    ff("-i",src,"-map","0:v:0","-vf",fill(w,h)+f",fps={fps}",*enc); d=ff_dur(out)
-    if sec>d: ff("-i",src,"-map","0:v:0","-vf",fill(w,h)+f",fps={fps},tpad=stop_mode=clone:stop_duration={sec-d:.3f}",*enc)
+    vf=(f"setpts=PTS/{speed}," if speed!=1 else "")+framed(w,h,whole)+f",fps={fps}"
+    ff("-i",src,"-map","0:v:0","-vf",vf,*enc); d=ff_dur(out)
+    if sec>d: ff("-i",src,"-map","0:v:0","-vf",vf+f",tpad=stop_mode=clone:stop_duration={sec-d:.3f}",*enc)
+    return out
+
+def paced(src, speed, out):
+    """A sound, faster or slower at the same pitch."""
+    ff("-i",src,"-af",f"atempo={speed}" if speed>=.5 else f"atempo=0.5,atempo={speed*2}",out)  # atempo goes down to 0.5
     return out
 
 def own_sound(src, out, sec=None, loop=False):
@@ -520,21 +533,22 @@ def moving(move, n):
     z,x,y=(f"({a}+({b-a})*{p})" for a,b in zip(*TALK_MOVES[move])); l,t=f"(W-W/{z})*{x}",f"(H-H/{z})*{y}"; r,b=f"{l}+W/{z}",f"{t}+H/{z}"
     return f"perspective=x0='{l}':y0='{t}':x1='{r}':y1='{t}':x2='{l}':y2='{b}':x3='{r}':y3='{b}':interpolation=cubic:eval=frame"
 
-def photo(src, out, w, h, sec, fps, move=""):
+def photo(src, out, w, h, sec, fps, move="", whole=False):
     """A picture as a clip of sec seconds and one frame (join leaves the first one out): still, or with a move of TALK_MOVES. The move is made on a larger picture, so that its closest point is still sharp."""
     n=round(sec*fps)+1; path=TALK_MOVES.get(move); k=max(z for z,_,_ in path) if path else 1
-    ff("-i",src,"-vf",f"{fill(*(round(x*k/2)*2 for x in (w,h)))},format=yuv420p,loop=loop=-1:size=1,setpts=N/{fps}/TB"+(f",{moving(move,n)},scale={w}:{h},setsar=1" if path else ""),
+    ff("-i",src,"-vf",f"{framed(*(round(x*k/2)*2 for x in (w,h)),whole)},format=yuv420p,loop=loop=-1:size=1,setpts=N/{fps}/TB"+(f",{moving(move,n)},scale={w}:{h},setsar=1" if path else ""),
        "-r",fps,"-frames:v",n,"-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","16",out)
     return handheld(out) if move=="handheld" else out
 
 def build_track(items, total_dur, out):
-    """items: [(wav|None, scene_seconds[, seconds of the wav to skip])] for all scenes in order. Place each scene's audio (narration or SFX) at its scene offset; fit to total_dur. None if no audio."""
+    """items: [(wav|None, scene_seconds[, seconds of the wav to skip[, how loud (1: as it is)[, fade in and out]]])] for all scenes in order; negative seconds go back. Place each scene's audio (narration or SFX) at its scene offset; fit to total_dur. None if no audio."""
     cmd=[]; fc=[]; labels=[]; off=0.0; k=0
-    for wav,dur,*skip in items:
+    for wav,dur,*more in items:
         if wav:
-            cmd+=["-i",str(wav)]; ms=int(off*1000); at=skip[0] if skip else 0
+            cmd+=["-i",str(wav)]; ms=int(off*1000); at,loud,fade=(*more,*(0,1,False)[len(more):]); soft=min(1,dur/2)
+            how=(f",volume={loud}" if loud!=1 else "")+(f",afade=t=in:d={soft:.3f},afade=t=out:st={dur-soft:.3f}:d={soft:.3f}" if fade else "")
             # trim to the scene length (no bleed into the next), then delay to the scene start
-            fc.append(f"[{k}:a]atrim={at:.3f}:{at+dur:.3f},asetpts=PTS-STARTPTS,adelay={ms}|{ms}[a{k}]"); labels.append(f"[a{k}]"); k+=1
+            fc.append(f"[{k}:a]atrim={at:.3f}:{at+dur:.3f},asetpts=PTS-STARTPTS{how},adelay={ms}|{ms}[a{k}]"); labels.append(f"[a{k}]"); k+=1
         off+=float(dur)
     if k==0: return None
     # a silent base of the full length sets the duration. Not apad+atrim: that makes ffmpeg 7 hang now and then (5 of 60 runs)

@@ -11,10 +11,10 @@ const chained=(s,i)=>i>0&&s.continues&&!!plays(s)&&!current(s).source;  // it st
 
 // ---------------- painting ----------------
 function paintTools(){
-  const run=busy(), n=held().length, b=(act,pic,name,key="",off=false,more="")=>`<button class="quiet icon" data-act="${act}" data-k="b${act}${more.replace(/\W/g,"")}" title="${name}${key?` (${key})`:""}" aria-label="${name}"${off?" disabled":""}${more}>${icon(pic)}</button>`;
-  put($("#tools"),`<button class="quiet whole" data-act="pick" data-id="" data-k="whole" aria-pressed="${!sel}" title="Settings of the whole film">${icon("scenes")}<span>${F.mode==="edit"?"Project":F.mode==="ad"?"Ad":"Film"}</span></button><i></i>
+  const run=busy(), t=heldTone(), n=held().length||+!!t, b=(act,pic,name,key="",off=false,more="")=>`<button class="quiet icon" data-act="${act}" data-k="b${act}${more.replace(/\W/g,"")}" title="${name}${key?` (${key})`:""}" aria-label="${name}"${off?" disabled":""}${more}>${icon(pic)}</button>`;
+  put($("#tools"),`<button class="quiet whole" data-act="pick" data-id="" data-k="whole" aria-pressed="${!sel&&!t}" title="Settings of the whole film">${icon("scenes")}<span>${F.mode==="edit"?"Project":F.mode==="ad"?"Ad":"Film"}</span></button><i></i>
     ${b("undo","undo","Undo","Ctrl+Z",run||!past.length)}${b("redo","redo","Redo","Ctrl+Y",run||!future.length)}<i></i>
-    ${b("cutto","cutbefore","Cut away everything before the play head","Q",run,` data-v="0"`)}${b("split","split","Split at the play head","S",run)}${b("cutto","cutafter","Cut away everything after the play head","W",run,` data-v="1"`)}${b("copy","copy","Duplicate","Ctrl+D",run||!n)}${b("drop","trash","Delete","Del",run||!n)}
+    ${b("cutto","cutbefore","Cut away everything before the play head","Q",run,` data-v="0"`)}${b("split","split","Split at the play head","S",run)}${b("cutto","cutafter","Cut away everything after the play head","W",run,` data-v="1"`)}${b("copy","copy","Duplicate","Ctrl+D",run||!n)}${b("drop","trash","Delete","Del",run||!n)}<i></i>${b("addtext","text","Words on the clip at the play head","T",run)}
     <span class="center"><button class="icon" data-act="roll" data-k="broll" title="Play from the play head (Space)" aria-label="${rolling?"Pause":"Play"}">${icon(rolling?"pause":"play")}</button><span id="now"></span></span>
     <span class="end">${n>1?`<span class="dust small many">${n} selected</span>`:""}${b("zoomby","minus","Zoom out","−",false,` data-v="0.7"`)}<button class="quiet fit" data-act="fit" data-k="bfit" title="Show the whole film">Fit</button>${b("zoomby","plus","Zoom in","+",false,` data-v="1.4"`)}${b("full","full","Full screen","F")}${b("shortcuts","help","Keys","?")}</span>`);
 }
@@ -25,9 +25,9 @@ function paintRuler(){
   put($("#ruler"),h); $("#ruler").setAttribute("aria-valuemax",all.toFixed(1));
 }
 function paintStrip(){
-  const box=$("#lanes"); if(!box||grab?.on) return;
+  const box=$("#lanes"); if(!box||grab?.on) return; const written=F.scenes.some(s=>s.text);
   const run=busy(), st=F.settings, all=planned(), edit=F.mode==="edit", wide=$("#time").clientWidth, fits=(wide-(edit?250:170))/all;
-  pps=zoom>0?zoom:Math.max(zoom?1:edit&&wide>600?14:26,Math.min(120,fits)); box.style.setProperty("--z",pps); box.style.setProperty("--all",all);
+  pps=zoom>0?zoom:Math.max(zoom?1:edit&&wide>600?14:26,Math.min(120,fits)); box.style.setProperty("--z",pps); box.style.setProperty("--all",Math.max(all,tonesEnd())); box.style.setProperty("--film",all);
   const words=(s,i)=>says(s), lane=(cls,act,k,s,text,title,label,on)=>`<button class="say${cls}${on?" on":""}" data-act="${act}" data-id="${s.id}" data-k="${k}${s.id}" title="${title}" aria-label="${label}">${text}</button>`;
   put($("#tracks"),`<div class="lane">`+F.scenes.map((s,i)=>{
     const t=plays(s), p=thumb(s), said=words(s), n=i+1, now=run&&F.job?.scene===s.id, fx=s.enter&&!s.continues;
@@ -35,8 +35,8 @@ function paintStrip(){
       title="${joint(s)?(s.enter?`Starts with: ${s.enter}`:"A cut")+". Click to choose a transition.":s.broken?`${clipName(i-1)} has changed since: this one no longer starts where it ends. Make a new take to repair it.`:s.continues?"One continuous shot with the clip before. Click to cut instead.":s.enter?`Starts with: ${s.enter}. Click to continue the shot before without a cut.`:"A cut. Click to continue the shot before without a cut."}" aria-label="${joint(s)?`Transition to ${clipName(i).toLowerCase()}`:`${clipName(i)} continues the one before`}">${fx||joint(s)?icon(fx?"mix":"cut"):LINK(s.continues)}</button>`:"";
     const wave=t?.sound&&!s.mute?`<img class="wave" src="/wave/${encodeURIComponent(t.sound)}" alt="" draggable="false">`:"";
     return `<div class="col${s.id===sel||also.has(s.id)?" held":""}" data-id="${s.id}" style="--sec:${span(s,i)};--in:${t?first(t,i):0};--full:${t?t.sec:0}">${link}<button class="shot ${s.state}${now?" busy":""}${p?"":" plain"}" data-act="clip" data-id="${s.id}" data-k="${s.id}" aria-current="${s.id===sel}" aria-label="${clipName(i)}: ${esc((s.visual||(s.photo?"photo":t?"video":"empty")).slice(0,80))}, ${secs(span(s,i))}"${p?` style="--pic:url('${url(p)}')"`:""}>
-      ${p?"":`<span class="txt">${esc(s.visual)||(edit?"Empty":"Empty scene")}</span>`}${wave}<span class="no">${n}</span><span class="meta"><span>${span(s,i)<10?span(s,i).toFixed(1)+"s":clock(span(s,i))}</span>${flag(s)}</span></button>${run?"":`${chained(s,i)&&!ends(t)[0]?"":`<i class="edge" data-edge="0"></i>`}<i class="edge" data-edge="1"></i>`}${st.narrate?lane("","words","w",s,said?speaker(s)+esc(said):"",esc(said)||"Add words to this clip",`Words of ${clipName(i).toLowerCase()}`,!!said):""}${st.sfx?lane(" fx","hears","h",s,esc(heard(s)),esc(heard(s)),`Sound effects of ${clipName(i).toLowerCase()}`):""}</div>`;
-  }).join("")+`</div><button class="score${st.music?"":" off"}" data-act="panel" data-v="music" data-k="score"${st.music&&F.music?` style="--pic:url('/wave/${encodeURIComponent(F.music.wav)}');--long:${F.music.sec}"`:""}><span>${icon("music")}${st.music?esc(F.song||st.musicstyle||"Music from the scenes' moods"):edit?"Drop a song here":"No music"}</span></button>`);
+      ${p?"":`<span class="txt">${esc(s.visual)||(edit?"Empty":"Empty scene")}</span>`}${wave}<span class="no">${n}</span><span class="meta"><span>${span(s,i)<10?span(s,i).toFixed(1)+"s":clock(span(s,i))}</span>${flag(s)}</span></button>${run?"":`${chained(s,i)&&!ends(t)[0]?"":`<i class="edge" data-edge="0"></i>`}<i class="edge" data-edge="1"></i>`}${written?lane(" put","title","i",s,esc(s.text),esc(s.text)||"Put words on this clip",`Words on the picture of ${clipName(i).toLowerCase()}`,!!s.text):""}${st.narrate?lane("","words","w",s,said?speaker(s)+esc(said):"",esc(said)||"Add words to this clip",`Words of ${clipName(i).toLowerCase()}`,!!said):""}${st.sfx?lane(" fx","hears","h",s,esc(heard(s)),esc(heard(s)),`Sound effects of ${clipName(i).toLowerCase()}`):""}</div>`;
+  }).join("")+`</div>${tonesHtml()}<button class="score${st.music?"":" off"}" data-act="panel" data-v="music" data-k="score"${st.music&&F.music?` style="--pic:url('/wave/${encodeURIComponent(F.music.wav)}');--long:${F.music.sec}"`:""}><span>${icon("music")}${st.music?esc(F.song||st.musicstyle||"Music from the scenes' moods"):edit?"Drop a song here":"No music"}</span></button>`);
   put($("#adds"),run?"":edit?`<button class="add" data-act="addfiles" data-k="addfiles">${icon("upload")}Files</button><button class="add" data-act="fromwork" data-k="fromwork">${icon("work")}Your work</button><button class="add" data-act="add" data-k="add">${icon("spark")}AI scene</button>`
     :`<button class="add" data-act="add" data-k="add">${icon("plus")}Scene</button><button class="add" data-act="addfiles" data-k="addfiles">${icon("upload")}Files</button>`);
   T=Math.min(T,all); paintRuler(); paintTools(); follow();
@@ -51,7 +51,7 @@ function zoomTo(z,x){ // the time under the pointer, or the play head, stays whe
   zoom=Math.max(Math.min(26,(box.clientWidth-40)/planned()),Math.min(400,z)); paintStrip(); box.scrollLeft=t*pps-Math.max(0,Math.min(box.clientWidth-40,at));
 }
 const slot=x=>{const t=(x-$("#lanes").getBoundingClientRect().left)/pps, at=starts(); return F.scenes.filter((s,i)=>at[i]+span(s,i)/2<t).length;};  // the gap between two clips nearest to the pointer
-function mark(n){const m=$("#mark"); if(!m) return; m.hidden=n<0; if(n>=0) m.style.left=(starts()[n]??planned())*pps+"px";}
+function mark(n,t){const m=$("#mark"); if(!m) return; m.hidden=n<0; if(n>=0) m.style.left=(t??starts()[n]??planned())*pps+"px";}  // before clip n, or at second t
 
 // ---------------- changing ----------------
 const cap2=x=>Math.round(x*100)/100;
@@ -64,6 +64,7 @@ const footage=s=>s.photo?null:plays(s);                    // what can only be c
 const twinOf=s=>({...structuredClone(s),id:newId(),like:s.like||s.id});  // the server copies the takes of the scene it is like
 const short=()=>toast("At least half a second of a clip has to stay.");
 function cutTo(n){ // the clip under the play head begins (0) or ends (1) there
+  if(heldTone()) return cutTone(n);
   const i=clipAt(T), s=F.scenes[i], at=starts()[i], o=T-at, t=footage(s); if(busy()) return;
   if(!n&&chained(s,i)&&!ends(t)[0]) return toast("This clip goes on from the last picture of the one before. Cut the link between them first.");
   if((n?o:span(s,i)-o)<(t||s.photo?KEEP:2)-.01) return t||s.photo?short():toast("A scene that is not rendered yet lasts at least 2 seconds.");
@@ -71,6 +72,7 @@ function cutTo(n){ // the clip under the play head begins (0) or ends (1) there
   change(()=>{if(!t) paced(s,n?o:span(s,i)-o); else{const [a,b]=ends(t); n?setEnds(s,a,t.sec-first(t,i)-o):setEnds(s,a+o,b);}}); seek(n?at+span(s,i):at);
 }
 function split(){
+  if(heldTone()) return splitTone();
   const i=clipAt(T), s=F.scenes[i], o=T-starts()[i], t=footage(s), long=span(s,i); if(busy()) return;
   if(!t&&!s.photo) return toast("Render this scene first, then it can be split.");
   if(o<KEEP-.01||long-o<KEEP-.01) return short();
@@ -85,7 +87,7 @@ function place(ids,n){ // the clips go to the gap before clip n
   const is=s=>ids.includes(s.id), list=[...F.scenes.slice(0,n).filter(s=>!is(s)),...F.scenes.filter(is),...F.scenes.slice(n).filter(s=>!is(s))];
   if(list.every((s,i)=>s===F.scenes[i])) return; change(()=>{F.scenes=list;}); if(sel) T=starts()[F.scenes.findIndex(s=>s.id===sel)]; paintStrip(); if(onFilm()) show();
 }
-function shift(by){const ids=held(), at=ids.map(id=>F.scenes.findIndex(s=>s.id===id)); if(!ids.length||busy()) return; const n=by<0?Math.min(...at)-1:Math.max(...at)+2; if(n>=0&&n<=F.scenes.length) place(ids,n);}
+function shift(by){if(heldTone()) return nudgeTone(by); const ids=held(), at=ids.map(id=>F.scenes.findIndex(s=>s.id===id)); if(!ids.length||busy()) return; const n=by<0?Math.min(...at)-1:Math.max(...at)+2; if(n>=0&&n<=F.scenes.length) place(ids,n);}
 function insert(list,n){change(()=>{F.scenes.splice(n,0,...list); also.clear(); if(list.length>1) list.forEach(s=>also.add(s.id)); sel=list[0].id;}); seek(starts()[n]);}
 const copies=()=>held().map(id=>JSON.stringify(F.scenes.find(s=>s.id===id)));
 function take2(){const list=copies(); if(!list.length) return false; clipped={fid:F.fid,list}; return true;}
@@ -93,8 +95,9 @@ function paste(){
   if(!clipped||busy()) return; if(clipped.fid!==F.fid) return toast("Clips can only be pasted in the film they come from.");
   const ids=held(), at=starts(), n=ids.length?F.scenes.findIndex(s=>s.id===ids.at(-1))+1:F.scenes.filter((s,i)=>at[i]+span(s,i)/2<T).length; insert(clipped.list.map(x=>twinOf(JSON.parse(x))),n);
 }
-function duplicate(){const list=copies(); if(list.length&&!busy()) insert(list.map(x=>twinOf(JSON.parse(x))),F.scenes.findIndex(s=>s.id===held().at(-1))+1);}
+function duplicate(){if(heldTone()) return copyTone(); const list=copies(); if(list.length&&!busy()) insert(list.map(x=>twinOf(JSON.parse(x))),F.scenes.findIndex(s=>s.id===held().at(-1))+1);}
 function discard(quietly){
+  if(heldTone()) return dropTone();
   const ids=held(), i=F.scenes.findIndex(s=>ids.includes(s.id)), name=clipName(i); if(!ids.length||busy()) return;
   change(()=>{F.scenes=F.scenes.filter(s=>!ids.includes(s.id)); if(!F.scenes.length) F.scenes.push(blankScene({})); also.clear(); sel=F.scenes[Math.min(i,F.scenes.length-1)].id;});
   seekTo(sel); if(!quietly) toast(ids.length>1?`${ids.length} clips are deleted.`:`${name} is deleted.`,"undo","Undo");
@@ -104,18 +107,20 @@ const allClips=()=>{F.scenes.forEach(s=>also.add(s.id)); sel||=F.scenes[0].id; i
 
 // ---------------- the user's files ----------------
 const behind=()=>held().length?F.scenes.findIndex(s=>s.id===held().at(-1))+1:F.scenes.length;
-async function addClips(files,n){ // pictures and videos become clips at this place, a sound becomes the music
+async function addClips(files,n,to){ // pictures and videos become clips at this place; the first sound becomes the music when there is none, the others lie at the play head. to: "music", or the second where the sounds go
   if(page!=="film") return startEdit(files); n??=behind();
   const seen=files.filter(f=>!isSound(f)), heard=files.filter(isSound); if(busy()) return;
-  if(seen.length) await upload(seen,"picture","",n); if(heard.length&&page==="film") await upload([heard[0]],"music");
-  if(heard.length>1) toast("A film has one piece of music. The first sound is used.");
+  if(seen.length) await upload(seen,"picture","",n); if(!heard.length||page!=="film") return;
+  if(to==="music"||to===undefined&&!(F.settings.music&&F.music)){await upload([heard.shift()],"music"); to=undefined;} if(heard.length&&page==="film") await layTones(heard,to);
 }
 
 // ---------------- pointer ----------------
 const finger=e=>e.pointerType==="touch";
+const place2=e=>e.target.closest?.(".score:not([data-act=addtones])")?"music":e.target.closest?.(".tones,[data-act=addtones]")?Math.max(0,(e.clientX-$("#lanes").getBoundingClientRect().left)/pps):undefined;  // where a dropped sound goes
 document.addEventListener("pointerdown",e=>{
   const at=s=>e.target.closest?.(s); if(page!=="film"||e.button||grab) return; swallow=false;
   if(at("#ruler,#head i")){grab={kind:"seek",on:false,was:rolling}; if(rolling) roll(false); $("#ruler").focus({preventScroll:true}); e.preventDefault(); return seek((e.clientX-$("#lanes").getBoundingClientRect().left)/pps);}
+  const bit=at("#tracks .bit"); if(bit) return grabTone(e,bit);
   const col=at("#tracks .col"), id=col?.dataset.id; if(!col||busy()) return;
   const edge=at(".edge"), i=F.scenes.findIndex(s=>s.id===id), s=F.scenes[i];
   if(edge){e.preventDefault(); const n=+edge.dataset.edge, t=footage(s); grab={kind:"edge",id,n,col,x:e.clientX,cut:[...ends(t)],sec:span(s,i),at:starts()[i]+(n?span(s,i):0)};}
@@ -139,18 +144,18 @@ function pull(e){ // an edge
 function letGo(cancel){
   const g=grab; clearTimeout(pressed); grab=null; if(!g?.on) return; swallow=true; setTimeout(()=>{swallow=false;}); mark(-1);
   if(g.kind==="move"){g.ghost.remove(); document.querySelectorAll(".lifted").forEach(c=>c.classList.remove("lifted")); if(!cancel) place(g.ids,g.to); return;}
-  if(g.kind!=="edge") return;
+  if(g.kind==="tone") return layDown(g,cancel); if(g.kind!=="edge") return;
   $("#tracks")._html=null; if(cancel){undo(); future.pop(); return paintTools();} sel=g.id; also.clear(); if(F.mode!=="edit") watching=true; paint(); paintFields(); dirty(); if(onFilm()) show();
 }
 document.addEventListener("pointermove",e=>{
   const g=grab; if(!g) return; if(g.kind==="seek") return seek((e.clientX-$("#lanes").getBoundingClientRect().left)/pps);
-  if(g.kind==="edge") return pull(e); if(g.on) return carryTo(e.clientX,e.clientY);
+  if(g.kind==="tone") return pullTone(e); if(g.kind==="edge") return pull(e); if(g.on) return carryTo(e.clientX,e.clientY);
   if(Math.hypot(e.clientX-g.x,e.clientY-g.y)>(finger(e)?9:5)){if(finger(e)) letGo(true); else lift(e.clientX,e.clientY);}  // a finger that moves at once scrolls
 });
 document.addEventListener("pointerup",()=>letGo()); document.addEventListener("pointercancel",()=>letGo(true));
 document.addEventListener("touchmove",e=>{if(grab?.on) e.preventDefault();},{passive:false});
 document.addEventListener("click",e=>{if(swallow&&e.target.closest?.("#strip")){e.stopPropagation(); e.preventDefault();} swallow=false;},true);
-document.addEventListener("click",e=>{if(e.target.matches?.("#time,#lanes,#tracks,.lane")&&sel) pick(null);});  // beside the clips
+document.addEventListener("click",e=>{if(e.target.matches?.("#time,#lanes,#tracks,.lane,.tones")&&(sel||heldTone())) pick(null);});  // beside the clips
 document.addEventListener("wheel",e=>{const box=e.target.closest?.("#time"); if(!box||!(e.ctrlKey||e.metaKey)) return; e.preventDefault(); zoomTo(pps*Math.exp(-e.deltaY*.002),e.clientX);},{passive:false});
 addEventListener("resize",()=>{if(page==="film"&&F) paintStrip();});
 document.addEventListener("contextmenu",e=>{
@@ -163,9 +168,9 @@ document.addEventListener("contextmenu",e=>{
 document.addEventListener("click",e=>{if(e.target.closest?.("#menu [data-act]")) $("#menu")?.hidePopover();});
 
 // ---------------- keys ----------------
-const HELP=[["Space","Play, pause"],["← →","One picture back, forward; with Shift one second"],["↑ ↓","To the cut before, after"],["Home End","To the start, the end"],["S","Split at the play head"],["Q W","Cut away what is before, after the play head"],["Del","Delete the selected clips"],["Ctrl+C X V","Copy, cut, paste"],["Ctrl+D","Duplicate"],["Ctrl+A","Select all clips"],["Ctrl+← →","Move the selected clips"],["Ctrl+Z Y","Undo, redo"],["+ −","Zoom; also Ctrl with the wheel"],["F","Full screen"]];
+const HELP=[["Space","Play, pause"],["← →","One picture back, forward; with Shift one second"],["↑ ↓","To the cut before, after"],["Home End","To the start, the end"],["S","Split at the play head"],["Q W","Cut away what is before, after the play head"],["T","Words on the clip at the play head"],["Del","Delete the selected clips or sound"],["Ctrl+C X V","Copy, cut, paste"],["Ctrl+D","Duplicate"],["Ctrl+A","Select all clips"],["Ctrl+← →","Move the selected clips or sound"],["Ctrl+Z Y","Undo, redo"],["+ −","Zoom; also Ctrl with the wheel"],["F","Full screen"]];
 function keyHelp(){const d=$("#dialog"); d.className="keylist"; d.onclose=()=>{d.className="";}; d._html=null;
-  d.innerHTML=`<h2>Keys and gestures</h2><p class="dust">Drag a clip to move it, pull its edges to trim it. Ctrl or Shift and a click selects several. Drop files where they should go.</p><dl>${HELP.map(([k,v])=>`<div><dt>${k.split(" ").map(x=>`<kbd>${x}</kbd>`).join(" ")}</dt><dd>${v}</dd></div>`).join("")}</dl><form method="dialog" class="end"><button class="primary">Close</button></form>`; d.showModal();}
+  d.innerHTML=`<h2>Keys and gestures</h2><p class="dust">Drag a clip to move it, pull its edges to trim it. Ctrl or Shift and a click selects several. Drop files where they should go. With a sound selected, S, Q and W cut the sound instead of the clip.</p><dl>${HELP.map(([k,v])=>`<div><dt>${k.split(" ").map(x=>`<kbd>${x}</kbd>`).join(" ")}</dt><dd>${v}</dd></div>`).join("")}</dl><form method="dialog" class="end"><button class="primary">Close</button></form>`; d.showModal();}
 document.addEventListener("keydown",e=>{
   const el=e.target, k=e.key, low=k.toLowerCase(), ctrl=e.ctrlKey||e.metaKey, typing=el.matches?.("input,textarea,select,video,audio");
   if(page!=="film"||!F||$("#dialog").open) return;
@@ -189,14 +194,16 @@ document.addEventListener("keydown",e=>{
   }
   if(k==="ArrowUp"||k==="ArrowDown"){if(on&&!strip) return; const at=[...starts(),planned()], to=k==="ArrowUp"?at.findLast(b=>b<T-.02):at.find(b=>b>T+.02); return go(()=>to!==undefined&&seek(to));}
   if(k==="Home") return go(()=>seek(0)); if(k==="End") return go(()=>seek(planned()));
-  if(k==="Delete"||k==="Backspace") return held().length&&go(()=>discard());
+  if(k==="Delete"||k==="Backspace") return (held().length||heldTone())&&go(()=>discard());
   if(k==="+"||k==="=") return go(()=>zoomTo(pps*1.4)); if(k==="-") return go(()=>zoomTo(pps*.7));
   if(low==="s") return go(split); if(low==="q") return go(()=>cutTo(0)); if(low==="w") return go(()=>cutTo(1));
-  if(low==="f") return go(fullScreen); if(k==="?") return go(keyHelp);
+  if(low==="t") return go(addText); if(low==="f") return go(fullScreen); if(k==="?") return go(keyHelp);
 });
 const fullScreen=()=>document.fullscreenElement?document.exitFullscreen():$("#screen").requestFullscreen?.().catch(()=>{});
+function addText(){const s=F.scenes[clipAt(T)], at=T; if(busy()) return; if(rolling) roll(false); side="text"; pick(s.id); if(F.mode==="edit") seek(at); $("#fields [data-f=text]")?.focus();}
 
 const timelineActs={
+  addtext:addText, title:b=>{side="text"; pick(b.dataset.id); if(F.mode==="edit") seekTo(b.dataset.id); $("#fields [data-f=text]")?.focus();},
   clip:(b,e)=>{ // with Ctrl or Shift several
     const id=b.dataset.id, i=F.scenes.findIndex(s=>s.id===id);
     if((e?.ctrlKey||e?.metaKey||e?.shiftKey)&&!busy()){

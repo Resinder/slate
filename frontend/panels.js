@@ -2,10 +2,10 @@
 // The settings beside the viewer: the panels of the whole film, and the three sides of a scene. Every field says where its value
 // goes: data-g film, data-s settings, data-f the selected scene, data-c the open cast member (see the input listener in app.js).
 const PANELS=[["look","look","Look"],["cast","person","Cast"],["voice","voice","Voice"],["music","music","Music"],["text","text","Text"],["finish","mix","Finish"],["story","story","Story"]];
-const SIDES=[["picture","Picture"],["move","Movement"],["sound","Sound"]];
+const SIDES=[["picture","Picture"],["move","Movement"],["sound","Sound"],["text","Text"]];
 // a clip of the user's own on the timeline of the Edit room has no words for a model
 const joint=s=>F.mode==="edit"&&!s.continues&&(s.photo||s.state!=="new"&&!!current(s)?.source);
-const sidesOf=s=>joint(s)?[["move",s.photo?"Photo":"Clip"],["sound","Sound"]]:SIDES;
+const sidesOf=s=>joint(s)?[["move",s.photo?"Photo":"Clip"],["sound","Sound"],["text","Text"]]:SIDES;
 const sideOf=s=>sidesOf(s).some(([v])=>v===side)?side:"move";
 const REMIX=[[0,"Not at all"],[.3,"A little"],[.5,"Clearly"],[.7,"A lot"]];
 const STRENGTH=[[.4,"Light"],[.6,"Soft"],[.8,"Normal"],[1,"Strong"],[1.2,"Very strong"]];
@@ -117,10 +117,13 @@ const filmPanels={
 const MANNERS=["whispering","excited","sad","angry","afraid","laughing"];
 const chip=(act,id,on,pic,name)=>`<button type="button" class="chip${pic?" who":""}" data-act="${act}" data-id="${id}" data-k="${act}${id}" aria-pressed="${on}">${pic}${esc(name)}</button>`;
 const asPhoto=s=>check(`data-f="photo"`,s.photo,"Keep it a still photo","It stands still, or the camera moves over it slowly. Off: the video model brings it to life.");
+const SPEEDS=[.25,.5,.75,1,1.25,1.5,2,4,8];
+const inFrame=now=>`<span class="lab">In the frame</span>`+chips("inframe","In the frame",[["fill","Fill it","What stands out is cut away"],["whole","Show all of it","Before a blurred copy of itself"]],now?"whole":"fill");
+const paceOf=s=>`<span class="lab">Speed</span>`+chips("speed","Speed",SPEEDS.map(x=>[x,x===1?"Normal":x+"×",x<1?"Slower":x>1?"Faster":""]),current(s).speed||1);
 const ownMove=s=>(s.photo?asPhoto(s)+field("Seconds",`<input type="number" data-f="seconds" min="0.5" max="60" step="any" value="${s.seconds}">`)
     +`<span class="lab">Camera over the photo</span><div class="chips" role="group" aria-label="Camera over the photo">${["static",...Object.keys(O.glides)].map(m=>`<button type="button" class="chip" data-act="glide" data-v="${m}" data-k="g${m}" aria-pressed="${s.motion===m}">${m==="static"?"Still":nameOf("motion",m)}</button>`).join("")}</div>`
-    :`<p class="note small">Pull the edges of the clip on the timeline to trim it, or press S to split it at the play head.</p>`)
-  +(F.scenes[0]===s?"":choice("enter",s.enter));
+    :paceOf(s)+`<p class="note small">Pull the edges of the clip on the timeline to trim it, or press S to split it at the play head.</p>`)
+  +inFrame(s.fit?s.fit==="whole":s.whole)+(F.scenes[0]===s?"":choice("enter",s.enter));
 const mini=c=>`<span class="face">${face(c)}</span>`;
 const sides={
   picture:s=>field("What we see",`<textarea data-f="visual" placeholder="Who does what, and where. English works best.">${esc(s.visual)}</textarea>`)
@@ -129,7 +132,12 @@ const sides={
     +(!goesOn(s)&&s.stage.length?"":field(can("references")?"Or in words":"Where everyone is",`<input type="text" data-f="blocking" value="${esc(s.blocking)}" placeholder="for example: Ada left, the door behind her">`))
     +`<div class="choices4">${["shot","angle","lens","light"].map(k=>choice(k,s[k])).join("")}</div>`
     +(s.continues&&F.scenes[0]!==s?`<p class="note small">This scene goes on where the last one ends, so the first picture is already there. These words guide its movement.</p>`:""),
-  move:s=>joint(s)||s.photo?ownMove(s):(s.image&&s.own&&!current(s)?.source?asPhoto(s):"")+choice("motion",s.motion).replace(`class="choice"`,`class="choice big"`)
+  text:s=>field("Words on the picture",`<textarea data-f="text" maxlength="300" placeholder="For example: Istanbul, 1987">${esc(s.text)}</textarea>`)
+    +`<span class="lab">Where</span>`+chips("textat","Where",[["top","Top"],["middle","Middle"],["bottom","Bottom"]],s.text_at)
+    +`<span class="lab">Size</span>`+chips("textsize","Size",[["small","Small"],["medium","Medium"],["large","Large"]],s.text_size)
+    +`<span class="lab">Lettering, for the whole film</span>`+chips("lettering","Lettering",O.lettering.map(l=>[l,l]),F.settings.lettering)
+    +`<p class="note small">They are there as long as the clip. A title over the opening and captions of what is said are among the settings of the whole film, under Text.</p>`,
+  move:s=>joint(s)||s.photo?ownMove(s):(s.state!=="new"&&current(s)?.source?paceOf(s)+inFrame(s.whole):s.image&&s.own?asPhoto(s):"")+choice("motion",s.motion).replace(`class="choice"`,`class="choice big"`)
     +(s.talks&&s.still?`<p class="note small">The camera stands still here, because somebody speaks. ${s.continues?"In a scene that continues the previous shot it can only move closer.":"It can move closer, back, sideways, up or down."}</p>`:"")
     +(F.scenes[0]===s?"":check(`data-f="continues"`,s.continues,"Continue the previous shot","No cut: this scene starts from the last frame of the one before."))
     +(F.scenes[0]===s||s.continues?"":choice("enter",s.enter))
@@ -153,14 +161,14 @@ const brings=s=>s.state!=="new"&&!!current(s)?.sound&&!s.mute;
 // what is heard in a scene besides voices and music; a video with its own sound needs none
 const noises=s=>(s.state!=="new"&&current(s)?.sound?`<h3>The sound of your video</h3>`+check(`data-f="mute"`,s.mute,"Mute it","The scene can get sound effects instead.")
     +(s.mute?"":check(`data-f="speech"`,s.speech,"Somebody speaks in it","The music goes down for them, as it does for the narrator.")):"")
-  +(brings(s)?"":`<h3>Effects</h3>`+effectsOn("Rain, steps, a door: in every scene of the film.")
+  +(brings(s)?slide(`data-f="vol"`,"How loud",s.vol,0,200,5,"%"):`<h3>Effects</h3>`+effectsOn("Rain, steps, a door: in every scene of the film.")
   +(!F.settings.sfx?"":field("What we hear",`<textarea data-f="sound" maxlength="500" placeholder="Empty: Slate Studio goes by what we see. For example: rain on a tin roof, close, and far thunder">${esc(s.sound)}</textarea>`)
     +(can("effects")?`<div class="btnrow line">${s.effect?.fresh?listen(s.effect.wav,"Listen to the effects"):""}<button type="button" data-act="noise"${s.sound||s.visual?"":" disabled"}>${icon("sound")}${s.effect?.fresh?"Another version":"Hear it"}</button></div>`:"")
     +(F.scenes.some(x=>!x.sound&&!brings(x))?`<p class="note small">Described sounds fit better than those guessed from the picture.</p><button type="button" class="wide" data-act="describesounds">${icon("spark")}Let the writer describe all scenes</button>`:"")));
 const mood=s=>F.settings.music&&!F.song?field("Mood of the music here",`<input type="text" data-f="music_mood" value="${esc(s.music_mood)}" placeholder="for example: hopeful piano">`):"";
 function paintFields(){
   if(page!=="film"||!F) return; const s=scene(), el=$("#fields"); el.disabled=busy();
-  el.innerHTML=s?sides[sideOf(s)](s):filmPanels[panel](); samples(); stageThumbs();
+  const x=heldTone(); el.innerHTML=x?toneFields(x):s?sides[sideOf(s)](s):filmPanels[panel](); samples(); stageThumbs();
 }
 const someone=b=>F.cast.find(c=>c.id===b.dataset.id);
 const WISHES=[["Night","Make it a clear night with cold moonlight."],["Winter","Make it deep winter: snow on everything and a pale grey sky."],["Rain","Make it a rainy day: wet ground, dark clouds and falling rain."],["Golden hour","Give it the low, warm light just before sunset."],
@@ -177,6 +185,9 @@ function changeDialog(){ // -> what to change about the selected scene's video, 
 }
 const panelActs={
   glide:b=>change(()=>{const s=scene(); s.motion=b.dataset.v; if(s.state==="ok") s.state="stale";}),
+  speed:b=>{if(+b.dataset.v!==(current(scene()).speed||1)) render("speed",sel,b.dataset.v);},
+  inframe:b=>{const s=scene(), v=b.dataset.v; if(b.getAttribute("aria-pressed")==="true") return; if(!s.photo) return render("fit",sel,v); change(()=>{s.fit=v; if(s.state==="ok") s.state="stale";});},
+  textat:b=>change(()=>scene().text_at=b.dataset.v), textsize:b=>change(()=>scene().text_size=b.dataset.v),
   change:async()=>{const id=sel, wish=await changeDialog(); if(wish) render("change",id,...wish);}, putin:b=>b.setAttribute("aria-pressed",b.getAttribute("aria-pressed")!=="true"),
   wish:b=>{const t=$("#dialog textarea"); t.value=b.dataset.v; t.focus();},
   side:b=>{side=b.dataset.v; paintInfo(); paintFields();}, member:b=>{member=member===b.dataset.id?null:b.dataset.id; paintFields(); document.querySelector(`[data-k="m${b.dataset.id}"]`)?.focus();},

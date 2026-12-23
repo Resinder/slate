@@ -3,8 +3,8 @@ from test_film import *
 
 def picture(name, colour, size="1920x1080"): return media(name,"-f","lavfi","-i",f"color={colour}:s={size}:d=1","-frames:v","1")
 def video(name, sec, size, *more): return media(name,"-f","lavfi","-i",f"testsrc=s={size}:r=30:d={sec},noise=alls=60",*more,"-pix_fmt","yuv420p")
-def pixel(name, at): f=TMP/"pixel.png"; P.frame_at(OUT/name,at,f); import cv2; im=cv2.imread(str(f)); return [int(x) for x in im[im.shape[0]//2,im.shape[1]//2]][::-1]
-def words(s): return {k:s[k] for k in ("id","visual","motion","seconds","narration","photo","continues","take","enter")}
+def pixel(name, at, x=.5): f=TMP/"pixel.png"; P.frame_at(OUT/name,at,f); import cv2; im=cv2.imread(str(f)); return [int(x) for x in im[im.shape[0]//2,int(im.shape[1]*x)]][::-1]
+def words(s): return {k:s[k] for k in ("id","visual","motion","seconds","narration","photo","continues","take","enter","vol","fit","text","text_at","text_size")}
 
 def test_edit():
     fake_engines(); threading.Thread(target=lambda: uvicorn.run(server.app,host="127.0.0.1",port=PORT,log_level="error"),daemon=True).start()
@@ -13,7 +13,8 @@ def test_edit():
         except OSError: time.sleep(0.2)
     v=api("POST","/film",{"blank":True,"mode":"edit","settings":{"fmt":"Custom","cw":256,"ch":144}}); at=f"/film/{v['fid']}/upload"
     assert (v["mode"],v["settings"]["music"],v["settings"]["upscale"],v["settings"]["fps"],len(v["scenes"]))==("edit",False,"1080p",30,1), v
-    assert api("GET","/options")["glides"]["dolly in"]
+    o=api("GET","/options"); assert o["glides"]["dolly in"] and o["max_sounds"] and o["text_sizes"].keys()==set(o["lettering"]), o["text_sizes"]
+    assert urllib.request.urlopen(f"http://127.0.0.1:{PORT}/lettering/Elegant.ttf").read(4)==b"\0\1\0\0"  # the quick preview writes with it
 
     # the first file fills the empty scene, the next ones go where they are dropped
     v=send(at,picture("red.png","red"),at=0); assert len(v["scenes"])==1 and v["scenes"][0]["photo"], v
@@ -55,6 +56,40 @@ def test_edit():
     assert len(v["scenes"])==4 and v["scenes"][1]["own"] and not v["scenes"][1]["photo"], v
     send(f"/film/{v['fid']}/upload",picture("green.png","green"),404,scene="ffffff",at=1)
 
+def test_studio():
+    """Speed, volume, words and frame of a clip, and sounds laid anywhere under the film."""
+    v=api("POST","/film",{"blank":True,"mode":"edit","settings":{"fmt":"Custom","cw":256,"ch":144,"upscale":"None"}}); at=f"/film/{v['fid']}/upload"; todo=f"/film/{v['fid']}/render"; CALLS.clear()
+
+    # an upright photo or video is seen whole in a wide film, unless the user wants it to fill the frame
+    media("wide.mp4","-f","lavfi","-i","color=white:s=640x360:r=30:d=1","-pix_fmt","yuv420p"); P.ff("-display_rotation","90","-i",TMP/"wide.mp4","-c","copy",TMP/"phone.mp4"); assert P.ff_size(TMP/"phone.mp4")==(360,640)
+    v=send(at,picture("tall.png","white","360x640")); v=send(at,(TMP/"phone.mp4").read_bytes()); assert [s["whole"] for s in v["scenes"]]==[True,True], v
+    v=edit(v,scenes=[{**words(v["scenes"][0]),"seconds":1},words(v["scenes"][1])]); v=run(v); assert all(min(pixel(v["file"],t))>240>max(pixel(v["file"],t,.02)) for t in (.5,1.5)), v
+    a,b=v["scenes"]; v=edit(v,scenes=[{**words(a),"fit":"fill"},words(b)]); assert states(v)==["stale","ok"]; v=run(v,"fit",b["id"],"fill"); v=run(v)
+    assert all(min(pixel(v["file"],t,.02))>240 for t in (.5,1.5)) and v["status"]=="done" and not CALLS, v
+
+    # twice as fast: half as long, with its sound and what was trimmed off; the take from before is still there
+    v=send(at,video("tone.mp4",4,"256x144","-f","lavfi","-i","sine=frequency=500:duration=4")); c=v["scenes"][2]; long=c["takes"][0]["sec"]
+    v=edit(v,scenes=[words(a),words(b),{**words(c),"trims":[[1,0]]}]); v=run(v,"speed",c["id"],"2"); c=v["scenes"][2]; t=c["takes"][1]
+    assert (c["take"],t["speed"])==(1,2) and abs(t["sec"]-long/2)<.05 and abs(P.ff_dur(OUT/t["sound"])-2)<.05 and abs(t["trim"][0]-.5)<.02 and v["status"]=="changed", v
+    v=run(v,"speed",c["id"],"1"); assert v["scenes"][2]["take"]==0 and len(v["scenes"][2]["takes"])==2, v
+    v=run(v,"speed",c["id"],"0.25"); assert abs(P.ff_dur(OUT/v["scenes"][2]["takes"][2]["sound"])-16)<.1; v=run(v,"speed",c["id"],"2")
+    for what,text in (("speed","0"),("speed","nan"),("speed","9"),("fit","x")): api("POST",todo,{"what":what,"scene":c["id"],"text":text},400)
+    api("POST",todo,{"what":"speed","scene":a["id"],"text":"2"},400)
+
+    # how loud a clip is, and words on it
+    v=run(v); before=loud(v["file"],2.2,3); s=[words(x) for x in v["scenes"]]; v=edit(v,scenes=[*s[:2],{**s[2],"vol":0}]); assert v["status"]=="changed"; v=run(v); assert before>-40>loud(v["file"],2.2,3), before
+    dark=lambda x: {**words(x),"text":"MM MM","text_at":"middle","text_size":"large"}; one=words(v["scenes"][0]); v=edit(v,settings={"lettering":"Heavy"},scenes=[one,dark(v["scenes"][1]),words(v["scenes"][2])]); f=v["file"]; assert v["status"]=="changed"; v=run(v)
+    grey=lambda f,at: float(subprocess.run([P.FFMPEG,"-ss",str(at),"-i",str(OUT/f),"-frames:v","1","-vf","sobel,signalstats,metadata=print:file=-","-f","null","-"],capture_output=True,text=True).stdout.split("YAVG=")[1].split()[0])
+    assert grey(v["file"],1.5)>grey(v["file"],.5)+2 and max(abs(a-b) for a,b in zip(film.load(v["fid"])["words"][0],[v["scenes"][0]["takes"][-1]["sec"],v["scenes"][1]["takes"][-1]["sec"]-1/30]))<.01, (grey(v["file"],1.5),grey(v["file"],.5),film.load(v["fid"])["words"])
+
+    # a sound lies anywhere under the film; it can be cut, moved, made louder, taken away and brought back
+    beep=media("beep.wav","-f","lavfi","-i","sine=frequency=800:duration=2"); v=send(at,beep,use="sound",at=1.5); [x]=v["sounds"]; assert (x["name"],x["at"],x["len"],x["vol"],x["talk"])==("mine",1.5,2,100,False), x
+    v=run(v); assert loud(v["file"],1.6,2.9)>-40>loud(v["file"],0,1.4), v["sounds"]
+    v=edit(v,sounds=[{**x,"at":0,"len":.5,"wav":"other.wav"},{"id":"abcdef","like":x["id"],"at":2,"from":.5,"len":9,"talk":True,"fade":True}]); p,q=v["sounds"]; assert (p["wav"],q["wav"],q["from"],q["len"],q["fade"])==(x["wav"],x["wav"],.5,1.5,True) and v["status"]=="changed", v["sounds"]
+    v=run(v); assert loud(v["file"],0,.5)>-40>loud(v["file"],.6,1.9) and loud(v["file"],2.3,2.9)>-40 and v["status"]=="done"
+    v=edit(v,sounds=[]); v=edit(v,sounds=[p]); assert v["sounds"]==[p] and v["fid"]; v=edit(v,sounds=[{**p,"vol":0}]); v=run(v); assert loud(v["file"],0,.5)<-40 and not CALLS, CALLS
+    send(at,picture("no.png","red"),400,use="sound",at=0)
+
 if __name__=="__main__":
-    try: test_edit(); print("edit self-check OK")
+    try: test_edit(); test_studio(); print("edit self-check OK")
     finally: shutil.rmtree(TMP,ignore_errors=True)
