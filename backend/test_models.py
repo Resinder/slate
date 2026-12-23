@@ -105,7 +105,7 @@ def main():
         nap(0.05)
     i=M.installed(); mine={x["file"]:x for x in i["items"]}
     assert mine["mine.safetensors"]["name"]=="My model" and mine["mine.safetensors"]["kind"]=="picture" and mine["lora.safetensors"]["kind"]=="lora" and not i["scanning"]
-    assert all(s["missing"]==s["size"] for s in i["sets"]) and [s["ads"] for s in i["sets"]]==[True]*12
+    assert all(s["missing"]==s["size"] for s in i["sets"]) and [s["ads"] for s in i["sets"]]==[True]*13
     # what to get: more on a larger card, never more than it can run, and always enough for a film
     real=M.hardware; advice=[]
     for n in (6,8,12,16,24):

@@ -27,6 +27,7 @@ if __name__=="__main__":
         engines.ALL["comfy"]=e; engines.watching.set(); code[0]=GOOD
         engines.ready("comfy"); assert engines.states()["comfy"]["state"]=="ready"; e.stop()  # a job starts it again
 
+        assert not set(engines.ALL["voice"].files)&set(engines.ALL["steady"].files) and engines.ALL["voice"].command()!=engines.ALL["steady"].command()
         # speech: only with a job, and it gives its memory back when nobody needs it any more
         v=engines.ALL["voice"]=e; e.idle,e.files=2,[TMP/"model"]; engines.wake(); assert not e.want and engines.states()["voice"]["state"]=="missing"
         try: engines.ready("voice"); raise AssertionError("ready without a model")

@@ -12,8 +12,9 @@ docs/       roadmap, needs analysis and design docs
 - **config.py**: service URLs, paths, limits and the vocabulary: formats, frame rates, camera moves, shots, angles, lenses,
   light, looks, transitions, voices. Each word has the text the model gets.
 - **engines.py**: finds, starts, watches and stops ComfyUI and the speech engine. ComfyUI runs on Slate's own port with its own
-  folders in `data/engine/`, without the user's add-ons. The speech engine is llama.cpp's `llama-server` with VoxCPM2: it starts
-  with the first line somebody says, and is stopped when ComfyUI needs the memory or after five quiet minutes. `ready(id)` waits for an engine and starts it when a job needs it.
+  folders in `data/engine/`, without the user's add-ons. Speech is llama.cpp's `llama-server`, once with VoxCPM2 (`voice`)
+  and once with ZONOS3-Mini (`steady`, a choice on the Models page). Each starts with the first line it has to say, and is stopped when ComfyUI needs
+  the memory, when the other one speaks on a card below 20 GB, or after five quiet minutes. `ready(id)` waits for an engine and starts it when a job needs it.
   `tidy()` removes what Slate sent to ComfyUI and got back when a job ends, and what a crash left behind at the start: only files
   with the names Slate gives (`OURS`; a new file name or `filename_prefix` belongs there too).
   An engine that ends three times in a row stays off, and the page shows its last words. Nothing starts before `start()`,
@@ -128,7 +129,12 @@ memory.
 - **Sound effects**: made once from what is heard in a scene (`sound`, or its picture's description), so they do not follow the
   action to the moment. A new take keeps them while the words are the same and they are long enough.
 - **Narration**: recorded once per text, language and voice. If no voice is chosen, later scenes copy the voice of the
-  film's first recording.
+  film's first recording. The writer says for each line of a character `how` it sounds: the state of the body and the feeling
+  (`VOICE_HOW` in config.py has a direction for each word that was tried). A narrator has none and stays steady.
+  A line with a `how` is VoxCPM2's, which acts; every other line is ZONOS3-Mini's when it is installed, which speaks clearer but
+  cannot act or make up a voice: VoxCPM2 then makes the voice up and ZONOS3-Mini copies it. All calm lines of a film are
+  recorded first, so the models change once. Dubbing stays with VoxCPM2, because ZONOS3-Mini gets slow and unclear with a voice
+  that spoke another language. `spoken.py` writes Turkish numbers as words, which both models misread.
 - **Uploads** (`POST /film/{id}/upload`): `use` says what the file is for.
   - `picture`: a picture becomes the scene's start picture. A video becomes a take with a `source`; it is never scored
     or redone, and is refitted from its source when the format or the narration changes. Without `scene`, a new scene
@@ -246,7 +252,7 @@ wait and are sent when it returns.
 - **ComfyUI stays.** It runs the picture, video, music and effect models and manages their memory. Slate installs
   and starts it.
 - **VoiceStudio is gone** (December 2026). Its speech model was not licensed for ads. VoxCPM2 is, and runs in one small program
-  that Slate downloads (#42).
+  that Slate downloads (#42). ZONOS3-Mini runs in the same program (#95).
 - **Ollama could be next.** The same `llama-server` can run the writer's model.
 
 ## Principle

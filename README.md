@@ -45,8 +45,8 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
 - **Your own files** — upload pictures, videos, music, a recorded narration or a voice sample. Pictures are animated,
   videos become scenes, music can be reworked by AI, and the narrator can speak with the sampled voice.
 - **Sound effects** — made from words: what is heard in each scene, written by the writer or by you, and tried before you render (Stable Audio 3).
-- **Voices** — describe a voice in your own words or copy one from a recording, say how each line is spoken, and give every
-  character their own (VoxCPM2).
+- **Voices** — describe a voice in your own words or copy one from a recording, and give every character their own. Voices follow
+  the story: who is ill, eats, runs or cries sounds like it, and the narrator stays steady. Every line can be set by hand (VoxCPM2, ZONOS3-Mini).
 - **Dubbing** — a video in another language. Slate Studio writes down who says what, translates it, and says it in the voices of the same
   people; the music and sounds behind the voices stay. Every line can be corrected and said again. Only with voices you may use.
 - **API** — n8n, Make, scripts and other apps can order all of this, up to a whole film in one call: [docs/api.md](docs/api.md).
@@ -59,7 +59,7 @@ Browser UI (frontend/)
         │
    server.py  (FastAPI, :7860)  ── orchestrates everything
         ├── ComfyUI (:17860) ────────── Z-Image, FLUX.2 klein, Wan 2.2, LTX-2, ACE-Step, Stable Audio 3
-        ├── llama.cpp (:17861) ──────── speech (VoxCPM2), only while somebody speaks
+        ├── llama.cpp (:17861, :17862)  speech (VoxCPM2 acts, ZONOS3-Mini tells), only while somebody speaks
         ├── whisper.cpp, sherpa-onnx ── what is said in a video and by whom, only while a video is dubbed
         └── Ollama (:11434) ─────────── storyboards and picture checks
 ```
@@ -79,7 +79,7 @@ At the first start Slate Studio opens its **setup page**. It shows what is missi
 | | What for | Who installs it |
 |---|---|---|
 | [ComfyUI](https://github.com/Comfy-Org/ComfyUI) and the models | pictures, video, music, effects | Slate Studio |
-| [llama.cpp](https://github.com/ggml-org/llama.cpp) and its model | speech | Slate Studio |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) and its models | speech | Slate Studio |
 | [whisper.cpp](https://github.com/ggml-org/whisper.cpp), [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and their models | dubbing, only if you want it | Slate Studio, on the Models page |
 | [Ollama](https://ollama.com/download) | storyboards and picture checks | you; Slate Studio gets its model |
 

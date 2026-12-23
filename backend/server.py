@@ -889,7 +889,8 @@ def engines_do(what:str):
 def health():
     s=engines.states()  # a dead port takes seconds to refuse on Windows; the engines are watched in the background
     w=setup.writer()
-    return {"engine":s["comfy"],"voice":s["voice"],"writer":{"name":"Ollama","state":"ready" if w["running"] else "stopped","error":"" if w["has"] or not w["running"] else f"Its model {w['model']} is not on this computer yet."},
+    voice=next((s[v] for v in engines.VOICES if s[v]["state"] in ("ready","starting","failed")),s["voice"])
+    return {"engine":s["comfy"],"voice":voice,"writer":{"name":"Ollama","state":"ready" if w["running"] else "stopped","error":"" if w["has"] or not w["running"] else f"Its model {w['model']} is not on this computer yet."},
             "needs":setup.needs(),"restarting":restart.on}
 
 @app.get("/disk")

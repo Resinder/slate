@@ -28,7 +28,8 @@ SCENE=('"visual":"what the camera sees in THIS scene, English, present tense. Be
 def _line(dialogue, narration, lang):
     if not dialogue: return f'"narration":"{narration}"'
     return ('"speaker":"the name from the cast of the one person who speaks in this scene, seen from the front in a medium shot or close-up; empty when a narrator tells it",'
-            f'"how":"how the speaker sounds in this moment of the story. First the state of the body, kept in every scene until the story ends it: {_one(VOICE_HOW["body"])}. Then the feeling: {_one(VOICE_HOW["mood"])}, or 1-4 English words of your own. Both with a comma between, such as: ill, afraid. Empty when it is said normally and for the narrator",'
+            f'"how":"how THIS speaker sounds right now. First what their own body does to the voice, one or more, only if the story says it of this very person at this moment: {_one(VOICE_HOW["body"])}. Never take it over from another person or from the scene before: who nurses an ill person is not ill, who has recovered is not ill any more. '
+            f'Then the feeling: {_one(VOICE_HOW["mood"])}, or 1-4 English words of your own. With commas between, such as: ill, eating, afraid. Empty when it is said normally and for the narrator",'
             f'"narration":"what the speaker says in this scene in {lang}, 5-14 spoken words that move the story on or answer the line before, without quotation marks or name; or the narrator\'s line when there is no speaker"')
 
 def _llm_chat(messages, timeout=300, as_json=False):

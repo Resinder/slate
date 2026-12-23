@@ -4,7 +4,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config; config.OUTDIR=Path(tempfile.mkdtemp())  # before pipeline copies it: never the user's films
 config.COMFY_IN,config.MODELS=config.OUTDIR/"in",config.OUTDIR/"models"; config.COMFY_IN.mkdir(); (config.MODELS/"frame_interpolation").mkdir(parents=True)
-import pipeline as server
+import pipeline as server, spoken
 F, OUT = server.FFMPEG, server.OUTDIR
 
 def _mk(args, out):
@@ -52,7 +52,7 @@ def test_audio():
     for n in (17,81,98,200,481):  # never shorter than asked for: a short clip cuts its narration off
         c=server.chunk_frames(n); got=sum(c)-len(c)+1
         assert n<=got<=n+4*len(c) and all(x%4==1 and x<=server.MAX_CLIP_FRAMES for x in c), (n,c)
-    test_voice_sample(); test_pieces(); test_comfy_run(); test_probe(); test_effects(); test_joining(); test_glide(); test_graphs()
+    test_voice_sample(); test_spoken(); test_pieces(); test_comfy_run(); test_probe(); test_effects(); test_joining(); test_glide(); test_graphs()
     print("audio self-check OK")
 
 def test_joining():
@@ -156,19 +156,20 @@ def test_comfy_run():
 def test_voice_sample():
     """What the speech engine is asked for, and what is done with its answer."""
     import base64, http.server, json, threading
-    got=[]; lengths=[]
+    got=[]; lengths=[]; installed=set(); has=server.models.has; server.models.has=lambda sid: sid in installed  # whatever this computer has
+    TUNED={"flow_steps":25,"cfg_scale":1.8}
     class H(http.server.BaseHTTPRequestHandler):
         def do_POST(self):
-            got.append(json.loads(self.rfile.read(int(self.headers["Content-Length"])))); sec=lengths.pop(0) if lengths else len(got[-1]["input"])/14
+            got.append(json.loads(self.rfile.read(int(self.headers["Content-Length"])))); self.path!="/tts" and got[-1].update(steady=True); sec=lengths.pop(0) if lengths else len(got[-1]["input"])/14
             self.send_response(200); self.end_headers(); self.wfile.write(_mk(["-f","lavfi","-i",f"sine=f=400:d={sec}:r=48000","-af","volume=0.3"],OUT/"_t_said.wav").read_bytes())
         def log_message(self,*a): pass
     s=http.server.HTTPServer(("127.0.0.1",0),H); threading.Thread(target=s.serve_forever,daemon=True).start()
-    real=server.release,server.VOICE; server.release=lambda e: None; server.VOICE=f"http://127.0.0.1:{s.server_port}"; files=[]
+    real=server.release,server.VOICE,server.STEADY; server.release=lambda e: None; server.VOICE=f"http://127.0.0.1:{s.server_port}"; server.STEADY=server.VOICE+"/steady"; files=[]
     def say(*a,**k): got.clear(); files.append(server.g_voice(*a,**k)); return server.ff_dur(files[-1])
     def loud(f): return float(re.findall(r"I:\s+(\S+) LUFS",server.ff("-i",f,"-af","ebur128","-f","null","-"))[-1])
     ref=_mk(["-f","lavfi","-i","sine=duration=2"],OUT/"_t_ref.wav"); line="Good morning to all of you, my friends."
     say("Günaydın",like=ref,how="tired but relieved"); assert got[0]["input"]=="(tired but relieved)Günaydın" and base64.b64decode(got[0]["speaker_ref_b64"])==ref.read_bytes() and len(got)==1
-    normal=say(line,instruct="male, elderly",how="slow",seed=7); assert got==[{"input":"(male, elderly, slow)"+line,"seed":7}],got
+    normal=say(line,instruct="male, elderly",how="slow",seed=7); assert got==[{"input":"(male, elderly, slow)"+line,**TUNED,"seed":7}],got
     assert abs(loud(files[-1])+18)<1.5,loud(files[-1])  # every line is about as loud
     say("(laughs) Hello there."); assert got[0]["input"]=="laughs Hello there."  # the user's own brackets do not turn into directions
     fast=say(line,instruct="male, elderly",how="slow",speed=1.5); assert abs(normal/fast-1.5)<0.1,(normal,fast)
@@ -187,8 +188,23 @@ def test_voice_sample():
     body,mood=config.VOICE_HOW["body"],config.VOICE_HOW["mood"]; assert server.acted("ill, afraid")==f"{body['ill']}, {mood['afraid']}" and server.acted(" very slow, Crying,")==f"{body['crying']}, very slow" and server.acted("")==""
     assert not set(body)&set(mood) and all(re.sub("[()（）]","",v)==v and k==k.lower() and "," not in k for g in (body,mood) for k,v in g.items())
     say(line,effect_preset="raw")  # an effect of an old film
+    # a whisper loses its pitch afterwards; the recording to copy the voice from does not
+    say(line,how="whispering",seed=3,plain=clean); quiet=files[-1].read_bytes(); assert clean.read_bytes()!=quiet; clean.unlink()
+    # the calm model, once it is installed: it copies a voice, and VoxCPM2 makes one up for it
+    installed.add("steady"); say(line,like=ref,seed=4,lang="en"); assert len(got)==1 and got[0].pop("speaker_ref_b64") and got==[{"input":line,"lang":"en","seed":4,"steady":True}],got
+    say(line,instruct="male, elderly",seed=5); made,copy=got; assert made=={"input":"(male, elderly)"+line,**TUNED,"seed":5} and copy["input"]==line and copy["steady"] and "speaker_ref_b64" in copy and copy["lang"]=="en",got
+    for more in ({"how":"afraid"},{"acted_only":True}): say(line,like=ref,**more); assert len(got)==1 and "steady" not in got[0],more
+    say("Gemi 1923 yılında battı.",like=ref); assert got[0]["steady"] and got[0]["input"]=="Gemi bin dokuz yüz yirmi üç yılında battı." and "lang" not in got[0],got
+    say("In 1923 gebeurde het.",like=ref); assert "steady" not in got[0]  # numbers of a language it does not read
     for f in (*files,ref,OUT/"_t_said.wav"): f.unlink()
-    assert not list(OUT.glob("voice_*")); s.shutdown(); server.release,server.VOICE=real
+    assert not list(OUT.glob("voice_*")); s.shutdown(); server.release,server.VOICE,server.STEADY=real; server.models.has=has
+
+def test_spoken():
+    """Turkish numbers as they are said."""
+    for text,want in {"Kimse yoktu.":"Kimse yoktu.","%15 indirim":"yüzde on beş indirim","Fiyatı 1.250,50 TL.":"Fiyatı bin iki yüz elli virgül elli lira.","$20":"yirmi dolar","Saat 15:30'da":"Saat on beş otuz'da","15:00":"on beş",
+            "19. yüzyıl":"on dokuzuncu yüzyıl","2. Bölüm":"ikinci Bölüm","Saat 9. Sonra gitti.":"Saat dokuz. Sonra gitti.","10-15 kişi":"on on beş kişi","-5 derece":"eksi beş derece","12.5.2024":"on iki mayıs iki bin yirmi dört",
+            "0212 555":"sıfır iki bir iki beş yüz elli beş","1000 yıl, 1.000.000 yıldız":"bin yıl, bir milyon yıldız","0":"sıfır"}.items(): assert spoken.turkish(text)==want,(text,spoken.turkish(text))
+    assert [server.language(x) for x in ("Işıklar söndü.","A very old man","Hallo 3")]==["tr","en",""]
 
 def test_probe():
     """What a user's file is does not depend on its name: a song with a cover is not a video."""

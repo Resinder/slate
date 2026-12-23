@@ -31,7 +31,7 @@ def fake_engines():
     P.change=change; P.release=lambda engine: None; reviewer.unload=lambda: None  # the real engines may be running
     models.has=lambda sid: sid in HAVE or sid=="effects"; P.klein=klein; P.talk=talk
     P.detail=lambda src,out,fps,status=None: CALLS.append("large") or P.upscale_video(src,out,P.LARGE) or out; P.first_frame=image; P.comfy_i2v=clip; P.image_models=lambda lora="":["m"]
-    def say(text,like=None,plain=None,**more):
+    def say(text,like=None,plain=None,lang="",**more):
         ASKED.append((text,more)); LIKE.append(like and like.name); f=tone("voice",len(text)/15)
         if plain: shutil.copy(f,plain)
         return f

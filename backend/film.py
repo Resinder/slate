@@ -540,8 +540,8 @@ def narration(j, ctx, s):
         like=(x:=sample or first_said(ctx,key)) and OUTDIR/x["wav"]
         if speaker(ctx,s) and not like and (new:=first_voice(speaker(ctx,s)["look"])): more={**more,"instruct":new}
         wav=OUTDIR/f"{ctx['fid']}_{s['id']}_{uuid.uuid4().hex[:6]}_voice.wav"; plain={}
-        if "effect_preset" in more: plain={"plain":wav.with_suffix(".plain.wav")}
-        os.replace(_retry(lambda: P.g_voice(s["narration"],like,**more,**plain)), wav)
+        if "effect_preset" in more or "how" in more: plain={"plain":wav.with_suffix(".plain.wav")}
+        os.replace(_retry(lambda: P.g_voice(s["narration"],like,**more,**plain,lang=st["lang"])), wav)
         old=n; n=s["narr"]={"key":key,"wav":wav.name,"sec":P.ff_dur(wav),**{k:f.name for k,f in plain.items()}}; save(ctx)
         if old and not old.get("own"):
             for k in ("wav","plain"): old.get(k) and discard(old[k])
@@ -553,10 +553,10 @@ def discard(name):
 
 def narrations(j, ctx, scenes):
     """narration() of several scenes; the voice engine leaves the memory once they are recorded."""
-    old=[s.get("narr") for s in scenes]; out=[]
-    for s in scenes: j["scene"]=s["id"]; out.append(narration(j,ctx,s))
+    old=[s.get("narr") for s in scenes]; out={}
+    for s in sorted(scenes,key=lambda s: bool(s.get("how"))): j["scene"]=s["id"]; out[s["id"]]=narration(j,ctx,s)  # the acted lines last: they may need the other voice engine, and copy the calm ones
     if any(s.get("narr") is not o for s,o in zip(scenes,old)): P.release("voice")
-    return out
+    return [out[s["id"]] for s in scenes]
 
 def look(j, ctx, s, name, step, more=False, still=False):
     """The checker's verdict on a picture of this scene, or None. more: other pictures follow it. still: the scene's first picture, not one from its middle."""

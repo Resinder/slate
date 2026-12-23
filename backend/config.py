@@ -27,6 +27,7 @@ COMFY_APP = find_comfy()
 COMFY_PORT = 17860                              # Slate's own: a ComfyUI that the user runs keeps its port, folders and add-ons
 COMFY = f"http://127.0.0.1:{COMFY_PORT}"        # pictures, video, music, effects
 VOICE = "http://127.0.0.1:17861"                # speech: llama.cpp's server, which setup.py gets
+STEADY = "http://127.0.0.1:17862"               # the same program with the model for calm lines
 SPEECH = DATA/"speech"/("llama-server.exe" if os.name=="nt" else "llama-server")
 DUB = DATA/"dub"                                 # the programs that listen to a video, see dub.py; setup.py gets them
 ENGINE = DATA / "engine"; COMFY_IN, COMFY_OUT = ENGINE/"input", ENGINE/"output"  # what goes to ComfyUI and comes from it; engines.py empties them
@@ -94,6 +95,9 @@ MODEL_SETS = [  # what Slate itself works with. about: the repository that descr
     {"id":"speech","name":"VoxCPM2","job":"Speaks the narration and the dialogue, in a voice you describe or record","about":"openbmb/VoxCPM2","ads":True,"licence":"Apache 2.0","files":[  # in the order engines.py names them
         ("ggml-org/VoxCPM2-GGUF","VoxCPM2-Q8_0.gguf","speech",1565764064),
         ("ggml-org/VoxCPM2-GGUF","mmproj-VoxCPM2-BF16.gguf","speech",2007741504)]},
+    {"id":"steady","name":"ZONOS3-Mini","job":"Speaks the narrator and every calm line, clearer and more natural. VoxCPM2 keeps the acted ones","about":"Zyphra/ZONOS3-Mini","ads":True,"licence":"Apache 2.0","files":[  # the same program runs it
+        ("ggml-org/ZONOS3-Mini-GGUF","ZONOS3-Mini-BF16.gguf","speech",1605924288),
+        ("ggml-org/ZONOS3-Mini-GGUF","mmproj-ZONOS3-Mini-F32.gguf","speech",1142502880)]},
     {"id":"music","name":"ACE-Step 1.5","job":"Composes the music, with tempo, key and sung words","about":"ACE-Step/Ace-Step1.5","files":[
         (_ACE,"checkpoints/ace_step_1.5_turbo_aio.safetensors","checkpoints",10025478736)]},
     {"id":"effects","name":"Stable Audio 3","job":"Makes the sound effects, from what is heard in each scene","about":"stabilityai/stable-audio-3-medium","ads":True,"licence":"Stability AI Community: free below $1 million yearly revenue","files":[

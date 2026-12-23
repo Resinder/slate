@@ -25,8 +25,10 @@ def comfy_command():
         "--user-directory",ENGINE/"user","--database-url",f"sqlite:///{(ENGINE/'comfy.db').as_posix()}","--disable-metadata","--fast","fp16_accumulation","cublas_ops",
         *(["--models-directory",MODELS] if SETTINGS.get("models") else []),"--disable-all-custom-nodes"]
 
-def speech_command():
-    return [SPEECH,"-m",SPEECH_FILES[0],"-mm",SPEECH_FILES[1],"--host","127.0.0.1","--port",VOICE.rsplit(":",1)[1],"-np",1,"-c",4096,"--no-webui"]
+def speech(name, url, sid):
+    """llama.cpp's server with the two files of a model set. It rests until somebody speaks."""
+    files=[MODELS/folder/name for s in MODEL_SETS if s["id"]==sid for _,name,folder,_ in s["files"]]
+    return Engine(name,SPEECH,url+"/health",lambda: [SPEECH,"-m",files[0],"-mm",files[1],"--host","127.0.0.1","--port",url.rsplit(":",1)[1],"-np",1,"-c",4096,"--no-webui"],SPEECH.parent,files,300)
 
 # the names Slate gives to what it sends to ComfyUI (pipeline.py), and those ComfyUI makes from Slate's prefixes
 OURS = re.compile(r"film_.+_[0-9a-f]{6}(\.\w+)?|(slate_(music|sfx|still|talk)|film_clip)_\d{5,}(_(_n)?|_cut)?\.\w+")  # sound has no _ after its number
@@ -92,16 +94,17 @@ class Engine:
             psutil.wait_procs(tree,timeout=15); self.proc=None; self.seen=0; self.state="stopped"; self.error=""
     def others(self):
         """Its processes when this server did not start it: an earlier one did, or the user."""
-        if self.app and self.app.suffix==".exe": return [p for p in psutil.process_iter(["exe"]) if p.info["exe"] and Path(p.info["exe"])==self.app]
-        if not answers(self.url): return []  # another program may have this port
         port=int(self.url.split(":")[2].split("/")[0])
+        if self.app and self.app.suffix==".exe": return [p for p in psutil.process_iter(["exe","cmdline"]) if p.info["exe"] and Path(p.info["exe"])==self.app and str(port) in (p.info["cmdline"] or [])]  # both voices run in the same program
+        if not answers(self.url): return []  # another program may have this port
         return [psutil.Process(c.pid) for c in psutil.net_connections("tcp") if c.pid and c.status==psutil.CONN_LISTEN and c.laddr.port==port]
 
-SPEECH_FILES = [MODELS/folder/name for s in MODEL_SETS if s["id"]=="speech" for _,name,folder,_ in s["files"]]
 ALL = {"comfy":Engine("ComfyUI",COMFY_APP,COMFY+"/system_stats",comfy_command,COMFY_APP),
-       "voice":Engine("Speech",SPEECH,VOICE+"/health",speech_command,SPEECH.parent,SPEECH_FILES,300)}
+       "voice":speech("Speech",VOICE,"speech"), "steady":speech("Steady speech",STEADY,"steady")}
+VOICES = ("voice","steady")  # voice acts (VoxCPM2) and can say everything; steady (ZONOS3-Mini) says what is calm, when it is installed
 MISSING = {"comfy":"Slate Studio needs ComfyUI for pictures, video, music and effects, and did not find it on this computer.",
-           "voice":"Slate Studio has no voice yet. Get it on the Setup page."}
+           "voice":"Slate Studio has no voice yet. Get it on the Setup page.",
+           "steady":"ZONOS3-Mini is missing. Get it on the Models page."}
 watching = threading.Event()
 
 def start():

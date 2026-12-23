@@ -67,7 +67,8 @@ the material to someone else. From that follows what matters most, in this order
 | Z-Image Turbo | pictures | Apache-2.0 | yes |
 | FLUX.2 klein 4B | the cast, changing pictures | Apache-2.0 | yes |
 | ACE-Step 1.5 (or v1) | music | MIT (v1: Apache-2.0) | yes |
-| VoxCPM2 | narration and dialogue | Apache-2.0 | yes |
+| VoxCPM2 | dialogue that is acted, voices from words, dubbing | Apache-2.0 | yes |
+| ZONOS3-Mini | the narrator and calm lines | Apache-2.0 | yes |
 | Stable Audio 3 medium | sound effects | Stability AI community licence | yes, below 1 million US dollars of revenue a year; read it first |
 | SeedVR2 3B | fine detail when a film is enlarged | Apache-2.0 | yes |
 | Bernini-R | changing a video with words | Apache-2.0 | yes |
@@ -80,8 +81,10 @@ the material to someone else. From that follows what matters most, in this order
 Sources: the model cards. Not checked: RIFE, the writer and checker
 models, and other picture models you select. Flux dev, for example, is non-commercial. This is a reading of the licences, not legal advice.
 
-VoxCPM2 needs about 7 GB of VRAM while it speaks, 1 to 4 seconds per line on an RTX 5070 Ti, and copies a voice from up to 30
-seconds of sound.
+VoxCPM2 needs 6 to 9 GB of VRAM while it speaks, 3 to 4 seconds per line on an RTX 5070 Ti, and copies a voice from up to 30
+seconds of sound. ZONOS3-Mini needs about 5 GB and 2 to 3 seconds. In 27 lines each, Whisper understood 95 % of the words of VoxCPM2 and
+97 % of ZONOS3-Mini's; a model that guesses how natural a voice sounds (UTMOS) gave 2.8 and 3.8 of 5. These are guesses of programs, no
+listening test. Fish Audio's Drama 3 acted best, but needs 15 GB, three times as long, and a licence of its own for a hosted service.
 
 Stable Audio 3 works from words, not from the picture, so a step or a door is not heard at the exact moment it is seen. In
 return it hits what was asked for more often: on 7 clips, an audio tagger gave the expected sounds 0.52 (MMAudio 0.39) and
