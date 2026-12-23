@@ -63,6 +63,7 @@ def test_jobs():
     assert (v["kind"],v["status"],v["error"],f["type"],f["name"])==("image","done",None,"image",v["id"]+".png"),v
     data,kind=load(f["url"]); assert data[:4]==b"\x89PNG" and kind=="image/png" and data==load(f"http://127.0.0.1:{PORT}{V}/files/{v['id']}")[0]
     assert end(make(kind="image",prompt="a cup",start=pic["id"],**SMALL))["status"]=="done"
+    refused(400,"bad_request",ask("POST",V+"/jobs",{"kind":"image","start":pic["id"],"cutout":True}))   # its model is missing; words are not
     HAVE.add("references"); ASKED.clear(); end(make(kind="image",prompt="image 1 and image 2",refs=[pic["id"],pic["id"]],**SMALL)); assert len(ASKED[0][1])==2,ASKED
     m=end(make(kind="music",prompt="lo-fi",seconds=6,start=tune["id"])); assert (m["kind"],m["files"][0]["type"],MUSIC[-1])==("music","audio",(6,.5)),(m,MUSIC)
     w=end(make(kind="voice",prompt="Hello.",how="whispering")); assert w["kind"]=="voice" and w["files"][0]["type"]=="audio" and ASKED[-1][0]=="Hello.",(w,ASKED)

@@ -102,6 +102,8 @@ MODEL_SETS = [  # what Slate itself works with. about: the repository that descr
     {"id":"detail","name":"SeedVR2","job":"Draws the detail of a larger picture when a film is enlarged: skin, hair, cloth","about":"ByteDance-Seed/SeedVR2-3B","ads":True,"licence":"Apache 2.0","files":[  # "old": the newer weights draw patterns on cloth and water
         ("Comfy-Org/SeedVR2","diffusion_models/seedvr2_3b_old_int8_convrot.safetensors","diffusion_models",3458259704),
         ("Comfy-Org/SeedVR2","vae/seedvr2_ema_vae_fp16.safetensors","vae",501324814)]},
+    {"id":"cutout","name":"BiRefNet","job":"Removes the background of a picture, for stickers, products and layouts","about":"ZhengPeng7/BiRefNet","ads":True,"licence":"MIT","files":[
+        ("Comfy-Org/BiRefNet","background_removal/birefnet.safetensors","background_removal",444473596)]},
     {"id":"dub","name":"Dubbing","job":"Hears who says what in a video and takes the voices out of its sound, so that it can speak another language","about":"KimberleyJSN/melbandroformer","ads":True,"licence":"MIT, Apache 2.0 and CC BY 4.0","files":[  # setup.py gets the programs that go with them
         ("KimberleyJSN/melbandroformer","MelBandRoformer.ckpt","dub",913106900),
         ("ggerganov/whisper.cpp","ggml-large-v3-turbo-q5_0.bin","dub",574041195)]},
