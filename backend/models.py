@@ -44,7 +44,9 @@ def plain(text, limit=600):
     return t if len(t)<=limit else t[:limit].rsplit(" ",1)[0]+"…"
 
 ADULT = re.compile(r"nsfw|nude|porn|hentai|\bsex|erotic|💋|🔞",re.I)
-def pictures(v): return [i["url"].replace("/original=true/","/width=450/") for i in v.get("images",[]) if i.get("nsfwLevel",99)<=1 and i.get("type","image")=="image"][:4]
+def pictures(v):
+    """What a version shows of itself. Of a video its first picture: models.js knows by "anim=false" that there is more, and plays it."""
+    return [i["url"].replace("/original=true/","/anim=false,width=450/" if i.get("type")=="video" else "/width=450/") for i in v.get("images",[]) if i.get("nsfwLevel",99)<=1 and i.get("type","image") in ("image","video")][:4]
 def civitai_info(m, v):
     """A Civitai model as the UI shows it, with the details of one of its versions."""
     return {"site":"civitai","id":m["id"],"name":m["name"],"by":(m.get("creator") or {}).get("username",""),"about":plain(m.get("description")),
@@ -79,7 +81,8 @@ def hugging_card(m, readme=""):
     about=next((p for p in paragraphs if len(re.sub(r"\S*://\S*|[^\w ]","",p))>60 and "|" not in p and "｜" not in p),"")  # not a row of links
     word=c.get("instance_prompt")
     return {"site":"huggingface","id":m["id"],"name":m["id"].split("/")[-1],"by":m["id"].split("/")[0],"about":about,"type":"LORA" if "lora" in m.get("tags",[]) else m.get("pipeline_tag") or "",
-        "base":next((b for rx,b in HF_BASES if re.search(rx,text(c.get("base_model")) or m["id"],re.I)),text(c.get("base_model"))),"words":[word] if word and isinstance(word,str) else [],"images":images,"ads":ads,"licence":lic,"downloads":m.get("downloads",0),
+        "base":next((b for rx,b in HF_BASES if re.search(rx,text(c.get("base_model")) or m["id"],re.I)),text(c.get("base_model"))),"words":[word] if word and isinstance(word,str) else [],
+        "images":images or [f"https://cdn-thumbnails.huggingface.co/social-thumbnails/models/{m['id']}.png"],"ads":ads,"licence":lic,"downloads":m.get("downloads",0),
         "url":f"{HUGGING}/{m['id']}","gated":bool(m.get("gated"))}
 def hugging_info(repo):
     return hugging_card(fetch_json(f"{HUGGING}/api/models/{repo}")[0],hugging_readme(repo))
@@ -93,6 +96,8 @@ def usable(name):
     n=name.lower().rsplit("/",1)[-1]
     return n.endswith(".safetensors") and not re.search(r"-\d{5}-of-\d{5}",n) and not re.match(r"(diffusion_pytorch_)?model\.",n)
 
+VIDEO_BASES = ["Wan Video 2.2 I2V-A14B","Wan Video 2.2 T2V-A14B","Wan Video 2.2 TI2V-5B","Wan Video 14B i2v 720p","Wan Video 14B i2v 480p","Wan Video 14B t2v","LTXV 2.3","LTXV2","LTXV","Hunyuan Video","MiniMax H3"]  # as Civitai names them
+VIDEO = re.compile(r"wan[-_ ]?\d|wan[-_ ]?video|ltx|video|svd|minimax-h3(?!-image)",re.I)  # the same, in the names of repositories
 KINDS = {"picture":("Checkpoint","text-to-image"), "lora":("LORA",None), "video":("Checkpoint","image-to-video")}
 def search(site, q="", kind="picture", base="", cursor=""):
     """One page of results: {"items":[card], "next":cursor}. What fits this computer comes first."""
@@ -101,23 +106,25 @@ def search(site, q="", kind="picture", base="", cursor=""):
     if site=="civitai":
         p={"limit":30,"types":ctype,"nsfw":"false","sort":"Most Downloaded","period":"AllTime" if q else "Year"}
         if q: p["query"]=q
-        if base or kind=="video": p["baseModels"]=base or "Wan Video 2.2 I2V-A14B"
+        if base or kind=="video": p["baseModels"]=base or VIDEO_BASES
         if cursor: p["cursor"]=cursor
-        d,_=fetch_json(f"{CIVITAI}/api/v1/models?"+urlencode(p))
+        d,_=fetch_json(f"{CIVITAI}/api/v1/models?"+urlencode(p,doseq=True))
         items=[c for c in map(civitai_card,d["items"]) if c]; after=(d.get("metadata") or {}).get("nextCursor")
     else:
-        p={"limit":20,"full":"true","cardData":"true","sort":"downloads","filter":"lora" if kind=="lora" else "diffusion-single-file"}
+        p={"limit":20 if kind=="lora" else 40,"full":"true","cardData":"true","sort":"downloads","filter":"lora" if kind=="lora" else "diffusion-single-file"}
         if q or base: p["search"]=(q+" "+base).strip()
         if q and tag: del p["filter"]; p["pipeline_tag"]=tag
         if cursor: p["cursor"]=cursor
         d,head=fetch_json(f"{HUGGING}/api/models?"+urlencode(p)); m=re.search(r"[?&]cursor=([^&>]+)",head.get("Link") or ""); after=m and unquote(m[1])
-        d=[m for m in d if "not-for-all-audiences" not in m.get("tags",[]) and not ADULT.search(m["id"]) and any(usable(s["rfilename"]) for s in m.get("siblings",[]))]
-        with ThreadPoolExecutor(8) as ex: items=list(ex.map(lambda m:hugging_card(m,hugging_readme(m["id"])),d))
+        d=[m for m in d if "not-for-all-audiences" not in m.get("tags",[]) and not ADULT.search(m["id"]) and any(usable(s["rfilename"]) for s in m.get("siblings",[]))
+           and (kind=="lora" or bool(VIDEO.search(m["id"]))==(kind=="video"))]
+        with ThreadPoolExecutor(16) as ex: sizes=ex.map(lambda m:best_fit(m["id"]),d); items=[{**hugging_card(m,text),"fit":f} for m,text,f in zip(d,ex.map(lambda m:hugging_readme(m["id"]),d),sizes)]
     hw=hardware()
     for c in items:
         for v in c.get("versions",[]):
             for f in v["files"]: f["fit"]=fit(f["size"],hw)
-        c["fit"]=min((f["fit"] for f in c["versions"][0]["files"]),key=FITS.index) if c.get("versions") else None  # Hugging Face tells sizes only per repository
+        if c.get("versions"): c["fit"]=min((f["fit"] for f in c["versions"][0]["files"]),key=FITS.index)
+        c["kind"]=kind
         c["works"]=c["type"]=="Checkpoint" and c["base"] in BASES
     items.sort(key=lambda c:(FITS.index(c["fit"]) if c["fit"] else 0, not c["works"]))
     return {"items":items,"next":str(after or "")}
@@ -127,7 +134,24 @@ def hugging_files(repo, wanted=usable):
     t,_=fetch_json(f"{HUGGING}/api/models/{repo}/tree/main?recursive=true"); hw=hardware()
     return [{"name":x["path"],"size":x["size"],"sha":(x.get("lfs") or {}).get("oid",""),"fit":fit(x["size"],hw)} for x in t if x["type"]=="file" and wanted(x["path"])]
 
+def best_fit(repo):
+    """How the smallest model in a repository would run here; None when that cannot be told. Text encoders and VAEs do not count."""
+    try: files=hugging_files(repo)
+    except (OSError,ValueError,KeyError,Problem): return None
+    models=[f for f in files if not re.search(r"text_enc|clip|vae|lora|audio|vision",f["name"],re.I)] or files
+    return min((f["fit"] for f in models),key=FITS.index,default=None)
+
 # ---------------- this computer ----------------
+def cards():
+    """[(name, bytes)] of the graphics cards, of any make, as the system knows them. Works before there is an engine to ask."""
+    if sys.platform!="win32": return [("AMD graphics card",int(f.read_text())) for f in Path("/sys/class/drm").glob("card*/device/mem_info_vram_total")]
+    import winreg; out=[]; key=r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"
+    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,key) as k:
+        for i in range(winreg.QueryInfoKey(k)[0]):
+            try:
+                with winreg.OpenKey(k,winreg.EnumKey(k,i)) as s: out.append((winreg.QueryValueEx(s,"DriverDesc")[0],int(winreg.QueryValueEx(s,"HardwareInformation.qwMemorySize")[0])))
+            except (OSError,TypeError,ValueError): pass  # not a card, or one that says nothing
+    return out
 def hardware():
     """{"gpu","vram","ram"} in bytes; vram 0 when it cannot be told. The engine knows every make of card, nvidia-smi only its own."""
     if hardware.known and time.time()-hardware.at<300: return hardware.known
@@ -139,7 +163,9 @@ def hardware():
         try:
             name,mb=subprocess.run(["nvidia-smi","--query-gpu=name,memory.total","--format=csv,noheader,nounits"],capture_output=True,text=True,timeout=10).stdout.splitlines()[0].rsplit(",",1)
             hw.update(gpu=name.strip(),vram=int(mb)*2**20)
-        except (OSError,ValueError,IndexError,subprocess.TimeoutExpired): pass
+        except (OSError,ValueError,IndexError,subprocess.TimeoutExpired):
+            try: hw["gpu"],hw["vram"]=max(cards(),key=lambda c:c[1])
+            except (OSError,ValueError): pass
         if sys.platform=="win32":
             kb=ctypes.c_ulonglong(); ctypes.windll.kernel32.GetPhysicallyInstalledSystemMemory(ctypes.byref(kb)); hw["ram"]=kb.value*1024
         else: hw["ram"]=os.sysconf("SC_PAGE_SIZE")*os.sysconf("SC_PHYS_PAGES")
@@ -153,6 +179,19 @@ def fit(size, hw):
     if not hw["vram"]: return "unknown"
     need=size+2*GB
     return "fits" if need<=hw["vram"] else "slow" if need<=hw["vram"]+0.6*hw["ram"] else "large"
+
+def advise(sets, hw):
+    """Mark which of Slate's model sets suit this computer: advised (get it), needed (no film without it), and why not.
+    shortcut: by size alone; measure on smaller cards when somebody has one."""
+    need=lambda s: s["heavy"]+2*GB; by={s["id"]:s for s in sets}; card=hw["vram"]
+    small=bool(card) and need(by["picture"])>1.25*card  # then klein draws everything: a third of the size
+    for s in sets:
+        s["needed"]=s["id"] in ("video","references" if small else "picture"); s["why"]=""
+        if s["fit"]=="large": s["why"]="It needs a larger card."
+        elif s["id"]=="picture" and small: s["why"]="FLUX.2 klein draws the pictures on your card: it is much smaller."
+        elif card and need(s)>1.75*card and not s["needed"]: s["why"]="Most of it would run from system memory here, which takes very long."
+        elif s["ads"] is False: s["why"]="Its licence does not allow ads."
+        s["advised"]=not s["why"]
 
 # ---------------- what is installed ----------------
 MAIN = ("checkpoints","diffusion_models","unet")  # folders of complete models; the others hold parts of them
@@ -182,13 +221,15 @@ def kind(rel, info):
     if top=="loras": return "lora"
     if top not in MAIN: return "part"
     if "ace_step" in n: return "music"
-    return "video" if re.search(r"Wan|LTX|Video|SVD",base) or base not in BASES and re.search(r"wan2|wan_|ltx|hunyuan.?video|svd",n) else "picture"
+    return "video" if re.search(r"Wan|LTX|Video|SVD|MiniMax",base) or base not in BASES and re.search(r"wan2|wan_|ltx|hunyuan.?video|svd",n) else "picture"
 WITH = {}  # model set that needs a program of its own -> (is that here, get it); setup.py fills it in
 def program(sid): return sid not in WITH or WITH[sid][0]()
 def has(sid):
     """Is a whole model set of Slate's installed, with the program that runs it?"""
     return program(sid) and all((MODELS/folder/Path(p).name).is_file() for s in MODEL_SETS if s["id"]==sid for _,p,folder,_ in s["files"])
-def unknown(have, mine, info): return [r for r in have if r not in info and r not in mine and r.endswith(".safetensors") and r.split("/")[0] in (*MAIN,"loras")]
+def unknown(have, mine, info):
+    again=lambda i: i.get("site")=="civitai" and not i["images"] and not i.get("seen")  # from before pictures were taken from videos
+    return [r for r in have if (r not in info or again(info[r])) and r not in mine and r.endswith(".safetensors") and r.split("/")[0] in (*MAIN,"loras")]
 
 def installed():
     """Everything the page needs. Files that are not known yet are looked up in the background (see scan)."""
@@ -201,8 +242,9 @@ def installed():
         for f in files: f["here"]=(MODELS/f["path"]).is_file()
         mine|={f["path"] for f in files}; card=info.get("set:"+s["id"],{})
         sets.append({**card,"id":s["id"],"name":s["name"],"job":s["job"],"ads":s.get("ads",card.get("ads")),"licence":s.get("licence",card.get("licence")),"files":files,
-            "size":sum(f["size"] for f in files),"missing":sum(f["size"] for f in files if not f["here"]),"program":program(s["id"]),
-            "fit":fit(max(f["size"] for f in files if not f["path"].startswith("text_encoders/")),hw)})  # text encoders work before the model and leave
+            "size":sum(f["size"] for f in files),"heavy":max(f["size"] for f in files if not f["path"].startswith("text_encoders/")),"missing":sum(f["size"] for f in files if not f["here"]),"program":program(s["id"])})
+        sets[-1]["fit"]=fit(sets[-1]["heavy"],hw)  # heavy: without the text encoders, which work before the model and leave
+    advise(sets,hw)
     items=[]
     for rel,size in have.items():
         i=info.get(rel,{}); k=kind(rel,i)
@@ -243,12 +285,20 @@ def identify(rel):
         return civitai_info(fetch_json(f"{CIVITAI}/api/v1/models/{v['modelId']}")[0],v)
     return {"name":title} if title else {}
 
+def refresh(i):
+    """The same version as Civitai tells of it today, without reading the file again."""
+    try: m,_=fetch_json(f"{CIVITAI}/api/v1/models/{i['id']}")
+    except urllib.error.HTTPError as e:
+        if e.code==404: return i
+        raise
+    return next((civitai_info(m,v) for v in m.get("modelVersions",[]) if i["url"].endswith(f"={v['id']}")),i)
+
 def scan(have, mine):
     try:
         info=stored("models.json")
         for s in MODEL_SETS:
             if "set:"+s["id"] not in info: scan.now=s["name"]; remember("set:"+s["id"],hugging_info(s["about"]))
-        for rel in sorted(unknown(have,mine,info),key=have.get): scan.now=rel.rsplit("/",1)[-1]; remember(rel,identify(rel))
+        for rel in sorted(unknown(have,mine,info),key=have.get): scan.now=rel.rsplit("/",1)[-1]; remember(rel,{**(refresh(info[rel]) if info.get(rel) else identify(rel)),"seen":True})
     except (OSError,ValueError,KeyError) as e: print("models: lookup stopped:",repr(e)[:200]); scan.retry=time.time()+300  # offline: ask again later
     finally: scan.now=""
 scan.now,scan.retry="",0

@@ -37,7 +37,7 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
 - **1080p and 4K** — enlarge the film, and have skin, hair and cloth drawn again in finer detail (SeedVR2).
 - **Export** — the film in the shape of TikTok, Reels, Shorts, Instagram, a square or YouTube, with faces kept in view; or a
   zip for DaVinci Resolve and Premiere Pro with the clips, the sound tracks, the subtitles and a timeline.
-- **Models** — find picture models and style add-ons from Civitai and Hugging Face, see what each one is for and whether it
+- **Models** — get what suits your graphics card with one button. Find picture models and style add-ons from Civitai and Hugging Face, see what each one is for and whether it
   fits your graphics card, and download them in the app.
 - **Your own files** — upload pictures, videos, music, a recorded narration or a voice sample. Pictures are animated,
   videos become scenes, music can be reworked by AI, and the narrator can speak with the sampled voice.

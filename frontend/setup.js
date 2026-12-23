@@ -14,7 +14,7 @@ async function loadSetup(all){
   clearTimeout(setupTimer);
   try{const [s,i]=await Promise.all([api("/setup"),all||!I?api("/models/installed"):I]); S=s; I=i;}catch{if(page==="setup") setupTimer=setTimeout(loadSetup,3000,all); return;}
   if(page!=="setup") return;
-  wanted??=new Set(I.sets.filter(s=>s.fit!=="large"&&s.ads!==false).map(s=>s.id));
+  wanted??=new Set(I.sets.filter(s=>s.advised).map(s=>s.id));
   paintSetup(); if(all&&!$("#where").contains(document.activeElement)) paintPlaces(); if(all) loadConnect();
   if(S.found&&!sought){sought=true; toast("Slate Studio found a program that you installed, and starts again to use it."); H=await api("/setup/restart",{}).catch(()=>H); health();}
   setupTimer=setTimeout(loadSetup,5000);  // the user installs Ollama in the meantime
@@ -32,12 +32,12 @@ function paintSetup(){
   if(!S||!I||!wanted) return; const h=I.hardware, w=S.writer, list=toGet(), sum=list.reduce((a,x)=>a+x[2],0), here=list.reduce((a,x)=>a+(x[1].what==="writer"?0:x[2]),0);
   const link=(to,name)=>`<a class="btn" href="${to}" target="_blank" rel="noopener noreferrer">${name}</a>`, way="On its way";
   const row=(n,done,name,what,text,state,more="")=>`<li${done?` class="done"`:""}><span class="num">${done?icon("check"):n}</span><div><h2>${name}</h2><p class="dust">${what}</p>${text?`<p class="small path">${text}</p>`:""}</div><div class="state small">${done?"Ready":state}</div>${more}</li>`;
-  const base=s=>s.id==="picture"||s.id==="video", need=I.sets.filter(s=>base(s)&&s.missing), sets=[...I.sets].sort((a,b)=>base(b)-base(a));
+  const base=s=>s.needed, need=I.sets.filter(s=>base(s)&&s.missing&&H?.needs.includes(s.id==="video"?"video":"picture")), sets=[...I.sets].sort((a,b)=>base(b)-base(a));
   put($("#pc"),`${h.vram?`${esc(h.gpu)} with ${Math.round(h.vram/2**30)} GB, ${Math.round(h.ram/2**30)} GB of system memory. `:""}Everything runs on this computer. Slate Studio downloads what is ticked, one after the other, and goes on after a restart.`);
   put($("#sheet"),`<ol class="sheet">`
     +row(1,!!S.comfyui,"Picture engine","ComfyUI runs the models for pictures, video, music and effects.",S.comfyui?esc(S.comfyui):S.windows?"Slate Studio installs it in its own folder.":"Install it as its site describes, then enter its folder below.",onWay("comfyui")?way:S.windows?"Needed":link("https://docs.comfy.org/installation/manual_install","How to install"))
-    +row(2,!need.length,"Models","No film is made without the first two. The others add what they say.","",need.length?"Needed":"",`<div class="sets">${sets.map(s=>{
-      const text=`<span>${esc(s.job)}<small>${esc(s.name)}</small></span>${tags(s,s.fit==="fits"?"":s.fit)}<span class="size small">${gb(s.missing||s.size)}</span>`;
+    +row(2,!need.length,"Models","What suits your graphics card is ticked. No film is made without the first two; the others add what they say.","",need.length?"Needed":"",`<div class="sets">${sets.map(s=>{
+      const text=`<span>${esc(s.job)}<small>${esc(s.name)}${s.why&&lacks(s)?". "+esc(s.why):""}</small></span>${tags(s,s.fit==="fits"?"":s.fit)}<span class="size small">${gb(s.missing||s.size)}</span>`;
       return !lacks(s)?`<div class="row"><span class="got">${icon("check")}</span>${text}</div>`:coming(s)?`<div class="row"><span class="got">${icon("download")}</span>${text}</div>`
         :`<label class="check"><input type="checkbox" data-act="want" data-id="${s.id}" data-k="want${s.id}"${wanted.has(s.id)?" checked":""}>${text}</label>`;}).join("")}</div>`)
     +row(3,w.has,"Writer","Ollama writes storyboards and compares the pictures with your script.",w.has?esc(w.model):w.running?w.ollama?`Ollama is running. Its model ${esc(w.model)} is missing.`:`The service you chose does not offer the model ${esc(w.model)}.`:"Install it and leave this page open: Slate Studio notices. If it is installed, open it from the Start menu.",

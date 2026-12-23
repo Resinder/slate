@@ -325,7 +325,11 @@ details{border-top:1px solid var(--line);padding:14px 0} summary{cursor:pointer;
 
 /* ---- models ---- */
 .mhead{display:flex;align-items:center;justify-content:space-between;gap:12px 24px;flex-wrap:wrap} .mhead h1{font-size:38px;line-height:1.1;font-stretch:78%}
+.rig{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 26px;align-items:center;margin-top:20px;padding:20px 24px 22px;border-radius:20px;background:linear-gradient(100deg,color-mix(in srgb,var(--yellow) 11%,var(--s1)),var(--s1) 46%)}
+.rig .vram{font-size:76px;line-height:.86;font-stretch:75%;font-weight:700;letter-spacing:-.03em;color:var(--yellow);font-variant-numeric:tabular-nums} .rig .vram small{font-size:22px;letter-spacing:0;margin-left:4px} .rig h2{font-size:22px} .rig p{margin:0} .rig .small{margin-top:4px}
+.rig .want{max-width:300px;text-align:right} .rig .have{display:flex;gap:8px;align-items:center;color:var(--ok);font-weight:600} .rig .want p.err{margin-top:8px}
 .chain{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:22px}
+.mem{display:block;width:100%;height:4px;border-radius:2px;margin-top:12px;background:linear-gradient(90deg,var(--ok) var(--v),var(--s3) 0)} .mem.over{background:linear-gradient(90deg,var(--ok) calc(var(--v) - 2px),var(--s1) 0 var(--v),var(--yellow) 0)} .chain .why{color:var(--chalk);margin-top:8px} .chain .off .open>:not(.why){opacity:.62}
 .chain .tile{background:var(--s1);border-radius:var(--R);display:flex;flex-direction:column} .chain .open{padding:16px;flex:1;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start} .chain .tile h3{margin-top:14px;font-size:17px;white-space:normal} .chain .open>.i{color:var(--yellow);width:24px;height:24px} .chain .btnrow{padding:0 16px 16px} .chain .btnrow button{width:100%}
 .tags{display:flex;flex-wrap:wrap;gap:3px 12px;margin-top:4px;font-size:13px} .tags span::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;margin-right:6px;vertical-align:2px}
 #loads:not(:empty){margin-top:20px} .load{background:var(--s1);border-radius:var(--R);padding:12px 16px;margin-bottom:8px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 14px;align-items:center}
@@ -340,7 +344,7 @@ details{border-top:1px solid var(--line);padding:14px 0} summary{cursor:pointer;
 .more{display:flex;justify-content:center;margin-top:30px}
 .parts{width:100%;border-collapse:collapse;font-size:13px} .parts td{padding:6px 12px 6px 0;border-top:1px solid var(--line);overflow-wrap:anywhere} .parts td:last-child{text-align:right;white-space:nowrap;padding:6px 0}
 .hint{align-self:center;margin:0}
-dialog.model{width:min(94vw,860px)} dialog .shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:18px} dialog .shots img{width:100%;height:220px;object-fit:cover;border-radius:12px;margin:0}
+dialog.model{width:min(94vw,860px)} dialog .shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:18px} dialog .shots :is(img,video){width:100%;height:220px;object-fit:cover;border-radius:12px;margin:0} dialog .shots video{height:300px;object-fit:contain;background:var(--ink)}
 dialog .about{white-space:pre-line;max-height:11.2em;overflow-y:auto;margin:12px 0;max-width:70ch;overflow-wrap:anywhere} .file{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:center;border-top:1px solid var(--line);padding:11px 0}
 dialog .words{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 16px} .words code{font:13px Consolas,monospace;background:var(--s3);border-radius:6px;padding:2px 8px;overflow-wrap:anywhere}
 
@@ -374,7 +378,7 @@ dialog li{margin:8px 0} dialog ul{list-style:none;padding:0;margin:0 0 16px}
   body{--menu:84px} .menu{padding:18px 6px 12px;gap:16px} .menu .brand{justify-content:center;padding:0} .menu .brand span,#rooms b{display:none} #rooms>div{margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
   #rooms a{flex-direction:column;justify-content:center;gap:3px;min-height:50px;padding:0 2px;font-size:11.5px;text-align:center;line-height:1.1} .menu .lights span{font-size:0;gap:0}
 }
-@media (max-width:1000px){.chain{grid-template-columns:1fr 1fr} #find{grid-template-columns:1fr 1fr} #find .field:first-child{grid-column:1/-1}}
+@media (max-width:1000px){.rig{grid-template-columns:auto minmax(0,1fr)} .rig .want{grid-column:1/-1;max-width:none;text-align:left} .chain{grid-template-columns:1fr 1fr} #find{grid-template-columns:1fr 1fr} #find .field:first-child{grid-column:1/-1}}
 @media (max-width:900px){
   .film{display:block} main:has(.film){display:block;overflow:auto} .film>*{margin-bottom:10px}
   .infilm .top{flex-wrap:wrap;padding-bottom:8px;gap:8px 12px} .infilm .brand{display:none} .infilm #slot{display:contents} .infilm .lights{order:1} #acts{order:2;width:100%} #acts>*{flex:1}
