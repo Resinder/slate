@@ -19,7 +19,7 @@ def packed(kind, files):
     return b.getvalue()
 COMFY=packed("tar",{"ComfyUI_windows_portable/ComfyUI/main.py":b"","ComfyUI_windows_portable/ComfyUI/comfy/x.py":b"","ComfyUI_windows_portable/ComfyUI/nodes.py":b"","ComfyUI_windows_portable/python_embeded/python.exe":b""})
 TALKS=[packed("zip",{"llama-server.exe":"","ggml.dll":""}),packed("tar",{"build/llama-server.exe":b"2","build/ggml.so":b""})]
-FILES={"/comfy":COMFY,"/speech":TALKS[0],"/nodes":packed("zip",{"ComfyUI-MMAudio-1/requirements.txt":"","ComfyUI-MMAudio-1/nodes.py":""})}
+FILES={"/comfy":COMFY,"/speech":TALKS[0]}
 have=[]; pulls=[]  # Ollama's models, and what was asked of it
 class Site(BaseHTTPRequestHandler):
     def log_message(self,*a): pass
@@ -31,7 +31,7 @@ class Site(BaseHTTPRequestHandler):
         for x in ({"status":"pulling manifest"},{"digest":"a","total":10,"completed":4},{"digest":"b","total":5},{"digest":"a","total":10,"completed":10},*([{"error":"no such model"}] if len(pulls)==1 else [{"status":"success"}])): self.wfile.write(json.dumps(x).encode()+b"\n")
         if len(pulls)>1: have.append(name)
 web=ThreadingHTTPServer(("127.0.0.1",0),Site); threading.Thread(target=web.serve_forever,daemon=True).start(); URL=f"http://127.0.0.1:{web.server_port}"
-setup.RELEASE=URL+"/release"; setup.NODES=URL+"/nodes"; setup.OLLAMA=URL; planner.LLM_BASE=URL+"/v1"; setup.package=lambda: "nvidia"; setup.UNPACKED=0; setup.LLAMA=URL+"/"
+setup.RELEASE=URL+"/release"; setup.OLLAMA=URL; planner.LLM_BASE=URL+"/v1"; setup.package=lambda: "nvidia"; setup.UNPACKED=0; setup.LLAMA=URL+"/"
 ask=M.ask; M.ask=lambda url,*a,**k: ask(url.replace("https://github.com",URL),*a,**k)
 
 def finished(n=0):
@@ -57,14 +57,11 @@ def main():
     M.again(d["id"]); d=finished(); assert d["status"]=="done" and setup.writer()["has"] and pulls==[planner.LLM_MODEL]*2 and not M.stored("downloads.json"),d
     M.DOWNLOADS.clear()
 
-    # the add-on waits for ComfyUI
-    setup.get("nodes"); assert "Install that first" in finished()["error"]; M.DOWNLOADS.clear()
-
     # ComfyUI, on Windows: unpacked next to backend/, where config finds it; the models that were here before stay in use
     if os.name=="nt":
         (config.MODELS/"vae").mkdir(parents=True); (config.MODELS/"vae/x.safetensors").write_bytes(b"x")
         setup.get("comfyui"); d=finished(); assert d["status"]=="done",d
-        assert config.comfy_in(HOME)==HOME/"ComfyUI_windows_portable/ComfyUI" and not (HOME/"ComfyUI.new").exists() and starts==[1] and len(list(config.MODELS.glob("*.part")))==1  # that of the add-on
+        assert config.comfy_in(HOME)==HOME/"ComfyUI_windows_portable/ComfyUI" and not (HOME/"ComfyUI.new").exists() and starts==[1] and not list(config.MODELS.glob("*.part"))
         assert M.stored("settings.json")=={"models":str(config.MODELS)}
         M.DOWNLOADS.clear(); setup.get("comfyui"); assert "already a folder" in finished()["error"]; M.DOWNLOADS.clear()  # never over something that is there
     else: assert "only install ComfyUI on Windows" in refused(setup.get,"comfyui")
@@ -76,23 +73,20 @@ def main():
         FILES["/speech"]=b; setup.SPEECH_BUILDS={pc:("speech",len(b),hashlib.sha256(b).hexdigest())}
         assert M.program("speech")==bool(n); M.download("set","speech") if not n else setup.get("speech"); d=finished(); assert d["status"]=="done",d
         assert M.program("speech") and config.SPEECH.read_bytes()==(b"2" if n else b"") and not (config.DATA/"speech.new").exists(); M.DOWNLOADS.clear()
-    assert not M.has("speech") and not next(s for s in M.installed()["sets"] if s["id"]=="effects")["program"]  # the voice still lacks its model, the effects their add-on
+    assert not M.has("speech")  # it still lacks its model
     FILES["/speech"]=b"<html>"; setup.SPEECH_BUILDS={pc:("speech",6,"")}; setup.get("speech"); assert "damaged" in finished()["error"] and M.program("speech"); M.DOWNLOADS.clear()
 
-    # the add-on, into a ComfyUI
     app=TMP/"other/ComfyUI"
     for f in ("main.py","nodes.py","comfy/x.py","custom_nodes/x"): (app/f).parent.mkdir(parents=True,exist_ok=True); (app/f).write_text("")
-    setup.COMFY_APP=app; engines.comfy_python=lambda: sys.executable; setup.get("nodes"); d=finished()
-    assert d["status"]=="done" and setup.nodes() and (app/"custom_nodes/comfyui-mmaudio/nodes.py").is_file(),d
-    M.DOWNLOADS.clear()
 
     # folders: checked before anything is saved
     n=len(starts); assert "whole path" in refused(setup.set_folders,{"models":"models"}) and "no ComfyUI" in refused(setup.set_folders,{"models":str(TMP/"new"),"comfyui":str(TMP)}) and len(starts)==n
     setup.set_folders({"models":f' "{TMP/"new"}" ',"comfyui":str(app),"x":"y"}); assert (TMP/"new").is_dir() and M.stored("settings.json")=={"models":str(TMP/"new"),"comfyui":str(app)} and len(starts)==n+1
     setup.set_folders({"comfyui":""}); assert "comfyui" not in M.stored("settings.json")
 
-    # Slate starts again: the list waits, is kept, and goes on
-    M.hold=True; setup.COMFY_APP=None; setup.get("nodes"); time.sleep(0.2); assert M.downloads()["items"][0]["status"]=="waiting"
-    M.DOWNLOADS.clear(); M.hold=False; M.resume(); assert "Install that first" in finished()["error"]
-    print("ok: what is missing, ComfyUI, add-on, speech engine, writer, folders, the list after a restart")
+    # Slate starts again: the list waits, is kept, and goes on, without what only an older Slate needed
+    M.hold=True; setup.get("speech"); time.sleep(0.2); assert M.downloads()["items"][0]["status"]=="waiting"
+    M.store("downloads.json",[{**M.stored("downloads.json")[0],"id":"old","how":"nodes"},*M.stored("downloads.json")])
+    M.DOWNLOADS.clear(); M.hold=False; M.resume(); assert "damaged" in finished()["error"] and len(M.DOWNLOADS)==1
+    print("ok: what is missing, ComfyUI, speech engine, writer, folders, the list after a restart")
 main()

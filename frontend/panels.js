@@ -101,7 +101,7 @@ const filmPanels={
     +check(`data-s="fade"`,st.fade,"Fade in and out","The film opens from black and ends in black.")
     +check(`data-s="match"`,st.match,"Match colours between scenes","Scenes that look nearly the same get the same brightness and colours. A night stays a night.")
     +(st.match?slide(`data-s="match_by"`,"How much",st.match_by,0,100,10,"%"):"")
-    +`<h3>Sound mix</h3>`+check(`data-s="sfx"`,st.sfx,"Sound effects","Made to match what each scene shows.")
+    +`<h3>Sound mix</h3>`+effectsOn("From what is heard in each scene. Open a scene and choose Sound to change it or try it.")
     +slide(`data-s="vol_voice"`,"Voices",st.vol_voice,0,200,5,"%")+slide(`data-s="vol_music"`,"Music",st.vol_music,0,200,5,"%")+slide(`data-s="vol_sfx"`,"Effects",st.vol_sfx,0,200,5,"%")
     +`<h3>Quality</h3>`+check(`data-s="qc_check"`,st.qc_check,"Check every scene","Compares the picture with your description and scores it.")
     +(st.qc_check?check(`data-s="autofix"`,st.autofix,"Redo weak scenes by itself","A weak picture is redrawn before it is animated, a weak take is rendered again. The best one is kept."):"")
@@ -125,15 +125,20 @@ const sides={
     +(!can("references")?needs("Choosing how a scene ends","FLUX.2 klein"):field("How it ends",`<textarea data-f="ending" placeholder="Optional. What has changed at the end: the door is open, she holds the letter">${esc(s.ending)}</textarea>`))
     +(can("references")||s.end?`<div class="ending">${s.end?`<img src="${url(s.end)}" alt="Last picture of this scene">`:`<span class="ex">${icon("picture")}</span>`}<div class="tools">${s.end_own||!can("references")?"":`<button type="button" data-act="ending" data-with="ending"${s.ending?"":" disabled"}>${icon(s.end?"redo":"picture")}${s.end?"Draw again":"Draw the last picture"}</button>`}<button type="button" data-act="upload" data-use="end">${icon("upload")}Use a picture</button>${s.end_own?`<button type="button" data-act="unend">${icon("x")}Remove mine</button>`:""}</div></div>`:mine("end","","Use my own last picture")),
   sound:s=>{const st=F.settings, people=F.cast.filter(c=>c.kind==="person"), c=people.find(c=>c.id===s.speaker), l=s.line;
-    if(!st.narrate) return `<p class="note">Spoken words are off for this film.<br><button type="button" data-act="speak">Turn them on</button></p>`+mood(s);
+    if(!st.narrate) return `<p class="note">Spoken words are off for this film.<br><button type="button" data-act="speak">Turn them on</button></p>`+mood(s)+noises(s);
     return `<span class="lab">Who speaks</span><div class="chips" role="group" aria-label="Who speaks">${chip("speaker","",!c,"","Narrator")}${people.map(p=>chip("speaker",p.id,p===c,mini(p),nameless(p))).join("")}</div>`
       +field(c?`What ${esc(nameless(c))} says`:"What the narrator says",`<textarea data-f="narration" placeholder="Leave empty for none."${s.recording?" disabled":""}>${esc(s.narration)}</textarea>`)
       +(s.recording||!s.narration&&!s.how?"":field("How it is said",`<input type="text" data-f="how" maxlength="120" value="${esc(s.how||"")}" placeholder="Normally. Or in your own words: tired but relieved">`)
         +`<div class="chips" role="group" aria-label="How it is said">${MANNERS.map(m=>`<button type="button" class="chip" data-act="manner" data-v="${m}" data-k="how${m}" aria-pressed="${s.how===m}">${cap(m)}</button>`).join("")}</div>`)
       +(s.recording?"":!can("speech")?needs("Speech","VoxCPM2"):`<div class="btnrow line">${l&&l.fresh?`${listen(l.wav)}<span class="dust small">${l.sec.toFixed(1)} s</span>`:""}<button type="button" data-act="record" data-with="narration"${s.narration?"":" disabled"}>${icon("voice")}${l&&l.fresh?"Say it again":"Hear it"}</button></div>`)
       +mine("recording",s.recording,"Use my own recording",l&&s.recording?listen(l.wav):"")
-      +(c?can("lips")?check(`data-f="lips"`,s.lips,"Move the lips","We see them say it. Best with the face large and turned to the camera, up to about 11 seconds."):needs("Moving lips","LTX-2"):"")+mood(s);},
+      +(c?can("lips")?check(`data-f="lips"`,s.lips,"Move the lips","We see them say it. Best with the face large and turned to the camera, up to about 11 seconds."):needs("Moving lips","LTX-2"):"")+mood(s)+noises(s);},
 };
+const effectsOn=hint=>can("effects")||F.settings.sfx?check(`data-s="sfx"`,F.settings.sfx,"Sound effects",hint)+(can("effects")?"":needs("The effects","Stable Audio 3")):needs("Sound effects","Stable Audio 3");
+// what is heard in a scene besides voices and music; a video with its own sound needs none
+const noises=s=>s.take!==null&&s.takes[s.take].sound&&!s.mute?"":`<h3>Effects</h3>`+effectsOn("Rain, steps, a door: in every scene of the film.")
+  +(!F.settings.sfx?"":field("What we hear",`<textarea data-f="sound" maxlength="500" placeholder="Empty: Slate goes by what we see. For example: rain on a tin roof, close, and far thunder">${esc(s.sound)}</textarea>`)
+    +(can("effects")?`<div class="btnrow line">${s.effect?.fresh?listen(s.effect.wav,"Listen to the effects"):""}<button type="button" data-act="noise"${s.sound||s.visual?"":" disabled"}>${icon("sound")}${s.effect?.fresh?"Another version":"Hear it"}</button></div>`:""));
 const mood=s=>F.settings.music&&!F.song?field("Mood of the music here",`<input type="text" data-f="music_mood" value="${esc(s.music_mood)}" placeholder="for example: hopeful piano">`):"";
 function paintFields(){
   if(page!=="film") return; const s=scene(), el=$("#fields"); el.disabled=busy();
@@ -151,7 +156,7 @@ const panelActs={
   inscene:b=>change(()=>{const s=scene(), id=b.dataset.id; if(s.cast.includes(id)){s.cast=s.cast.filter(i=>i!==id); if(s.speaker===id) s.speaker="";} else s.cast.push(id);}),
   manner:b=>change(()=>{const s=scene(), v=b.dataset.v; s.how=s.how===v?"":v;}),
   speaker:b=>change(()=>{const s=scene(), id=b.dataset.id; s.speaker=id; if(id&&!s.cast.includes(id)) s.cast.push(id);}),
-  speak:()=>change(()=>F.settings.narrate=true), record:()=>render("voice",sel), ending:()=>render("end",sel), unend:()=>change(()=>{const s=scene(); s.end_own=false; s.end=null; s.unend=true;}),
+  speak:()=>change(()=>F.settings.narrate=true), record:()=>render("voice",sel), noise:()=>render("sound",sel), ending:()=>render("end",sel), unend:()=>change(()=>{const s=scene(); s.end_own=false; s.end=null; s.unend=true;}),
   caption:b=>change(()=>F.settings.captions=b.dataset.v), lettering:b=>change(()=>F.settings.lettering=b.dataset.v),
   score:()=>render("score"), tune:b=>change(()=>{F.tune=b.dataset.v; F.tunes.forEach(t=>t.used=t.wav===F.tune);}),
   genre:b=>{if(page==="quick"){const t=$("#quick [name=topic]"); Q.topic=t.value=withGenre(t.value,b.dataset.v); b.setAttribute("aria-pressed",t.value.includes(b.dataset.v));} else change(()=>F.settings.musicstyle=withGenre(F.settings.musicstyle,b.dataset.v));},

@@ -53,7 +53,7 @@ HF_BASES = (  # the same, for the repository names Hugging Face uses
     (r"z-?_?image-?_?turbo","ZImageTurbo"), (r"flux\.?2-klein-(base-)?4b","Flux.2 Klein 4B"), (r"flux\.?2-klein-(base-)?9b","Flux.2 Klein 9B"),
     (r"flux\.?1-dev","Flux.1 D"), (r"flux\.?1-schnell","Flux.1 S"), (r"illustrious","Illustrious"), (r"pony","Pony"), (r"noobai","NoobAI"),
     (r"stable-diffusion-xl|sdxl","SDXL 1.0"), (r"stable-diffusion-v1-5","SD 1.5"))
-_ZIT, _WAN, _ACE, _MMA, _LTX, _CV = "Comfy-Org/Z-Image-Turbo", "Comfy-Org/Wan-2.2", "Comfy-Org/ACE-Step-1.5", "Kijai/MMAudio_safetensors", "Lightricks/LTX-2", "opencv/face_recognition_sface"
+_ZIT, _WAN, _ACE, _SA, _LTX, _CV = "Comfy-Org/Z-Image-Turbo", "Comfy-Org/Wan-2.2", "Comfy-Org/ACE-Step-1.5", "Comfy-Org/stable-audio-3", "Lightricks/LTX-2", "opencv/face_recognition_sface"
 PARTS = {  # text encoders and VAEs that picture models share: repository, path in it, model folder, bytes
     "qwen_3_4b": (_ZIT,"split_files/text_encoders/qwen_3_4b.safetensors","text_encoders",8044982048),
     "qwen_3_8b": ("Comfy-Org/flux2-klein-9B","split_files/text_encoders/qwen_3_8b_fp8mixed.safetensors","text_encoders",8664848742),
@@ -89,11 +89,9 @@ MODEL_SETS = [  # what Slate itself works with. about: the repository that descr
         ("ggml-org/VoxCPM2-GGUF","mmproj-VoxCPM2-BF16.gguf","speech",2007741504)]},
     {"id":"music","name":"ACE-Step 1.5","job":"Composes the music, with tempo, key and sung words","about":"ACE-Step/Ace-Step1.5","files":[
         (_ACE,"checkpoints/ace_step_1.5_turbo_aio.safetensors","checkpoints",10025478736)]},
-    {"id":"effects","name":"MMAudio","job":"Makes the sound effects","about":"hkchengrex/MMAudio","ads":False,"files":[  # the code is MIT, the weights are not for commercial use
-        (_MMA,"mmaudio_large_44k_v2_fp16.safetensors","mmaudio",2061198424),
-        (_MMA,"mmaudio_vae_44k_fp16.safetensors","mmaudio",610966060),
-        (_MMA,"mmaudio_synchformer_fp16.safetensors","mmaudio",474981098),
-        (_MMA,"apple_DFN5B-CLIP-ViT-H-14-384_fp16.safetensors","mmaudio",1973509450)]},
+    {"id":"effects","name":"Stable Audio 3","job":"Makes the sound effects, from what is heard in each scene","about":"stabilityai/stable-audio-3-medium","ads":True,"licence":"Stability AI Community: free below $1 million yearly revenue","files":[
+        (_SA,"checkpoints/stable_audio_3_medium.safetensors","checkpoints",9222116660),
+        (_SA,"text_encoders/t5gemma_b_b_ul2.safetensors","text_encoders",1187264003)]},
 ]
 
 # --- lookup tables ---

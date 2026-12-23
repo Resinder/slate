@@ -6,8 +6,8 @@ import planner
 from config import *
 
 TABLES = {"shot":SHOTS,"angle":ANGLES,"lens":LENSES,"light":LIGHTS,"motion":MOTION_EN}
-ENGLISH = ("visual","blocking","ending","how","music_mood")
-FIELDS = ("visual","cast","blocking",*TABLES,"ending","seconds","speaker","how","narration","music_mood")  # what the writer may change
+ENGLISH = ("visual","blocking","ending","how","music_mood","sound")
+FIELDS = ("visual","cast","blocking",*TABLES,"ending","seconds","speaker","how","narration","music_mood","sound")  # what the writer may change
 
 # ---------------- what the writer reads ----------------
 def shown(ctx, s, only=FIELDS):

@@ -122,25 +122,20 @@ def g_music(tags, seconds, song=None, change=0.5, tempo=0, key="", beat="4", lyr
         g["la"]={"class_type":"VAEEncodeAudio","inputs":{"audio":["lo",0],"vae":["ck",2]}}; g["ks"]["inputs"]["denoise"]=float(change)
     return comfy_run(g)
 
-SFX_MIN = 6.5  # seconds
-def g_sfx(video_path, prompt, seconds):
-    """Sound for a clip; for a short clip it is longer than the clip (the mix cuts it)."""
-    # Clips under 5.9 s make cuDNN ask for a 19 GB block in MMAudio's first convolution: minutes of swapping, or a frozen PC
-    # 512 px wide: MMAudio looks at 384 px anyway, and full-size frames of a long clip fill the RAM
-    short=seconds<SFX_MIN; seconds=max(seconds,SFX_MIN); seed=random.randint(1,2**31); seen=COMFY_IN/f"sfx_{uuid.uuid4().hex[:8]}.mp4"
-    ff(*(["-stream_loop",-1] if short else []),"-i",video_path,*(["-t",SFX_MIN+0.2] if short else []),"-an","-vf","fps=25,scale=512:-2","-pix_fmt","yuv420p","-crf","18",seen)
-    g={"file":N("LoadVideo",file=seen.name),"load":N("GetVideoComponents",video=["file",0]),
-       "mm":{"class_type":"MMAudioModelLoader","inputs":{"mmaudio_model":"mmaudio_large_44k_v2_fp16.safetensors","base_precision":"fp16"}},
-       "feat":{"class_type":"MMAudioFeatureUtilsLoader","inputs":{"vae_model":"mmaudio_vae_44k_fp16.safetensors","synchformer_model":"mmaudio_synchformer_fp16.safetensors","clip_model":"apple_DFN5B-CLIP-ViT-H-14-384_fp16.safetensors","mode":"44k","precision":"fp16"}},
-       "samp":{"class_type":"MMAudioSampler","inputs":{"mmaudio_model":["mm",0],"feature_utils":["feat",0],"duration":float(seconds),"steps":25,"cfg":4.5,"seed":seed,"prompt":prompt,"negative_prompt":"music, speech, voice","mask_away_clip":False,"force_offload":True,"images":["load",0]}},
-       "save":{"class_type":"SaveAudio","inputs":{"audio":["samp",0],"filename_prefix":"slate_sfx"}}}
-    try: return comfy_run(g)
-    finally: seen.unlink(missing_ok=True)
+SFX_MIN = 12  # seconds: shorter ones often miss what was asked for
+def g_sfx(words, seconds):
+    """The sounds that the words describe, at least as long as wanted; the mix cuts them. They do not follow the picture."""
+    if not models.has("effects"): raise RuntimeError("Sound effects need Stable Audio 3. Download it on the Models page, or turn the effects off.")
+    sec=max(SFX_MIN,int(seconds)+2); text=f"{in_english(words)}. Length: {sec} seconds"
+    return comfy_run({"ck":N("CheckpointLoaderSimple",ckpt_name="stable_audio_3_medium.safetensors"),"te":N("CLIPLoader",clip_name="t5gemma_b_b_ul2.safetensors",type="stable_audio"),
+        "p":N("CLIPTextEncode",clip=["te",0],text=text),"n":N("CLIPTextEncode",clip=["te",0],text=""),"la":N("EmptyLatentAudio",seconds=float(sec),batch_size=1),
+        "ks":N("KSampler",model=["ck",0],positive=["p",0],negative=["n",0],latent_image=["la",0],seed=random.randint(1,2**31),steps=8,cfg=1.0,sampler_name="lcm",scheduler="simple",denoise=1.0),
+        "d":N("VAEDecodeAudio",samples=["ks",0],vae=["ck",2]),"save":N("SaveAudio",audio=["d",0],filename_prefix="slate_sfx")})
 
 ENGLISH=re.compile(r"\b(?:a|the|and|with|voice|very|man|woman|boy|girl|male|female|old|young|child|teenager|elderly|calm|sad|angry|afraid|happy|warm|soft|deep|slow|fast|loud|quiet|tired|\w+(?:ing|ed|ly))\b",re.I)
 _english={}  # what was translated once
 def in_english(words):
-    """The speech engine follows descriptions in English and hardly any in other languages, so the writer translates those.
+    """The speech engine and the sound effects follow descriptions in English and hardly any in other languages, so the writer translates those.
     shortcut: words without accents count as English when one of ENGLISH is among them; a language detector if that misses too much."""
     if not words or words.isascii() and ENGLISH.search(words): return words
     if words not in _english:

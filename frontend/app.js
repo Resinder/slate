@@ -291,7 +291,7 @@ function change(fn){snap(); fn(); paint(); paintFields(); dirty();}
 
 // ---- rendering ----
 let stopping=false, goal="";
-const DONE={image:"The picture is ready.",stills:"The pictures are ready.",cast:"The pictures of the cast are ready.",end:"The last picture is ready.",retouch:"The picture is changed.",voice:"This is how it sounds.",score:"The new music is ready. Listen to it under Versions.",export:"Your export is ready."};
+const DONE={image:"The picture is ready.",stills:"The pictures are ready.",cast:"The pictures of the cast are ready.",end:"The last picture is ready.",retouch:"The picture is changed.",voice:"This is how it sounds.",sound:"This is how it sounds.",score:"The new music is ready. Listen to it under Versions.",export:"Your export is ready."};
 async function render(what,id="",text=""){
   try{await settle(); const v=await api(`/film/${F.fid}/render`,{what,scene:id,text}); past=[]; rewritten.clear(); stopping=false; goal=what; old=false; F=v; if(what==="film"||what==="stills"){sel=null; board=true;} paint(); paintFields(); poll();}
   catch(e){oops(e);}
@@ -308,7 +308,7 @@ function poll(){
         paintFields(); $("#info [aria-pressed=true]")?.scrollIntoView({block:"nearest",inline:"nearest"});
         const jump=F.scenes.findIndex(s=>s.broken)+1, done=DONE[goal]?DONE[goal]:goal==="film"||!goal?"Your film is ready.":F.file?"The new take is in the film.":"The new take is ready.";
         if(!v.error) stopping?toast("Stopped. Everything finished so far is kept."):goal==="export"?toast(done,"exports","Open"):jump?toast(`${done} Scene ${jump} no longer starts where scene ${jump-1} ends.`,"repair","Redo it"):toast(done);
-        const line=goal==="voice"&&!v.error&&!stopping&&F.scenes.find(s=>s.id===about)?.line; if(line&&playing!==line.wav) hear(line.wav);
+        const made={voice:"line",sound:"effect"}[goal], wav=made&&!v.error&&!stopping&&F.scenes.find(s=>s.id===about)?.[made]?.wav; if(wav&&playing!==wav) hear(wav);
         stopping=false; goal="";
       }
     }catch(e){if(e.status===404) return route();}
@@ -358,9 +358,9 @@ const acts=together(craftActs,panelActs,quickActs,libraryActs,trimActs,writerAct
 });
 const newId=()=>[...crypto.getRandomValues(new Uint8Array(3))].map(b=>b.toString(16).padStart(2,"0")).join("");
 // everything the user says about a scene; its files and takes are the server's
-const WORDS={visual:"",motion:"static",narration:"",how:"",music_mood:"",shot:"",angle:"",lens:"",light:"",enter:"",blocking:"",ending:"",speaker:"",lips:false,cast:[]};
+const WORDS={visual:"",motion:"static",narration:"",how:"",music_mood:"",sound:"",shot:"",angle:"",lens:"",light:"",enter:"",blocking:"",ending:"",speaker:"",lips:false,cast:[]};
 const words=s=>Object.fromEntries(Object.keys(WORDS).map(k=>[k,k==="cast"?[...s.cast]:s[k]]));
-const blankScene=f=>({...words(WORDS),seconds:5,continues:false,...f,id:newId(),takes:[],take:null,stale:false,state:"new",broken:false,image:null,own:false,end:null,end_own:false,line:null});
+const blankScene=f=>({...words(WORDS),seconds:5,continues:false,...f,id:newId(),takes:[],take:null,stale:false,state:"new",broken:false,image:null,own:false,end:null,end_own:false,line:null,effect:null});
 function move(id,by){change(()=>{const i=F.scenes.findIndex(s=>s.id===id); F.scenes.splice(i+by,0,...F.scenes.splice(i,1));});}
 
 document.addEventListener("click",e=>{const b=e.target.closest("[data-act]"); if(b&&!b.disabled) acts[b.dataset.act](b);});

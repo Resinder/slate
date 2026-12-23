@@ -22,7 +22,8 @@ _one=lambda table: ", ".join(k for k in table)
 SCENE=('"visual":"what the camera sees in THIS scene, English, present tense. Begin with the place, the time of day and the weather, and say them again in every scene, because each picture is drawn on its own; then who is there and one clear action. Do NOT repeat the style or the looks, they are added automatically",'
        '"cast":["names from the cast above that are visible in this scene; whatever is named here must have an entry with a look above"],'
        '"blocking":"where each one is in the frame and which way they face, under 15 words",'
-       f'"shot":"one of: {_one(SHOTS)}","angle":"one of: {_one(ANGLES)}","light":"one of: {_one(LIGHTS)}","motion":"one of: {_one(MOTION_EN)}"')
+       f'"shot":"one of: {_one(SHOTS)}","angle":"one of: {_one(ANGLES)}","light":"one of: {_one(LIGHTS)}","motion":"one of: {_one(MOTION_EN)}",'
+       '"sound":"what can be HEARD in this scene besides voices and music, English, 10-25 words: each thing that makes a sound and how it sounds, near or far, indoors or outdoors"')
 
 def _line(dialogue, narration, lang):
     if not dialogue: return f'"narration":"{narration}"'
@@ -46,7 +47,7 @@ def normalize_scene(s):
         "lens":pick("lens",LENSES),"light":pick("light",LIGHTS),"enter":pick("enter",TRANSITIONS),"blocking":str(s.get("blocking") or "").strip()[:500],"ending":str(s.get("ending") or "").strip()[:1000],
         "cast":list(dict.fromkeys(str(c) for c in s.get("cast") or [] if isinstance(c,str)))[:8],"speaker":str(s.get("speaker") or ""),"lips":s.get("lips") is not False,
         "seconds":max(2,min(30,int(float(s.get("seconds") or 5)))),
-        "narration":str(s.get("narration","")).strip(),"how":str(s.get("how") or "").strip()[:120],"music_mood":str(s.get("music_mood","")).strip(),
+        "narration":str(s.get("narration","")).strip(),"how":str(s.get("how") or "").strip()[:120],"music_mood":str(s.get("music_mood","")).strip(),"sound":str(s.get("sound") or "").strip()[:500],
         "continues":str(s.get("continues","")).lower()=="true"}
 
 KINDS = ("person","place","object")
@@ -116,8 +117,8 @@ def translate(lines, lang):
         except Exception as e: print("translate:", repr(e)[:200])
 
 def in_english(words):
-    """A description of a voice, or of how somebody speaks, in English. None when the writer does not answer."""
-    try: return " ".join(_llm_chat([{"role":"system","content":"You translate short descriptions of a voice or of a way to speak into plain English. Keep the meaning and add nothing. Output ONLY the translation, in lower case."},{"role":"user","content":words}],timeout=120).split()).strip(' ."“”')[:300] or None
+    """A description of a voice, of how somebody speaks, or of sounds, in English. None when the writer does not answer."""
+    try: return " ".join(_llm_chat([{"role":"system","content":"You translate short descriptions of a voice, of a way to speak or of sounds into plain English. Keep the meaning and add nothing. Output ONLY the translation, in lower case."},{"role":"user","content":words}],timeout=120).split()).strip(' ."“”')[:300] or None
     except Exception as e: print("in_english:", repr(e)[:200])
 
 def pick_model(hint, candidates):

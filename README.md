@@ -30,7 +30,7 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
   fits your graphics card, and download them in the app.
 - **Your own files** — upload pictures, videos, music, a recorded narration or a voice sample. Pictures are animated,
   videos become scenes, music can be reworked by AI, and the narrator can speak with the sampled voice.
-- **Sound effects** — video-conditioned SFX (MMAudio).
+- **Sound effects** — made from words: what is heard in each scene, written by the writer or by you, and tried before you render (Stable Audio 3).
 - **Voices** — describe a voice in your own words or copy one from a recording, say how each line is spoken, and give every
   character their own (VoxCPM2).
 - Final mux of video + SFX + music + narration via ffmpeg.
@@ -41,7 +41,7 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
 Browser UI (frontend/)
         │
    server.py  (FastAPI, :7860)  ── orchestrates everything
-        ├── ComfyUI (:17860) ────────── Z-Image, FLUX.2 klein, Wan 2.2, LTX-2, ACE-Step, MMAudio
+        ├── ComfyUI (:17860) ────────── Z-Image, FLUX.2 klein, Wan 2.2, LTX-2, ACE-Step, Stable Audio 3
         ├── llama.cpp (:17861) ──────── speech (VoxCPM2), only while somebody speaks
         └── Ollama (:11434) ─────────── storyboards and picture checks
 ```
@@ -99,6 +99,6 @@ See [docs/ROADMAP.md](docs/ROADMAP.md), and [docs/needs-analysis.md](docs/needs-
 ## License
 
 Slate's code is MIT, see [LICENSE](LICENSE). The font Instrument Sans is under the SIL Open Font License
-([OFL.txt](frontend/fonts/OFL.txt)). The models have their own licences. **MMAudio (sound effects) is
-non-commercial**: leave the effects off in a film for commercial use. Details are in the
+([OFL.txt](frontend/fonts/OFL.txt)). The models have their own licences. **Stable Audio 3 (sound effects) and
+LTX-2 (moving lips) are free only below a yearly revenue** of 1 and 10 million US dollars. Details are in the
 [needs analysis](docs/needs-analysis.md).
