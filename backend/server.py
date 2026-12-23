@@ -3,7 +3,7 @@ Film projects in film.py, media engine in pipeline.py, planning in planner.py, v
 import sys, os, json, re, shutil, subprocess, uuid, threading, time, traceback, urllib.error, webbrowser
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I/embedded python: script dir not on sys.path
 from pathlib import Path
-import draw, engines, film, library, planner, reviewer, setup, titles
+import draw, engines, export, film, library, planner, reviewer, setup, titles
 import models as M
 import pipeline as P
 from config import *
@@ -203,6 +203,11 @@ def show(ctx): return film.view(ctx, running(ctx["fid"]))
 def idle(fid):
     if running(fid): raise HTTPException(409,"This film is rendering. Stop it first, or wait until it is done.")
 
+def film_job(ctx, work, **extra):
+    """Start a job of this film; if it fails, the film says why."""
+    def failed(msg): c=film.load(ctx["fid"]); c["error"]=msg; film.save(c)
+    ctx["error"]=None; film.save(ctx); start_job(ctx["fid"], work, failed, **extra)
+
 @app.get("/films")
 def films(): return {"items":[film.card(c, running(c["fid"])) for c in film.all_films() if c]}
 
@@ -256,10 +261,17 @@ def film_render(fid:str, what:str=Body("film"), scene:str=Body(""), text:str=Bod
         if not todo and not (what in ("voice","score","cast") or someone): raise HTTPException(400,"There is no scene to render.")
         for i,s in enumerate(ctx["scenes"]):
             if s in todo and not (s["visual"] or s["own"] and what!="image" or what=="retouch" or what in ("film","stills") and (film.own_take(s) or film.take(ctx,s))): raise HTTPException(400,f"Scene {i+1} has no description yet.")
-        ctx["error"]=None; film.save(ctx)
-        def failed(msg):
-            c=film.load(fid); c["error"]=msg; film.save(c)
-        start_job(fid, lambda j: film.render(j,ctx,what,scene,text[:1000]), failed, what=what, scene=scene or None)
+        film_job(ctx, lambda j: film.render(j,ctx,what,scene,text[:1000]), what=what, scene=scene or None)
+    return show(ctx)
+
+@app.post("/film/{fid}/export")
+def film_export(fid:str, to:str=Body(...), look:str=Body("fill")):
+    """The finished film for a video editor (to: editor, a zip) or for one of PLATFORMS. look: fill the frame, or fit into it."""
+    with film.lock:
+        idle(fid); ctx=get_film(fid)
+        if to not in ("editor",*PLATFORMS) or look not in ("fill","fit"): raise HTTPException(400,"unknown export")
+        if film.view(ctx)["status"]!="done": raise HTTPException(400,"The film is not up to date. Update it first.")
+        film_job(ctx, lambda j: export.make(j,ctx,to,look), what="export")
     return show(ctx)
 
 @app.post("/film/{fid}/upload")
@@ -387,7 +399,7 @@ def index(): return INDEX_HTML.read_text(encoding="utf-8")
 def options():
     return {"cameras":list(MOTION_EN),"shots":list(SHOTS),"angles":list(ANGLES),"lenses":list(LENSES),"lights":list(LIGHTS),"looks":LOOKS,"transitions":list(TRANSITIONS),
             "fps":[{"fps":k,"about":v} for k,v in FPS_ABOUT.items()],"voice_design":VOICE_DESIGN,"voice_effects":list(VOICE_EFFECTS),"keys":KEYS,"kinds":planner.KINDS,"formats":[{"name":k,"w":w,"h":h} for k,(w,h) in FORMATS.items()],
-            "upscales":["None","1080p","4K"],"captions":{k:v["about"] for k,v in titles.CAPTIONS.items()},"places":titles.PLACES,"corners":titles.CORNERS[1:],"lettering":list(titles.LETTERING),"langs":LANG_NAMES,"defaults":film.DEFAULTS,"max_scenes":MAX_SCENES}
+            "upscales":["None","1080p","4K"],"captions":{k:v["about"] for k,v in titles.CAPTIONS.items()},"places":titles.PLACES,"corners":titles.CORNERS[1:],"lettering":list(titles.LETTERING),"langs":LANG_NAMES,"defaults":film.DEFAULTS,"max_scenes":MAX_SCENES,"platforms":PLATFORMS}
 
 @app.get("/models")
 def models():
