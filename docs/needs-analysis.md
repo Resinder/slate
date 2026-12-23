@@ -13,7 +13,7 @@ and a graphics studio, and to be used by other programs as well:
 | Film and ads | See the table below | Pages that follow the job (#81) |
 | Voice-over | Voices designed or copied, how a line is said, moving lips | A video in another language, with the sounds behind the voice kept (#78) |
 | Music | Songs and scores in versions, sound effects | |
-| Graphics | Pictures from words or from your own, with people and products that stay the same | Logos and lettering as SVG, cut-outs, posters, a brand kit (#80) |
+| Graphics | Pictures from words or from your own, with people and products that stay the same; logos with real lettering, as SVG and PNG | Cut-outs, posters, a brand kit (#80) |
 | 3D | | Objects from a picture or words, as GLB (#79) |
 | Other programs | A documented API with keys and callbacks, see [api.md](api.md) | Your own ComfyUI workflows in Slate Studio |
 

@@ -89,6 +89,16 @@ class Clip(BaseModel):
     sfx:bool=False; music:bool=False; musicstyle:str=""; tempo:int=0; key:str=""; beat:str="4"; lyrics:str=""; lyrics_lang:str="en"
     callback:str=""
 
+class Logo(BaseModel):
+    """A logo: a mark as clean shapes, and a name in a real font. The files are a PNG with a clear ground and an SVG."""
+    model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
+    kind:Literal["logo"]
+    prompt:str=Field("",description="What the mark shows. Without it and without start, the logo is the name alone.")
+    name:str=""; tagline:str=""; mark:str="Symbol"; colours:int=Field(2,ge=1,le=4); hues:str=Field("",description="The colours in words, for example: deep green and cream.")
+    font:str=Field("Modern",description="One of lettering in /options."); layout:Literal["beside","above","mark","words"]="beside"
+    start:str=Field("",description="Id of a picture: a sketch to draw cleanly, or with keep a finished mark to trace."); keep:bool=False
+    callback:str=""
+
 class Film(BaseModel):
     """A whole film from a few words: storyboard, pictures, voice, music and mix in one job."""
     model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
@@ -100,7 +110,7 @@ class Film(BaseModel):
 
 def choose(**values):
     """Refuse a word that is not in the vocabulary: the pages only offer what there is, so server.py goes on without it."""
-    known={"fmt":FORMATS,"upscale":("None",*film.LARGE),"look":LOOKS,"shot":SHOTS,"angle":ANGLES,"lens":LENSES,"light":LIGHTS,"motion":MOTION_EN,"lang":LANG_NAMES,"lyrics_lang":LANG_NAMES}
+    known={"fmt":FORMATS,"upscale":("None",*film.LARGE),"look":LOOKS,"shot":SHOTS,"angle":ANGLES,"lens":LENSES,"light":LIGHTS,"motion":MOTION_EN,"lang":LANG_NAMES,"lyrics_lang":LANG_NAMES,"font":srv.titles.LETTERING,"mark":srv.logo.MARKS}
     if values.get("imgmodel","auto")!="auto": known["imgmodel"]=srv.draw.usable()
     if values.get("lora"): known["lora"]=[l["id"] for l in P.loras()]
     if values.get("voice"): known["voice"]=[v["id"] for v in library.voices()]
@@ -127,6 +137,12 @@ def make_clip(c):
         return srv.generate(topic=c.prompt,file=files[0] if c.start else None,refs=files[bool(c.start):],seconds=c.seconds or 5,musicseconds=c.seconds or 30,**said)["job_id"]
     finally:
         for f in files: f.file.close()
+
+def make_logo(c):
+    choose(font=c.font,mark=c.mark); f=UploadFile(upload(c.start).open("rb"),filename=c.start) if c.start else None
+    try: return srv.logo_new(topic=c.prompt,file=f,**c.model_dump(exclude={"kind","prompt","start","callback"}))["job_id"]
+    finally:
+        if f: f.file.close()
 
 def make_film(c):
     """Write the storyboard and render it. What can be refused is refused now, not after the writer has worked for minutes."""
@@ -166,8 +182,9 @@ def show(jid, base):
         if not error and not f: error="It was not finished: Slate Studio was stopped, or the result was deleted."
         state="failed" if error else "done"
     files=[f] if f and state in ("done","failed") else []
+    if kind=="logo" and files and (line:=f.with_suffix(".svg")).is_file(): files.append(line)
     return {"id":jid,"kind":kind,"status":state,"step":j["step"] if state in ("queued","running") else None,"error":error,
-            "files":[{"url":f"{base}{ROOT}/files/{f.name}","type":srv.KINDS[f.suffix[1:]],"name":f.name} for f in files]}
+            "files":[{"url":f"{base}{ROOT}/files/{f.name}","type":srv.KINDS.get(f.suffix[1:],"image"),"name":f.name} for f in files]}
 def base_of(request): return str(request.base_url).rstrip("/")
 
 @router.post("/files",status_code=201)
@@ -183,17 +200,17 @@ def files_add(file:UploadFile=File(...)):
 def files_get(name:str):
     """Download a result: a name from a job's files, or the id of the job."""
     if re.fullmatch("[0-9a-f]{12}",name): ctx=film.load(name); f=ctx and ctx.get("file") or not ctx and (m:=made(name)) and m.name
-    else: f=re.fullmatch(r"[0-9a-f]{12}(_film[0-9a-f]{8})?\.(\w+)",name) and name.rsplit(".")[-1] in srv.KINDS and name  # results only: not what a film is made of, and not its manifest
+    else: f=re.fullmatch(r"[0-9a-f]{12}(_film[0-9a-f]{8})?\.(\w+)",name) and name.rsplit(".")[-1] in (*srv.KINDS,"svg") and name  # results only: not what a film is made of, and not its manifest
     f=f and srv.inside(OUTDIR,f)
     if not f: raise HTTPException(404,"There is no such file.")
     return FileResponse(f,filename=f.name)
 
 @router.post("/jobs",status_code=202)
-def jobs_add(request:Request, job:Annotated[Clip|Film,Body(discriminator="kind")]):
+def jobs_add(request:Request, job:Annotated[Clip|Logo|Film,Body(discriminator="kind")]):
     """Make something. The answer comes at once; ask for the job with ?wait=60, or give a callback, to hear when it is ready."""
     far=is_far(request.scope); base=base_of(request)
     if job.callback: may_call(job.callback,far)
-    jid=make_film(job) if job.kind=="film" else make_clip(job)
+    jid={"film":make_film,"logo":make_logo}.get(job.kind,make_clip)(job)
     if job.callback: threading.Thread(target=call_back,args=(job.callback,jid,base,far),daemon=True).start()
     return {"id":jid,"status":"queued","url":f"{base}{ROOT}/jobs/{jid}"}
 

@@ -5,7 +5,11 @@ from pathlib import Path
 import pipeline as P
 
 FONTS = Path(__file__).parent/"fonts"  # scripts they lack (Cyrillic, Arabic, Japanese, ...) are drawn with the fonts of the system
-LETTERING = {"Elegant":("Instrument Serif",1.25), "Modern":("Barlow SemiBold",1.0), "Heavy":("Archivo Black",0.8), "Poster":("Anton",1.15)}  # font, its size beside the others
+LETTERING = {  # the font as libass names it, its size beside the others, its file: also the lettering of logo.py
+    "Elegant":("Instrument Serif",1.25,"InstrumentSerif-Regular.ttf"), "Modern":("Barlow SemiBold",1.0,"Barlow-SemiBold.ttf"), "Heavy":("Archivo Black",.8,"ArchivoBlack-Regular.ttf"), "Poster":("Anton",1.15,"Anton-Regular.ttf"),
+    "Geometric":("Poppins SemiBold",.9,"Poppins-SemiBold.ttf"), "Soft":("Varela Round",.95,"VarelaRound-Regular.ttf"), "Classic":("Marcellus",1.05,"Marcellus-Regular.ttf"), "Fashion":("Abril Fatface",1.0,"AbrilFatface-Regular.ttf"),
+    "Fine":("Poiret One",1.1,"PoiretOne-Regular.ttf"), "Retro":("Righteous",1.0,"Righteous-Regular.ttf"), "Wide":("Michroma",.7,"Michroma-Regular.ttf"), "Typewriter":("Space Mono",.85,"SpaceMono-Bold.ttf"),
+    "Slab":("Alfa Slab One",.85,"AlfaSlabOne-Regular.ttf"), "Handwritten":("Pacifico",.95,"Pacifico-Regular.ttf")}
 # size, outline, shadow: parts of the short side of the picture. wide: a letter beside the size. words: that many at a time, else as many as fit in two lines
 CAPTIONS = {
     "Clean": {"font":"Barlow SemiBold","size":.085,"wide":.41,"outline":.002,"shadow":.005,"about":"White with a soft shadow. Fits everything."},
@@ -75,7 +79,7 @@ def colour(c, alpha=0): return f"&H{alpha:02X}{c[5:7]}{c[3:5]}{c[1:3]}".upper()
 def dark(c): return sum(k*int(c[i:i+2],16) for k,i in ((.299,1),(.587,3),(.114,5)))<140
 def script(w, h, dur, st, lang, said, logo=False):
     """The ASS script for a film of dur seconds, end card included."""
-    u=min(w,h); end=dur-card_sec(st); font,scale=LETTERING[st["lettering"]]; styles=[]; events=[]
+    u=min(w,h); end=dur-card_sec(st); font,scale,_=LETTERING[st["lettering"]]; styles=[]; events=[]
     def clock(t): cs=max(0,round(t*100)); return f"{cs//360000}:{cs//6000%60:02}:{cs//100%60:02}.{cs%100:02}"
     def style(name, font, size, main, *, second="#ffffff", outline=0, shadow=0, italic=False, box=0, align=5, margin=0):
         styles.append(f"Style: {name},{font},{size*u:.1f},{colour(main)},{colour(second)},&H30000000,{'&H48000000' if box else '&H60000000'},0,{-int(italic)},0,0,100,100,0,0,{4 if box else 1},{outline*u:.1f},{(box or shadow)*u:.1f},{align},{w*.07:.0f},{w*.07:.0f},{margin:.0f},1")

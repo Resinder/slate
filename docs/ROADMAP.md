@@ -66,7 +66,7 @@ The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
 
 **P1 — a studio for everything (next)**
 - #78 Translate a video into another language, with the sounds behind the voices kept
-- #80 Graphics: logos and lettering, cut-outs, SVG, posters, a brand kit
+- #80 Graphics: cut-outs, posters and social pictures, a brand kit (logos and lettering as SVG are done)
 - #79 3D objects from a picture or words
 - #81 Pages that follow the job
 

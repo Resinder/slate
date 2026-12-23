@@ -72,7 +72,7 @@ function textPanel(){
     +`<span class="lab">Lettering of title and end card</span>`+chips("lettering","Lettering",O.lettering.map(l=>[l,l]),st.lettering)
     +`<h3>Logo</h3>`+(F.logo?`<div class="mine"><img src="${url(F.logo.image)}" alt=""><span title="${esc(F.logo.name)}">${esc(F.logo.name)}</span><button type="button" class="quiet" data-act="unuse" data-use="logo">Remove</button></div>`
       +field("In the picture",`<select data-s="logo_at">${opt("","Only on the end card",st.logo_at)}${O.corners.map(p=>opt(p,cap(p),st.logo_at)).join("")}</select>`)+slide(`data-s="logo_size"`,"Size",st.logo_size,5,50,1,"%")
-      :mine("logo","","Add a logo")+`<p class="dust small">A PNG with a transparent background looks best.</p>`)
+      :mine("logo","","Add a logo")+`<button type="button" class="mine" data-act="ourlogo">${icon("logo")}Take one you made here</button><p class="dust small">A PNG with a transparent background looks best.</p>`)
     +`<h3>End card</h3>`+check(`data-s="card"`,st.card,"End with a card",F.mode==="ad"?"What people should do now, with your logo.":"Closing words, with your logo.")
     +(st.card?field("First line large, the others small",`<textarea data-s="card_text" placeholder="${F.mode==="ad"?"Try it today&#10;yourshop.com":"The end"}">${esc(st.card_text)}</textarea>`)+shown("card")
       +slide(`data-s="card_sec"`,"Seconds",st.card_sec,1,10,1," s")+tint("Background","card_color"):"");

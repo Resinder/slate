@@ -104,11 +104,11 @@ main:has(.page){overflow:clip auto;z-index:0;position:relative}
 .home .mhead h1{font-size:clamp(34px,4.2vw,58px);line-height:1;font-stretch:75%} .mhead input[type=search]{width:min(100%,260px)} #all{margin-top:22px}
 #doors{display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(2,clamp(150px,23vh,230px));grid-auto-rows:124px;gap:12px;margin-top:28px}
 .door{position:relative;isolation:isolate;overflow:hidden;border-radius:var(--R);background:var(--s1);display:flex;align-items:flex-end;padding:16px 18px;text-decoration:none}
-.door.tofilm{grid-area:span 2/span 2;padding:24px 28px} .door.tovoice{grid-column:1/-1}
+.door.tofilm{grid-area:span 2/span 2;padding:24px 28px} .door:is(.tomusic,.tovoice){grid-column:span 2}
 .door>img,.door>video,.door>svg{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover;object-position:50% 30%;transition:transform .6s cubic-bezier(.2,.7,.3,1)} .door:hover>:first-child{transform:scale(1.03)}
 .door::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:linear-gradient(transparent 20%,#0b0b0ce0 88%);box-shadow:inset 0 0 0 1px var(--line)} .door:hover::before{box-shadow:inset 0 0 0 1px var(--yellow)}
 .door span{font-size:13px;line-height:1.35;color:#d8d5cf;text-shadow:0 1px 8px #000} .door b{display:block;color:var(--chalk);font-size:28px;line-height:1.1;font-weight:600;font-stretch:76%;margin-bottom:3px} .door.tofilm b{font-size:clamp(44px,5.4vw,76px);line-height:.95;margin-bottom:8px} .door.tofilm span{font-size:15px}
-.door>.wave{padding:0 0 34px;opacity:.55} .door.tovoice>.wave{padding:10px 18px 10px 44%;opacity:.7} .wave path{stroke:var(--yellow);stroke-width:.5}
+.door>.wave{padding:0 0 34px;opacity:.55} .door:is(.tomusic,.tovoice)>.wave{padding:10px 18px 10px 40%;opacity:.7} .wave path{stroke:var(--yellow);stroke-width:.5}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:28px 18px}
 .tile{position:relative;min-width:0} .tile>a,.tile>.open{display:block;width:100%;text-decoration:none;padding:0;background:none!important;border:0;text-align:left;white-space:normal;border-radius:var(--R);font-weight:400}
 .pic{position:relative;aspect-ratio:16/10;background:var(--s1);border-radius:var(--R);overflow:hidden;display:grid;place-items:center;color:var(--dust)}
@@ -117,6 +117,7 @@ main:has(.page){overflow:clip auto;z-index:0;position:relative}
 .tile>:hover .pic img{transform:scale(1.035)}
 .pic .badge{position:absolute;z-index:1;right:9px;bottom:9px;background:#000b;border-radius:6px;padding:1px 7px;font-size:12px;color:var(--chalk);font-variant-numeric:tabular-nums}
 .pic .wave:is(img){object-fit:fill;padding:22% 9%;opacity:.8} .tile>[aria-current] .pic::after{box-shadow:inset 0 0 0 2px var(--yellow)!important}
+.pic .paper{object-fit:contain;object-position:50% 50%;padding:9% 11%;background:#fff} .door>.paper{object-fit:contain;object-position:50% 35%;padding:18px 24px 64px;background:#fff}
 .pic>.i{width:34px;height:34px;stroke-width:1.25;color:#ffffff40}
 .tile h3{font-size:15px;font-weight:600;margin-top:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tile>.icon{position:absolute;z-index:1;top:8px;right:8px;width:34px;min-height:34px;background:#000a;border-color:transparent;opacity:0} .tile:hover>.icon,.tile>.icon:focus-visible{opacity:1}
@@ -266,6 +267,15 @@ dialog.entry .end .quiet{margin-right:auto} dialog.entry .check{margin-top:18px}
 .made{margin:0} .made>video,.made>img{display:block;max-width:100%;max-height:62vh;margin:0 auto;border-radius:var(--R);background:var(--s1)} .made>audio{width:100%;margin-top:12px}
 .sounding{position:relative;height:clamp(140px,28vh,260px);background:var(--s1);border-radius:var(--R);overflow:hidden;cursor:pointer} .sounding img{width:100%;height:100%;padding:26px 0;opacity:.9} .sounding::after{content:"";position:absolute;inset:0;background:#141416b8;clip-path:inset(0 0 0 calc(var(--at,0)*100%))} .sounding::before{content:"";position:absolute;z-index:1;inset:12px auto;left:calc(var(--at,0)*100%);width:2px;background:var(--chalk)}
 .made h2{font-size:22px;margin:16px 0 12px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden} .made .btnrow{display:flex;flex-wrap:wrap;gap:8px}
+/* a logo and the drawer to change it: the sheet it lies on follows the version */
+.proof{height:clamp(220px,44vh,460px);border-radius:var(--R);background:#fff;padding:clamp(20px,4vw,52px);transition:background .25s} .proof[data-on=white]{background:#17181b} .proof[data-on=black]{background:#e9e4da} .proof img{width:100%;height:100%;object-fit:contain;display:block}
+#edit .made{display:contents} #edit .proof{position:sticky;top:12px;z-index:2;box-shadow:0 0 0 12px var(--ink)} .field:has(>.dropzone:not(.full))+.ifown{display:none}
+.made .versions{justify-content:space-between;margin:12px 0}
+.setting{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:28px;margin-top:28px}
+.fonts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px} .fonts button{height:64px;padding:10px 14px;background:var(--s1)} .fonts button[hidden]{display:none} .fonts img{width:100%;height:100%;object-fit:contain} .fonts button[aria-pressed=true]{border-color:var(--yellow);background:color-mix(in srgb,var(--yellow) 12%,var(--s1))}
+#edit>.note{margin-top:20px}
+.spots{display:flex;flex-wrap:wrap;gap:10px} .spots label{flex:1 1 76px;max-width:120px;font-size:13px;color:var(--dust);display:grid;gap:6px} .spots input{height:46px;padding:4px}
+dialog.logos{width:min(94vw,640px);max-height:90vh;overflow-y:auto} dialog.logos .fonts{grid-template-columns:1fr 1fr} dialog.logos .fonts button{height:120px;background:#fff;padding:16px} dialog.logos .fonts .onwhite{background:#17181b}
 .out .grid{grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:18px 14px} .out .shelf{margin-top:40px} .out .tile h3{font-size:13px;font-weight:500}
 .dropzone{position:relative;display:flex;align-items:center;gap:12px;border:1px dashed var(--line2);border-radius:var(--r);padding:12px 14px;color:var(--dust);font-size:14px} .dropzone:hover,.dropzone:focus-within{border-color:var(--yellow);color:var(--chalk)}
 .dropzone input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer} .dropzone>img{width:44px;height:44px;object-fit:cover;border-radius:7px;margin:-6px 0} .dropzone.full{border-style:solid;color:var(--chalk)} .dropzone .icon{position:relative;margin:-8px -8px -8px 0;flex:none} .dropzone:not(.full) .icon,.entrypic .dropzone .icon{display:none} .dropzone span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -332,10 +342,11 @@ dialog li{margin:8px 0} dialog ul{list-style:none;padding:0;margin:0 0 16px}
   .set{grid-template-columns:minmax(0,1fr);padding:4px 16px 16px} .onstage .shead,.onstage>.end{padding-inline:16px} .onstage .shead{flex-wrap:wrap;gap:8px} .onstage .shead .seg{order:1;flex-basis:100%;margin:0} .onstage .shead .seg button{flex:1} .lenses{grid-template-columns:1fr 1fr} .lookin{width:min(100%,calc(34vh*var(--shape)))}
 }
 @media (max-width:700px){  /* the menu is a bar under the thumb; the rooms are the doors of the first page */
+  .proof{height:190px;padding:18px} .setting{grid-template-columns:1fr;gap:20px} .fonts{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))} .fonts button{height:54px;padding:8px 10px}
   body{--menu:0px} body:not(.infilm){padding-bottom:calc(58px + env(safe-area-inset-bottom))} body:not(.infilm) .top{display:flex;justify-content:space-between;min-height:52px} #slot:empty{display:none}
   .menu{inset:auto 0 0;width:auto;padding:4px 6px calc(4px + env(safe-area-inset-bottom));background:var(--ink);border:0;border-top:1px solid var(--line);z-index:4;overflow:visible} .menu .brand,.menu .lights,#rooms .make{display:none}
   #rooms{display:flex} #rooms>a,#rooms>div>a{flex:1} #rooms>div{display:flex;flex:2;margin:0;padding:0;border:0} body:not(.infilm) #toast{bottom:calc(70px + env(safe-area-inset-bottom))}
-  #doors{grid-template-columns:1fr 1fr;grid-template-rows:none;grid-auto-rows:128px;gap:10px;margin-top:18px} .door{padding:12px 14px} .door.tofilm{grid-area:auto/1/span 2/-1;padding:16px 18px} .door:not(.tofilm,.tovoice) span{font-size:12px} .door b{font-size:24px} .mhead button,.mhead input[type=search]{width:100%}
+  #doors{grid-template-columns:1fr 1fr;grid-template-rows:none;grid-auto-rows:128px;gap:10px;margin-top:18px} .door{padding:12px 14px} .door.tofilm{grid-area:auto/1/span 2/-1;padding:16px 18px} .door:is(.tomusic,.tovoice){grid-column:auto} .door:is(.tomusic,.tovoice)>.wave{padding:0 0 34px} .door:not(.tofilm) span{font-size:12px} .door b{font-size:24px} .mhead button,.mhead input[type=search]{width:100%}
 }
 @media (max-width:600px){
   .sheet>li{grid-template-columns:34px minmax(0,1fr)} .sheet .num{font-size:26px} .sheet .state,.sets{grid-column:2} .sets .check,.sets .row{grid-template-columns:38px minmax(0,1fr) 56px;gap:4px 12px} .sets .tags{grid-row:2;grid-column:2/-1;justify-content:flex-start} .total button,.total .btn{width:100%}
