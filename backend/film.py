@@ -301,7 +301,7 @@ def view(ctx, job=None):
     states=[s["state"] for s in scenes]; f=ctx.get("file"); f=f if f and (OUTDIR/f).is_file() else None
     status=("running" if job else "done" if f and set(states)<={"ok"} and ctx.get("built")==signature(ctx)
             else "changed" if f else "partial" if set(states)-{"new"} else "draft")
-    return {**{k:ctx.get(k) for k in ("fid","title","synopsis","mode","cta","style","settings","error")},**{k:(ctx.get(k) or {}).get("name") for k in ("song","narrator")},"logo":ctx.get("logo"),"subtitles":bool(f and ctx.get("said")),"file":f,"status":status,
+    return {**{k:ctx.get(k) for k in ("fid","title","synopsis","mode","cta","style","settings","error")},**{k:(ctx.get(k) or {}).get("name") for k in ("song","narrator")},"logo":ctx.get("logo"),"subtitles":bool(f and ctx.get("said")),"file":f,"export":x if f and (x:=ctx.get("export")) and x["film"]==f else None,"status":status,
             "cast":ctx["cast"],"tunes":[{"wav":t["wav"],"sec":t["sec"],"used":t["wav"]==(ctx.get("score") or {}).get("wav")} for t in ctx["tunes"]],"references":with_klein(ctx),
             "size":frame_size(ctx),"estimate":round(estimate(ctx)),"scenes":scenes,
             "job":job and {"what":job.get("what"),"step":job["step"],"scene":job.get("scene"),"eta":left(ctx,job)}}
@@ -623,19 +623,28 @@ def voice_start(said, room, blend):
     """Seconds into the scene at which a voice from off starts: a moment after the cut, or after the transition, if there is room."""
     return round(max(0,min(0.3+(P.BLEND if blend else 0), room-said-0.2)),3) if said else 0
 
+def lay(j, ctx):
+    """How the film lies in time: its takes, how long each scene lasts in it, the scenes' [(narration, seconds)] and when each of these starts in its scene."""
+    takes=[take(ctx,s) for s in ctx["scenes"]]; secs=[t["sec"]-(1/ctx["settings"]["fps"] if i else 0) for i,t in enumerate(takes)]  # join drops the shared first frame
+    voices=narrations(j,ctx,ctx["scenes"]); j["scene"]=None
+    return takes,secs,voices,[t.get("lead") or voice_start(sec,d,bool(i and s["enter"])) for i,(s,t,d,(_,sec)) in enumerate(zip(ctx["scenes"],takes,secs,voices))]
+def join(ctx, clips, out):
+    st=ctx["settings"]; return P.concat_clips(clips, out, st["fps"], [TRANSITIONS.get(s["enter"],"") for s in ctx["scenes"]], st["fade"], titles.card_sec(st))
+def tracks(ctx, takes, secs, voices, starts, dur, out):
+    """The voice and the effects of the whole film, each as one wav or None. out: name -> file."""
+    voice=P.build_track([x for (wav,_),d,at in zip(voices,secs,starts) for x in ((None,at),(wav,d-at))], dur, out("voice.wav"))
+    sounds=[clip_sound(t,s) or (s["sfx"]["wav"] if ctx["settings"]["sfx"] else None) for s,t in zip(ctx["scenes"],takes)]
+    return voice, P.build_track([(x and OUTDIR/x,d) for x,d in zip(sounds,secs)], dur, out("sfx.wav"))
+
 def mix(j, ctx):
     """Stitch the takes in the film and master narration, effects and music. Sound that still fits is reused."""
     fid=ctx["fid"]; st=ctx["settings"]; tmp=[]; j["scene"]=None; j["eta"]=0
-    takes=[take(ctx,s) for s in ctx["scenes"]]; clips=[OUTDIR/t["clip"] for t in takes]
-    secs=[t["sec"]-(1/st["fps"] if i else 0) for i,t in enumerate(takes)]  # concat drops the shared first frame
     def out(name): tmp.append(OUTDIR/f"{fid}_{name}"); return tmp[-1]
-    voices=narrations(j,ctx,ctx["scenes"]); j["scene"]=None
-    starts=[t.get("lead") or voice_start(sec,d,bool(i and s["enter"])) for i,(s,t,d,(_,sec)) in enumerate(zip(ctx["scenes"],takes,secs,voices))]
-    j["step"]="Joining the scenes"; silent=P.concat_clips(clips, out("silent.mp4"), st["fps"], [TRANSITIONS.get(s["enter"],"") for s in ctx["scenes"]], st["fade"], titles.card_sec(st)); dur=P.ff_dur(silent)
+    takes,secs,voices,starts=lay(j,ctx); music=None
+    j["step"]="Joining the scenes"; silent=join(ctx, [OUTDIR/t["clip"] for t in takes], out("silent.mp4")); dur=P.ff_dur(silent)
     lines=[s["narration"] if st["narrate"] else "" for s in ctx["scenes"]]; lang=st["captions"] and st["captions_lang"] or st["lang"]
     if lang!=st["lang"]: lines=translated(j,ctx,lines,lang); j["step"]="Joining the scenes"
     said=[(round(sum(secs[:i])+at,3),sec,text) for i,((_,sec),at,text) in enumerate(zip(voices,starts,lines)) if sec and text]
-    voice=P.build_track([x for (wav,_),d,at in zip(voices,secs,starts) for x in ((None,at),(wav,d-at))], dur, out("voice.wav")); music=None
     if st["sfx"]:
         for s,t in zip(ctx["scenes"],takes):
             if clip_sound(t,s): continue  # the user's video brings its own
@@ -644,8 +653,7 @@ def mix(j, ctx):
                 src=P.g_sfx(OUTDIR/t["clip"], s["visual"], t["sec"]); dst=OUTDIR/f"{fid}_{s['id']}_sfx{src.suffix}"; shutil.copy(src,dst)
                 s["sfx"]={"clip":t["clip"],"wav":dst.name}; save(ctx)
         j["scene"]=None
-    sounds=[clip_sound(t,s) or (s["sfx"]["wav"] if st["sfx"] else None) for s,t in zip(ctx["scenes"],takes)]
-    sfx=P.build_track([(x and OUTDIR/x,d) for x,d in zip(sounds,secs)], dur, out("sfx.wav"))
+    voice,sfx=tracks(ctx,takes,secs,voices,starts,dur,out)
     if st["music"]:
         m=ctx.get("score") or {}
         if m.get("tags")!=music_key(ctx) or m["sec"]<dur-1 or not (OUTDIR/m["wav"]).is_file(): m=compose(j,ctx,dur)

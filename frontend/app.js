@@ -172,9 +172,9 @@ function paint(){ // everything that comes from the server; the form fields are 
   put($("#acts"),uploading?"":run?`<button class="stop" data-act="stop" data-k="stop"${stopping?" disabled":""}>${stopping?"Stopping…":"Stop"}</button>`:
     (need&&F.status!=="done"?`<button data-act="stills" data-k="stills" title="Draw the first picture of every scene. Quick, and you can swap them before rendering.">${icon("picture")}Preview pictures</button>`:"")
     +(F.status==="done"?"":`<button class="primary" data-act="film" data-k="film">${label}${F.estimate?`<span class="small">${about(F.estimate)}</span>`:""}</button>`)
-    +(F.file?`<a class="btn ${F.status==="done"?"primary":""}" href="${url(F.file)}" download="${esc(F.title)}.mp4">${icon("download")}Download</a>`:""));
+    +(F.file?`<button${F.status==="done"?' class="primary"':""} data-act="exports" data-k="exports" aria-haspopup="dialog">${icon("download")}Export</button>`:""));
   const at=j&&F.scenes.findIndex(s=>s.id===j.scene)+1;
-  put($("#prog"),uploading?`<div class="now"><span>Adding your file…</span></div>`:run?`<div class="now"><span class="live">Rendering</span><span>${at?`Scene ${at} of ${n}: `:""}${esc(j.step)}</span><span class="dust small">${j.eta?about(j.eta)+" left":""}</span><span class="grow"></span>${j.what==="film"?stages(j.step):""}</div>`
+  put($("#prog"),uploading?`<div class="now"><span>Adding your file…</span></div>`:run?`<div class="now"><span class="live">${j.what==="export"?"Exporting":"Rendering"}</span><span>${at?`Scene ${at} of ${n}: `:""}${esc(j.step)}</span><span class="dust small">${j.eta?about(j.eta)+" left":""}</span><span class="grow"></span>${j.what==="film"?stages(j.step):""}</div>`
     :F.error?`<div class="fail" role="alert"><b>The render stopped with an error.</b> Finished scenes are kept. ${esc(F.error)}</div>`:"");
   paintView(); paintStrip(); paintInfo();
 }
@@ -265,7 +265,7 @@ function flush(){
   for(const k of ["song","narrator","logo"]) if(f[k]===false) sent[k]=false;
   delete f.tune; f.cast.forEach(c=>{delete c.unown; delete c.unsaid;}); f.scenes.forEach(s=>{delete s.keep; delete s.drop; delete s.unend;});
   return saving=api("/film/"+f.fid,sent).then(v=>{
-    for(const k of ["file","status","size","estimate","error","job","song","narrator","logo","subtitles","tunes","references"]) f[k]=v[k];
+    for(const k of ["file","status","size","estimate","error","job","song","narrator","logo","subtitles","tunes","references","export"]) f[k]=v[k];
     v.cast.forEach(n=>{const c=f.cast.find(x=>x.id===n.id); if(c) for(const k of ["image","own","sample"]) c[k]=n[k];});
     v.scenes.forEach((n,i)=>{const s=f.scenes.find(x=>x.id===n.id); if(!s) return;
       if(s.take===sent.scenes[i].take) s.take=n.take;
@@ -284,7 +284,7 @@ function change(fn){snap(); fn(); paint(); paintFields(); dirty();}
 
 // ---- rendering ----
 let stopping=false, goal="";
-const DONE={image:"The picture is ready.",stills:"The pictures are ready.",cast:"The pictures of the cast are ready.",end:"The last picture is ready.",retouch:"The picture is changed.",voice:"This is how it sounds.",score:"The new music is ready. Listen to it under Versions."};
+const DONE={image:"The picture is ready.",stills:"The pictures are ready.",cast:"The pictures of the cast are ready.",end:"The last picture is ready.",retouch:"The picture is changed.",voice:"This is how it sounds.",score:"The new music is ready. Listen to it under Versions.",export:"Your export is ready."};
 async function render(what,id="",text=""){
   try{await settle(); const v=await api(`/film/${F.fid}/render`,{what,scene:id,text}); past=[]; stopping=false; goal=what; old=false; F=v; if(what==="film"||what==="stills"){sel=null; board=true;} paint(); paintFields(); poll();}
   catch(e){oops(e);}
@@ -300,7 +300,7 @@ function poll(){
         if(goal==="film"&&!v.error&&!stopping){board=false; paint();}
         paintFields(); $("#info [aria-pressed=true]")?.scrollIntoView({block:"nearest",inline:"nearest"});
         const jump=F.scenes.findIndex(s=>s.broken)+1, done=DONE[goal]?DONE[goal]:goal==="film"||!goal?"Your film is ready.":F.file?"The new take is in the film.":"The new take is ready.";
-        if(!v.error) stopping?toast("Stopped. Everything finished so far is kept."):jump?toast(`${done} Scene ${jump} no longer starts where scene ${jump-1} ends.`,"repair","Redo it"):toast(done);
+        if(!v.error) stopping?toast("Stopped. Everything finished so far is kept."):goal==="export"?toast(done,"exports","Open"):jump?toast(`${done} Scene ${jump} no longer starts where scene ${jump-1} ends.`,"repair","Redo it"):toast(done);
         const line=goal==="voice"&&!v.error&&!stopping&&F.scenes.find(s=>s.id===about)?.line; if(line&&playing!==line.wav) hear(line.wav);
         stopping=false; goal="";
       }
@@ -323,7 +323,7 @@ function paintEngines(){
 
 // ================= events =================
 const together=(...parts)=>parts.reduce((all,p)=>{for(const k in p){if(k in all) throw new Error(`Two buttons are called ${k}`); all[k]=p[k];} return all;},{});
-const acts=together(craftActs,panelActs,quickActs,libraryActs,{
+const acts=together(craftActs,panelActs,quickActs,libraryActs,exportActs,{
   mode:b=>{DRAFT.mode=b.dataset.v; DRAFT.scenes=DRAFT.mode==="ad"?3:4; paintBrief();}, example:b=>{DRAFT.synopsis=b.textContent.trim(); paintBrief(); $("#synopsis").focus();}, blank:()=>newFilm(true),
   pick:b=>pick(b.dataset.id), film:()=>render("film"), stills:()=>render("stills"),
   rest:()=>render("rest",sel), repair:()=>{const s=F.scenes.find(s=>s.broken); if(s){pick(s.id); render("rest",s.id);}},
