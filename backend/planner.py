@@ -72,13 +72,13 @@ def normalize_plan(plan):
 
 def _parse_plan(content, seen=(), strict=False):
     """The plan in the model's answer, also when there is other text or a code fence around it.
-    seen: what the user's pictures show. Each gets one scene, in their order; strict: refuse another number of scenes."""
+    seen: see plan_film. Each gets one scene, in their order; strict: refuse another number of scenes."""
     plan=json.loads(re.search(r'\{.*\}', content, re.S).group(0))
     if seen:
         got=plan.get("scenes") or []
         if strict and len(got)!=len(seen): raise ValueError(f"{len(got)} scenes for {len(seen)} pictures")
         # shot, angle and light are in the picture already; other words for them would work against it
-        plan["scenes"]=[{**s,"visual":s.get("visual") or words,"shot":"","angle":"","light":"","continues":False} for s,words in zip([*got,*[{}]*len(seen)],seen)]
+        plan["scenes"]=[{**s,"visual":words if sec else s.get("visual") or words,"shot":"","angle":"","light":"","continues":False,**({"seconds":sec} if sec else {})} for s,(words,sec) in zip([*got,*[{}]*len(seen)],seen)]
     return normalize_plan(plan)
 
 def _plan(sysmsg, usr, seen=()):
@@ -86,18 +86,21 @@ def _plan(sysmsg, usr, seen=()):
         try: return _parse_plan(_llm_chat([{"role":"system","content":sysmsg},{"role":"user","content":usr}],as_json=True),seen,first)
         except Exception as e: print("planner:", repr(e)[:200])
 
-NO_WORDS = "none, find the one story that the pictures below tell together"
+NO_WORDS = "none, find the one story that the pictures and videos below tell together"
 def _pictures(seen):
     if not seen: return ""
-    return ("\nThe user already has the first picture of every scene. They show, in this order:\n"+"\n".join(f"{i}. {words}" for i,words in enumerate(seen,1))
+    films=any(sec for _,sec in seen)
+    return ("\nThe user already has the first picture of every scene"+(", or the whole scene as a video" if films else "")+". They show, in this order:\n"
+        +"\n".join(f"{i}. "+(f"FINISHED VIDEO, {sec:.0f} seconds, room for at most {max(3,int(sec*2.2))} spoken words: " if sec else "")+words for i,(words,sec) in enumerate(seen,1))
         +'\nScene 1 begins with picture 1, scene 2 with picture 2, and so on. Leave none out, join none and keep the order. The "visual" of a scene keeps the place, light, people and things of its picture, and adds one clear action that starts from there. '
-         'Someone who can be the same in several pictures is ONE entry in the cast. The "style" is the look these pictures already have.\n')
+         'Someone who can be the same in several pictures is ONE entry in the cast. The "style" is the look these pictures already have.\n'
+         +('A finished video stays as it is: nothing can be added to what it shows, and its line has to fit into its time.\n' if films else ""))
 
 def plan_film(synopsis, n_scenes, lang="English", dialogue=False, seen=()):
     """Synopsis -> a plan (see normalize_plan). None if the LLM is unreachable.
     style = the visual style, put in front of every scene's prompt. dialogue: the characters speak, instead of a narrator.
     lang = language for the narration lines (visual prompts stay English for the image/video model).
-    seen: what the user's own pictures show, one for each scene; the synopsis may be empty then."""
+    seen: what the user's own pictures and videos show, one for each scene, as (words, seconds of the video or 0); the synopsis may be empty then."""
     sysmsg="You are a film director. Output ONLY valid JSON, no prose, no markdown fences."
     usr=(f"Synopsis: {synopsis or NO_WORDS}\nBreak into exactly {n_scenes} scenes. {_pictures(seen)}"
          "First define ONE visual style and the CAST: one entry for EACH character, creature, important object or place that appears in more than one scene, not only the hero. Vary the shots and angles as a real director does. "

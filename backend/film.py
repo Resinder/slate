@@ -184,7 +184,8 @@ def edit(ctx, e):
                 if s["take"] is not None: s["takes"][s["take"]]["kept"]=wanted(ctx,s)
             if x.get("own") is False and s["own"]: s["own"]=False; s["image"]=None
             if x.get("recording") is False and recording(s): s.pop("narr")
-            if "mute" in x: s["mute"]=bool(x["mute"])
+            for k in ("mute","speech"):
+                if k in x: s[k]=bool(x[k])
             for t,ends in zip(s["takes"],x.get("trims") or []): trim(t,ends)
             scenes.append(s)
         ctx["scenes"]=scenes; ctx["removed"]=list(old.values())  # kept, so undo brings a scene back with its takes
@@ -221,6 +222,9 @@ def recording(s):
     """The user's own narration recording of this scene, or None."""
     n=s.get("narr"); return n if n and n.get("own") and (OUTDIR/n["wav"]).is_file() else None
 def clip_sound(t, s): return t.get("sound") if t and not s.get("mute") else None
+def speech(t, s):
+    """The sound of the user's video when somebody speaks in it: it is mixed like narration, so the music goes down."""
+    return clip_sound(t,s) if s.get("speech") else None
 def heard(s): return s["sound"] or s["visual"]
 def sounds(ctx, s):
     """Does the scene need sound effects? Not when the user's video brings its own sound, or when nobody says what is heard."""
@@ -292,7 +296,7 @@ def signature(ctx):
     """Everything the finished file depends on; differs from ctx['built'] -> the file is out of date."""
     st=ctx["settings"]; nar=st["narrate"]
     def said(s): n=recording(s); k=narr_key(ctx,s); return n["wav"] if n else k if s["narration"] and (s["speaker"] or len(k)>3) else s["narration"]
-    def scene(s): t=take(ctx,s) or {}; return [t.get("clip"), said(s) if nar else ""]+(["mute"] if t.get("sound") and s.get("mute") else [])+([t["trim"]] if t.get("trim") else [])
+    def scene(s): t=take(ctx,s) or {}; return [t.get("clip"), said(s) if nar else ""]+(["mute"] if t.get("sound") and s.get("mute") else ["speech"] if speech(t,s) else [])+([t["trim"]] if t.get("trim") else [])
     # only what differs from how films used to be, so that an older film is still up to date
     more={k:st[k] for k,old in (("fps",32),("fade",False),("vol_voice",100),("vol_music",100),("vol_sfx",100)) if st[k]!=old}
     if any(s["enter"] for s in ctx["scenes"]): more["enter"]=[s["enter"] for s in ctx["scenes"]]
@@ -709,8 +713,9 @@ def join(ctx, takes, clips, gains, out):
     st=ctx["settings"]; return P.concat_clips(clips, out, st["fps"], [TRANSITIONS.get(s["enter"],"") for s in ctx["scenes"]], st["fade"], titles.card_sec(st), [ends(t) for t in takes], gains)
 def tracks(ctx, takes, secs, voices, starts, dur, out):
     """The voice and the effects of the whole film, each as one wav or None. out: name -> file."""
-    voice=P.build_track([x for (wav,_),d,(at,skip) in zip(voices,secs,starts) for x in ((None,at),(wav,d-at,skip))], dur, out("voice.wav"))
-    wavs=[clip_sound(t,s) or (s["sfx"]["wav"] if ctx["settings"]["sfx"] and sounds(ctx,s) else None) for s,t in zip(ctx["scenes"],takes)]
+    spoken=[(x and OUTDIR/x,d,ends(t)[0]) for x,d,t in zip(map(speech,takes,ctx["scenes"]),secs,takes)]
+    voice=P.build_track([x for (wav,_),d,(at,skip) in zip(voices,secs,starts) for x in ((None,at),(wav,d-at,skip))]+[(None,-sum(secs))]+spoken, dur, out("voice.wav"))  # back to the start: both may speak in one scene
+    wavs=[not speech(t,s) and clip_sound(t,s) or (s["sfx"]["wav"] if ctx["settings"]["sfx"] and sounds(ctx,s) else None) for s,t in zip(ctx["scenes"],takes)]
     return voice, P.build_track([(x and OUTDIR/x,d,ends(t)[0]) for x,d,t in zip(wavs,secs,takes)], dur, out("sfx.wav"))
 
 def mix(j, ctx):

@@ -169,6 +169,11 @@ def test_uploads():
     v=send(up,video); s=v["scenes"][0]; t=s["takes"][0]; assert len(v["scenes"])==1 and (s["state"],t["size"],v["estimate"])==("ok",[64,64],0) and 2.9<t["sec"]<3.1, v  # the empty scene is used
     v=run(v); assert v["status"]=="done" and not CALLS and loud(v["file"],0,3)>-30, (v,CALLS)      # no AI at all, and its sound is kept
     s=v["scenes"]; s[0]["mute"]=True; v=edit(v,scenes=s); assert v["status"]=="changed"; v=run(v); assert " Audio:" not in subprocess.run([P.FFMPEG,"-i",str(OUT/v["file"])],capture_output=True,text=True).stderr
+    # somebody speaks in it: it goes where the narrator is, also when both speak
+    real=P.master_mix; got=[]; P.master_mix=lambda video,voice,music,sfx,*more: got.append([x and loud(x,0,3)>-30 for x in (voice,sfx)]) or real(video,voice,music,sfx,*more)
+    s[0]["mute"]=False; v=run(edit(v,scenes=s)); s[0]["speech"]=True; v=edit(v,scenes=s); assert v["status"]=="changed"; v=run(v); assert got==[[None,True],[True,None]] and v["status"]=="done", got
+    s=v["scenes"]; s[0]["narration"]="Look."; v=run(edit(v,scenes=s)); assert got[-1]==[True,None] and loud(v["file"],2,3)>-30, got
+    P.master_mix=real; s=v["scenes"]; s[0].update(speech=False,narration=""); v=edit(v,scenes=s)
     s=v["scenes"]; s[0]["mute"]=False; s[0]["visual"]="my dog"; v=edit(v,scenes=s,style="ink"); assert states(v)==["ok"] and v["status"]=="changed", v   # a description does not change the user's video
     SCORES[:]=[1]; v=run(v); assert SCORES==[1] and len(v["scenes"][0]["takes"])==1 and v["status"]=="done", v; SCORES.clear()      # it is not scored or redone
 

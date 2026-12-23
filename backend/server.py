@@ -222,7 +222,7 @@ def film_create(synopsis:str=Body(""), mode:str=Body("film"), cta:str=Body(""), 
     ctx=new_film(synopsis,mode,cta,scenes,settings,style,blank); film.save(ctx); return show(ctx)
 
 def new_film(synopsis, mode, cta, scenes, settings, style, blank=False, seen=(), fid=""):
-    """A film that is not saved yet. seen: what the user's pictures show, one for each scene. fid: its id, when it has files already."""
+    """A film that is not saved yet. seen: what the user's pictures and videos show, see planner.plan_film. fid: its id, when it has files already."""
     lang=settings.get("lang"); voice=str(settings.get("voice") or ""); ours=voice.startswith("lib:")
     if ours: from_library(library.get,voice[4:])  # before the writer works for minutes
     if blank: plan={"scenes":[{}]}
@@ -242,33 +242,37 @@ def new_film(synopsis, mode, cta, scenes, settings, style, blank=False, seen=(),
 
 @app.post("/film/pictures")
 def film_pictures(refs:list[UploadFile]=File(...), synopsis:str=Form(""), mode:str=Form("film"), cta:str=Form(""), settings:str=Form("{}"), style:str=Form("")):
-    """Start a film from the user's own pictures: a job that writes one scene for each, in this order. The synopsis may be empty. The result is the film's id."""
+    """Start a film from the user's own pictures and videos: a job that writes one scene for each, in this order. A video is its scene as it is. The synopsis may be empty. The result is the film's id."""
     try: settings=json.loads(settings)
     except ValueError: settings=None
     if not isinstance(settings,dict): raise HTTPException(400,"bad settings")
-    if len(refs)>MAX_PICTURES: raise HTTPException(400,f"Use at most {MAX_PICTURES} pictures.")
+    if len(refs)>MAX_PICTURES: raise HTTPException(400,f"Use at most {MAX_PICTURES} pictures and videos.")
     fid=uuid.uuid4().hex[:12]; pics=[]
     def clean():
         if film.manifest(fid).is_file(): return
         for f in OUTDIR.glob(f"{fid}_*"): f.unlink(missing_ok=True)
     for n,file in enumerate(refs,1):
         raw=receive(file,fid)
-        try: pics.append(film.prepare({"fid":fid},"end",raw,file.filename))  # end: pictures only
+        try:
+            if P.probe(raw)[0]=="video": sec=P.ff_dur(raw); pics.append((raw,sec,[P.frame_at(raw,sec*k,raw.with_name(f"{raw.name}{i}.png")) for i,k in enumerate((.1,.5,.9))]))
+            else: pics.append((None,0,[OUTDIR/film.prepare({"fid":fid},"end",raw,file.filename)["image"]])); raw.unlink()  # end: pictures only
         except (ValueError,RuntimeError) as e: print("pictures:",e)
-        finally: raw.unlink(missing_ok=True)
-        if len(pics)<n: clean(); raise HTTPException(400,f"Slate cannot read picture {n}. Save it as JPG or PNG and try again.")
+        if len(pics)<n: clean(); raise HTTPException(400,f"Slate cannot read file {n}. Save it as JPG, PNG or MP4 and try again.")
     def work(j):
         P.release("comfy"); seen=[]
         try:
-            for n,p in enumerate(pics,1):
-                j["step"]=f"Looking at picture {n} of {len(pics)}"; P.check_stop()
-                try: seen.append(reviewer.describe(OUTDIR/p["image"],"scene",True))
+            for n,(_,sec,looks) in enumerate(pics,1):
+                j["step"]=f"Looking at {'video' if sec else 'picture'} {n} of {len(pics)}"; P.check_stop()
+                try: seen.append((reviewer.describe(looks if sec else looks[0],"scene",True),sec))
                 except OSError as e: print("describe:",e); raise RuntimeError("The scene checker (Ollama) did not answer. Check that it is running.")
             j["step"]="Writing the storyboard"
             try: ctx=new_film(synopsis.strip(),mode,cta,len(pics),settings,style,seen=seen,fid=fid)
             except HTTPException as e: raise RuntimeError(e.detail)
         finally: reviewer.unload()
-        for s,p in zip(ctx["scenes"],pics): film.attach(ctx,"picture",s["id"],p)
+        for n,(s,(raw,_,looks)) in enumerate(zip(ctx["scenes"],pics),1):
+            if raw: P.check_stop(); j["step"]=f"Preparing video {n}"; new=film.prepare(ctx,"picture",raw,""); [f.unlink() for f in looks]
+            else: new={"image":looks[0].name}
+            film.attach(ctx,"picture",s["id"],new)
         P.check_stop(); film.save(ctx); return fid
     return start_job(fid,work,done=clean)
 

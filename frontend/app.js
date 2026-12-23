@@ -115,14 +115,14 @@ async function filmsPage(){
 const pill=(name,pic,ctl)=>`<label class="pill" title="${name}">${icon(pic)}${ctl.replace(/^<(\w+)/,`<$1 aria-label="${name}"`)}</label>`;
 function paintBrief(){
   const s={...O.defaults,...DRAFT.settings}, ad=DRAFT.mode==="ad", box=$("#brief"), off=writing?" disabled":""; if(!box) return;
-  box.innerHTML=`<div class="kind"><div class="seg" role="group" aria-label="Kind"><button type="button" data-act="mode" data-v="film" aria-pressed="${!ad}">Film</button><button type="button" data-act="mode" data-v="ad" aria-pressed="${ad}">Ad</button></div><button type="button" class="quiet" data-act="presets">${icon("copy")}<span>${DRAFT.preset?"Preset: "+esc(presets.find(p=>p.id===DRAFT.preset)?.name):"Use a preset"}</span></button><button type="button" class="quiet" data-act="addpics"${writing||pics.length>=O.max_pictures?" disabled":""}>${icon("picture")}<span>${pics.length?"Add more pictures":"Start from pictures"}</span></button></div>
+  box.innerHTML=`<div class="kind"><div class="seg" role="group" aria-label="Kind"><button type="button" data-act="mode" data-v="film" aria-pressed="${!ad}">Film</button><button type="button" data-act="mode" data-v="ad" aria-pressed="${ad}">Ad</button></div><button type="button" class="quiet" data-act="presets">${icon("copy")}<span>${DRAFT.preset?"Preset: "+esc(presets.find(p=>p.id===DRAFT.preset)?.name):"Use a preset"}</span></button><button type="button" class="quiet" data-act="addpics"${writing||pics.length>=O.max_pictures?" disabled":""}>${icon("picture")}<span>${pics.length?"Add more files":"Start from pictures or videos"}</span></button></div>
     <h1>${ad?"What are you advertising?":"What is your film about?"}</h1>
-    <div class="composer"><textarea id="synopsis" aria-label="${ad?"Product or brief":"Synopsis"}" data-d="synopsis" placeholder="${pics.length?"What should these pictures tell? You can leave this empty: Slate looks at them and writes one scene for each.":ad?"The product, who it is for, and the feeling it should leave.":"A few sentences are enough. Slate writes the scenes, and you change what you like before anything is rendered."}">${esc(DRAFT.synopsis)}</textarea>${picRow()}
+    <div class="composer"><textarea id="synopsis" aria-label="${ad?"Product or brief":"Synopsis"}" data-d="synopsis" placeholder="${pics.length?"What should they tell together? You can leave this empty: Slate looks at them and writes one scene for each. A video stays as it is.":ad?"The product, who it is for, and the feeling it should leave.":"A few sentences are enough. Slate writes the scenes, and you change what you like before anything is rendered."}">${esc(DRAFT.synopsis)}</textarea>${picRow()}
       ${ad?`<input type="text" aria-label="Call to action" data-d="cta" placeholder="Call to action, for example: Order yours today" value="${esc(DRAFT.cta)}">`:""}
       <div class="setup">${choice("look",lookOf(DRAFT.style)).replace("Automatic",DRAFT.style?"From your preset":"Automatic")}${shapes(s.fmt)}</div>
-      <div class="bar">${pill("Scenes","scenes",`<input type="number" min="1" max="${O.max_scenes}" ${pics.length?`value="${pics.length}" disabled title="One scene for each picture"`:`value="${DRAFT.scenes}" data-d="scenes"`}>`)}${pill("Language","globe",`<select data-d="lang">${opt("","As you write",s.lang)}${langs(s.lang)}</select>`)}${pill("Voice","voice",`<select data-d="voice">${voices(s.voice)}</select>`)}${pill("Pictures per second","motion",`<select data-d="fps">${O.fps.map(f=>opt(f.fps,f.fps+" fps",s.fps)).join("")}</select>`)}<label class="pill toggle" title="The writer gives lines to the people in the film"><input type="checkbox" data-d="dialogue"${s.dialogue?" checked":""}>${icon("lips")}People talk</label>
+      <div class="bar">${pill("Scenes","scenes",`<input type="number" min="1" max="${O.max_scenes}" ${pics.length?`value="${pics.length}" disabled title="One scene for each file"`:`value="${DRAFT.scenes}" data-d="scenes"`}>`)}${pill("Language","globe",`<select data-d="lang">${opt("","As you write",s.lang)}${langs(s.lang)}</select>`)}${pill("Voice","voice",`<select data-d="voice">${voices(s.voice)}</select>`)}${pill("Pictures per second","motion",`<select data-d="fps">${O.fps.map(f=>opt(f.fps,f.fps+" fps",s.fps)).join("")}</select>`)}<label class="pill toggle" title="The writer gives lines to the people in the film"><input type="checkbox" data-d="dialogue"${s.dialogue?" checked":""}>${icon("lips")}People talk</label>
         <span class="gap"></span>${pics.length?"":`<button type="button" class="quiet" data-act="blank"${off}>Start blank</button>`}<button class="primary"${off}>${icon("spark")}${writing?"Writing the storyboard…":"Write storyboard"}</button></div></div>
-    ${writing?`<p class="examples dust small">${pics.length?"Slate looks at every picture first, then it writes. If something is rendering, it waits for that.":"The writer loads first, so this can take a minute."}</p>`:DRAFT.synopsis||pics.length?"":`<div class="examples">${EXAMPLES[DRAFT.mode].map(e=>`<button type="button" data-act="example">${icon("spark")}<span>${esc(e)}</span></button>`).join("")}</div>`}`;
+    ${writing?`<p class="examples dust small">${pics.length?"Slate looks at every file first, then it writes. If something is rendering, it waits for that.":"The writer loads first, so this can take a minute."}</p>`:DRAFT.synopsis||pics.length?"":`<div class="examples">${EXAMPLES[DRAFT.mode].map(e=>`<button type="button" data-act="example">${icon("spark")}<span>${esc(e)}</span></button>`).join("")}</div>`}`;
 }
 async function newFilm(blank){
   if(writing) return; if(!blank&&!pics.length&&!DRAFT.synopsis.trim()){$("#synopsis").focus();return toast("Describe your film first.");}
@@ -249,7 +249,6 @@ function paintInfo(){ // the selected scene's takes and actions
     +(s.own&&!(t?.source&&s.image===t.image)?tool("disown","x","Remove mine","Remove your picture from this scene"):"")
     +(thumb(s)&&!chained&&!t?.source&&can("references")?tool("retouch","pen","Change picture","Say what should be different; the rest stays"):"")
     +tool("rewrite","spark","Ask the writer","Say what should be different in this scene; the writer changes the words")+tool("between","plus","Add scene after","The writer adds a scene that fits between this one and the next")+`</div>`;
-  if(t?.source) h+=t.sound?check(`data-f="mute" data-k="mute"${run}`,s.mute,"Mute the video's own sound"):"";
   if(chained) h+=`<p class="note small">One shot with scene ${i}: it starts from that scene's last frame. A picture of its own turns it into a cut.</p>`;
   put($("#info"),h+`<div class="seg" role="group" aria-label="Scene settings">${SIDES.map(([v,n])=>`<button data-act="side" data-v="${v}" data-k="s${v}" aria-pressed="${side===v}">${n}</button>`).join("")}</div>`);
 }
@@ -264,7 +263,7 @@ function flush(){
   // files are named only when removed: a tab left open must not remove a newer one
   const sent={title:f.title,style:f.style,synopsis:f.synopsis,settings:f.settings,tune:f.tune,
     cast:f.cast.map(c=>({id:c.id,kind:c.kind,name:c.name,look:c.look,voice:c.voice,speed:c.speed,own:c.unown?false:undefined,sample:c.unsaid?false:undefined})),
-    scenes:f.scenes.map(s=>({...words(s),id:s.id,seconds:+s.seconds||5,continues:s.continues,take:s.take,keep:s.keep,own:s.drop?false:undefined,end_own:s.unend?false:undefined,recording:s.recording===false?false:undefined,mute:s.mute,trims:trims(s)}))};
+    scenes:f.scenes.map(s=>({...words(s),id:s.id,seconds:+s.seconds||5,continues:s.continues,take:s.take,keep:s.keep,own:s.drop?false:undefined,end_own:s.unend?false:undefined,recording:s.recording===false?false:undefined,mute:s.mute,speech:s.speech,trims:trims(s)}))};
   for(const k of ["song","narrator","logo"]) if(f[k]===false) sent[k]=false;
   if(f.again) sent.narrator=f.again;  // undone
   delete f.tune; f.cast.forEach(c=>{delete c.unown; delete c.unsaid;}); f.scenes.forEach(s=>{delete s.keep; delete s.drop; delete s.unend;});
@@ -377,7 +376,7 @@ document.addEventListener("input",e=>{
   else if(d.l) typedEntry(d.l,v);
   else if(d.v==="say") voxText=v; else if(d.v==="own") VOX.own=v;
   else if(d.c){const c=F.cast.find(c=>c.id===member); c[d.c]=v; dirty(); if(d.c==="name"){$(".member.open .row b").textContent=nameless(c); paintStrip();}}
-  else if(d.f){scene()[d.f]=v; paintStrip(); paintView(); dirty(); if(d.f==="continues"){paintFields(); $("[data-f=continues]").focus();}}
+  else if(d.f){scene()[d.f]=v; paintStrip(); paintView(); dirty(); if(d.f==="continues"||d.f==="mute"){paintFields(); $(`[data-f=${d.f}]`).focus();}}
   else if(d.s==="remix"||d.s==="lora_weight"){F.settings[d.s]=+v; dirty(); paintFields(); $(`[data-s=${d.s}]`).focus();}
   else if(d.s){if(el.type==="number"&&(!el.value&&!d.auto||!el.checkValidity())) return; F.settings[d.s]=v; dirty(); if(el.type==="checkbox"||d.s==="lora"){paintFields(); $(`[data-s="${d.s}"]`).focus();}}
 });
@@ -440,7 +439,7 @@ document.addEventListener("dragover",e=>{
 document.addEventListener("drop",e=>{
   document.querySelectorAll(".over,.drop").forEach(x=>x.classList.remove("over","drop"));
   if(e.target.matches?.("input[type=file]")) return;
-  if(e.dataTransfer.files.length){e.preventDefault(); if(e.target.closest?.("#screen")) dropped([...e.dataTransfer.files]); return;}
+  if(e.dataTransfer.files.length){e.preventDefault(); const files=[...e.dataTransfer.files]; if(e.target.closest?.("#screen")) dropped(files); else if(page==="films"&&!writing) addPics(files.filter(f=>!isSound(f))); return;}
   const shot=e.target.closest?.("#strip .shot[data-id]:not(.whole)"); if(!dragged||!shot||shot.dataset.id===dragged) return; e.preventDefault();
   change(()=>{const at=id=>F.scenes.findIndex(s=>s.id===id), to=at(shot.dataset.id), [s]=F.scenes.splice(at(dragged),1); F.scenes.splice(to,0,s);});  // it takes the place of the scene it is dropped on
 });

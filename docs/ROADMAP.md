@@ -54,15 +54,14 @@ Feature design docs live beside this file in `docs/`.
 - Sound effects that may be used in ads: Stable Audio 3, from what is heard in each scene, with a try-out per scene (#42)
 - Ask the writer to change a scene, add one or go through the whole script (#45)
 - Presets: the look, format, voice, music style, text and quality settings of a film, for new films or the open one (#32)
-- A storyboard from up to 8 of your own pictures, one scene for each (#54, the pictures part)
+- A storyboard from up to 8 of your own pictures and videos, one scene for each (#54)
+- Lower music while somebody speaks in an uploaded video (#55)
 
 ## Prioritized backlog
 The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
 
 **P2 — creative control (next)**
 - #53 Restyle an uploaded video with AI
-- #54 Write a storyboard from uploaded videos (pictures are done)
-- #55 Lower the music under speech in an uploaded video
 - #46 Compare newer video models with Wan 2.2
 
 **P2 — publishing**

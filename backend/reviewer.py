@@ -31,9 +31,10 @@ LOOK = {"person":"the person: age, hair, face, build and clothes. Do not guess w
         "object":"the object: what it is, its shape, material, colours and size",
         "scene":"the picture: photo, drawing or painting, the place, the light and weather, then each person or thing in it with age, hair, clothes and colours, and what they do. Do not guess who anyone is"}
 def describe(pic, kind, more=False):
-    """What is in a picture, in the words a picture model needs to draw it again. more: see verify_scene."""
-    body={"model":VLM_MODEL,"stream":False,"keep_alive":60 if more else 0,"think":False,"messages":[{"role":"user","images":[base64.b64encode(open(pic,"rb").read()).decode()],
-        "content":f"Describe {LOOK[kind]}. It is for a picture model that has to draw it again. At most {70 if kind=="scene" else 35} English words in one phrase, no introduction, nothing about the camera or mood."}]}
+    """What is in a picture, in the words a picture model needs to draw it again. A list of pictures: moments of one video. more: see verify_scene."""
+    pics=pic if isinstance(pic,list) else [pic]; what=LOOK[kind]+(". The pictures are moments of ONE video, from its start to its end: say once what stays the same, and then what happens, as one action. Never write about frames, pictures or a video" if len(pics)>1 else "")
+    body={"model":VLM_MODEL,"stream":False,"keep_alive":60 if more else 0,"think":False,"messages":[{"role":"user","images":[base64.b64encode(open(p,"rb").read()).decode() for p in pics],
+        "content":f"Describe {what}. It is for a picture model that has to draw it again. At most {70 if kind=="scene" else 35} English words in one phrase, no introduction, nothing about the camera or mood."}]}
     r=urllib.request.Request(VLM_BASE+"/api/chat",data=json.dumps(body).encode(),headers={"Content-Type":"application/json"})
     return json.loads(urllib.request.urlopen(r,timeout=300).read())["message"]["content"].strip().strip('"').rstrip(".")[:1000]
 
