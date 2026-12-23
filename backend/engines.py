@@ -1,7 +1,7 @@
 """Slate Studio — engines: finds, starts, watches and stops the programs that do the work: ComfyUI (pictures, video, music,
 effects) and llama.cpp's server (speech), which only runs while it is needed. server.py calls start(); until then, as in the
 tests, nothing here starts or stops anything."""
-import os, re, subprocess, sys, threading, time, urllib.request
+import http.client, os, re, subprocess, sys, threading, time, urllib.request
 from pathlib import Path
 from config import *
 import psutil
@@ -10,7 +10,7 @@ WAIT = 300  # seconds an engine may take until it answers
 
 def answers(url, timeout=3):
     try: urllib.request.urlopen(url,timeout=timeout).close(); return True
-    except (OSError,ValueError): return False
+    except (OSError,ValueError,http.client.HTTPException): return False  # the last: on a free port the system can connect the question to itself
 
 def comfy_python():
     """The Python that ComfyUI was installed with; Slate's own when there is no other."""

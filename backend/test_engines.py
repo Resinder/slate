@@ -1,5 +1,5 @@
 """Self-check for engines.py with a small program in place of ComfyUI: start, crash, start again, give up, stop. Nothing real is started."""
-import os, socket, sys, time
+import os, socket, sys, threading, time
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config, scratch; TMP=scratch.folder(); config.ENGINE=TMP/"engine"; config.COMFY_IN,config.COMFY_OUT=TMP/"in",TMP/"out"
@@ -12,7 +12,15 @@ def until(e, state, sec=20):
     while e.state!=state:
         e.look(); assert time.time()-t<sec,(e.state,e.error); time.sleep(0.1)
 
+def test_echo():
+    """Something that only sends the question back is no engine."""
+    with socket.create_server(("127.0.0.1",0)) as s:
+        def echo():
+            with s.accept()[0] as c: c.sendall(c.recv(9999))
+        threading.Thread(target=echo,daemon=True).start(); assert not engines.answers(f"http://127.0.0.1:{s.getsockname()[1]}/")
+
 if __name__=="__main__":
+    test_echo()
     code=[GOOD]; e=engines.Engine("Fake",TMP,f"http://127.0.0.1:{PORT}/",lambda: [sys.executable,"-c",code[0]],TMP)
     engines.ready("comfy")  # start() was not called: nothing happens
     e.look(); assert e.state=="stopped" and not e.alive()  # nobody asked for it
