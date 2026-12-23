@@ -58,7 +58,7 @@ def test_editor():
     v=run(edit(v,scenes=[{**s,"trims":[[0,0]]} for s in v["scenes"]],settings={"match":False})); v=make(v,"editor")
 
     # a transition, fades and an end card: they are on the second track, and the timeline is still the film
-    old=OUT/v["export"]["file"]; v=edit(v,scenes=[{**s,"enter":["","","dissolve"][i]} for i,s in enumerate(v["scenes"])],settings={"fade":True})
+    old=OUT/v["export"]["file"]; v=edit(v,scenes=[{**s,"enter":["","","dissolve"][i],"enter_sec":1} for i,s in enumerate(v["scenes"])],settings={"fade":True})
     api("POST",f"/film/{fid}/export",{"to":"editor"},fail=400); v=run(v); assert v["export"] is None and v["status"]=="done"
     v=make(v,"editor"); assert not old.exists() and played(v)[1]==["fade-in","scene-03-dissolve","fade-out"]
     v=run(edit(v,settings={"card":True,"card_sec":2,"card_text":"The end","music":False,"sfx":False,"upscale":"1080p"})); v=make(v,"editor")

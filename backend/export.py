@@ -36,9 +36,9 @@ def for_editor(j, ctx, tmp):
     whole=[P.frames(c,fps) for c in clips]; first=[round(film.ends(t)[0]*fps)+bool(i) for i,t in enumerate(takes)]  # the first picture of a later scene is the last one of the scene before
     lens=[(round((P.ff_dur(c)-b)*fps) if b else n)-f for c,n,f,b in zip(clips,whole,first,(film.ends(t)[1] for t in takes))]; at=[sum(lens[:i]) for i in range(len(lens))]; end=sum(lens)
     # Transitions, fades and the end card come as finished pictures. Editors have none of ffmpeg's transitions but the dissolve, and
-    # that needs pictures after the end of a clip, which a take does not have: the film holds its last picture meanwhile.
+    # that needs pictures after the end of a clip, which a take that is not trimmed does not have: the film holds its last picture meanwhile.
     special=[(0,math.ceil(.8*fps)+1,"fade-in")]*st["fade"]
-    special+=[(at[i],at[i]+math.ceil(P.BLEND*fps)+1,f"scene-{i+1:02}-{s['enter'].replace(' ','-')}") for i,s in enumerate(ctx["scenes"]) if i and s["enter"]]
+    special+=[(at[i],at[i]+math.ceil(min(sec,secs[i])*fps)+1,f"scene-{i+1:02}-{m.replace(' ','-')}") for i,(m,sec) in enumerate(film.mixes(ctx)) if m]
     special+=[(end,total,"end-card")] if titles.card_sec(st) else [(max(0,end-fps-1),total,"fade-out")]*st["fade"]
     special.sort(key=lambda x:x[0]); pieces=[]; files=[]
     j["step"]="Cutting the transitions"

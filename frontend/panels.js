@@ -120,10 +120,11 @@ const asPhoto=s=>check(`data-f="photo"`,s.photo,"Keep it a still photo","It stan
 const SPEEDS=[.25,.5,.75,1,1.25,1.5,2,4,8];
 const inFrame=now=>`<span class="lab">In the frame</span>`+chips("inframe","In the frame",[["fill","Fill it","What stands out is cut away"],["whole","Show all of it","Before a blurred copy of itself"]],now?"whole":"fill");
 const paceOf=s=>`<span class="lab">Speed</span>`+chips("speed","Speed",SPEEDS.map(x=>[x,x===1?"Normal":x+"×",x<1?"Slower":x>1?"Faster":""]),current(s).speed||1);
+const begins=s=>F.scenes[0]===s?"":choice("enter",s.enter)+(s.enter?slide(`data-f="enter_sec"`,"How long the transition takes",s.enter_sec,...MIX,.1," s"):"");
 const ownMove=s=>(s.photo?asPhoto(s)+field("Seconds",`<input type="number" data-f="seconds" min="0.5" max="60" step="any" value="${s.seconds}">`)
     +`<span class="lab">Camera over the photo</span><div class="chips" role="group" aria-label="Camera over the photo">${["static",...Object.keys(O.glides)].map(m=>`<button type="button" class="chip" data-act="glide" data-v="${m}" data-k="g${m}" aria-pressed="${s.motion===m}">${m==="static"?"Still":nameOf("motion",m)}</button>`).join("")}</div>`
     :paceOf(s)+`<p class="note small">Pull the edges of the clip on the timeline to trim it, or press S to split it at the play head.</p>`)
-  +inFrame(s.fit?s.fit==="whole":s.whole)+(F.scenes[0]===s?"":choice("enter",s.enter));
+  +inFrame(s.fit?s.fit==="whole":s.whole)+begins(s);
 const mini=c=>`<span class="face">${face(c)}</span>`;
 const sides={
   picture:s=>field("What we see",`<textarea data-f="visual" placeholder="Who does what, and where. English works best.">${esc(s.visual)}</textarea>`)
@@ -140,7 +141,7 @@ const sides={
   move:s=>joint(s)||s.photo?ownMove(s):(s.state!=="new"&&current(s)?.source?paceOf(s)+inFrame(s.whole):s.image&&s.own?asPhoto(s):"")+choice("motion",s.motion).replace(`class="choice"`,`class="choice big"`)
     +(s.talks&&s.still?`<p class="note small">The camera stands still here, because somebody speaks. ${s.continues?"In a scene that continues the previous shot it can only move closer.":"It can move closer, back, sideways, up or down."}</p>`:"")
     +(F.scenes[0]===s?"":check(`data-f="continues"`,s.continues,"Continue the previous shot","No cut: this scene starts from the last frame of the one before."))
-    +(F.scenes[0]===s||s.continues?"":choice("enter",s.enter))
+    +(s.continues?"":begins(s))
     +field("Seconds",`<input type="number" data-f="seconds" min="2" max="30" value="${s.seconds}">`)
     +(can("references")||s.stage_end.length?stageCard(s,true):"")
     +(!can("references")?needs("Choosing how a scene ends","FLUX.2 klein"):field("How it ends",`<textarea data-f="ending" placeholder="Optional. What has changed at the end: the door is open, she holds the letter">${esc(s.ending)}</textarea>`))

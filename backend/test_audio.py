@@ -69,6 +69,12 @@ def test_joining():
     server.handheld(f); assert abs(server.ff_dur(f)-1)<0.08 and " 64x64" in server.ff("-i",f,"-f","null","-") and not list(OUT.glob("*_h.mp4"))
     f=server.concat_clips(clips,OUT/"_t_all.mp4",24,cuts=[(0,0.5),(0.25,0.25),(1,0)]); assert abs(server.ff_dur(f)-(0.5+1+1-2/24))<0.03 and colour(0.4)[0]>200 and colour(0.6)[1]>200 and colour(1.6)[2]>200
     f=server.concat_clips(clips[:1],OUT/"_t_all.mp4",24,cuts=[(0.25,0.25)]); assert abs(server.ff_dur(f)-0.5)<0.03
+    for long in ((0,.3,3),(0,3,1.2)):
+        f=server.concat_clips(clips,OUT/"_t_all.mp4",30,("","fade","wipeleft"),cuts=[(0,.4),(0,.5),(0,0)],long=long); assert abs(server.ff_dur(f)-(4.5-.9-2/30))<0.08,(long,server.ff_dur(f))
+    # what was cut off the end goes on moving under the transition; without anything cut off, the last picture stays
+    late=_mk(["-f","lavfi","-i","color=black:s=64x64:r=24:d=2,drawbox=c=white:t=fill:enable='gte(t,1)'","-pix_fmt","yuv420p"],OUT/"_t_late.mp4"); clips.append(late)
+    f=server.concat_clips([late,clips[2]],OUT/"_t_all.mp4",24,("","fade"),cuts=[(0,1),(0,0)],long=(0,1)); assert abs(server.ff_dur(f)-(3-1/24))<.03 and colour(.9)[0]<30 and colour(1.25)[0]>150 and colour(2.2)[0]<30
+    f=server.concat_clips([clips[0],clips[2]],OUT/"_t_all.mp4",24,("","fade"),long=(0,1)); assert colour(1.25)[0]>150 and colour(1.75)[0]<100
     for x in clips+[f,OUT/"_t.ppm"]: x.unlink()
     assert server.FPS.keys()>=server.FPS_ABOUT.keys() and [server.base_rate(n) for n in (24,25,30,60)]==[16,25*2/3,15,15]
 
