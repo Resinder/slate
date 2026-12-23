@@ -169,12 +169,16 @@ def in_english(words):
         release("voice"); release("comfy")  # the writer needs the memory for a moment
         if new:=planner.in_english(words): _english[words]=new
     return _english.get(words,words)
+def acted(how):
+    """"ill, whispering" -> what the voice model is told. Known words have a direction that was tried; the rest stays in the user's words, in English."""
+    known={k:v for group in VOICE_HOW.values() for k,v in group.items()}; words=[x.strip() for x in how.split(",") if x.strip()]
+    return ", ".join([known[w.lower()] for w in words if w.lower() in known]+[x for x in [in_english(", ".join(w for w in words if w.lower() not in known))] if x])
 def g_voice(text, like=None, instruct="", how="", speed=0, effect_preset="", seed=0, plain=None):
     """A wav of somebody saying the text, in the language it is written in. like: a recording whose voice is copied; without
     one, instruct describes the voice. how: the way it is said (whispering, afraid). effect_preset: one of VOICE_EFFECTS;
     plain: a file for the recording without it, to copy the voice from."""
     text=" ".join(re.sub(r"^\s*[(（]([^)）]*)[)）]",r"\1 ",text).split()); seed=seed or random.randrange(1,2**31)  # what stands in brackets at the start is not said, it is a direction
-    said=", ".join(x for x in (re.sub("[()（）]"," ",y).strip() for y in map(in_english,(instruct,how))) if x); said=f"({said})" if said else ""
+    said=", ".join(x for x in (re.sub("[()（）]"," ",y).strip() for y in (in_english(instruct),acted(how))) if x); said=f"({said})" if said else ""
     parts=[""]
     for s in re.split(r"(?<=[.!?…。！？])\s*(?=\S)",text):  # the engine loses its way in long texts
         if parts[-1] and len(parts[-1])+len(s)>=300: parts.append(s)

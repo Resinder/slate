@@ -167,7 +167,7 @@ def test_voice_sample():
     def say(*a,**k): got.clear(); files.append(server.g_voice(*a,**k)); return server.ff_dur(files[-1])
     def loud(f): return float(re.findall(r"I:\s+(\S+) LUFS",server.ff("-i",f,"-af","ebur128","-f","null","-"))[-1])
     ref=_mk(["-f","lavfi","-i","sine=duration=2"],OUT/"_t_ref.wav"); line="Good morning to all of you, my friends."
-    say("Günaydın",like=ref,how="whispering"); assert got[0]["input"]=="(whispering)Günaydın" and base64.b64decode(got[0]["speaker_ref_b64"])==ref.read_bytes() and len(got)==1
+    say("Günaydın",like=ref,how="tired but relieved"); assert got[0]["input"]=="(tired but relieved)Günaydın" and base64.b64decode(got[0]["speaker_ref_b64"])==ref.read_bytes() and len(got)==1
     normal=say(line,instruct="male, elderly",how="slow",seed=7); assert got==[{"input":"(male, elderly, slow)"+line,"seed":7}],got
     assert abs(loud(files[-1])+18)<1.5,loud(files[-1])  # every line is about as loud
     say("(laughs) Hello there."); assert got[0]["input"]=="laughs Hello there."  # the user's own brackets do not turn into directions
@@ -181,8 +181,11 @@ def test_voice_sample():
     clean=OUT/"_t_plain.wav"; say(line,effect_preset="telephone",plain=clean); assert clean.is_file() and clean.read_bytes()!=files[-1].read_bytes(); clean.unlink()
     say(line,instruct="a tall (very) man (",how="(sad)"); assert got[0]["input"]=="(a tall  very  man, sad)"+line,got
     asked=[]; real_writer=server.planner.in_english; server.planner.in_english=lambda x: asked.append(x) or {"küçük bir kız":"a little (girl)"}.get(x)
-    for _ in range(2): say(line,instruct="küçük bir kız",how="whispering"); assert got[0]["input"]=="(a little  girl, whispering)"+line,got
+    for _ in range(2): say(line,instruct="küçük bir kız",how="Ill"); assert got[0]["input"]==f"(a little  girl, {config.VOICE_HOW['body']['ill']})"+line,got
     say(line,how="neseli"); assert got[0]["input"]=="(neseli)"+line and asked==["küçük bir kız","neseli"]; server.planner.in_english=real_writer  # no answer: the user's own words
+    # known states have a direction that was tried, in any order and without the writer; what else is said about it stays
+    body,mood=config.VOICE_HOW["body"],config.VOICE_HOW["mood"]; assert server.acted("ill, afraid")==f"{body['ill']}, {mood['afraid']}" and server.acted(" very slow, Crying,")==f"{body['crying']}, very slow" and server.acted("")==""
+    assert not set(body)&set(mood) and all(re.sub("[()（）]","",v)==v and k==k.lower() and "," not in k for g in (body,mood) for k,v in g.items())
     say(line,effect_preset="raw")  # an effect of an old film
     for f in (*files,ref,OUT/"_t_said.wav"): f.unlink()
     assert not list(OUT.glob("voice_*")); s.shutdown(); server.release,server.VOICE=real

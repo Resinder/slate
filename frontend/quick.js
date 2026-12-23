@@ -25,6 +25,7 @@ function fillForm(v){
     if(el.type==="checkbox") el.checked=!!v[el.name]; else if(el.tagName!=="SELECT"||[...el.options].some(o=>o.value===x)) el.value=x;
     if(el.type==="range") el.previousElementSibling.textContent=x+el.dataset.unit;
   }
+  formManners(form);
   form.querySelectorAll("details").forEach(d=>{d.open=[...d.querySelectorAll("[name]")].some(el=>el.type!=="file"&&(el.type==="checkbox"?el.checked:el.value)!==usual(el));});
 }
 function refreshForm(){ // the models are known now, and some choices need one
@@ -42,7 +43,7 @@ const songFields=d=>`<div class="pair">${field("Tempo (BPM)",`<input type="numbe
 const speechFields=d=>`${can("speech")?"":needs("Speech","VoxCPM2")}${field("Voice from your library",`<select name="voice">${voices("")}</select>`)}
   <div class="pair">${["gender","age","pitch","style"].map(k=>field({gender:"Voice",age:"Age",pitch:"Tone",style:"Manner"}[k],`<select name="v_${k}">${opt("",k==="style"?"Normal":"Any","")}${O.voice_design[k].map(w=>opt(w,plain(w),"")).join("")}</select>`)).join("")}</div>
   ${field("Or describe the voice in your own words",`<input type="text" name="v_own" maxlength="200" placeholder="a tired old sailor, hoarse, close to the microphone">`)}
-  ${field("How it is said",`<input type="text" name="how" maxlength="120" placeholder="Normally. For example: whispering, afraid">`)}
+  ${field("How it is said",`<input type="text" name="how" maxlength="120" placeholder="Normally. Or in your own words: tired but relieved">`)}<div class="manners"></div>
   ${field("Accent, for English",`<select name="v_accent">${opt("","Any","")}${O.voice_design.accent.map(w=>opt(w,plain(w),"")).join("")}</select>`)}
   <div class="pair">${field("Sound of the recording",`<select name="effect">${opt("","Clean","")}${O.voice_effects.map(e=>opt(e,cap(e),"")).join("")}</select>`)}${slide(`name="speed"`,"Pace",1,.5,1.5,.05,"×")}</div>`;
 function paintQuick(){

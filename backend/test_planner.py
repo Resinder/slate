@@ -27,10 +27,11 @@ hope this helps!'''
     assert (sc[0]["continues"], sc[1]["continues"]) == (False, True), sc   # the first scene has nothing to continue from
     # the cast is known by id: names in any spelling lead to it, someone without a look does not
     plan = planner.normalize_plan({"cast":[{"name":"robot","look":"small, rusty.","kind":"thing"},{"name":"Pier","look":"old","kind":"place"},{"name":"Ghost"},"junk"],
-        "scenes":[{"visual":"The sea.","cast":[],"shot":"Wide","angle":"sideways","light":None},{"visual":"It wakes up.","cast":["ROBOT","robot","Nobody"]},{"visual":"It talks.","cast":["Pier"],"speaker":"Robot"}]})
+        "scenes":[{"visual":"The sea.","cast":[],"shot":"Wide","angle":"sideways","light":None},{"visual":"It wakes up.","cast":["ROBOT","robot","Nobody"]},{"visual":"It talks.","cast":["Pier"],"speaker":"Robot","how":"ill, afraid"},{"visual":"The end.","speaker":"narrator","how":"sad"}]})
     robot, pier = plan["cast"]; sc = plan["scenes"]
     assert (robot["name"],robot["look"],robot["kind"],pier["kind"]) == ("Robot","small, rusty","person","place"), plan["cast"]
-    assert [s["cast"] for s in sc] == [[],[robot["id"]],[robot["id"],pier["id"]]] and [s["speaker"] for s in sc] == ["","",robot["id"]], sc
+    assert [s["cast"] for s in sc] == [[],[robot["id"]],[robot["id"],pier["id"]],[]] and [s["speaker"] for s in sc] == ["","",robot["id"],""], sc
+    assert [s["how"] for s in sc] == ["","","ill, afraid",""], sc       # what happens to a character is heard; the narrator stays the same
     assert (sc[0]["shot"],sc[0]["angle"],sc[0]["light"]) == ("wide","",""), sc[0]
     lang=lambda x: planner.normalize_plan({"lang":x,"scenes":[{"visual":"The sea."}]})["lang"]; assert [lang(x) for x in ("tr","Turkish ","Klingon","",None)]==["tr","tr","","",""]
     # one scene for each of the user's pictures, in their order; the picture decides how it looks

@@ -2,7 +2,7 @@
 Any OpenAI-compatible chat API works (local Ollama by default, others through SLATE_LLM_*)."""
 import os, re, json, uuid, urllib.request
 import stage
-from config import MOTION_EN, SHOTS, ANGLES, LENSES, LIGHTS, TRANSITIONS, LANG_NAMES
+from config import VOICE_HOW, MOTION_EN, SHOTS, ANGLES, LENSES, LIGHTS, TRANSITIONS, LANG_NAMES
 
 SAME = "the language of the text above"  # instead of the name of a language
 LLM_BASE  = os.getenv("SLATE_LLM_BASE", "http://127.0.0.1:11434/v1")
@@ -28,7 +28,7 @@ SCENE=('"visual":"what the camera sees in THIS scene, English, present tense. Be
 def _line(dialogue, narration, lang):
     if not dialogue: return f'"narration":"{narration}"'
     return ('"speaker":"the name from the cast of the one person who speaks in this scene, seen from the front in a medium shot or close-up; empty when a narrator tells it",'
-            '"how":"how it is said, 1-4 English words such as whispering, angry, relieved and warm; empty when it is said normally",'
+            f'"how":"how the speaker sounds in this moment of the story. First the state of the body, kept in every scene until the story ends it: {_one(VOICE_HOW["body"])}. Then the feeling: {_one(VOICE_HOW["mood"])}, or 1-4 English words of your own. Both with a comma between, such as: ill, afraid. Empty when it is said normally and for the narrator",'
             f'"narration":"what the speaker says in this scene in {lang}, 5-14 spoken words that move the story on or answer the line before, without quotation marks or name; or the narrator\'s line when there is no speaker"')
 
 def _llm_chat(messages, timeout=300, as_json=False):
@@ -67,6 +67,7 @@ def normalize_plan(plan):
         s=normalize_scene(raw)
         if not s["visual"]: continue
         s["cast"]=[c for c in dict.fromkeys(who(n) for n in raw.get("cast") or []) if c]; s["speaker"]=who(raw.get("speaker"))
+        if not s["speaker"]: s["how"]=""  # a narrator keeps one steady voice, unless the user wants it otherwise
         if s["speaker"] and s["speaker"] not in s["cast"]: s["cast"].insert(0,s["speaker"])
         out.append(s)
     if not out: return None

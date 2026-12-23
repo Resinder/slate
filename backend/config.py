@@ -187,6 +187,14 @@ LOOKS = {  # they only fill in the film's look, which the user can go on writing
 TRANSITIONS = {"dissolve":"fade", "through black":"fadeblack", "through white":"fadewhite", "blur":"hblur", "smooth":"smoothleft", "wipe":"wipeleft", "slide":"slideleft", "push up":"slideup", "circle":"circleopen", "zoom":"zoomin", "pixels":"pixelize"}  # -> ffmpeg's xfade; none is a cut
 VOICE_DESIGN = {"gender":["female","male"], "age":["child","teenager","young adult","middle-aged","elderly"], "pitch":["very low pitch","low pitch","moderate pitch","high pitch","very high pitch"], "style":["whisper"],
     "accent":[f"{a} accent" for a in ("american","british","australian","canadian","indian","chinese","japanese","korean","portuguese","russian")]}  # suggestions: the voice model reads any description
+VOICE_HOW = {  # how a line is said: the word people and the writer use -> what the voice model is told, each tried out by measuring how far the voice moves
+    "body":{"ill":"sick with a bad cold, hoarse and congested, weak and slow, coughing","eating":"mumbling with food in the mouth, chewing, muffled and unclear",
+        "out of breath":"panting and gasping for air after running, short broken phrases","crying":"sobbing, trembling voice breaking with tears, sniffling, slow",
+        "sleepy":"half asleep, yawning, drowsy, very slow and low, mumbling","freezing":"freezing, teeth chattering, trembling shaky voice",
+        "in pain":"badly hurt, groaning in pain, strained voice through clenched teeth","drunk":"very drunk, slurred speech, slow and dragging, unsteady"},
+    "mood":{"whispering":"whispering very quietly, breathy, no voice, only air","shouting":"shouting at the top of the voice, loud and intense",
+        "excited":"thrilled, bright, fast, high energy, smiling","laughing":"laughing out loud while speaking, giggling, breathless with laughter",
+        "sad":"deeply sad, quiet, slow, low voice full of grief","angry":"furious, harsh, tense voice, almost shouting","afraid":"terrified, trembling, breathless, high tense voice"}}
 VOICE_EFFECTS = {  # what the recording goes through -> ffmpeg's filters
     "broadcast":"highpass=f=80,equalizer=f=180:t=q:w=1:g=3,equalizer=f=4000:t=q:w=1:g=3,acompressor=threshold=0.1:ratio=4:attack=5:release=80",
     "cinematic":"equalizer=f=110:t=q:w=0.9:g=5,equalizer=f=3000:t=q:w=1:g=-1.5,acompressor=threshold=0.1:ratio=3,aecho=0.9:0.9:40|75:0.12|0.07",

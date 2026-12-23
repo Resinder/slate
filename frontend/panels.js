@@ -63,7 +63,7 @@ function samples(){
   const st=F.settings, on={caption:st.captions,title:st.title_text.trim(),card:st.card};
   document.querySelectorAll("[data-sample]").forEach(i=>{const part=i.dataset.sample; i.hidden=!on[part]; if(on[part]) i.src=`/film/${F.fid}/text/${part}.jpg?v=${drawn}`;});
 }
-const chips=(act,label,list,cur)=>`<div class="chips" role="group" aria-label="${label}">${list.map(([v,n,about=""])=>`<button type="button" class="chip" data-act="${act}" data-v="${v}" data-k="${act}${v}" title="${about}" aria-pressed="${cur===v}">${n}</button>`).join("")}</div>`;
+const chips=(act,label,list,cur)=>`<div class="chips" role="group" aria-label="${label}">${list.map(([v,n,about=""])=>`<button type="button" class="chip" data-act="${act}" data-v="${v}" data-k="${act}${v}" title="${about}" aria-pressed="${[cur].flat().includes(v)}">${n}</button>`).join("")}</div>`;
 const tint=(label,k)=>field(label,`<input type="color" data-s="${k}" value="${esc(F.settings[k])}">`);
 function textPanel(){
   const st=F.settings, c=st.captions;
@@ -114,7 +114,14 @@ const filmPanels={
     +(st.qc_check&&st.autofix?`<div class="pair">${field("Redo below (0-100)",`<input type="number" data-s="qc_threshold" min="0" max="100" value="${st.qc_threshold}">`)}${field("Tries per scene",`<input type="number" data-s="qc_retries" min="1" max="3" value="${st.qc_retries}">`)}</div>`:"");},
   story:()=>`<button type="button" class="full" data-act="script">${icon("spark")}Ask the writer to change the script</button>`+field(F.mode==="ad"?"Brief":"Synopsis",`<textarea class="tall" data-g="synopsis">${esc(F.synopsis)}</textarea>`)+(F.cta?`<p class="note small">Call to action: ${esc(F.cta)}</p>`:""),
 };
-const MANNERS=["whispering","excited","sad","angry","afraid","laughing"];
+// "How it is said" is one text, "ill, whispering": the chips put known states in and take them out again
+const mannersIn=how=>how.split(",").map(x=>x.trim()).filter(Boolean);
+const manners=how=>[["body","What they are going through"],["mood","How they say it"]].map(([k,name])=>`<span class="lab">${name}</span>`+chips("manner",name,O.voice_how[k].map(x=>[x,cap(x)]),mannersIn(how.toLowerCase()))).join("");
+function withManner(how,v){
+  const all=mannersIn(how), rest=all.filter(x=>x.toLowerCase()!==v), now=(rest.length<all.length?rest:O.voice_how.body.includes(v)?[v,...all]:[...all,v]).join(", ");
+  return now.length>120?how:now;  // the field holds no more
+}
+function formManners(form){const el=form.elements.how; if(el) put(form.querySelector(".manners"),manners(el.value));}
 const chip=(act,id,on,pic,name)=>`<button type="button" class="chip${pic?" who":""}" data-act="${act}" data-id="${id}" data-k="${act}${id}" aria-pressed="${on}">${pic}${esc(name)}</button>`;
 const asPhoto=s=>check(`data-f="photo"`,s.photo,"Keep it a still photo","It stands still, or the camera moves over it slowly. Off: the video model brings it to life.");
 const SPEEDS=[.25,.5,.75,1,1.25,1.5,2,4,8];
@@ -151,7 +158,7 @@ const sides={
     return `<span class="lab">Who speaks</span><div class="chips" role="group" aria-label="Who speaks">${chip("speaker","",!c,"","Narrator")}${people.map(p=>chip("speaker",p.id,p===c,mini(p),nameless(p))).join("")}</div>`
       +field(c?`What ${esc(nameless(c))} says`:"What the narrator says",`<textarea data-f="narration" placeholder="Leave empty for none."${s.recording?" disabled":""}>${esc(s.narration)}</textarea>`)
       +(s.recording||!s.narration&&!s.how?"":field("How it is said",`<input type="text" data-f="how" maxlength="120" value="${esc(s.how||"")}" placeholder="Normally. Or in your own words: tired but relieved">`)
-        +`<div class="chips" role="group" aria-label="How it is said">${MANNERS.map(m=>`<button type="button" class="chip" data-act="manner" data-v="${m}" data-k="how${m}" aria-pressed="${s.how===m}">${cap(m)}</button>`).join("")}</div>`)
+        +manners(s.how||""))
       +(s.recording?"":!can("speech")?needs("Speech","VoxCPM2"):`<div class="btnrow line">${l&&l.fresh?`${listen(l.wav)}<span class="dust small">${l.sec.toFixed(1)} s</span>`:""}<button type="button" data-act="record" data-with="narration"${s.narration?"":" disabled"}>${icon("voice")}${l&&l.fresh?"Say it again":"Hear it"}</button></div>`)
       +mine("recording",s.recording,"Use my own recording",l&&s.recording?listen(l.wav):"")
       +(c?can("lips")?check(`data-f="lips"`,s.lips,"Move the lips","We see them say it. Best with the face large and turned to the camera, up to about 11 seconds."):needs("Moving lips","LTX-2"):"")+mood(s)+noises(s);},
@@ -199,7 +206,7 @@ const panelActs={
   unvoice:b=>change(()=>{const c=someone(b); if(c){c.voice=""; c.sample=null; c.unsaid=true;} else{F.settings.voice=""; F.narrator=false; F.narrator_file=null;}}),
   retouch:async b=>{const id=b.dataset.id||sel, text=await askText("What should change?","Everything else stays as it is. For example: make it night, or: give her a red scarf.","Change it"); if(text) render("retouch",id,text);},
   inscene:b=>change(()=>{const s=scene(), id=b.dataset.id; if(s.cast.includes(id)){s.cast=s.cast.filter(i=>i!==id); offStage(s,id); if(s.speaker===id) s.speaker="";} else s.cast.push(id);}),
-  manner:b=>change(()=>{const s=scene(), v=b.dataset.v; s.how=s.how===v?"":v;}),
+  manner:b=>{const form=b.closest("form"), v=b.dataset.v; if(form){form.elements.how.value=withManner(form.elements.how.value,v); formManners(form);} else change(()=>{const s=scene(); s.how=withManner(s.how||"",v);});},
   speaker:b=>change(()=>{const s=scene(), id=b.dataset.id; s.speaker=id; if(id&&!s.cast.includes(id)) s.cast.push(id);}),
   speak:()=>change(()=>F.settings.narrate=true), record:()=>render("voice",sel), noise:()=>render("sound",sel), ending:()=>render("end",sel), unend:()=>change(()=>{const s=scene(); s.end_own=false; s.end=null; s.unend=true;}),
   caption:b=>change(()=>F.settings.captions=b.dataset.v), lettering:b=>change(()=>F.settings.lettering=b.dataset.v),
