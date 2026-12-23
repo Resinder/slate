@@ -3,7 +3,7 @@ a render brings the film up to date with it, and nothing is lost when the server
 Every render of a scene is kept as a "take"; the scene's `take` index says which one is in the film."""
 import json, os, re, shutil, threading, time, uuid
 from pathlib import Path
-import models, planner, reviewer
+import faces, models, planner, reviewer
 import pipeline as P
 from config import *
 
@@ -270,13 +270,16 @@ def estimate(ctx):
     if st["music"] and (ctx.get("score") or {}).get("tags")!=music_key(ctx): sec+=15
     return sec
 
+def strangers(ctx, s):
+    """Who in the scene's picture does not look like their own picture. Known only of pictures drawn from the cast."""
+    l=s.get("likeness") or {}; return [c["name"] for c in ctx["cast"] if s["image"] and l.get("image")==s["image"] and l["who"].get(c["id"],1)<faces.STRANGER]
 def view(ctx, job=None):
     """What the UI shows. The status is derived, never stored, so it cannot be wrong after a crash."""
     scenes=[]
     for i,s in enumerate(ctx["scenes"]):
         t=take(ctx,s); n=s.get("narr")
-        scenes.append({**{k:v for k,v in s.items() if k not in ("narr","sfx","endkey")}, "recording":(recording(s) or {}).get("own"),
-            "line":n and {"wav":n["wav"],"sec":n["sec"],"fresh":bool(recording(s)) or n["key"]==narr_key(ctx,s)}, "talks":bool(mouth(ctx,s)) and not own_take(s),
+        scenes.append({**{k:v for k,v in s.items() if k not in ("narr","sfx","endkey","likeness")}, "recording":(recording(s) or {}).get("own"),
+            "line":n and {"wav":n["wav"],"sec":n["sec"],"fresh":bool(recording(s)) or n["key"]==narr_key(ctx,s)}, "talks":bool(mouth(ctx,s)) and not own_take(s), "strangers":strangers(ctx,s),
             "state":"new" if not t else "stale" if s["stale"] or outdated(ctx,s) else "ok",
             "broken":bool(s["continues"] and t and not t.get("source") and i and t["follows"]!=prev_clip(ctx,i))})
     states=[s["state"] for s in scenes]; f=ctx.get("file"); f=f if f and (OUTDIR/f).is_file() else None
@@ -428,8 +431,12 @@ def draw(j, ctx, s):
         here=sorted(members(ctx,s),key=lambda c:planner.KINDS.index(c["kind"]))[:4]  # more references than that blur into each other
         for c in here:
             if not (c["image"] and (OUTDIR/c["image"]).is_file()): portrait(j,ctx,c)
-        who="".join(f"{c['name']} is the {c['kind']} from image {n+1}. " for n,c in enumerate(here)); j["step"]="Drawing the first image"
-        return keep_picture(ctx,s["id"],_retry(lambda: P.klein(who+prompt(ctx,s,still=True),[OUTDIR/c["image"] for c in here],*frame_size(ctx))))
+        who="".join(f"{c['name']} is the {c['kind']} from image {n+1}. " for n,c in enumerate(here)); refs=[OUTDIR/c["image"] for c in here]; j["step"]="Drawing the first image"
+        people={c["id"]:OUTDIR/c["image"] for c in here if c["kind"]=="person"} if faces.ready() else {}
+        for c in here if s["shot"] not in ("extreme wide","wide","full") else []:  # there a close-up makes the person appear twice
+            if len(refs)<5 and c["id"] in people and (up:=faces.close_up(people[c["id"]])): refs.append(up); who+=f"Image {len(refs)} shows the face of {c['name']} up close. "
+        pic,like=faces.likest(lambda: _retry(lambda: P.klein(who+prompt(ctx,s,still=True),refs,*frame_size(ctx))),people)
+        img=keep_picture(ctx,s["id"],pic); s["likeness"]={"image":img,"who":like}; return img
     st=ctx["settings"]; mdl=st["imgmodel"]; lora=st.get("lora",""); fits=P.image_models(lora) if lora or not ctx.get("auto_model") else [ctx["auto_model"]]
     if mdl=="auto":
         if ctx.get("auto_model") not in fits:

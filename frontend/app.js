@@ -226,6 +226,7 @@ function paintInfo(){ // the selected scene's takes and actions
   if(s.state==="stale") h+=`<div class="note warn">You changed this scene after take ${s.take+1}. Updating the film renders it again.<br><button data-act="keep" data-k="keep"${run}>Keep this take</button></div>`;
   if(s.broken) h+=`<div class="note bad">Scene ${i} has changed, so there is a jump where this scene starts.<br><button data-act="rest" data-k="rest"${run}>${F.scenes[i+1]?.continues?"Redo from here to the end of the shot":"Redo this scene"}</button></div>`;
   if(done&&q&&(q.match<70||(q.issues&&!/^none\b/i.test(q.issues)))) h+=`<div class="note ${q.match<F.settings.qc_threshold?"bad":""}"><b>${q.match}% match.</b> ${esc(/^none\b/i.test(q.issues)?q.depicts:q.issues||q.depicts)}</div>`;
+  if(s.strangers?.length) h+=`<div class="note">${esc(s.strangers.join(" and "))} may look like somebody else in this picture. A new picture often helps, or a photo with the face large and in even light.</div>`;
   const main=(act,name,on,hint="")=>`<button class="wide${on?" primary":""}" data-act="${act}" data-k="${act}"${run} title="${hint}">${icon(done&&!pic?"redo":"motion")}${name}</button>`;
   h+=`<div class="do">`+(pic?main("animate","Render with this picture",true):done?main("retake",t.source?"Make an AI version":"New take",s.state==="stale"||(q&&q.match<F.settings.qc_threshold),chained?"New movement from the last frame of the previous scene":s.own?"New movement from your picture":"A new picture and new movement")
     :main("animate",t?.source?"Make an AI version":"Render this scene"))

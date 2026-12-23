@@ -21,6 +21,8 @@ docs/       roadmap, needs analysis and design docs
 - **reviewer.py**: scores a frame against its description (`verify_scene`) and decides about retries (`improve`).
   Ollama vision model, changeable with `SLATE_VLM_*`.
 - **film.py**: film projects, see below.
+- **faces.py**: finds faces, measures how much they look like the cast (`who`), makes face close-ups as extra references and
+  redraws small faces (`likest`). YuNet and SFace through OpenCV, on the processor; off when they are not installed.
 - **models.py**: the Models page. Finds what is installed, searches Civitai and Hugging Face, downloads (resumable, checked)
   and says what fits this computer's graphics card and memory. `MODEL_SETS` in `config.py` lists what Slate itself needs.
 - **server.py**: HTTP only. Jobs, one GPU lock, endpoints, and a middleware that refuses cross-site requests.
@@ -32,7 +34,7 @@ memory.
 - **Edit**: the UI sends the whole storyboard (`POST /film/{id}`); a removed scene stays on disk, so undo can bring it
   back.
 - **Cast**: people, places and things that come back. Each has one picture, drawn or uploaded, and a person can have a
-  voice. A scene lists who is in it, and its picture is drawn from theirs with an edit model (FLUX.2 klein).
+  voice. A scene lists who is in it, and its picture is drawn from theirs with an edit model (FLUX.2 klein) and checked for likeness (`faces.py`).
 - **Direction**: shot, angle, lens, light, positions, camera move, the picture a scene ends on, and how it begins. An
   empty value leaves the choice to the model.
 - **Speech**: a scene is spoken by the narrator or by someone from the cast. With `lips` the mouth follows the

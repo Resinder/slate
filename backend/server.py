@@ -314,7 +314,7 @@ def options():
 def models():  # asks the engines: slow while they start
     try: loras=P.loras()
     except Exception: loras=[]
-    return {"image_models":P.image_models(),"loras":loras,"voices":voices(),"can":{k:M.has(k) for k in ("references","lips","music","effects")}}
+    return {"image_models":P.image_models(),"loras":loras,"voices":voices(),"can":{k:M.has(k) for k in ("references","faces","lips","music","effects")}}
 
 @app.post("/refresh")
 def refresh():

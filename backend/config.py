@@ -42,7 +42,7 @@ HF_BASES = (  # the same, for the repository names Hugging Face uses
     (r"z-?_?image-?_?turbo","ZImageTurbo"), (r"flux\.?2-klein-(base-)?4b","Flux.2 Klein 4B"), (r"flux\.?2-klein-(base-)?9b","Flux.2 Klein 9B"),
     (r"flux\.?1-dev","Flux.1 D"), (r"flux\.?1-schnell","Flux.1 S"), (r"illustrious","Illustrious"), (r"pony","Pony"), (r"noobai","NoobAI"),
     (r"stable-diffusion-xl|sdxl","SDXL 1.0"), (r"stable-diffusion-v1-5","SD 1.5"))
-_ZIT, _WAN, _ACE, _MMA, _LTX = "Comfy-Org/Z-Image-Turbo", "Comfy-Org/Wan-2.2", "Comfy-Org/ACE-Step-1.5", "Kijai/MMAudio_safetensors", "Lightricks/LTX-2"
+_ZIT, _WAN, _ACE, _MMA, _LTX, _CV = "Comfy-Org/Z-Image-Turbo", "Comfy-Org/Wan-2.2", "Comfy-Org/ACE-Step-1.5", "Kijai/MMAudio_safetensors", "Lightricks/LTX-2", "opencv/face_recognition_sface"
 MODEL_SETS = [  # what Slate itself works with. about: the repository that describes it; files: repository, path in it, model folder, bytes
     {"id":"picture","name":"Z-Image Turbo","job":"Draws the first picture of every scene","about":"Tongyi-MAI/Z-Image-Turbo","files":[
         (_ZIT,"split_files/diffusion_models/z_image_turbo_bf16.safetensors","diffusion_models",12309866400),
@@ -52,6 +52,9 @@ MODEL_SETS = [  # what Slate itself works with. about: the repository that descr
         ("black-forest-labs/FLUX.2-klein-4b-fp8","flux-2-klein-4b-fp8.safetensors","diffusion_models",4070690344),
         (_ZIT,"split_files/text_encoders/qwen_3_4b.safetensors","text_encoders",8044982048),
         ("Comfy-Org/flux2-dev","split_files/vae/flux2-vae.safetensors","vae",336213556)]},
+    {"id":"faces","name":"Face check","job":"Compares every face with the cast, and draws it again when it looks like somebody else","about":_CV,"ads":True,"licence":"MIT and Apache 2.0","files":[  # in the order faces.py loads them
+        ("opencv/face_detection_yunet","face_detection_yunet_2023mar.onnx","faces",232589),
+        (_CV,"face_recognition_sface_2021dec.onnx","faces",38696353)]},
     {"id":"video","name":"Wan 2.2 image to video","job":"Brings the pictures to life","about":"Wan-AI/Wan2.2-I2V-A14B","files":[
         (_WAN,"split_files/diffusion_models/wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors","diffusion_models",14294742832),
         (_WAN,"split_files/diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors","diffusion_models",14294742832),

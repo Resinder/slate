@@ -122,10 +122,10 @@ def search(site, q="", kind="picture", base="", cursor=""):
     items.sort(key=lambda c:(FITS.index(c["fit"]) if c["fit"] else 0, not c["works"]))
     return {"items":items,"next":str(after or "")}
 
-def hugging_files(repo):
+def hugging_files(repo, wanted=usable):
     if not re.fullmatch(r"[\w.-]+/[\w.-]+",repo): raise Problem("Unknown repository.")
     t,_=fetch_json(f"{HUGGING}/api/models/{repo}/tree/main?recursive=true"); hw=hardware()
-    return [{"name":x["path"],"size":x["size"],"sha":(x.get("lfs") or {}).get("oid",""),"fit":fit(x["size"],hw)} for x in t if x["type"]=="file" and usable(x["path"])]
+    return [{"name":x["path"],"size":x["size"],"sha":(x.get("lfs") or {}).get("oid",""),"fit":fit(x["size"],hw)} for x in t if x["type"]=="file" and wanted(x["path"])]
 
 # ---------------- this computer ----------------
 def hardware():
@@ -196,7 +196,7 @@ def installed():
     sets=[]; mine=set()
     for s in MODEL_SETS:
         files=[{"file":Path(p).name,"path":f"{folder}/{Path(p).name}","size":size} for _,p,folder,size in s["files"]]
-        for f in files: f["here"]=f["path"] in have
+        for f in files: f["here"]=(MODELS/f["path"]).is_file()
         mine|={f["path"] for f in files}; card=info.get("set:"+s["id"],{})
         sets.append({**card,"id":s["id"],"name":s["name"],"job":s["job"],"ads":s.get("ads",card.get("ads")),"licence":s.get("licence",card.get("licence")),"files":files,
             "size":sum(f["size"] for f in files),"missing":sum(f["size"] for f in files if not f["here"]),
@@ -283,7 +283,7 @@ def download(site, id, file=""):
         if not s: raise Problem("Unknown model.")
         for repo,path,folder,size in s["files"]:
             if (MODELS/folder/Path(path).name).is_file(): continue
-            sha=next((f["sha"] for f in hugging_files(repo) if f["name"]==path),"")
+            sha=next((f["sha"] for f in hugging_files(repo,path.__eq__)),"")
             add(s["name"],f"{HUGGING}/{repo}/resolve/main/{quote(path)}",size,sha,folder,None,Path(path).name)
     elif site=="civitai":
         if not str(id).isdigit(): raise Problem("Unknown model.")
@@ -356,7 +356,7 @@ def transfer(d):
         if tries>=6: raise Problem("The connection keeps failing. Try again later: the download goes on from where it stopped.")
         if tries: time.sleep(min(30,2**tries))
     if d["sha"] and h.hexdigest()!=d["sha"]: part.unlink(); raise Problem("The file arrived damaged and was deleted. Try again.")
-    try: keys,_=header(part)
+    try: keys=[] if d["file"].endswith(".onnx") else header(part)[0]  # ONNX only comes from MODEL_SETS
     except ValueError: part.unlink(); raise Problem("This is not a valid safetensors file. It was deleted.")
     folder=d["folder"] or folder_of(keys); to=MODELS/folder/d["file"]; to.parent.mkdir(exist_ok=True)
     if to.exists(): to=to.with_name(f"{to.stem}-{d['id'][:6]}{to.suffix}")  # another model with the same file name
