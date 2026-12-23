@@ -1,9 +1,9 @@
 """Self-check for models.py. A small local server plays Civitai and Hugging Face: python test_models.py"""
-import hashlib, json, re, sys, tempfile, threading, time
+import hashlib, json, re, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).parent)); import config
-TMP=Path(tempfile.mkdtemp()); config.DATA=TMP/"data"; config.MODELS=TMP/"models"; config.MODELS.mkdir()
+sys.path.insert(0,str(Path(__file__).parent)); import config, scratch
+TMP=scratch.folder(); config.DATA=TMP/"data"; config.MODELS=TMP/"models"; config.MODELS.mkdir()
 import models as M
 
 def tensors(*names, title=""):

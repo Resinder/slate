@@ -25,7 +25,7 @@ function paintPoster(){
 }
 function posterRows(){ // what depends on the other choices
   const styles=Object.entries(O.poster_styles).filter(([k])=>k==="words"||billHas(k==="cut"?"cut":"picture")), same=p=>["ground","ink","accent"].every(k=>p[k]===bill[k]);
-  put($("#billlook"),`<span class="lab">Layout</span>${chips("billstyle","Layout",styles,bill.style)}${billHas("picture")&&!billHas("cut")&&!can("cutout")?needs("The layout “Cut out”","Cut-out"):""}
+  put($("#billlook"),`<span class="lab">Layout</span>${chips("billstyle","Layout",styles,bill.style)}${billHas("picture")&&!billHas("cut")&&!can("cutout")?needs("The layout “Cut out”","the Cut-out model"):""}
     <span class="lab">Where the words stand</span>${chips("billside","Where the words stand",Object.entries(O.poster_sides),bill.side)}
     ${bill.style==="words"?"":`${slide(`data-b="zoom"`,"Size of the picture",bill.zoom,.4,3,.05,"×")}${bill.at||bill.zoom!==1?`<button type="button" class="quiet" data-act="billreset">${icon("redo")}Place the picture by itself</button>`:""}`}
     <span class="lab">Colours</span><div class="chips hues" role="group" aria-label="Colours that go with the picture">${bill.palettes.map((p,i)=>`<button type="button" data-act="billset" data-n="${i}" data-k="bp${i}" aria-pressed="${same(p)}" aria-label="Set ${i+1}" style="background:${p.ground};color:${p.ink}"><b>Aa</b><i style="background:${p.accent}"></i></button>`).join("")}</div>

@@ -64,10 +64,10 @@ function paintQuick(){
       image:()=>crafts(["look","shot","angle","light","lens"])
         +(can("references")?`<div class="field"><span class="lab">Put these in the picture (optional, up to 4)</span>${drop("refs","People, products, places: drop them here or click",ACCEPT.image," multiple")}</div><p class="note small">Say in your words who is who: “the woman from image 1 holds the bottle from image 2”.</p>`:needs("Putting your own people and products in a picture","FLUX.2 klein"))
         +`<div class="field"><span class="lab">Or redraw a picture (optional)</span>${drop("file","A picture: drop it here or click",ACCEPT.image)}</div>`+change
-        +(can("cutout")?check(`name="cutout"`,false,"Transparent background","Only the subject stays, for a sticker, a shop page or a layout. With a picture above and no words, that picture is kept and just its background goes."):needs("A transparent background","Cut-out"))
+        +(can("cutout")?check(`name="cutout"`,false,"Transparent background","Only the subject stays, for a sticker, a shop page or a layout. With a picture above and no words, that picture is kept and just its background goes."):needs("A transparent background","the Cut-out model"))
         +field("Size",`<select name="size">${opt("1024x1024","Square 1024²","")}${opt("1280x720","Wide 1280×720","")}${opt("720x1280","Tall 720×1280","")}</select>`)+pictures,
       logo:()=>`<div class="pair">${field("Kind of mark",`<select name="mark">${O.marks.map(m=>opt(m,m,"Symbol")).join("")}</select>`)}${field("Colours",`<select name="colours">${[1,2,3,4].map(n=>opt(n,n===1?"One":n,2)).join("")}</select>`)}</div>`
-        +field("Which colours, in words",`<input type="text" name="hues" maxlength="100" placeholder="Automatic. For example: deep green and cream">`)
+        +field("Which colours, in words",`<input type="text" name="hues" maxlength="100" placeholder="For example: green and cream">`)
         +`<div class="field"><span class="lab">Start from your own (optional)</span>${drop("file","A sketch or a logo you have: drop it here or click",ACCEPT.image)}</div>`
         +`<div class="ifown">`+field("What to do with it",`<select name="keep">${can("references")?opt("false","Draw it again as a clean mark",""):""}${opt("true","Keep it as it is, as sharp shapes","")}</select>`)+(can("references")?"":needs("Drawing your sketch again","FLUX.2 klein"))+`</div>`
         +`<p class="note small">You choose lettering, layout and exact colours when you see it.</p>`,

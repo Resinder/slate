@@ -90,4 +90,4 @@ def test_order():
 
 if __name__=="__main__":
     for t in (test_mark,test_letters,test_order): t(); print("ok:",t.__name__,flush=True)
-    P.STOP.set(); os._exit(0)
+    P.STOP.set(); shutil.rmtree(TMP,ignore_errors=True); os._exit(0)
