@@ -316,6 +316,7 @@ def finer(ctx):
     st=ctx["settings"]; return st["detail"] and st["upscale"] in LARGE and min(frame_size(ctx))<P.LARGE
 def large(t): return OUTDIR/f'{Path(t["clip"]).stem}_large.mp4'  # made once, so a changed film draws only what is new
 def cost(ctx, s): w,h=frame_size(ctx); return 15+s["seconds"]*12 if mouth(ctx,s) else s["seconds"]*base_rate(ctx["settings"]["fps"])*w*h/1e6*RATE
+def change_time(ctx): w,h=frame_size(ctx); return base_rate(ctx["settings"]["fps"])*min(w*h,P.CHANGE_AREA)/1e6*P.CHANGE_RATE  # seconds for one second of video
 def to_render(ctx, s): return s["stale"] or not take(ctx,s) and not own_take(s) or outdated(ctx,s)
 def voice_of(ctx, s):
     """Who says the scene's line: (sample to copy, what stands for this voice, engine options). "voice" of a film or a cast member
@@ -363,7 +364,7 @@ def view(ctx, job=None):
             else "changed" if f else "partial" if set(states)-{"new"} else "draft")
     return {**{k:ctx.get(k) for k in ("fid","title","synopsis","mode","cta","style","settings","error")},**{k:(ctx.get(k) or {}).get("name") for k in ("song","narrator")},"narrator_file":(ctx.get("narrator") or {}).get("wav"),"logo":ctx.get("logo"),"subtitles":bool(f and ctx.get("said")),"file":f,"export":x if f and (x:=ctx.get("export")) and x["film"]==f else None,"status":status,
             "cast":ctx["cast"],"tunes":[{"wav":t["wav"],"sec":t["sec"],"used":t["wav"]==(ctx.get("score") or {}).get("wav")} for t in ctx["tunes"]],"references":with_klein(ctx),
-            "size":frame_size(ctx),"estimate":round(estimate(ctx)),"scenes":scenes,
+            "size":frame_size(ctx),"change_time":round(change_time(ctx)),"estimate":round(estimate(ctx)),"scenes":scenes,
             "job":job and {"what":job.get("what"),"step":job["step"],"scene":job.get("scene"),"eta":left(ctx,job)}}
 def left(ctx, job):
     """Seconds until the job is done. A film is saved after every step, so what is missing and the time of the last save tell it."""
@@ -578,6 +579,24 @@ def new_take(j, ctx, i, chain=True):
     s["takes"].append({"clip":clip.name,"thumb":thumb.name,"image":image,"follows":follows,"size":[w,h],"sec":sec,"qc":None,"fps":fps,"said":said,"lead":lead,"small":small,**({"follows_cut":left_out} if left_out else {})})
     s["take"]=n; s["stale"]=False; save(ctx)
 
+TAKES_PLACE = {"person":"the main person","place":"the place around them","object":"the main object"}
+def alter(j, ctx, s, text, who):
+    """A new take: what the film shows of this one, changed as the text says. who: ids of the cast to put in it. Like the user's own video it is never redone by itself."""
+    t=take(ctx,s); a,b=ends(t); fps=ctx["settings"]["fps"]; w,h=t["size"]; sec=length(t); name=f"{ctx['fid']}_{s['id']}_{uuid.uuid4().hex[:6]}"
+    j["scene"]=s["id"]; j["step"]="Changing the video"; j["eta"]=time.time()+60+sec*change_time(ctx); cast=[member(ctx,c) for c in who]
+    for n,c in enumerate(cast,1): text=re.sub(rf"\b{re.escape(c['name'])}\b",f"image {n}",text) if c["name"] else text  # a name must not be translated
+    words=[P.in_english(text).rstrip(" .")] if text else []
+    words+=[f"Replace {TAKES_PLACE[c['kind']]} with image {n}" for n,c in enumerate(cast,1) if f"image {n}" not in " ".join(words[:1]).lower()]
+    words=". ".join(words+[f"Image {n} shows a {c['kind']}{': '+c['look'].rstrip(' .') if c['look'] else ''}" for n,c in enumerate(cast,1)])
+    P.check_stop(); cut=OUTDIR/f"{name}_cut.mp4"; part=["-ss",f"{a:.4f}","-i",OUTDIR/t["clip"],"-t",f"{sec:.4f}"]
+    P.ff(*part,"-an","-vf",f"fps={fps}","-c:v","libx264","-pix_fmt","yuv420p","-crf","12",cut)
+    try: clip=P.change(cut,words,OUTDIR/f"{name}.mp4",fps,[OUTDIR/c["image"] for c in cast],lambda part: j.__setitem__("step","Changing the video"+(f", {part}" if part else "")))
+    finally: cut.unlink()
+    new={k:t.get(k) for k in ("image","said","small")}|{"clip":clip.name,"source":clip.name,"changed":text or words,"follows":None,"qc":None,"size":[w,h],"sec":P.ff_dur(clip),"fps":fps,"lead":round((t.get("lead") or 0)-a,3) if t.get("lead") else 0,"sound":None}
+    new["length"]=new["sec"]; new["thumb"]=P.frame_at(clip,new["sec"]/2,OUTDIR/f"{name}.jpg").name
+    if t.get("sound"): P.ff("-ss",f"{a:.4f}","-i",OUTDIR/t["sound"],"-t",f"{sec:.4f}",OUTDIR/f"{name}_sound.wav"); new["sound"]=f"{name}_sound.wav"
+    s["takes"].append(new); s["take"]=len(s["takes"])-1; s["stale"]=False; save(ctx)
+
 def unchecked(ctx, s):
     t=take(ctx,s); return ctx["settings"]["qc_check"] and t and not t["qc"] and not t.get("source") and s["visual"]
 
@@ -601,11 +620,11 @@ def check(j, ctx, i, fix, more=False):
         if s["take"]!=first: s["continues"]=False  # it has a first image of its own now
         save(ctx)
 
-def render(j, ctx, what="film", sid=None, text=""):
+def render(j, ctx, what="film", sid=None, text="", who=()):
     """film: render what is missing or edited, check, mix. take (new image) / animate (same image) / image: one scene.
     rest: this scene and those that continue its shot. stills: preview images. end: the picture a scene arrives at.
     voice: record one scene's line. sound: other sound effects for one scene. score: compose another version of the music. cast: draw a cast member anew, or all that have no
-    picture. retouch: change the picture of a scene or cast member as the text says."""
+    picture. retouch: change the picture of a scene or cast member as the text says. change: change a scene's take, see alter()."""
     scenes=ctx["scenes"]
     if what in ("cast","retouch","end","voice","sound","score"):
         j["eta"]=time.time()+15; s=next((s for s in scenes if s["id"]==sid),None); j["scene"]=s and sid
@@ -644,6 +663,7 @@ def render(j, ctx, what="film", sid=None, text=""):
         if what=="take" and not s["own"]: s["image"]=None
         end=i+1
         while what=="rest" and end<len(scenes) and scenes[end]["continues"]: end+=1
+        if what=="change": alter(j,ctx,s,text,who); end=i
         for k in range(i,end): j["rest"]=scenes[k:end]; new_take(j,ctx,k); check(j,ctx,k,fix=False)
         if not ctx.get("file") or not all(take(ctx,x) for x in scenes): return  # no film yet to put it in
     mix(j,ctx)

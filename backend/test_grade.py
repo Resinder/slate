@@ -26,6 +26,7 @@ def test_clips():
         assert abs(P.ff_dur(f)-plain)<0.01, (P.ff_dur(f),plain)
         a,b,c=(grade.measure(f,at,0.4) for at in (0,1.6,2.6)); before=abs(looks[0]-looks[1]).max(); assert before>0.2 and abs(a-b).max()<before/2 and abs(b-c).max()<0.03, (before,a,b,c)
         assert len({tuple(grade.measure(clips[0],0,s).round(1)) for s in (0.04,0.3,2)})==1                               # even a single frame can be measured
+        still=P.frame_at(clips[1],0,tmp/"b.png"); P.ff("-i",clips[0],"-vf",grade.like(clips[0],still),tmp/"like.mp4"); a,b=grade.measure(tmp/"like.mp4",0,0.4),grade.measure(clips[1],0,0.4); assert abs(a-b).max()<0.05<before, (a,b)  # the colours of a picture
         try: grade.measure(tmp/"none.mp4",0,1); raise AssertionError("measured nothing")
         except RuntimeError: pass
     finally: shutil.rmtree(tmp,ignore_errors=True)

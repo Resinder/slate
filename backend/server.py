@@ -101,6 +101,9 @@ def run_job(j, jid, p):
             frames=max(frames, int((P.ff_dur(voice)+0.5)*rate)+2)  # the picture must cover the narration
         if clip:  # the user's video is kept; it gets the sound asked for
             j["step"]="Fitting your video"; video=P.own_clip(src,w,h,OUTDIR/f"{jid}_raw.mp4",P.ff_dur(voice)+0.5 if voice else 0,fps)
+            if p["restyle"]:
+                j["step"]="Changing your video"; words=P.in_english(p["restyle"]); tmp.append(video)
+                video=P.change(video,words,OUTDIR/f"{jid}_changed.mp4",fps,[P.own_photo(f,f.with_suffix(".png")) for f in p["refs"]],lambda part:j.__setitem__("step","Changing your video"+(f", {part}" if part else "")))
             if P.probe(src)[1] and not p["sfx"]: sfx=P.own_sound(src,OUTDIR/f"{jid}_sound.wav")
         else:
             if src: start=P.to_input(P.own_photo(src,OUTDIR/f"{jid}_start.png"),jid)
@@ -130,18 +133,21 @@ def speech(voice, instruct, speed, effect, seed, how):
     except KeyError: raise HTTPException(404,"This voice is not in your library any more.")
     return {**who,"instruct":"" if voice else instruct.strip()[:300],"speed":0 if speed==1 else max(0.5,min(1.5,speed)),"effect_preset":effect,"seed":seed,**({"how":how} if (how:=how.strip()[:120]) else {})}
 
+NO_CHANGE="Changing a video needs Bernini-R. You can download it on the Models page."
 NO_DETAIL="Drawing fine detail needs SeedVR2. You can download it on the Models page, or enlarge without it."
 @app.post("/generate")
 def generate(kind:str=Form("video"),topic:str=Form(...),motion:str=Form("static"),seconds:float=Form(5),imgmodel:str=Form("auto"),lora:str=Form(""),
     sfx:bool=Form(False),music:bool=Form(False),musicstyle:str=Form(""),voicetext:str=Form(""),voice:str=Form(""),
     musicseconds:float=Form(30),fmt:str=Form("Square 1:1 (640²)"),cw:int=Form(0),ch:int=Form(0),upscale:str=Form("None"),detail:bool=Form(False),
-    file:UploadFile=File(None),change:float=Form(0.5),refs:list[UploadFile]=File([]),look:str=Form(""),shot:str=Form(""),angle:str=Form(""),lens:str=Form(""),light:str=Form(""),fps:int=Form(24),lips:bool=Form(False),
+    file:UploadFile=File(None),change:float=Form(0.5),restyle:bool=Form(False),refs:list[UploadFile]=File([]),look:str=Form(""),shot:str=Form(""),angle:str=Form(""),lens:str=Form(""),light:str=Form(""),fps:int=Form(24),lips:bool=Form(False),
     tempo:int=Form(0),key:str=Form(""),beat:str=Form("4"),lyrics:str=Form(""),lyrics_lang:str=Form("en"),instruct:str=Form(""),how:str=Form(""),speed:float=Form(1.0),effect:str=Form(""),seed:int=Form(0)):
     """file: the user's own picture (image, video), video (video) or song (music) to start from; change: how far a redraw or remix may go.
-    refs: pictures to draw a new one from, called image 1, image 2, ... in the topic. kind voice: the topic is spoken."""
+    refs: pictures to draw a new one from, or for restyle to put in the video, called image 1, image 2, ... in the topic. restyle: change the video as the topic says. kind voice: the topic is spoken."""
     if fps not in FPS or motion not in MOTION_EN or beat not in ("2","3","4","6") or key not in ("",*KEYS): raise HTTPException(400,"unknown choice")
     said=speech(voice,instruct,speed,effect,seed,how); refs=[f for f in refs if f.filename][:4]
-    if refs and not M.has("references"): raise HTTPException(400,"Drawing from pictures needs FLUX.2 klein. You can download it on the Models page.")
+    restyle=restyle and kind=="video"
+    if restyle and not M.has("change"): raise HTTPException(400,NO_CHANGE)
+    if refs and kind=="image" and not M.has("references"): raise HTTPException(400,"Drawing from pictures needs FLUX.2 klein. You can download it on the Models page.")
     if sfx and kind=="video" and not M.has("effects"): raise HTTPException(400,"Sound effects need Stable Audio 3. You can download it on the Models page.")
     if detail and upscale in film.LARGE and kind=="video" and not M.has("detail"): raise HTTPException(400,NO_DETAIL)
     if lips and not M.has("lips"): raise HTTPException(400,"Lip sync needs LTX-2. You can download it on the Models page.")
@@ -152,9 +158,11 @@ def generate(kind:str=Form("video"),topic:str=Form(...),motion:str=Form("static"
         except RuntimeError: got=sound=None
         if not (sound if kind=="music" else got=="image" or kind=="video" and got=="video"):
             src.unlink(); raise HTTPException(400,f"This file is not {'music' if kind=='music' else 'a picture' if kind=='image' else 'a picture or video'} Slate can read.")
-    p=dict(kind=kind,topic=topic,motion=motion,seconds=max(1,min(60,seconds)),imgmodel=imgmodel,lora=lora,sfx=sfx,music=music,musicstyle=musicstyle,
+        if restyle and got!="video": src.unlink(); raise HTTPException(400,"Choose a video to change, not a picture.")
+    elif restyle: raise HTTPException(400,"Choose the video that should be changed.")
+    p=dict(kind=kind,topic=topic,restyle=restyle and topic.rstrip(" .")+(f". Give the whole video this look: {LOOKS[look]}" if look in LOOKS else ""),motion=motion,seconds=max(1,min(60,seconds)),imgmodel=imgmodel,lora=lora,sfx=sfx,music=music,musicstyle=musicstyle,
         voicetext=voicetext,musicseconds=max(5,min(240,musicseconds)),w=w,h=h,upscale=upscale,detail=detail and upscale in film.LARGE and min(w,h)<P.LARGE,src=src,change=max(0.05,min(1,change)),
-        fps=fps,lips=lips,scene=", ".join(x for x in (LOOKS.get(look),SHOTS.get(shot),ANGLES.get(angle),topic.rstrip(" ,"),LIGHTS.get(light),LENSES.get(lens)) if x),refs=[receive(f,jid) for f in refs] if kind=="image" else [],
+        fps=fps,lips=lips,scene=", ".join(x for x in (LOOKS.get(look),SHOTS.get(shot),ANGLES.get(angle),topic.rstrip(" ,"),LIGHTS.get(light),LENSES.get(lens)) if x),refs=[receive(f,jid) for f in refs] if kind=="image" or restyle else [],
         song={k:v for k,v in (("tempo",tempo and max(40,min(220,tempo))),("key",key),("beat",beat if beat!="4" else ""),("lyrics",lyrics.strip()[:4000]),("language",lyrics_lang if lyrics.strip() else "")) if v},
         speech=said)
     for f in p["refs"]:
@@ -295,15 +303,20 @@ def film_edit(fid:str, edit:dict=Body(...)):
     return show(ctx)
 
 @app.post("/film/{fid}/render")
-def film_render(fid:str, what:str=Body("film"), scene:str=Body(""), text:str=Body("")):
+def film_render(fid:str, what:str=Body("film"), scene:str=Body(""), text:str=Body(""), who:list[str]=Body([])):
     """what: film (everything missing or edited, then the mix), take / animate / image (one scene), rest (it and the scenes that continue its shot), stills (preview images);
-    end / voice / sound / score / cast / retouch: see film.render. scene: also the id of a cast member, for cast and retouch."""
+    end / voice / sound / score / cast / retouch / change: see film.render. scene: also the id of a cast member, for cast and retouch. who: the cast members change puts in the video."""
     with film.lock:
         idle(fid); ctx=get_film(fid)
-        if what not in ("film","stills","take","animate","image","rest","end","voice","sound","score","cast","retouch"): raise HTTPException(400,"unknown render")
+        if what not in ("film","stills","take","animate","image","rest","end","voice","sound","score","cast","retouch","change"): raise HTTPException(400,"unknown render")
         if what in ("end","cast","retouch") and not M.has("references"): raise HTTPException(400,"This needs FLUX.2 klein. You can download it on the Models page.")
         someone=next((c for c in ctx["cast"] if c["id"]==scene),None) if what in ("cast","retouch") else None; one=next((s for s in ctx["scenes"] if s["id"]==scene),None)
         if what=="retouch" and not (text.strip() and ((someone or one or {}).get("image"))): raise HTTPException(400,"Say what should change, in a picture that exists.")
+        if what=="change":
+            if not M.has("change"): raise HTTPException(400,NO_CHANGE)
+            if not (one and film.take(ctx,one)): raise HTTPException(400,"This scene has no video yet.")
+            if len(who)>4 or not all(any(c["id"]==w and c["image"] for c in ctx["cast"]) for w in who): raise HTTPException(400,"Choose up to four of the cast who have a picture.")
+            if not (text.strip() or who): raise HTTPException(400,"Say what should change.")
         if what=="voice" and not (one and one["narration"]): raise HTTPException(400,"There is no line to say yet.")
         if what=="sound" and not (one and film.sounds(ctx,one)): raise HTTPException(400,"Say first what is heard in this scene.")
         if (what=="sound" or ctx["settings"]["sfx"] and what in ("film","take","animate","rest")) and not M.has("effects"):  # said now, not after an hour of work
@@ -316,8 +329,8 @@ def film_render(fid:str, what:str=Body("film"), scene:str=Body(""), text:str=Bod
         else: todo=[s for s in ctx["scenes"] if s["id"]==scene]
         if not todo and not (what in ("voice","sound","score","cast") or someone): raise HTTPException(400,"There is no scene to render.")
         for i,s in enumerate(ctx["scenes"]):
-            if s in todo and not (s["visual"] or s["own"] and what!="image" or what=="retouch" or what in ("film","stills") and (film.own_take(s) or film.take(ctx,s))): raise HTTPException(400,f"Scene {i+1} has no description yet.")
-        film_job(ctx, lambda j: film.render(j,ctx,what,scene,text[:1000]), what=what, scene=scene or None)
+            if s in todo and not (s["visual"] or s["own"] and what!="image" or what in ("retouch","change") or what in ("film","stills") and (film.own_take(s) or film.take(ctx,s))): raise HTTPException(400,f"Scene {i+1} has no description yet.")
+        film_job(ctx, lambda j: film.render(j,ctx,what,scene,text.strip()[:1000],who), what=what, scene=scene or None)
     return show(ctx)
 
 @app.post("/film/{fid}/export")
