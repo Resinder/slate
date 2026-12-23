@@ -3,7 +3,7 @@
 ## Layout
 ```
 backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, logo.py, dub.py, split.py, library.py, presets.py, models.py, setup.py, api.py, server.py, fonts/, test_*.py
-frontend/   index.html, app.js, home.js, trim.js, panels.js, craft.js, quick.js, logo.js, dub.js, library.js, writer.js, presets.js, pictures.js, export.js, stage.js, models.js, setup.js, connect.js, icons.js, app.css, fonts/, examples/
+frontend/   index.html, app.js, home.js, rough.js, timeline.js, trim.js, panels.js, craft.js, quick.js, logo.js, dub.js, library.js, writer.js, presets.js, pictures.js, export.js, stage.js, models.js, setup.js, connect.js, icons.js, app.css, fonts/, examples/
             (plain JavaScript, no build step)
 docs/       roadmap, needs analysis and design docs
 ```
@@ -89,6 +89,12 @@ memory.
 - **Trim**: `trim` on a take is the seconds left out at its start and end, in whole frames; the clip stays whole. The mix
   applies it (picture, moving lips, captions, effects), so it needs no render. A scene that continues a trimmed one starts
   from the last frame that is shown; its take remembers which (`follows_cut`), and `jumps` says when that is no longer true.
+- **Photos**: a scene with `photo` and an own picture needs no video model. Its take is the picture for `seconds` (0.5 to 60), still or with a camera move
+  (`glides` in `/options`). Off, the same picture goes to the video model.
+- **Edit** (`mode` "edit"): a film whose scenes are the user's own files. It has no writer, and `film.EDIT` holds its settings: models off, 1080p, 30 fps.
+  Everything else is the same film: captions, titles, music, export. Splitting and copying send a new scene with `like`, the id of the one it is
+  made from: `film.twin` gives it the same take with a trim of its own, and a copy of the voice file, because a new recording removes the old one.
+  Own files are used in their original size when the film is saved larger than its scenes (`lines` on a take).
 - **Speech**: a scene is spoken by the narrator or by someone from the cast. With `lips` the mouth follows the
   recording (LTX-2). Its prompt names only the people: words for things that are not in the picture make LTX-2 cut away.
   It also closes the mouth when it moves the camera, so it always films standing still, and `pipeline.glide` makes the
@@ -193,7 +199,10 @@ Limits: singing counts as a voice, so it goes under the dubbed lines. Two people
 Somebody who says only a few words gets a voice that is less like theirs. The sound becomes stereo. Lips do not follow the new words.
 
 ## Frontend
-- `app.js`: the pages `#/` and `#/film/<id>`, saving, undo, the timeline.
+- `app.js`: the pages `#/` and `#/film/<id>`, saving, undo.
+- `timeline.js`: the timeline: its tools, the time scale, dragging, pulling edges, splitting, copying, keys and dropped files. Mouse, pen, finger and keyboard.
+- `rough.js`: the play head (`T`), and playing a film before it is rendered: the browser shows the clips, voices and music one after another. Titles,
+  captions and transitions come with the render. When the film is up to date, the player shows the finished file, and the play head follows it.
 - `trim.js`: the two handles under the player.
 - `panels.js`: the settings of the film (look, cast, voice, music, finish, story) and of a scene (picture, movement, sound).
 - `craft.js`: choosing by example, listening, and the voice dialog.

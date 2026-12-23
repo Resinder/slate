@@ -173,7 +173,7 @@ function paint(){ // everything that comes from the server; the form fields are 
   const at=j&&F.scenes.findIndex(s=>s.id===j.scene)+1;
   put($("#prog"),uploading?`<div class="now"><span>${uploading}</span></div>`:run?`<div class="now"><span class="live">${j.what==="export"?"Exporting":"Rendering"}</span><span>${at?`${edit?"Clip":"Scene"} ${at} of ${n}: `:""}${esc(j.step)}</span><span class="dust small">${j.eta?about(j.eta)+" left":""}</span><span class="grow"></span>${j.what==="film"?stages(j.step):""}</div>`
     :thinking?.fid===F.fid?`<div class="now"><span class="live">Writing</span><span>${esc(thinking.text)}</span><span class="dust small">You can go on meanwhile.</span></div>`
-    :F.error?`<div class="fail" role="alert"><b>The render stopped with an error.</b> What was finished is kept. ${esc(F.error)}</div>`:"");
+    :F.error?`<div class="fail" role="alert"><b>The render stopped with an error.</b> ${/ kept\.$/.test(F.error)?"":"What was finished is kept. "}${esc(F.error)}</div>`:"");
   paintView(); paintStrip(); paintInfo();
 }
 // The way through a whole render. A step's name says where it is; a stage that this film does not have passes its steps to the one after it.

@@ -26,8 +26,8 @@ function paintRuler(){
 }
 function paintStrip(){
   const box=$("#lanes"); if(!box||grab?.on) return;
-  const run=busy(), st=F.settings, all=planned(), edit=F.mode==="edit", fits=($("#time").clientWidth-(edit?250:170))/all;
-  pps=zoom>0?zoom:Math.max(zoom?1:edit?14:26,Math.min(120,fits)); box.style.setProperty("--z",pps); box.style.setProperty("--all",all);
+  const run=busy(), st=F.settings, all=planned(), edit=F.mode==="edit", wide=$("#time").clientWidth, fits=(wide-(edit?250:170))/all;
+  pps=zoom>0?zoom:Math.max(zoom?1:edit&&wide>600?14:26,Math.min(120,fits)); box.style.setProperty("--z",pps); box.style.setProperty("--all",all);
   const words=(s,i)=>says(s), lane=(cls,act,k,s,text,title,label,on)=>`<button class="say${cls}${on?" on":""}" data-act="${act}" data-id="${s.id}" data-k="${k}${s.id}" title="${title}" aria-label="${label}">${text}</button>`;
   put($("#tracks"),`<div class="lane">`+F.scenes.map((s,i)=>{
     const t=plays(s), p=thumb(s), said=words(s), n=i+1, now=run&&F.job?.scene===s.id, fx=s.enter&&!s.continues;
