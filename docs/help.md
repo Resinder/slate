@@ -206,6 +206,14 @@ A note such as “needs FLUX.2 klein” means that a model is missing. Get it on
 
 A weak scene: change its description and render it again, or choose an earlier take. Slate Studio checks every scene by itself and redoes weak ones; under Finish you can change that.
 
+## Position, pose and movement of people
+<!-- stage #/make/film -->
+Open a film and choose a scene. Under Picture, the button “Position and pose” opens the stage: what the camera sees, and a plan from above. Up to four people and things can stand on it.
+
+To place somebody, drag them on the plan. “Turned” and “Looks” set where the body and the eyes point. To choose a pose, click the picture of the pose and search, for example for “phone”. To move one arm, one leg or the upper body, drag its dot in the picture; “Nearer” and “Farther” move it toward the camera or away from it. “Take the pose from a photo” reads how somebody in a photo holds their body. This needs the pose reader from the Models page, a small download.
+
+For a movement, choose something under “What happens until the end”, or place everyone a second time under “At the end”. The scene then moves from the first position to the last.
+
 ## Text, captions, title and end card
 <!-- text #/make/film -->
 Open a film, choose no scene, and open Text among the settings. There are captions in several styles and languages, an opening title, your logo and an end card. The captions can also be downloaded as a subtitle file (SRT). Words on one scene are set in the scene itself, under Text.

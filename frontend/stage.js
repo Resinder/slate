@@ -1,9 +1,10 @@
 "use strict";
 // The stage: where the people of a scene stand, what pose they are in, where they look, and what they do until its end.
 // The server draws what the camera sees (backend/stage.py); the view from above is drawn here, in metres: x to the right, z toward the camera.
-const STAGE={s:null,from:"",later:false,talks:false,end:false,who:"",list:false,find:"",view:{},error:"",touched:false,drag:null,eye:null,asked:0,timer:0};
+const STAGE={s:null,from:"",later:false,talks:false,end:false,who:"",list:false,find:"",view:{},error:"",touched:false,drag:null,eye:null,asked:0,timer:0,grip:"",hold:null};
 const FIGURES=["#5b8fdc","#e08a50","#57b56a","#b45fb0"];  // the mannequins' colours in backend/stage.py
 const LOOKING={ahead:"Straight ahead",camera:"Into the camera",left:"To their left",right:"To their right",up:"Up",down:"Down"};
+const GRIPS={neck:"Upper body",lelb:"Left elbow",lwri:"Left hand",relb:"Right elbow",rwri:"Right hand",lkne:"Left knee",lank:"Left foot",rkne:"Right knee",rank:"Right foot"};
 const POSE_GROUPS={standing:"Standing",sitting:"Sitting",moving:"Moving",gestures:"Gestures",ground:"On the ground",things:"Things"};
 const poseOf=name=>O.poses.find(p=>p.name===name)||O.poses.find(p=>p.name==="stand");
 const isThing=p=>!!poseOf(p.pose).thing;
@@ -29,7 +30,7 @@ function offStage(s,who){ // somebody leaves the scene
 
 // ---- in the scene's panel ----
 const stageCard=(s,end)=>{const all=end?s.stage_end:s.stage;
-  return `<button type="button" class="choice big" data-act="stage" data-k="stage" data-end="${end?1:""}"><span class="ex"><img data-stage="${end?"end":"start"}" alt="" hidden>${icon("person")}</span><span class="txt"><small>${end?"Position and pose at the end":"Position and pose"}</small>${all.length?all.map(p=>`${esc(calledOn(p,all))}: ${esc(p.pose)}`).join("<br>"):end?"Free":"Place everyone"}</span></button>`;};
+  return `<button type="button" class="choice big" data-act="stage" data-k="stage" data-end="${end?1:""}"><span class="ex"><img data-stage="${end?"end":"start"}" alt="" hidden>${icon("person")}</span><span class="txt"><small>${end?"Position and pose at the end":"Position and pose"}</small>${all.length?all.map(p=>`${esc(calledOn(p,all))}: ${esc(p.pose)}${p.limbs?", changed":""}`).join("<br>"):end?"Free":"Place everyone"}</span></button>`;};
 const stageSeen={key:"",out:null};
 async function stageThumbs(){
   const s=scene(); if(!s||!document.querySelector("#fields [data-stage]")||!onStage(s)) return;
@@ -41,19 +42,19 @@ async function stageThumbs(){
 // ---- the dialog ----
 function stageDialog(end){
   const s=scene(), d=$("#dialog"), T=STAGE, later=goesOn(s);
-  Object.assign(T,{s:{...words(s),continues:later},from:s.id,later,talks:s.talks,end:later||end,list:false,find:"",view:{},error:"",touched:false,drag:null});
+  Object.assign(T,{s:{...words(s),continues:later},from:s.id,later,talks:s.talks,end:later||end,list:false,find:"",view:{},error:"",touched:false,drag:null,grip:"",hold:null});
   if(!later&&!s.stage.length){T.s.stage=everyone(s); T.end=false;}
   T.who=crowd()[0]?.id||""; d.className="onstage"; d.returnValue="";
   const pick4=[["shot","Shot size",O.shots],["angle","Camera angle",O.angles],["lens","Lens",O.lenses],["motion","Camera move",O.cameras]];
   d.innerHTML=`<div class="shead"><h2>Position and pose</h2><div class="seg" role="group" aria-label="Which moment"></div><form method="dialog"><button class="icon quiet" aria-label="Close">${icon("x")}</button></form></div>
     <div class="set"><div class="views">
-      <figure class="lookin" style="--shape:${F.size[0]/F.size[1]}"><img id="seen" alt="What the camera sees" hidden></figure><div id="stagenote" role="status"></div>
+      <figure class="lookin" style="--shape:${F.size[0]/F.size[1]}"><img id="seen" alt="What the camera sees" hidden><div id="grips" role="group" aria-label="Arms, legs and upper body"></div></figure><div id="gripbar"></div><div id="stagenote" role="status"></div>
       <div class="lenses">${pick4.map(([k,name,list])=>field(name,`<select data-t="${k}">${k==="motion"?"":opt("","Automatic",T.s[k])}${(Array.isArray(list)?list:Object.keys(list)).map(v=>opt(v,nameOf(k,v),T.s[k])).join("")}</select>`)).join("")}</div>
       <figure class="above"><svg id="above" role="group" aria-label="The stage from above"></svg><figcaption>From above. Drag people to move them, and the yellow dot to turn them.</figcaption></figure></div>
     <div id="person"></div></div>
     <form method="dialog" class="end">${onStage(s)?`<button type="button" class="quiet" data-act="stageoff">${icon("trash")}Clear the stage</button>`:""}<button class="primary" value="use">Use this</button></form>`;
-  d.onclose=()=>{const use=d.returnValue==="use"||T.touched; clearTimeout(T.timer); T.asked++; d.innerHTML=d.returnValue=""; if(use) stageUsed();};
-  bindAbove($("#above")); paintStage(); seeStage(0); d.showModal(); $("#person button")?.focus({preventScroll:true});
+  d.onclose=()=>{const use=d.returnValue==="use"||T.touched; clearTimeout(T.timer); T.asked++; T.hold=null; d.innerHTML=d.returnValue=""; if(use) stageUsed();};
+  bindAbove($("#above")); bindGrips($("#grips")); paintStage(); seeStage(0); d.showModal(); $("#person button")?.focus({preventScroll:true});
 }
 function stageUsed(){
   const T=STAGE, s=page==="film"&&F.scenes.find(s=>s.id===T.from); if(!s) return;
@@ -69,7 +70,7 @@ function seeStage(wait=140){ // the newest picture wins; an older one that comes
 }
 function showSeen(){
   const T=STAGE, v=seenNow(), img=$("#seen"), all=crowd(), out=all.filter(p=>v?.out?.includes(p.id));
-  img.hidden=!v||!all.length; if(v) img.src=v.image;
+  img.hidden=!v||!all.length; if(v) img.src=v.image; paintGrips();
   const close=["close-up","extreme close-up"].includes(T.s.shot)&&all.filter(p=>!isThing(p)).length>1;
   put($("#stagenote"),[T.error&&`<span class="err">${esc(T.error)}</span>`,
     out.length&&`${out.map(p=>esc(calledOn(p,all))).join(" and ")} ${out.length>1?"are":"is"} outside the picture${close?". A close-up shows one person: the one who speaks, or else the first":""}.`,
@@ -82,6 +83,44 @@ function paintStage(){
   $("#dialog .shead .seg").hidden=T.later; paintAbove(); paintPerson(); showSeen();
 }
 function changed(fn,form=true){fn(); STAGE.touched=true; form?paintStage():paintAbove(); seeStage();}
+
+// ---- the dots in the picture pull an arm, a leg or the upper body; the server knows the body and the camera ----
+function paintGrips(){
+  const T=STAGE, p=picked(), at=p&&!$("#seen").hidden&&seenNow()?.camera.grips?.[p.id]||{}; if(!at[T.grip]&&!T.hold) T.grip="";
+  put($("#grips"),Object.entries(at).map(([g,[x,y]])=>`<button type="button" class="grip" data-k="grip${g}" data-act="grip" data-id="${g}" aria-pressed="${g===T.grip}" style="left:${x*100}%;top:${y*100}%" aria-label="${GRIPS[g]}. The arrow keys move it." title="${GRIPS[g]}"></button>`).join(""));
+  put($("#gripbar"),!Object.keys(at).length?"":(T.grip?`<b>${GRIPS[T.grip]}</b><button type="button" data-act="gripnear" data-k="near" data-v=".08" title="Nearer to the camera">Nearer</button><button type="button" data-act="gripnear" data-k="far" data-v="-.08" title="Farther from the camera">Farther</button>`:"Drag a dot to move an arm, a leg or the upper body.")
+    +(p.limbs?`<button type="button" class="quiet" data-act="gripsoff" data-k="gripsoff">${icon("undo")}Back to “${esc(p.pose)}”</button>`:""));
+}
+// Every pull is told from where the body was when it began, so nothing adds up. One request at a time; the newest point wins.
+function hold(grip){const T=STAGE; clearTimeout(T.timer); T.asked++; return T.hold={grip,id:picked().id,end:T.end,scene:structuredClone(T.s),near:0,busy:false,more:false,done:false};}
+async function pullTo(h){
+  const T=STAGE; h.more=true; if(h.busy) return; h.busy=true;
+  while(h.more&&T.hold===h){
+    h.more=false; let out; try{out=await api("/stage/pull",{scene:h.scene,w:F.size[0],h:F.size[1],end:h.end,id:h.id,grip:h.grip,x:h.x,y:h.y,near:h.near});}catch(e){if(T.hold===h){T.error=e.message; T.hold=null; showSeen();} return;}
+    if(T.hold!==h) return; const {limbs,...v}=out; crowd().find(p=>p.id===h.id).limbs=limbs; T.touched=true; T.error=""; T.view={...T.view,[h.end?"end":"start"]:v}; showSeen();
+  }
+  h.busy=false; if(h.done) letGrip(h);
+}
+function letGrip(h){h.done=true; if(h.busy||STAGE.hold!==h) return; STAGE.hold=null; changed(()=>{});}
+function bindGrips(el){
+  const T=STAGE, at=e=>{const r=el.getBoundingClientRect(); return [(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,r];};
+  el.onpointerdown=e=>{ // dots can lie close together: the nearest one
+    if(e.button||T.hold||!e.target.closest(".grip")) return; e.preventDefault(); const [x,y,r]=at(e), dots=seenNow().camera.grips[picked().id], far=g=>Math.hypot((dots[g][0]-x)*r.width,(dots[g][1]-y)*r.height), g=Object.keys(dots).sort((a,b)=>far(a)-far(b))[0];
+    T.grip=g; Object.assign(hold(g),{dx:dots[g][0]-x,dy:dots[g][1]-y}); el.setPointerCapture(e.pointerId); paintGrips(); el.querySelector(`[data-id=${g}]`)?.focus();
+  };
+  el.onpointermove=e=>{const h=T.hold; if(!h||h.dx===undefined||h.done) return; const [x,y]=at(e); h.x=x+h.dx; h.y=y+h.dy; pullTo(h);};
+  el.onpointerup=el.onpointercancel=()=>{const h=T.hold; if(h?.dx===undefined) return; if(h.x===undefined){T.hold=null; seeStage(0);} else letGrip(h);};
+  el.onkeydown=e=>{
+    const by={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key], g=e.target.dataset.id; if(!by||!g) return; e.preventDefault(); if(T.hold) return;
+    const [x,y]=seenNow().camera.grips[picked().id][g], h=Object.assign(hold(T.grip=g),{x:x+by[0]*.02,y:y+by[1]*.02}); pullTo(h); letGrip(h);
+  };
+}
+async function poseTook(el){ // the pose of the person in a photo, turned to this camera as in the photo
+  const T=STAGE, s=T.s, p=picked(), b=$("#person [data-act=posephoto]"), fd=new FormData(); fd.append("file",el.files[0]); el.value=""; b.disabled=true; b.lastChild.textContent="Reading the pose…"; let got; T.error="";
+  try{got=await api("/stage/photo",fd);}catch(e){T.error=e.message;}
+  if(T.s!==s||!$("#person")) return; if(!got){paintPerson(); return showSeen();}
+  const cam=seenNow()?.camera.at; changed(()=>{takePose(p,got.pose); p.limbs=got.limbs; if(cam) p.turn=wrapTurn(toward(p,...cam)+got.turn);});
+}
 
 // ---- the view from above ----
 function paintAbove(){
@@ -133,7 +172,8 @@ function personForm(){
   const pill=(act,id,on,name,pic="")=>`<button type="button" class="chip${pic?" who":""}" data-act="${act}" data-id="${esc(id)}" data-k="${act}${esc(id)}"${on===null?"":` aria-pressed="${on}"`}>${pic}${esc(name)}</button>`;
   const row=(name,list)=>`<span class="lab">${name}</span><div class="chips" role="group" aria-label="${name}">${list.join("")}</div>`;
   return `<div class="chips" role="group" aria-label="On the stage">${all.map((o,i)=>pill("stagepick",o.id,o===p,calledOn(o,all),`<i class="dot" style="background:${FIGURES[i%FIGURES.length]}"></i>`)).join("")}${all.length<O.most_on_stage?pill("stageadd","person",null,"Person",icon("plus"))+pill("stageadd","thing",null,"Thing",icon("plus")):""}</div>
-    <button type="button" class="choice big" data-act="stageposes" data-k="pose"><span class="ex"><img src="${posePic(p.pose,poseOf(p.pose).group)}" alt=""></span><span class="txt"><small>${thing?"What it is":"Pose"}</small>${esc(cap(p.pose))}</span></button>
+    <button type="button" class="choice big" data-act="stageposes" data-k="pose"><span class="ex"><img src="${posePic(p.pose,poseOf(p.pose).group)}" alt=""></span><span class="txt"><small>${thing?"What it is":p.limbs?"Pose, changed":"Pose"}</small>${esc(cap(p.pose))}</span></button>
+    ${thing?"":can("pose")?`<button type="button" class="wide" data-act="posephoto" data-k="posephoto">${icon("picture")}Take the pose from a photo</button><input type="file" id="posephoto" accept="image/*" aria-label="A photo of somebody in the pose" hidden>`:needs("Taking a pose from a photo","the pose reader")}
     ${T.end||thing?"":`<span class="lab">What happens until the end</span><div class="acts">${O.actions.map(a=>`<button type="button" data-act="stagedo" data-id="${esc(a.name)}"><img src="${posePic(a.name,"actions")}" alt="" loading="lazy">${esc(cap(a.name))}</button>`).join("")}</div>`}
     ${fits.length?row(thing?"Which one":"Who this is",[pill("stagewho","",!who,thing?"Anything":"Anybody"),...fits.map(c=>pill("stagewho",c.id,who===c.id,nameless(c),mini(c)))]):""}
     ${thing?"":row("Looks",[...O.gazes.map(g=>pill("stagelook",g,p.gaze===g,LOOKING[g]||g)),...others.map(o=>pill("stagelook",o.id,p.gaze===o.id,"At "+calledOn(o,all)))])}
@@ -149,7 +189,7 @@ function findPose(){
     ||`<p class="dust">There is no such pose. Take one that is close, and say the rest under “What we see”.</p>`;
 }
 function takePose(p,name){
-  const was=isThing(p), pose=poseOf(name); p.pose=name;
+  const was=isThing(p), pose=poseOf(name); p.pose=name; delete p.limbs;
   if(was!==!!pose.thing){p.who=""; p.gaze="ahead";} if(was||pose.thing) p.tall=pose.tall;  // a thing has its own size; a person stays as tall as they are
 }
 function stageTyped(k,v){
@@ -166,14 +206,18 @@ const stageActs={
     all.push(n); STAGE.who=n.id; const last=STAGE.s.stage_end; if(!STAGE.end&&last.length&&last.length<O.most_on_stage&&last.every(p=>p.id!==n.id)) last.push({...n});}),
   stageposes:()=>{STAGE.list=!STAGE.list; STAGE.find=""; paintPerson(); $(STAGE.list?"#person [type=search]":"#person [data-k=pose]").focus();},
   stagepose:b=>{STAGE.list=false; changed(()=>takePose(picked(),b.dataset.id)); $("#person [data-k=pose]").focus();},
+  grip:b=>{STAGE.grip=b.dataset.id; paintGrips();},
+  gripnear:b=>{const T=STAGE; if(T.hold||!T.grip) return; const h=Object.assign(hold(T.grip),{near:+b.dataset.v}); pullTo(h); letGrip(h);},
+  gripsoff:()=>changed(()=>{delete picked().limbs;}),
+  posephoto:()=>$("#posephoto").click(),
   stagewho:b=>changed(()=>{const id=b.dataset.id, me=picked().id; for(const o of [...STAGE.s.stage,...STAGE.s.stage_end]) if(o.id===me) o.who=id; else if(id&&o.who===id) o.who="";}),
   stagelook:b=>changed(()=>picked().gaze=b.dataset.id),
   stageturn:b=>{const p=picked(), o=crowd().find(o=>o.id===b.dataset.id), to=o?[o.x,o.z]:seenNow()?.camera.at; if(to) changed(()=>p.turn=toward(p,...to));},
   stageface:()=>changed(()=>{const [a,b]=crowd(); a.turn=toward(a,b.x,b.z); b.turn=toward(b,a.x,a.z); a.gaze=b.id; b.gaze=a.id;}),
   stagedo:b=>changed(()=>{ // sets both moments; the way is told from the person: to the left, ahead, turned
-    const T=STAGE, p=picked(), a=O.actions.find(a=>a.name===b.dataset.id), [aside,ahead,turn]=a.path, r=p.turn*Math.PI/180; p.pose=a.from;
+    const T=STAGE, p=picked(), a=O.actions.find(a=>a.name===b.dataset.id), [aside,ahead,turn]=a.path, r=p.turn*Math.PI/180; p.pose=a.from; delete p.limbs;
     if(!T.s.stage_end.length) T.s.stage_end=structuredClone(T.s.stage); let e=T.s.stage_end.find(o=>o.id===p.id); if(!e) T.s.stage_end.push(e={});
-    Object.assign(e,p,{pose:a.to,x:onSet(p.x+aside*Math.cos(r)+ahead*Math.sin(r)),z:onSet(p.z-aside*Math.sin(r)+ahead*Math.cos(r)),turn:wrapTurn(p.turn+turn),gaze:turn?"ahead":p.gaze}); T.end=true;}),
+    delete e.limbs; Object.assign(e,p,{pose:a.to,x:onSet(p.x+aside*Math.cos(r)+ahead*Math.sin(r)),z:onSet(p.z-aside*Math.sin(r)+ahead*Math.cos(r)),turn:wrapTurn(p.turn+turn),gaze:turn?"ahead":p.gaze}); T.end=true;}),
   stageend:()=>changed(()=>{const T=STAGE, last=T.later?F.scenes[F.scenes.findIndex(s=>s.id===T.from)-1]:T.s, from=T.later&&last.stage_end.length?last.stage_end:last.stage;
     T.s.stage_end=from.length?structuredClone(from):everyone(T.s); T.who=T.s.stage_end[0].id;}),
   stagefree:()=>changed(()=>STAGE.s.stage_end=[]),

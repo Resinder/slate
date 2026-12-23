@@ -61,7 +61,7 @@ Feature design docs live beside this file in `docs/`.
 - Presets: the look, format, voice, music style, text and quality settings of a film, for new films or the open one (#32)
 - A storyboard from up to 8 of your own pictures and videos, one scene for each (#54)
 - Lower music while somebody speaks in an uploaded video (#55)
-- Exact position, pose, gaze and action of the people in a scene, at its beginning and its end (#76)
+- Exact position, pose, gaze and action of the people in a scene, at its beginning and its end (#76); arms, legs and upper body moved by hand, or the whole pose read from a photo
 - An API for n8n, Make, scripts and other apps, also from other computers with a key — see [api.md](api.md) (#77)
 - Dubbing: a video in another language, in the voices of its people, with the sounds behind the voices kept; every line can be corrected (#78).
   Not yet: lips that follow the new words
