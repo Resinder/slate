@@ -1,11 +1,12 @@
 """Self-check for film projects through the HTTP API, with fake engines and real ffmpeg clips. Run: python test_film.py"""
-import sys, os, json, shutil, subprocess, tempfile, threading, time, urllib.request, urllib.error
+import sys, os, json, shutil, socket, subprocess, tempfile, threading, time, urllib.request, urllib.error
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config
 TMP=Path(tempfile.mkdtemp()); config.OUTDIR=TMP/"out"; config.COMFY_IN=TMP/"in"; config.OUTDIR.mkdir(); config.COMFY_IN.mkdir()  # before the imports below copy them
 import faces, film, models, pipeline as P, planner, reviewer, server, uvicorn
-PORT=7863; OUT=config.OUTDIR; CALLS=[]; SCORES=[]; LIKE=[]; MUSIC=[]; ASKED=[]; HAVE=set(); HOLD=threading.Event(); HOLD.set()
+with socket.socket() as free: free.bind(("127.0.0.1",0)); PORT=free.getsockname()[1]  # several copies may be tested at once
+OUT=config.OUTDIR; CALLS=[]; SCORES=[]; LIKE=[]; MUSIC=[]; ASKED=[]; HAVE=set(); HOLD=threading.Event(); HOLD.set()
 
 def fake_engines():
     n=iter(range(10**6)); hue=lambda: f"hue=h={next(n)*47%360}"
@@ -104,6 +105,12 @@ def test_film():
     s=v["scenes"]; s[2]["narration"]="New words."; v=edit(v,scenes=s); assert states(v)==["ok"]*3 and v["status"]=="changed", v
     s=v["scenes"]; s[2]["visual"]="a tree"; v=edit(v,scenes=s); assert states(v)[2]=="stale" and v["scenes"][2]["image"] is None, v
     s=v["scenes"]; s[2]["keep"]=True; v=edit(v,scenes=s); assert states(v)[2]=="ok", v
+    # words that come back (undo) bring the take and its picture back, but not when something else changed too
+    old=v["scenes"]; new=[*old[:2],{**old[2],"visual":"a bush","motion":"orbit"}]; w=edit(v,scenes=new); assert states(w)[2]=="stale"; w=edit(w,scenes=[*new[:2],{**new[2],"visual":"a bee"}]); w=edit(w,scenes=old); assert states(w)==["ok"]*3 and w["scenes"]==old, w
+    edit(v,scenes=new); edit(v,style="oil",settings={"cw":96}); w=edit(v,scenes=old,style="ink",settings={"cw":64}); assert states(w)==["ok"]*3 and w["scenes"]==old, w
+    cast=[{"id":"aaaaaa","name":"Bo","look":"a dog"}]; edit(v,cast=cast); hers=[*old[:2],{**old[2],"cast":["aaaaaa"]}]; edit(v,scenes=hers); edit(v,style="oil"); edit(v,cast=[{**cast[0],"look":"a cat"}]); w=edit(v,style="ink"); assert states(w)[2]=="stale", w
+    w=edit(v,scenes=old,cast=[])
+    v=edit(v,scenes=[{**s,"keep":True} for s in old])
     # narration longer than the clip: the clip is made longer
     s=v["scenes"]; s[2]["narration"]="x"*60; v=run(edit(v,scenes=s)); assert v["scenes"][2]["takes"][-1]["sec"]>=4.4, v
     # reorder, remove, undo

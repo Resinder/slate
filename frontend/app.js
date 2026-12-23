@@ -1,5 +1,5 @@
 "use strict";
-// Slate Studio UI. Pages: #/ (films), #/film/<id> (workspace; its settings are in panels.js, its choosers in craft.js), #/quick (quick.js),
+// Slate Studio UI. Pages: #/ (films), #/film/<id> (workspace; its settings are in panels.js, its choosers in craft.js, the writer in writer.js), #/quick (quick.js),
 // #/library (library.js), #/models (models.js), #/setup (setup.js). The server holds the film; this file shows it, saves edits as you type and never keeps anything that a reload would lose.
 const $=s=>document.querySelector(s), app=$("#app");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
@@ -40,10 +40,10 @@ function ask(title,text,yes){
     d.innerHTML=`<h2>${esc(title)}</h2><p>${esc(text)}</p><form method="dialog" class="end"><button value="">Cancel</button><button class="stop" value="yes">${esc(yes)}</button></form>`;
     d.returnValue=""; d.onclose=()=>ok(d.returnValue==="yes"); d.showModal();});
 }
-function askText(title,text,yes){ // -> what was typed, or "" when cancelled
+function askText(title,text,yes,free=false){ // -> what was typed, or null when cancelled; free: it may be nothing
   return new Promise(ok=>{const d=$("#dialog"); d.className="";
-    d.innerHTML=`<h2>${esc(title)}</h2><form method="dialog"><p id="hint">${esc(text)}</p><textarea required aria-label="${esc(title)}" aria-describedby="hint"></textarea><div class="end"><button value="" formnovalidate>Cancel</button><button class="primary" value="yes">${esc(yes)}</button></div></form>`;
-    d.returnValue=""; d.onclose=()=>ok(d.returnValue==="yes"?d.querySelector("textarea").value.trim():""); d.showModal(); d.querySelector("textarea").focus();});
+    d.innerHTML=`<h2>${esc(title)}</h2><form method="dialog"><p id="hint">${esc(text)}</p><textarea${free?"":" required"} aria-label="${esc(title)}" aria-describedby="hint"></textarea><div class="end"><button value="" formnovalidate>Cancel</button><button class="primary" value="yes">${esc(yes)}</button></div></form>`;
+    d.returnValue=""; d.onclose=()=>ok(d.returnValue==="yes"?d.querySelector("textarea").value.trim():null); d.showModal(); d.querySelector("textarea").focus();});
 }
 
 // ================= engines =================
@@ -104,7 +104,7 @@ const field=(label,ctl)=>{const id="f"+(++uid);return `<div class="field"><label
 const check=(attrs,on,label,hint="")=>`<label class="check"><input type="checkbox" ${attrs}${on?" checked":""}><span>${label}${hint?`<small>${hint}</small>`:""}</span></label>`;
 
 // ================= films page =================
-const DRAFT={mode:"film",synopsis:"",cta:"",scenes:4,look:"",settings:{lang:""}};
+const DRAFT={mode:"film",synopsis:"",cta:"",scenes:4,preset:"",style:"",settings:{lang:""}};
 const EXAMPLES={film:["A small robot in an abandoned city finds a flower and protects it through the winter.","A lighthouse keeper discovers that the light is keeping something asleep.","Two rival street musicians have to share one umbrella."],
   ad:["EcoBrew, a reusable cup that keeps coffee hot for six hours. For commuters.","A neighbourhood bakery that opens at 5 a.m. Warm, honest, a little funny.","Trail shoes made from recycled fishing nets."]};
 let writing=false;
@@ -115,19 +115,19 @@ async function filmsPage(){
 const pill=(name,pic,ctl)=>`<label class="pill" title="${name}">${icon(pic)}${ctl.replace(/^<(\w+)/,`<$1 aria-label="${name}"`)}</label>`;
 function paintBrief(){
   const s={...O.defaults,...DRAFT.settings}, ad=DRAFT.mode==="ad", box=$("#brief"), off=writing?" disabled":""; if(!box) return;
-  box.innerHTML=`<div class="seg" role="group" aria-label="Kind"><button type="button" data-act="mode" data-v="film" aria-pressed="${!ad}">Film</button><button type="button" data-act="mode" data-v="ad" aria-pressed="${ad}">Ad</button></div>
+  box.innerHTML=`<div class="kind"><div class="seg" role="group" aria-label="Kind"><button type="button" data-act="mode" data-v="film" aria-pressed="${!ad}">Film</button><button type="button" data-act="mode" data-v="ad" aria-pressed="${ad}">Ad</button></div><button type="button" class="quiet" data-act="presets">${icon("copy")}<span>${DRAFT.preset?"Preset: "+esc(presets.find(p=>p.id===DRAFT.preset)?.name):"Use a preset"}</span></button><button type="button" class="quiet" data-act="addpics"${writing||pics.length>=O.max_pictures?" disabled":""}>${icon("picture")}<span>${pics.length?"Add more pictures":"Start from pictures"}</span></button></div>
     <h1>${ad?"What are you advertising?":"What is your film about?"}</h1>
-    <div class="composer"><textarea id="synopsis" aria-label="${ad?"Product or brief":"Synopsis"}" data-d="synopsis" placeholder="${ad?"The product, who it is for, and the feeling it should leave.":"A few sentences are enough. Slate writes the scenes, and you change what you like before anything is rendered."}">${esc(DRAFT.synopsis)}</textarea>
+    <div class="composer"><textarea id="synopsis" aria-label="${ad?"Product or brief":"Synopsis"}" data-d="synopsis" placeholder="${pics.length?"What should these pictures tell? You can leave this empty: Slate looks at them and writes one scene for each.":ad?"The product, who it is for, and the feeling it should leave.":"A few sentences are enough. Slate writes the scenes, and you change what you like before anything is rendered."}">${esc(DRAFT.synopsis)}</textarea>${picRow()}
       ${ad?`<input type="text" aria-label="Call to action" data-d="cta" placeholder="Call to action, for example: Order yours today" value="${esc(DRAFT.cta)}">`:""}
-      <div class="setup">${choice("look",DRAFT.look)}${shapes(s.fmt)}</div>
-      <div class="bar">${pill("Scenes","scenes",`<input type="number" min="1" max="${O.max_scenes}" value="${DRAFT.scenes}" data-d="scenes">`)}${pill("Language","globe",`<select data-d="lang">${opt("","As you write",s.lang)}${langs(s.lang)}</select>`)}${pill("Voice","voice",`<select data-d="voice">${voices(s.voice)}</select>`)}${pill("Pictures per second","motion",`<select data-d="fps">${O.fps.map(f=>opt(f.fps,f.fps+" fps",s.fps)).join("")}</select>`)}<label class="pill toggle" title="The writer gives lines to the people in the film"><input type="checkbox" data-d="dialogue"${s.dialogue?" checked":""}>${icon("lips")}People talk</label>
-        <span class="gap"></span><button type="button" class="quiet" data-act="blank"${off}>Start blank</button><button class="primary"${off}>${icon("spark")}${writing?"Writing the storyboard…":"Write storyboard"}</button></div></div>
-    ${writing?`<p class="examples dust small">The writer loads first, so this can take a minute.</p>`:DRAFT.synopsis?"":`<div class="examples">${EXAMPLES[DRAFT.mode].map(e=>`<button type="button" data-act="example">${icon("spark")}<span>${esc(e)}</span></button>`).join("")}</div>`}`;
+      <div class="setup">${choice("look",lookOf(DRAFT.style)).replace("Automatic",DRAFT.style?"From your preset":"Automatic")}${shapes(s.fmt)}</div>
+      <div class="bar">${pill("Scenes","scenes",`<input type="number" min="1" max="${O.max_scenes}" ${pics.length?`value="${pics.length}" disabled title="One scene for each picture"`:`value="${DRAFT.scenes}" data-d="scenes"`}>`)}${pill("Language","globe",`<select data-d="lang">${opt("","As you write",s.lang)}${langs(s.lang)}</select>`)}${pill("Voice","voice",`<select data-d="voice">${voices(s.voice)}</select>`)}${pill("Pictures per second","motion",`<select data-d="fps">${O.fps.map(f=>opt(f.fps,f.fps+" fps",s.fps)).join("")}</select>`)}<label class="pill toggle" title="The writer gives lines to the people in the film"><input type="checkbox" data-d="dialogue"${s.dialogue?" checked":""}>${icon("lips")}People talk</label>
+        <span class="gap"></span>${pics.length?"":`<button type="button" class="quiet" data-act="blank"${off}>Start blank</button>`}<button class="primary"${off}>${icon("spark")}${writing?"Writing the storyboard…":"Write storyboard"}</button></div></div>
+    ${writing?`<p class="examples dust small">${pics.length?"Slate looks at every picture first, then it writes. If something is rendering, it waits for that.":"The writer loads first, so this can take a minute."}</p>`:DRAFT.synopsis||pics.length?"":`<div class="examples">${EXAMPLES[DRAFT.mode].map(e=>`<button type="button" data-act="example">${icon("spark")}<span>${esc(e)}</span></button>`).join("")}</div>`}`;
 }
 async function newFilm(blank){
-  if(writing) return; if(!blank&&!DRAFT.synopsis.trim()){$("#synopsis").focus();return toast("Describe your film first.");}
+  if(writing) return; if(!blank&&!pics.length&&!DRAFT.synopsis.trim()){$("#synopsis").focus();return toast("Describe your film first.");}
   writing=true; paintBrief();
-  try{const v=await api("/film",{...DRAFT,scenes:+DRAFT.scenes||4,blank}); if(DRAFT.look) await api("/film/"+v.fid,{style:O.looks[DRAFT.look]}).catch(oops); DRAFT.synopsis=DRAFT.cta=""; writing=false;
+  try{const v=pics.length?await filmFromPics():await api("/film",{...DRAFT,scenes:+DRAFT.scenes||4,blank}); DRAFT.synopsis=DRAFT.cta=""; writing=false;
     if(page==="films") location.hash="#/film/"+v.fid; else toast(`The storyboard for “${v.title}” is ready.`);}
   catch(e){writing=false; oops(e); if(page==="films") paintBrief();}
 }
@@ -156,7 +156,7 @@ async function filmPage(id){
   page="film"; clearTimeout(pollTimer); app.innerHTML=`<p class="page dust">Opening…</p>`;
   try{F=await api("/film/"+id);}catch(e){page="lost"; app.innerHTML=`<div class="page"><p>${esc(e.message)}</p><p style="margin-top:14px"><a class="btn" href="#/">Back to films</a></p></div>`;return;}
   if(location.hash!=="#/film/"+id) return;
-  sel=null; board=busy(); panel="look"; side="picture"; member=null; past=[]; pending=false; document.body.classList.add("infilm");
+  sel=null; board=busy(); panel="look"; side="picture"; member=null; past=[]; rewritten.clear(); pending=false; document.body.classList.add("infilm");
   $("#slot").innerHTML=`<a class="btn quiet icon" href="#/" title="Back to films" aria-label="Back to films">${icon("left")}</a><input type="text" id="title" aria-label="Title" data-g="title" value="${esc(F.title)}" maxlength="120"><span id="state" class="dust small"></span><div id="acts"></div>`;
   app.innerHTML=`<div class="film"><div id="prog" aria-live="polite"></div><section id="view" aria-label="Viewer"><div id="vtabs"></div><div class="screen" id="screen"></div><div id="cap"></div></section><div id="strip" role="group" aria-label="Timeline"></div>
     <aside id="side" aria-label="Settings"><div id="info"></div><fieldset id="fields"></fieldset></aside></div>`;
@@ -175,6 +175,7 @@ function paint(){ // everything that comes from the server; the form fields are 
     +(F.file?`<button${F.status==="done"?' class="primary"':""} data-act="exports" data-k="exports" aria-haspopup="dialog">${icon("download")}Export</button>`:""));
   const at=j&&F.scenes.findIndex(s=>s.id===j.scene)+1;
   put($("#prog"),uploading?`<div class="now"><span>Adding your file…</span></div>`:run?`<div class="now"><span class="live">${j.what==="export"?"Exporting":"Rendering"}</span><span>${at?`Scene ${at} of ${n}: `:""}${esc(j.step)}</span><span class="dust small">${j.eta?about(j.eta)+" left":""}</span><span class="grow"></span>${j.what==="film"?stages(j.step):""}</div>`
+    :thinking?.fid===F.fid?`<div class="now"><span class="live">Writing</span><span>${esc(thinking.text)}</span><span class="dust small">You can go on meanwhile.</span></div>`
     :F.error?`<div class="fail" role="alert"><b>The render stopped with an error.</b> Finished scenes are kept. ${esc(F.error)}</div>`:"");
   paintView(); paintStrip(); paintInfo();
 }
@@ -190,7 +191,7 @@ const planned=()=>F.scenes.reduce((a,s)=>a+((s.state!=="new"&&current(s)?.sec)||
 // what a small picture of a scene says about it
 function flag(s){
   const m=current(s)?.qc?.match;
-  return busy()&&F.job?.scene===s.id?`<span class="live">Now</span>`:s.state==="stale"?`<span class="flag">Edited</span>`:s.state==="new"?(thumb(s)?`<span class="dust">Preview</span>`:""):m==null?"":`<span class="${m>=70?"":m>=F.settings.qc_threshold?"flag":"bad"}">${m}%</span>`;
+  return busy()&&F.job?.scene===s.id?`<span class="live">Now</span>`:rewritten.has(s.id)?`<span class="flag">Rewritten</span>`:s.state==="stale"?`<span class="flag">Edited</span>`:s.state==="new"?(thumb(s)?`<span class="dust">Preview</span>`:""):m==null?"":`<span class="${m>=70?"":m>=F.settings.qc_threshold?"flag":"bad"}">${m}%</span>`;
 }
 const says=s=>F.settings.narrate?s.recording||s.narration:"";
 const speaker=s=>{const c=F.cast.find(c=>c.id===s.speaker); return c?`<b>${esc(nameless(c))}</b> `:"";};
@@ -245,7 +246,8 @@ function paintInfo(){ // the selected scene's takes and actions
     +(!pic&&done&&!chained&&!s.own&&!t.source?tool("animate","motion","New motion","Keep the first picture, only the movement changes"):"")
     +tool("image","picture",s.image||done?"New picture":"Draw picture","Only draw a new first picture; quick")+tool("upload","upload","Use my file","Start from your own picture, or use your own video",` data-use="picture"`)
     +(s.own&&!(t?.source&&s.image===t.image)?tool("disown","x","Remove mine","Remove your picture from this scene"):"")
-    +(thumb(s)&&!chained&&!t?.source&&can("references")?tool("retouch","pen","Change picture","Say what should be different; the rest stays"):"")+`</div>`;
+    +(thumb(s)&&!chained&&!t?.source&&can("references")?tool("retouch","pen","Change picture","Say what should be different; the rest stays"):"")
+    +tool("rewrite","spark","Ask the writer","Say what should be different in this scene; the writer changes the words")+tool("between","plus","Add scene after","The writer adds a scene that fits between this one and the next")+`</div>`;
   if(t?.source) h+=t.sound?check(`data-f="mute" data-k="mute"${run}`,s.mute,"Mute the video's own sound"):"";
   if(chained) h+=`<p class="note small">One shot with scene ${i}: it starts from that scene's last frame. A picture of its own turns it into a cut.</p>`;
   put($("#info"),h+`<div class="seg" role="group" aria-label="Scene settings">${SIDES.map(([v,n])=>`<button data-act="side" data-v="${v}" data-k="s${v}" aria-pressed="${side===v}">${n}</button>`).join("")}</div>`);
@@ -263,9 +265,11 @@ function flush(){
     cast:f.cast.map(c=>({id:c.id,kind:c.kind,name:c.name,look:c.look,voice:c.voice,speed:c.speed,own:c.unown?false:undefined,sample:c.unsaid?false:undefined})),
     scenes:f.scenes.map(s=>({...words(s),id:s.id,seconds:+s.seconds||5,continues:s.continues,take:s.take,keep:s.keep,own:s.drop?false:undefined,end_own:s.unend?false:undefined,recording:s.recording===false?false:undefined,mute:s.mute}))};
   for(const k of ["song","narrator","logo"]) if(f[k]===false) sent[k]=false;
+  if(f.again) sent.narrator=f.again;  // undone
   delete f.tune; f.cast.forEach(c=>{delete c.unown; delete c.unsaid;}); f.scenes.forEach(s=>{delete s.keep; delete s.drop; delete s.unend;});
   return saving=api("/film/"+f.fid,sent).then(v=>{
-    for(const k of ["file","status","size","estimate","error","job","song","narrator","logo","subtitles","tunes","references","export"]) f[k]=v[k];
+    if(f.again===sent.narrator) delete f.again;
+    for(const k of ["file","status","size","estimate","error","job","song","narrator","narrator_file","logo","subtitles","tunes","references","export"]) f[k]=v[k];
     v.cast.forEach(n=>{const c=f.cast.find(x=>x.id===n.id); if(c) for(const k of ["image","own","sample"]) c[k]=n[k];});
     v.scenes.forEach((n,i)=>{const s=f.scenes.find(x=>x.id===n.id); if(!s) return;
       if(s.take===sent.scenes[i].take) s.take=n.take;
@@ -275,10 +279,11 @@ function flush(){
 }
 // ---- undo: a removed scene stays on the server with its takes, so sending an older list brings it back ----
 let past=[];
-const snap=()=>{past.push(JSON.stringify({scenes:F.scenes,settings:F.settings,cast:F.cast,style:F.style})); past=past.slice(-40);};
+const snap=()=>{past.push(JSON.stringify({scenes:F.scenes,settings:F.settings,cast:F.cast,style:F.style,narrator:F.narrator,narrator_file:F.narrator_file})); past=past.slice(-40);};
 function undo(){
-  if(busy()||!past.length) return; Object.assign(F,JSON.parse(past.pop()));
-  if(!scene()) sel=null; $("#toast").hidden=true; paint(); paintFields(); dirty();
+  if(busy()||!past.length) return; const spoke=F.narrator_file; delete F.again; Object.assign(F,JSON.parse(past.pop()));
+  if(spoke!==F.narrator_file){if(F.narrator_file) F.again=F.narrator_file; else F.narrator=false;}
+  if(!scene()) sel=null; rewritten.clear(); $("#toast").hidden=true; paint(); paintFields(); dirty();
 }
 function change(fn){snap(); fn(); paint(); paintFields(); dirty();}
 
@@ -286,7 +291,7 @@ function change(fn){snap(); fn(); paint(); paintFields(); dirty();}
 let stopping=false, goal="";
 const DONE={image:"The picture is ready.",stills:"The pictures are ready.",cast:"The pictures of the cast are ready.",end:"The last picture is ready.",retouch:"The picture is changed.",voice:"This is how it sounds.",score:"The new music is ready. Listen to it under Versions.",export:"Your export is ready."};
 async function render(what,id="",text=""){
-  try{await settle(); const v=await api(`/film/${F.fid}/render`,{what,scene:id,text}); past=[]; stopping=false; goal=what; old=false; F=v; if(what==="film"||what==="stills"){sel=null; board=true;} paint(); paintFields(); poll();}
+  try{await settle(); const v=await api(`/film/${F.fid}/render`,{what,scene:id,text}); past=[]; rewritten.clear(); stopping=false; goal=what; old=false; F=v; if(what==="film"||what==="stills"){sel=null; board=true;} paint(); paintFields(); poll();}
   catch(e){oops(e);}
 }
 function poll(){
@@ -323,7 +328,7 @@ function paintEngines(){
 
 // ================= events =================
 const together=(...parts)=>parts.reduce((all,p)=>{for(const k in p){if(k in all) throw new Error(`Two buttons are called ${k}`); all[k]=p[k];} return all;},{});
-const acts=together(craftActs,panelActs,quickActs,libraryActs,exportActs,{
+const acts=together(craftActs,panelActs,quickActs,libraryActs,writerActs,presetActs,pictureActs,exportActs,{
   mode:b=>{DRAFT.mode=b.dataset.v; DRAFT.scenes=DRAFT.mode==="ad"?3:4; paintBrief();}, example:b=>{DRAFT.synopsis=b.textContent.trim(); paintBrief(); $("#synopsis").focus();}, blank:()=>newFilm(true),
   pick:b=>pick(b.dataset.id), film:()=>render("film"), stills:()=>render("stills"),
   rest:()=>render("rest",sel), repair:()=>{const s=F.scenes.find(s=>s.broken); if(s){pick(s.id); render("rest",s.id);}},
@@ -349,7 +354,7 @@ const acts=together(craftActs,panelActs,quickActs,libraryActs,exportActs,{
 });
 const newId=()=>[...crypto.getRandomValues(new Uint8Array(3))].map(b=>b.toString(16).padStart(2,"0")).join("");
 // everything the user says about a scene; its files and takes are the server's
-const WORDS={visual:"",motion:"static",narration:"",music_mood:"",shot:"",angle:"",lens:"",light:"",enter:"",blocking:"",ending:"",speaker:"",lips:false,cast:[]};
+const WORDS={visual:"",motion:"static",narration:"",how:"",music_mood:"",shot:"",angle:"",lens:"",light:"",enter:"",blocking:"",ending:"",speaker:"",lips:false,cast:[]};
 const words=s=>Object.fromEntries(Object.keys(WORDS).map(k=>[k,k==="cast"?[...s.cast]:s[k]]));
 const blankScene=f=>({...words(WORDS),seconds:5,continues:false,...f,id:newId(),takes:[],take:null,stale:false,state:"new",broken:false,image:null,own:false,end:null,end_own:false,line:null});
 function move(id,by){change(()=>{const i=F.scenes.findIndex(s=>s.id===id); F.scenes.splice(i+by,0,...F.scenes.splice(i,1));});}

@@ -100,7 +100,7 @@ async function useVoice(n){
 }
 const craftActs={
   choose:b=>{const k=b.dataset.v, again=()=>document.querySelector(`[data-k="c${k}"]`)?.focus(); chooser(k,b.dataset.now,v=>{
-    if(page==="quick"){Q[k]=v; b.outerHTML=choice(k,v);} else if(page==="films"){DRAFT.look=v; paintBrief();}
+    if(page==="quick"){Q[k]=v; b.outerHTML=choice(k,v);} else if(page==="films"){DRAFT.style=O.looks[v]||""; paintBrief();}
     else if(k==="look"){if(v) change(()=>F.style=O.looks[v]);} else change(()=>scene()[k]=v); again();});},
   chosen:b=>{$("#dialog").close(); chosen(b.dataset.v);},
   hear:b=>hear(b.dataset.f), voice:b=>voiceDialog(b.dataset.id||""), vox:b=>{VOX[b.dataset.f]=b.dataset.v; paintVoice(); document.querySelector(`#dialog [data-f="${b.dataset.f}"][data-v="${b.dataset.v}"]`)?.focus();},
