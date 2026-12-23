@@ -255,7 +255,7 @@ def test_direction():
     for shot,refs in (("medium",3),("wide",2)):
         v=edit(v,scenes=[{**v["scenes"][0],"shot":shot},v["scenes"][1]]); v=run(v,"image",v["scenes"][0]["id"]); a=v["scenes"][0]
         assert len(ASKED[0][1])==refs and ("Image 3 shows the face of Mara up close. " in ASKED[0][0])==(shot=="medium") and a["strangers"]==["Mara"] and "likeness" not in a, (ASKED,a)
-    faces.cv2,faces.close_up,faces.likest=real; v=run(edit(v,scenes=draft))
+    faces.cv2,faces.close_up,faces.likest=real; HAVE.discard("faces"); v=run(edit(v,scenes=draft))
     HAVE.clear(); v=api("GET",f"/film/{fid}"); assert not v["references"] and states(v)==["ok"]*2 and v["status"]=="done", v
     api("POST",f"/film/{fid}/render",{"what":"cast"},fail=400); assert api("DELETE",f"/item/{fid}")["ok"] and not list(OUT.glob(f"{fid}*"))
 
