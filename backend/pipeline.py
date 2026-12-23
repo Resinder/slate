@@ -190,6 +190,10 @@ def ff_dur(p):
             h,m,s=ln.split("Duration:")[1].split(",")[0].strip().split(":"); return int(h)*3600+int(m)*60+float(s)
     raise RuntimeError(f"cannot read media file: {p}")
 
+def ff_size(p):
+    """(width, height) of a video or picture."""
+    return tuple(map(int,re.search(r" Video: .*? (\d\d+)x(\d+)",ff("-i",p,"-frames:v","1","-f","null","-")).groups()))
+
 # ---- the user's own files ----
 def probe(path):
     """("image"|"video"|"audio"|None, has sound) of any file."""
@@ -340,10 +344,11 @@ def last_frame_to_input(mp4, tag):
     return name
 
 BLEND = 0.6  # seconds a transition takes
-def concat_clips(clips, out, fps=32, enter=(), fade=False):
+def concat_clips(clips, out, fps=32, enter=(), fade=False, hold=0):
     """Concat clips; drop the first (shared/duplicate) frame of every clip after the first. enter: per clip the xfade transition it
-    comes in with, or ""; the clip before it holds its last frame meanwhile, so the sound stays in step. fade: from and to black."""
-    if len(clips)==1 and not fade: shutil.copy(clips[0],out); return out
+    comes in with, or ""; the clip before it holds its last frame meanwhile, so the sound stays in step. fade: from and to black. hold: seconds the
+    last picture stays (the end card is drawn on it, and then fades instead)."""
+    if len(clips)==1 and not fade and not hold: shutil.copy(clips[0],out); return out
     cmd=[]; parts=[]; groups=[]; same=f"fps={fps},settb=1/{fps},format=yuv420p"  # groups: clips joined by cuts, [transition, labels, seconds]
     for i,c in enumerate(clips):
         cmd+=["-i",c]; parts.append(f"[{i}:v]{f'fps={fps},trim=start_frame=1,' if i else ''}setpts=PTS-STARTPTS,{same}[v{i}]")
@@ -355,7 +360,7 @@ def concat_clips(clips, out, fps=32, enter=(), fade=False):
         parts.append(labels+f"concat=n={labels.count('[')}:v=1,{same}"+(f",tpad=stop_mode=clone:stop_duration={BLEND+0.2}" if n+1<len(groups) else "")+f"[g{n}]")
         if n: parts.append(f"{now}[g{n}]xfade=transition={blend}:duration={min(BLEND,max(0.1,sec-0.1)):.3f}:offset={end:.3f}[x{n}]")
         now=f"[{'x' if n else 'g'}{n}]"; end+=sec
-    parts.append(now+(f"fade=t=in:d=0.8,fade=t=out:st={max(0,end-1):.3f}:d=1" if fade else "null")+"[o]")
+    parts.append(now+",".join([f"tpad=stop_mode=clone:stop_duration={hold}"]*bool(hold)+["fade=t=in:d=0.8"]*fade+[f"fade=t=out:st={max(0,end-1):.3f}:d=1"]*(fade and not hold) or ["null"])+"[o]")
     ff(*cmd,"-filter_complex",";".join(parts),"-map","[o]","-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","18","-r",fps,out)
     return out
 
@@ -365,8 +370,9 @@ def chunk_frames(total):
     steps=max(17,int(total))-1; n=-(-steps//(MAX_CLIP_FRAMES-1))
     return [-(-steps//(4*n))*4+1]*n  # Wan temporal stride 4 -> 4k+1
 
-def upscale_video(src, out, target_h):
-    ff("-i",src,"-vf",f"scale=-2:{int(target_h)}:flags=lanczos","-c:v","libx264","-pix_fmt","yuv420p","-crf","17","-c:a","copy",out)
+def upscale_video(src, out, short):
+    """Enlarge until the short side has that many lines: 1080p is 1920x1080, and 1080x1920 upright."""
+    ff("-i",src,"-vf",f"scale=w='if(gt(iw,ih),-2,{int(short)})':h='if(gt(iw,ih),{int(short)},-2)':flags=lanczos","-c:v","libx264","-pix_fmt","yuv420p","-crf","17","-c:a","copy",out)
 
 def frame_at(mp4, t, out_png):
     """Extract the frame at t seconds from mp4 as an image (for QC / thumbnails)."""
@@ -388,7 +394,7 @@ def render_one_scene(prompt, frames, start, w, h, name, status=lambda s:None, fp
 
 def handheld(clip):
     """Sway like a camera held by hand, in place: a crop 5% smaller than the picture that wanders on slow sines which do not repeat."""
-    w,h=map(int,re.search(r" Video: .*? (\d\d+)x(\d+)",ff("-i",clip,"-frames:v","1","-f","null","-")).groups()); out=clip.with_name(clip.stem+"_h.mp4")
+    w,h=ff_size(clip); out=clip.with_name(clip.stem+"_h.mp4")
     ff("-i",clip,"-vf",f"scale={w*2}:{h*2}:flags=bicubic,crop=iw*0.95:ih*0.95:x='(iw-ow)*(0.5+0.28*sin(2.1*t)+0.14*sin(5.3*t+1)+0.05*sin(13*t))':y='(ih-oh)*(0.5+0.26*sin(2.9*t)+0.16*sin(6.1*t+2)+0.05*sin(15*t))',scale={w}:{h},setsar=1",
        "-c:v","libx264","-pix_fmt","yuv420p","-crf","15","-c:a","copy",out)
     out.replace(clip); return clip

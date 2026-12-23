@@ -1,7 +1,7 @@
 "use strict";
 // The settings beside the viewer: the panels of the whole film, and the three sides of a scene. Every field says where its value
 // goes: data-g film, data-s settings, data-f the selected scene, data-c the open cast member (see the input listener in app.js).
-const PANELS=[["look","look","Look"],["cast","person","Cast"],["voice","voice","Voice"],["music","music","Music"],["finish","mix","Finish"],["story","story","Story"]];
+const PANELS=[["look","look","Look"],["cast","person","Cast"],["voice","voice","Voice"],["music","music","Music"],["text","text","Text"],["finish","mix","Finish"],["story","story","Story"]];
 const SIDES=[["picture","Picture"],["move","Movement"],["sound","Sound"]];
 const REMIX=[[0,"Not at all"],[.3,"A little"],[.5,"Clearly"],[.7,"A lot"]];
 const STRENGTH=[[.4,"Light"],[.6,"Soft"],[.8,"Normal"],[1,"Strong"],[1.2,"Very strong"]];
@@ -9,7 +9,7 @@ const BEATS=[["4","4/4, most songs"],["3","3/4, a waltz"],["2","2/4, a march"],[
 const GENRES=["orchestral film score","solo piano","ambient pads","acoustic guitar folk","lo-fi hip hop","synthwave","jazz trio","epic trailer drums","electronic house","indie rock","string quartet","oud and ney"];
 const can=k=>M.can[k]!==false;       // until the engines answer, nothing is ruled out
 // one of the user's sounds: its name and Remove, or the button that adds it
-const mine=(use,name,label,more="")=>name?`<div class="mine">${icon(use==="music"?"music":"voice")}<span title="${esc(name)}">${esc(name)}</span>${more}<button type="button" class="quiet" data-act="unuse" data-use="${use}">Remove</button></div>`:`<button type="button" class="mine" data-act="upload" data-use="${use}">${icon("upload")}${label}</button>`;
+const mine=(use,name,label,more="")=>name?`<div class="mine">${icon({music:"music",logo:"picture"}[use]||"voice")}<span title="${esc(name)}">${esc(name)}</span>${more}<button type="button" class="quiet" data-act="unuse" data-use="${use}">Remove</button></div>`:`<button type="button" class="mine" data-act="upload" data-use="${use}">${icon("upload")}${label}</button>`;
 const slide=(attrs,label,v,min,max,step,unit)=>{const id="f"+(++uid);return `<div class="slide"><label for="${id}">${label}</label><output for="${id}">${v}${unit}</output><input type="range" id="${id}" ${attrs} min="${min}" max="${max}" step="${step}" value="${v}" data-unit="${unit}"></div>`;};
 const needs=(what,model)=>`<p class="note small">${what} needs ${model}. <a href="#/models">Get it on the Models page</a></p>`;
 const beats=cur=>BEATS.map(([v,n])=>opt(v,n,cur)).join("");
@@ -52,6 +52,31 @@ function musicPanel(){
       +`<button type="button" class="full" data-act="score">${icon("spark")}${F.tunes.length?"Compose another version":"Compose it now"}</button>`)
     +(F.tunes.length?`<h3>Versions</h3><ul class="tries">${F.tunes.map((t,n)=>`<li>${listen(t.wav)}<span>Version ${n+1}, ${clock(t.sec)}</span>${t.used?`<span class="good small">In the film</span>`:`<button type="button" data-act="tune" data-v="${esc(t.wav)}">Use</button>`}</li>`).join("")}</ul>`:"");
 }
+// a picture of the film with the text on it, drawn by the server from what it has saved; samples() loads it
+const shown=part=>`<img class="sample" data-sample="${part}" alt="How it looks on your film" style="aspect-ratio:${F.size.join("/")}" hidden>`;
+let drawn=Date.now();                // goes up when a change is saved: then the pictures are drawn again
+function samples(){
+  const st=F.settings, on={caption:st.captions,title:st.title_text.trim(),card:st.card};
+  document.querySelectorAll("[data-sample]").forEach(i=>{const part=i.dataset.sample; i.hidden=!on[part]; if(on[part]) i.src=`/film/${F.fid}/text/${part}.jpg?v=${drawn}`;});
+}
+const chips=(act,label,list,cur)=>`<div class="chips" role="group" aria-label="${label}">${list.map(([v,n,about=""])=>`<button type="button" class="chip" data-act="${act}" data-v="${v}" data-k="${act}${v}" title="${about}" aria-pressed="${cur===v}">${n}</button>`).join("")}</div>`;
+const tint=(label,k)=>field(label,`<input type="color" data-s="${k}" value="${esc(F.settings[k])}">`);
+function textPanel(){
+  const st=F.settings, c=st.captions;
+  return `<h3>Captions</h3>`+(!st.narrate&&!c?`<p class="note small">Captions show the spoken words, and those are off for this film.<br><button type="button" data-act="speak">Turn them on</button></p>`:
+    chips("caption","Style of the captions",[["","None"],...Object.entries(O.captions).map(([k,about])=>[k,k,about])],c)
+    +(c?`<p class="dust small">${O.captions[c]}</p>${shown("caption")}<div class="pair">${field("Where",`<select data-s="captions_at">${O.places.map(p=>opt(p,cap(p),st.captions_at)).join("")}</select>`)}${field("Language",`<select data-s="captions_lang">${opt("","As spoken",st.captions_lang)}${langs(st.captions_lang)}</select>`)}</div>`
+      +slide(`data-s="captions_size"`,"Size",st.captions_size,60,160,5,"%")+(c==="Pop"||c==="Sing-along"?tint("Colour of the spoken word","accent"):""):""))
+    +(F.subtitles?`<a class="btn full" href="/film/${F.fid}/subtitles.srt" download="${esc(F.title)}.srt">${icon("download")}Subtitles as a file (SRT)</a>`:"")
+    +`<h3>Opening title</h3>`+field("First line large, the others small",`<textarea data-s="title_text" placeholder="${esc(F.title)||"The name of the film"}&#10;A film by …">${esc(st.title_text)}</textarea>`)+shown("title")
+    +`<span class="lab">Lettering of title and end card</span>`+chips("lettering","Lettering",O.lettering.map(l=>[l,l]),st.lettering)
+    +`<h3>Logo</h3>`+(F.logo?`<div class="mine"><img src="${url(F.logo.image)}" alt=""><span title="${esc(F.logo.name)}">${esc(F.logo.name)}</span><button type="button" class="quiet" data-act="unuse" data-use="logo">Remove</button></div>`
+      +field("In the picture",`<select data-s="logo_at">${opt("","Only on the end card",st.logo_at)}${O.corners.map(p=>opt(p,cap(p),st.logo_at)).join("")}</select>`)+slide(`data-s="logo_size"`,"Size",st.logo_size,5,50,1,"%")
+      :mine("logo","","Add a logo")+`<p class="dust small">A PNG with a transparent background looks best.</p>`)
+    +`<h3>End card</h3>`+check(`data-s="card"`,st.card,"End with a card",F.mode==="ad"?"What people should do now, with your logo.":"Closing words, with your logo.")
+    +(st.card?field("First line large, the others small",`<textarea data-s="card_text" placeholder="${F.mode==="ad"?"Try it today&#10;yourshop.com":"The end"}">${esc(st.card_text)}</textarea>`)+shown("card")
+      +slide(`data-s="card_sec"`,"Seconds",st.card_sec,1,10,1," s")+tint("Background","card_color"):"");
+}
 const filmPanels={
   look:()=>{const st=F.settings, cur=Object.keys(O.looks).find(k=>O.looks[k]===F.style)||""; return choice("look",cur).replace("Automatic",F.style?"Your own words":"Choose a look")
     +field("The look in words, used in every scene",`<textarea data-g="style" placeholder="Medium, light, colours. English works best.">${esc(F.style)}</textarea>`)
@@ -68,7 +93,7 @@ const filmPanels={
       +slide(`data-s="speed"`,"Pace of all voices",st.speed,.5,1.5,.05,"×")
       +field("Sound of the recording",`<select data-s="voice_effect">${opt("","Clean",st.voice_effect)}${O.voice_effects.map(e=>opt(e,cap(e),st.voice_effect)).join("")}</select>`)
       +`<p class="note small">Characters have their own voices: open them under Cast. To hear a line, open its scene and choose Sound.</p>`);},
-  music:musicPanel,
+  music:musicPanel, text:textPanel,
   finish:()=>{const st=F.settings; return `<fieldset class="field rates"><legend class="lab">Pictures per second</legend>${[...O.fps,...O.fps.some(f=>f.fps===st.fps)?[]:[{fps:st.fps,about:"How this film was made"}]].map(f=>`<label><input type="radio" name="fps" data-s="fps" value="${f.fps}"${f.fps===st.fps?" checked":""}><b>${f.fps}</b><span>${f.about}</span></label>`).join("")}</fieldset>`
     +(F.scenes.some(s=>s.takes.length)?`<p class="note small">Another number means rendering the movement of every scene again.</p>`:"")
     +field("Enlarge the film to",`<select data-s="upscale">${O.upscales.map(u=>opt(u,u==="None"?"Original size":u,st.upscale)).join("")}</select>`)
@@ -105,7 +130,7 @@ const sides={
 const mood=s=>F.settings.music&&!F.song?field("Mood of the music here",`<input type="text" data-f="music_mood" value="${esc(s.music_mood)}" placeholder="for example: hopeful piano">`):"";
 function paintFields(){
   if(page!=="film") return; const s=scene(), el=$("#fields"); el.disabled=busy();
-  el.innerHTML=s?sides[side](s):filmPanels[panel]();
+  el.innerHTML=s?sides[side](s):filmPanels[panel](); samples();
 }
 const someone=b=>F.cast.find(c=>c.id===b.dataset.id);
 const panelActs={
@@ -119,6 +144,7 @@ const panelActs={
   inscene:b=>change(()=>{const s=scene(), id=b.dataset.id; if(s.cast.includes(id)){s.cast=s.cast.filter(i=>i!==id); if(s.speaker===id) s.speaker="";} else s.cast.push(id);}),
   speaker:b=>change(()=>{const s=scene(), id=b.dataset.id; s.speaker=id; if(id&&!s.cast.includes(id)) s.cast.push(id);}),
   speak:()=>change(()=>F.settings.narrate=true), record:()=>render("voice",sel), ending:()=>render("end",sel), unend:()=>change(()=>{const s=scene(); s.end_own=false; s.end=null; s.unend=true;}),
+  caption:b=>change(()=>F.settings.captions=b.dataset.v), lettering:b=>change(()=>F.settings.lettering=b.dataset.v),
   score:()=>render("score"), tune:b=>change(()=>{F.tune=b.dataset.v; F.tunes.forEach(t=>t.used=t.wav===F.tune);}),
   genre:b=>{if(page==="quick"){const t=$("#quick [name=topic]"); Q.topic=t.value=withGenre(t.value,b.dataset.v); b.setAttribute("aria-pressed",t.value.includes(b.dataset.v));} else change(()=>F.settings.musicstyle=withGenre(F.settings.musicstyle,b.dataset.v));},
 };

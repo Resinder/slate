@@ -88,6 +88,16 @@ def plan_film(synopsis, n_scenes, lang="English", dialogue=False):
          f'"seconds":5,{_line(dialogue,"narration line for this scene in "+lang+", 8-14 words, telling the story instead of describing the picture, never repeating an earlier line",lang)},"music_mood":"short English music style/mood",{CONTINUES}}}]}}')
     return _plan(sysmsg, usr)
 
+def translate(lines, lang):
+    """{line: the line in that language}, for captions. None when the writer does not answer."""
+    ask=(f"Translate these lines of a film into {lang}, as subtitles: natural and no longer than the original. "
+         f"Return a JSON object with the same keys: {json.dumps(dict(enumerate(lines)),ensure_ascii=False)}")
+    for _ in range(2):
+        try:
+            got=json.loads(re.search(r"\{.*\}",_llm_chat([{"role":"system","content":"You translate film subtitles. Output ONLY valid JSON."},{"role":"user","content":ask}],as_json=True),re.S).group(0))
+            return {x:got[str(i)].strip() for i,x in enumerate(lines)}
+        except Exception as e: print("translate:", repr(e)[:200])
+
 def pick_model(hint, candidates):
     """Pick the best image model for the given style/brief from candidates. Trivial if 0-1; LLM chooses otherwise."""
     cands=[c for c in (candidates or []) if c]

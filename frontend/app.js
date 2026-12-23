@@ -169,7 +169,7 @@ function paint(){ // everything that comes from the server; the form fields are 
 }
 // The way through a whole render. A step's name says where it is; a stage that this film does not have passes its steps to the one after it.
 const STAGES=[["Narration","voice",/narration/i,s=>s.narrate],["Pictures","picture",/image|picture before|drawing/i],["Motion","motion",/animating|your video/i],["Check","check",/against the script/i,s=>s.qc_check],
-  ["Effects","sound",/joining|effects/i,s=>s.sfx],["Music","music",/music/i,s=>s.music],["Mix","mix",/mixing|upscaling/i]];
+  ["Effects","sound",/joining|effects|translating/i,s=>s.sfx],["Music","music",/music/i,s=>s.music],["Mix","mix",/mixing|upscaling|the text/i]];
 function stages(step){
   const have=STAGES.filter(([,,,on])=>!on||on(F.settings)), now=STAGES.findIndex(([,,re])=>re.test(step)), at=now<0?-1:have.findIndex(x=>STAGES.indexOf(x)>=now);
   return `<ol class="stages">${have.map(([name,pic],i)=>`<li${i===at?` class="at" aria-current="step"`:i<at?` class="past"`:""}>${icon(i<at?"check":pic)}${name}</li>`).join("")}</ol>`;
@@ -250,15 +250,15 @@ function flush(){
   const sent={title:f.title,style:f.style,synopsis:f.synopsis,settings:f.settings,tune:f.tune,
     cast:f.cast.map(c=>({id:c.id,kind:c.kind,name:c.name,look:c.look,voice:c.voice,speed:c.speed,own:c.unown?false:undefined,sample:c.unsaid?false:undefined})),
     scenes:f.scenes.map(s=>({...words(s),id:s.id,seconds:+s.seconds||5,continues:s.continues,take:s.take,keep:s.keep,own:s.drop?false:undefined,end_own:s.unend?false:undefined,recording:s.recording===false?false:undefined,mute:s.mute}))};
-  for(const k of ["song","narrator"]) if(f[k]===false) sent[k]=false;
+  for(const k of ["song","narrator","logo"]) if(f[k]===false) sent[k]=false;
   delete f.tune; f.cast.forEach(c=>{delete c.unown; delete c.unsaid;}); f.scenes.forEach(s=>{delete s.keep; delete s.drop; delete s.unend;});
   return saving=api("/film/"+f.fid,sent).then(v=>{
-    for(const k of ["file","status","size","estimate","error","job","song","narrator","tunes","references"]) f[k]=v[k];
+    for(const k of ["file","status","size","estimate","error","job","song","narrator","logo","subtitles","tunes","references"]) f[k]=v[k];
     v.cast.forEach(n=>{const c=f.cast.find(x=>x.id===n.id); if(c) for(const k of ["image","own","sample"]) c[k]=n[k];});
     v.scenes.forEach((n,i)=>{const s=f.scenes.find(x=>x.id===n.id); if(!s) return;
       if(s.take===sent.scenes[i].take) s.take=n.take;
       for(const k of ["takes","stale","state","broken","image","own","end","end_own","line","talks","recording"]) s[k]=n[k];});
-    if(F===f) paint();
+    drawn++; if(F===f){paint(); samples();}
   },e=>{if(!e.status) pending=true; throw e;}).finally(()=>saving=null);  // no answer: keep it and send it again on reconnect
 }
 // ---- undo: a removed scene stays on the server with its takes, so sending an older list brings it back ----
@@ -314,7 +314,7 @@ const acts=together(craftActs,panelActs,quickActs,libraryActs,{
   pick:b=>pick(b.dataset.id), film:()=>render("film"), stills:()=>render("stills"),
   rest:()=>render("rest",sel), repair:()=>{const s=F.scenes.find(s=>s.broken); if(s){pick(s.id); render("rest",s.id);}},
   retake:()=>render("take",sel), animate:()=>render("animate",sel), image:()=>render("image",sel), upload:b=>choose(b.dataset.use,b.dataset.id),
-  unuse:b=>{const u=b.dataset.use; change(()=>{if(u==="recording") scene().recording=false; else F[u==="music"?"song":"narrator"]=false;}); past.pop();},
+  unuse:b=>{const u=b.dataset.use; change(()=>{if(u==="recording") scene().recording=false; else F[{music:"song",logo:"logo"}[u]||"narrator"]=false;}); past.pop();},
   stop:async()=>{stopping=true; paint(); try{await api("/cancel/"+F.fid,{});}catch(e){oops(e);}},
   link:b=>change(()=>{const s=F.scenes.find(s=>s.id===b.dataset.id); s.continues=!s.continues;}),
   take:b=>{const n=+b.dataset.n; old=true; n===scene().take?paint():change(()=>{scene().take=n;});}, next:()=>{old=false; paint();}, keep:()=>change(()=>{scene().keep=true;}), disown:()=>change(()=>{scene().drop=true;}),
@@ -380,7 +380,7 @@ for(const [name,on] of [["pointerover",true],["pointerout",false]]) document.add
   if(on) v.play().catch(()=>{}); else{v.pause(); if(v.poster) v.load(); else v.currentTime=.5;}
 });
 // ---- the user's own files: from a file dialog, or dropped on the viewer; scenes are dragged to reorder ----
-const ACCEPT={image:"image/*",end:"image/*",cast:"image/*",picture:"image/*,video/*",recording:"audio/*,video/*",music:"audio/*,video/*",voice:"audio/*,video/*"};
+const ACCEPT={image:"image/*",end:"image/*",cast:"image/*",picture:"image/*,video/*",recording:"audio/*,video/*",logo:"image/*",music:"audio/*,video/*",voice:"audio/*,video/*"};
 const isSound=f=>/^audio\//.test(f.type)||/\.(mp3|wav|m4a|aac|flac|ogg|opus|wma)$/i.test(f.name);
 let use="", whose="";                // what the chosen file is for, and the cast member it belongs to
 function choose(u,id=""){use=u; whose=id; const f=$("#file"); f.accept=ACCEPT[u]; f.multiple=u==="picture"&&!sel; f.click();}

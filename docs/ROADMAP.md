@@ -57,8 +57,7 @@ The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
 - #46 Compare newer video models with Wan 2.2
 
 **P2 — publishing**
-- #35 Subtitles from narration
-- #36 Ad kit: platform presets, end card, logo
+- #36 Ad kit: platform presets
 - #47 AI upscale for 1080p and 4K
 - #48 Export for a video editor
 

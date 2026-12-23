@@ -6,6 +6,7 @@ const ICONS={
   music:'<path d="M9 17.5V5.5l11-2v12"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="15.5" r="2.5"/>',
   sound:'<path d="M3 10v4M7.5 6.5v11M12 3.5v17M16.5 7.5v9M21 10.5v3"/>',
   voice:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0013 0M12 18v3"/>',
+  text:'<path d="M5 7.5V5h14v2.5M12 5v14M9 19h6"/>',
   mix:'<path d="M5 4v7M5 15v5M12 4v2M12 10v10M19 4v10M19 18v2M3 13h4M10 8h4M17 16h4"/>',
   check:'<path d="M4.5 12.5l5 5 10-11"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',

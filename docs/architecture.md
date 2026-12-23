@@ -2,7 +2,7 @@
 
 ## Layout
 ```
-backend/    config.py, pipeline.py, planner.py, reviewer.py, film.py, models.py, server.py, test_*.py
+backend/    config.py, pipeline.py, planner.py, reviewer.py, titles.py, film.py, library.py, models.py, server.py, fonts/, test_*.py
 frontend/   index.html, app.js, panels.js, craft.js, quick.js, library.js, models.js, icons.js, app.css, fonts/, examples/
             (plain JavaScript, no build step)
 docs/       roadmap, needs analysis and design docs
@@ -25,6 +25,10 @@ docs/       roadmap, needs analysis and design docs
   redraws small faces (`likest`). YuNet and SFace through OpenCV, on the processor; off when they are not installed.
 - **models.py**: the Models page. Finds what is installed, searches Civitai and Hugging Face, downloads (resumable, checked)
   and says what fits this computer's graphics card and memory. `MODEL_SETS` in `config.py` lists what Slate itself needs.
+- **titles.py**: captions, opening title, logo and end card, drawn by libass in one last pass after enlarging, so the letters
+  are sharp in every size. `film.mix` keeps what is said when in the manifest (`said`); word times are estimated from the
+  length of the words. The pictures in the Text panel (`/film/{fid}/text/{part}.jpg`) come from the same code. The fonts in
+  `fonts/` are under the SIL Open Font License; for other scripts libass takes a font of the system.
 - **library.py**: people, places, things and voices for every film, one folder each in `data/library/`, shaped like cast
   members. A film gets copies (`to_film`), so the library can change without changing a film. `lib:<id>` is a voice id
   wherever a voice can be chosen, except in a film's manifest.

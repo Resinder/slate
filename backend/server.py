@@ -3,13 +3,13 @@ Film projects in film.py, media engine in pipeline.py, planning in planner.py, v
 import sys, os, json, re, shutil, uuid, threading, time, traceback, urllib.error, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I/embedded python: script dir not on sys.path
 from concurrent.futures import ThreadPoolExecutor
-import film, library, planner, reviewer
+import film, library, planner, reviewer, titles
 import models as M
 import pipeline as P
 from config import *
 import psutil
 from fastapi import FastAPI, Form, Body, File, UploadFile, HTTPException
-from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
+from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 
@@ -265,7 +265,7 @@ def film_render(fid:str, what:str=Body("film"), scene:str=Body(""), text:str=Bod
 @app.post("/film/{fid}/upload")
 def film_upload(fid:str, file:UploadFile=File(...), use:str=Form("picture"), scene:str=Form("")):
     """The user's own file. use: see film.prepare. scene: a scene, or for cast and voice a cast member."""
-    if use not in ("picture","end","cast","recording","music","voice"): raise HTTPException(400,"unknown use")
+    if use not in ("picture","end","cast","recording","music","voice","logo"): raise HTTPException(400,"unknown use")
     idle(fid); ctx=get_film(fid); raw=receive(file,fid)
     try: new=film.prepare(ctx,use,raw,file.filename)
     except ValueError as e: raise HTTPException(400,str(e))
@@ -277,6 +277,14 @@ def film_upload(fid:str, file:UploadFile=File(...), use:str=Form("picture"), sce
         except KeyError: raise HTTPException(404,"This scene does not exist any more.")
         film.save(ctx)
     return show(ctx)
+
+@app.get("/film/{fid}/text/{part}.jpg")
+def film_text(fid:str, part:str):
+    if part not in ("caption","title","card"): raise HTTPException(404,"not found")
+    return Response(film.sample(get_film(fid),part),media_type="image/jpeg")
+
+@app.get("/film/{fid}/subtitles.srt")
+def film_subtitles(fid:str): return Response(titles.srt(get_film(fid).get("said") or []),media_type="application/x-subrip")
 
 @app.post("/film/{fid}/voice")
 def film_voice(fid:str, file:str=Body(...), member:str=Body(""), text:str=Body("")):
@@ -383,7 +391,7 @@ def voices():
 def options():
     return {"cameras":list(MOTION_EN),"shots":list(SHOTS),"angles":list(ANGLES),"lenses":list(LENSES),"lights":list(LIGHTS),"looks":LOOKS,"transitions":list(TRANSITIONS),
             "fps":[{"fps":k,"about":v} for k,v in FPS_ABOUT.items()],"voice_design":VOICE_DESIGN,"voice_effects":VOICE_EFFECTS,"keys":KEYS,"kinds":planner.KINDS,"formats":[{"name":k,"w":w,"h":h} for k,(w,h) in FORMATS.items()],
-            "upscales":["None","1080p","4K"],"langs":LANG_NAMES,"defaults":film.DEFAULTS,"max_scenes":MAX_SCENES}
+            "upscales":["None","1080p","4K"],"captions":{k:v["about"] for k,v in titles.CAPTIONS.items()},"places":titles.PLACES,"corners":titles.CORNERS[1:],"lettering":list(titles.LETTERING),"langs":LANG_NAMES,"defaults":film.DEFAULTS,"max_scenes":MAX_SCENES}
 
 @app.get("/models")
 def models():  # asks the engines: slow while they start

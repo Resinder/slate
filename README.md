@@ -24,6 +24,7 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
 - **Film and ad** — a synopsis or brief becomes a storyboard you can edit, then one narrated film with music. Every
   scene is checked against its description, and weak ones are redone. Regenerate one scene, keep every take, undo,
   and continue after a restart.
+- **Text** — captions in several styles and languages (also as an SRT file), an opening title, your logo and an end card.
 - **Models** — find picture models and style add-ons from Civitai and Hugging Face, see what each one is for and whether it
   fits your graphics card, and download them in the app.
 - **Your own files** — upload pictures, videos, music, a recorded narration or a voice sample. Pictures are animated,
@@ -65,7 +66,8 @@ that pulls the right models and nodes is planned.
 
 ```
 backend/    Python: server.py (API), film.py (film projects), pipeline.py (media
-            engine), planner.py, reviewer.py (QC), models.py (Models page), library.py, config.py, tests
+            engine), planner.py, reviewer.py (QC), models.py (Models page), library.py, titles.py
+            (captions, title, logo, end card), config.py, tests
 frontend/   index.html, app.js, panels.js, craft.js, quick.js, library.js, models.js, icons.js, app.css, examples/ (no build step)
 docs/       design docs & roadmap
 ```
