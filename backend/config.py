@@ -63,6 +63,9 @@ PARTS = {  # text encoders and VAEs that picture models share: repository, path 
     "flux2-vae": ("Comfy-Org/flux2-dev","split_files/vae/flux2-vae.safetensors","vae",336213556),
 }
 SMOOTH = "film_net_fp16.safetensors"  # draws the pictures between two frames
+_WAN_PARTS = [(_WAN,"split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors","text_encoders",6735906897),
+    (_WAN,"split_files/vae/wan_2.1_vae.safetensors","vae",253815318),
+    ("Comfy-Org/frame_interpolation",f"frame_interpolation/{SMOOTH}","frame_interpolation",68882302)]
 MODEL_SETS = [  # what Slate itself works with. about: the repository that describes it; files: repository, path in it, model folder, bytes
     {"id":"picture","name":"Z-Image Turbo","job":"Draws the first picture of every scene","about":"Tongyi-MAI/Z-Image-Turbo","files":[
         (_ZIT,"split_files/diffusion_models/z_image_turbo_bf16.safetensors","diffusion_models",12309866400),PARTS["qwen_3_4b"],PARTS["ae"]]},
@@ -76,9 +79,12 @@ MODEL_SETS = [  # what Slate itself works with. about: the repository that descr
         (_WAN,"split_files/diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors","diffusion_models",14294742832),
         (_WAN,"split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors","loras",1226977424),
         (_WAN,"split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors","loras",1226977424),
-        (_WAN,"split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors","text_encoders",6735906897),
-        (_WAN,"split_files/vae/wan_2.1_vae.safetensors","vae",253815318),
-        ("Comfy-Org/frame_interpolation",f"frame_interpolation/{SMOOTH}","frame_interpolation",68882302)]},
+        *_WAN_PARTS]},
+    {"id":"change","name":"Bernini-R","job":"Changes a video as you say: its look, its light, or who is in it. The movement stays","about":"ByteDance/Bernini-R","ads":True,"licence":"Apache 2.0","files":[
+        ("Comfy-Org/Bernini-R","diffusion_models/wan2.2_bernini_r_high_noise_int8_convrot.safetensors","diffusion_models",14535868680),
+        ("Comfy-Org/Bernini-R","diffusion_models/wan2.2_bernini_r_low_noise_int8_convrot.safetensors","diffusion_models",14535868680),
+        ("lightx2v/Wan2.1-T2V-14B-StepDistill-CfgDistill-Lightx2v","loras/Wan21_T2V_14B_lightx2v_cfg_step_distill_lora_rank64.safetensors","loras",631344264),
+        *_WAN_PARTS]},
     {"id":"lips","name":"LTX-2","job":"Makes characters speak: lips that follow the voice","about":_LTX,"ads":True,"licence":"LTX-2 Community: free below $10 million yearly revenue","files":[
         (_LTX,"ltx-2-19b-dev-fp8.safetensors","checkpoints",27078716018),
         (_LTX,"ltx-2-19b-distilled-lora-384.safetensors","loras",7674558424),

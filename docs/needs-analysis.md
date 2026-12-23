@@ -33,7 +33,7 @@ the material to someone else. From that follows what matters most, in this order
 | Stage | Covered | Missing |
 |---|---|---|
 | Idea → storyboard | AI writer for films and ads, blank storyboard, edit, reorder, undo, scenes and script rewritten on request, saved presets, a storyboard from your own pictures and videos | |
-| Look | Ready looks or your own words, a cast that keeps its face, shot, angle, lens and light, positions, own picture or video per scene, changing a picture with words, matching colours between scenes | Restyling an uploaded video (#53) |
+| Look | Ready looks or your own words, a cast that keeps its face, shot, angle, lens and light, positions, own picture or video per scene, changing a picture with words, matching colours between scenes, changing a video with words or with somebody from the cast | Exact pose, place and gaze of a person |
 | Models | Search and download from Civitai and Hugging Face, advice for this computer, style add-ons | Newer video and music models in the pipeline (#46) |
 | Motion | Any length, continuous shots, camera moves, a chosen last picture, transitions, 24 to 60 pictures per second, takes, trimming | Newer video models (#46) |
 | Checking | Score per scene, automatic redo, keep the best take, the picture is checked before it is animated | Check the joins between scenes |
@@ -56,6 +56,7 @@ the material to someone else. From that follows what matters most, in this order
 | VoxCPM2 | narration and dialogue | Apache-2.0 | yes |
 | Stable Audio 3 medium | sound effects | Stability AI community licence | yes, below 1 million US dollars of revenue a year; read it first |
 | SeedVR2 3B | fine detail when a film is enlarged | Apache-2.0 | yes |
+| Bernini-R | changing a video with words | Apache-2.0 | yes |
 | LTX-2 | moving lips | LTX-2 community licence | yes, below 10 million US dollars of revenue a year; read it first |
 
 Sources: the model cards. Not checked: RIFE, the writer and checker
@@ -73,6 +74,10 @@ SeedVR2 was compared with Real-ESRGAN on two clips. Real-ESRGAN took 24.5 s and 
 looked like plastic with Real-ESRGAN, and its colours moved further from the original. Of SeedVR2 the older 3B weights are used, because the newer ones drew
 patterns on a sweater and on water. A 7-second clip at 1080p takes under 4 minutes on an RTX 5070 Ti and up to 27 GB of RAM, everything
 else on the computer included. Where two pieces meet, no jump was measured.
+
+Bernini-R was tried on scenes of this studio with an RTX 5070 Ti: a 5-second clip takes 275 to 353 seconds, needs 13 GB of VRAM and
+about 30 GB of RAM, everything else included. Winter, night, watercolour and replacing a person all kept the movement.
+These are few clips, judged by eye.
 
 **2. Checking the picture first saves the most time (built, #43).** A check takes 9 to 18 seconds; animating a scene takes
 minutes. Most failures (a wrong or missing subject) are already visible in the still. Check and redraw the still, and

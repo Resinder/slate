@@ -151,7 +151,21 @@ function paintFields(){
   el.innerHTML=s?sides[side](s):filmPanels[panel](); samples();
 }
 const someone=b=>F.cast.find(c=>c.id===b.dataset.id);
+const WISHES=[["Night","Make it a clear night with cold moonlight."],["Winter","Make it deep winter: snow on everything and a pale grey sky."],["Rain","Make it a rainy day: wet ground, dark clouds and falling rain."],["Golden hour","Give it the low, warm light just before sunset."],
+  ["Watercolour","Turn the whole video into a hand-painted animated film with soft watercolour backgrounds and clean outlines."],["Anime","Turn the whole video into a hand-drawn anime film with painted backgrounds and clean lines."],["Old film","Turn it into a black and white film from the 1920s, with grain and scratches."]];
+function changeDialog(){ // -> what to change about the selected scene's video, and who to put in it
+  const d=$("#dialog"), cast=F.cast.filter(c=>c.image); d.className="vox alter";
+  d.innerHTML=`<h2>Change this video</h2><form method="dialog"><p id="hint">Say what should be different. The movement and the camera stay as they are, and so does the take you have now.</p>${can("change")?`<textarea aria-label="What should change" aria-describedby="hint" placeholder="For example: make it night, or: give him a red coat."></textarea>
+    <div class="chips" role="group" aria-label="Ideas">${WISHES.map(([n,v])=>`<button type="button" class="chip" data-act="wish" data-v="${v}">${n}</button>`).join("")}</div>
+    ${cast.length?`<span class="lab">Put somebody or something from the cast in it</span><div class="chips" role="group" aria-label="From the cast">${cast.map(c=>chip("putin",c.id,false,mini(c),nameless(c))).join("")}</div>`:""}
+    <p class="note small">This takes ${about(60+lasts(current(scene()))*F.change_time)}.</p>`:needs("Changing a video","Bernini-R")}<div class="end"><button value="" formnovalidate>Cancel</button>${can("change")?`<button class="primary" value="yes">Change it</button>`:""}</div></form>`;
+  return new Promise(ok=>{const box=d.querySelector("textarea"), who=()=>[...d.querySelectorAll("[data-act=putin][aria-pressed=true]")].map(b=>b.dataset.id);
+    const check=()=>{if(box) box.required=!who().length;}; check(); d.oninput=check; d.returnValue="";
+    d.querySelector("form").onsubmit=()=>{}; d.onclick=()=>setTimeout(check); d.onclose=()=>{d.onclick=d.oninput=null; ok(d.returnValue==="yes"?[box.value.trim(),who()]:null);}; d.showModal(); box?.focus();});
+}
 const panelActs={
+  change:async()=>{const id=sel, wish=await changeDialog(); if(wish) render("change",id,...wish);}, putin:b=>b.setAttribute("aria-pressed",b.getAttribute("aria-pressed")!=="true"),
+  wish:b=>{const t=$("#dialog textarea"); t.value=b.dataset.v; t.focus();},
   side:b=>{side=b.dataset.v; paintInfo(); paintFields();}, member:b=>{member=member===b.dataset.id?null:b.dataset.id; paintFields(); document.querySelector(`[data-k="m${b.dataset.id}"]`)?.focus();},
   cast:b=>{change(()=>{const c={id:newId(),kind:b.dataset.v,name:"",look:"",image:null,own:false,voice:"",sample:null,speed:1}; F.cast.push(c); member=c.id;}); $("#fields [data-c=name]").focus();},
   kindof:b=>change(()=>F.cast.find(c=>c.id===member).kind=b.dataset.v),

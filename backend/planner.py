@@ -120,8 +120,8 @@ def translate(lines, lang):
         except Exception as e: print("translate:", repr(e)[:200])
 
 def in_english(words):
-    """A description of a voice, of how somebody speaks, or of sounds, in English. None when the writer does not answer."""
-    try: return " ".join(_llm_chat([{"role":"system","content":"You translate short descriptions of a voice, of a way to speak or of sounds into plain English. Keep the meaning and add nothing. Output ONLY the translation, in lower case."},{"role":"user","content":words}],timeout=120).split()).strip(' ."“”')[:300] or None
+    """A description of a voice, of how somebody speaks, of sounds or of a change to a video, in English. None when the writer does not answer."""
+    try: return " ".join(_llm_chat([{"role":"system","content":"You translate short descriptions of a voice, of a way to speak, of sounds or of a change to a video into plain English. Keep the meaning and names like image 1, and add nothing. Output ONLY the translation, in lower case."},{"role":"user","content":words}],timeout=120).split()).strip(' ."“”')[:600] or None
     except Exception as e: print("in_english:", repr(e)[:200])
 
 def pick_model(hint, candidates):

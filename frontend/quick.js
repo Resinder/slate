@@ -26,6 +26,7 @@ function paintQuick(){
     +({
       video:()=>crafts(["look","shot","angle","light","lens","motion"])
         +`<div class="field"><span class="lab">Start from your own (optional)</span>${drop("file","A picture or video: drop it here or click",ACCEPT.picture)}</div><p class="note small">A picture is animated. A video stays as it is and gets the voice, music and effects you choose below.</p>`
+        +`<details><summary>Change my video</summary>${can("change")?check(`name="restyle"`,false,"Change it as I described above","For example: “make it night”, or “replace the man with the woman from image 1”. The movement stays.")+`<div class="field"><span class="lab">Put these in the video (optional, up to 4)</span>${drop("refs","People, products, places: drop them here or click",ACCEPT.image," multiple")}</div>`:needs("Changing a video","Bernini-R")}</details>`
         +`<div class="pair">${field("Seconds",`<input type="number" name="seconds" min="1" max="60" value="5">`)}${field("Pictures per second",`<select name="fps">${O.fps.map(f=>opt(f.fps,f.fps+(f.fps===d.fps?", cinema":""),d.fps)).join("")}</select>`)}</div>`
         +`<div class="pair">${field("Format",`<select name="fmt">${opts(O.formats.map(f=>f.name),d.fmt)}</select>`)}${field("Enlarge to",`<select name="upscale">${O.upscales.map(u=>opt(u,u==="None"?"Original size":u,"")).join("")}</select>`)}</div><div id="fine">${fineDetail(`name="detail"`,false)}</div>`+pictures
         +`<details><summary>Voice</summary>${field("What is said",`<textarea name="voicetext" placeholder="The video gets longer when the words need it."></textarea>`)}${can("lips")?check(`name="lips"`,false,"The person in my picture says it","The lips move with the words. Start from a picture with a clear face."):needs("A talking picture","LTX-2")}${speechFields(d)}</details>
@@ -46,6 +47,7 @@ async function quickGo(form){
   if(Q.kind==="video"||Q.kind==="image") for(const k in CHOICES) if(Q[k]&&k!=="enter") fd.set(k,Q[k]);
   fd.set("instruct",instruct(Object.fromEntries(["gender","age","pitch","accent","style","own"].map(k=>[k,fd.get("v_"+k)||""])))); if(!fd.get("tempo")) fd.delete("tempo");
   if(fd.get("lips")&&!(fd.get("file")&&fd.get("voicetext").trim())) return toast("A talking picture needs a picture and something to say.");
+  if(fd.get("restyle")&&!fd.get("file")) return toast("Choose the video that should be changed.");
   const b=form.querySelector(".submit"); b.disabled=true;  // a large file takes a while to arrive
   try{follow((await api("/generate",fd)).job_id);}catch(e){oops(e);} b.disabled=false;
 }

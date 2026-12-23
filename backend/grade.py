@@ -14,6 +14,16 @@ def measure(clip, start, sec):
     if r.returncode or not r.stdout: raise RuntimeError("ffmpeg: "+(r.stderr.decode("utf-8","replace")[-300:] or f"no picture in {clip}"))
     return np.log2(np.frombuffer(r.stdout,np.uint8).reshape(-1,3)/255+0.02).mean(0)  # +0.02: black says nothing about the colour
 
+def like(clip, still):
+    """ffmpeg's filter that gives a clip whose first frame shows the same as this picture its colours: brightness and contrast of red, green and blue."""
+    look=[]
+    for f in (clip,still):
+        r=subprocess.run([FFMPEG,"-v","error","-nostdin","-i",str(f),"-vf","scale=160:90:flags=area,format=rgb24","-frames:v","1","-f","rawvideo","-"],capture_output=True)
+        if r.returncode or not r.stdout: raise RuntimeError("ffmpeg: "+(r.stderr.decode("utf-8","replace")[-300:] or f"no picture in {f}"))
+        x=np.frombuffer(r.stdout,np.uint8).reshape(-1,3).astype(float); look.append((x.mean(0),x.std(0)))
+    (m,s),(want,wide)=look; k=np.clip(wide/np.maximum(s,1),.6,1.6)
+    return "lutrgb="+":".join(f"{c}='clip(val*{a:.4f}+{b:.3f},0,255)'" for c,a,b in zip("rgb",k,want-m*k))
+
 def gains(looks, secs, lights, joined, strength):
     """(red, green, blue) gain of every take. Each one moves towards the average of the film, in which takes count less the more they
     differ from it, and not at all when both name a light and it is not the same one: a night beside a dawn stays a night.

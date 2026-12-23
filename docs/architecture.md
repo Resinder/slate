@@ -104,6 +104,10 @@ memory.
   the user has already seen (previewed or uploaded) is never replaced.
 - **Continuous shots**: a take records which clip it follows. When that clip is replaced, the join is *broken* and the
   UI offers a repair.
+- **Changing a video** (`change`, Bernini-R): the scene's clip and the words go in, with pictures of cast members if chosen, and a
+  new take comes out; the old take stays. The clip is worked on at 16 pictures per second and about 832x480, then brought back to
+  its own size, speed and length. Longer clips are changed in pieces: each piece gets the last picture of the one before as an
+  extra reference, a seed of its own, and has its colours matched to it. With one seed for all pieces the colours grew stronger in every piece.
 - **Fine detail**: with it, every take in the film is drawn again at 1080 lines (`detail`, SeedVR2) before the scenes are joined,
   and kept as `<clip>_large.mp4`. So another text, transition or volume does not draw anything again. 4K is that picture, enlarged.
   Long clips are drawn in pieces of about 49 frames, because all frames of a piece are in memory at once.

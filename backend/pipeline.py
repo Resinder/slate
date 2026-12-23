@@ -5,7 +5,7 @@ import base64, json, math, re, uuid, time, random, shutil, subprocess, threading
 import numpy as np
 from pathlib import Path
 from config import *
-import draw, engines, models, planner
+import draw, engines, grade, models, planner
 from draw import N
 
 # ---- HTTP helpers ----
@@ -152,10 +152,10 @@ def g_sfx(words, seconds):
         "ks":N("KSampler",model=["ck",0],positive=["p",0],negative=["n",0],latent_image=["la",0],seed=random.randint(1,2**31),steps=8,cfg=1.0,sampler_name="lcm",scheduler="simple",denoise=1.0),
         "d":N("VAEDecodeAudio",samples=["ks",0],vae=["ck",2]),"save":N("SaveAudio",audio=["d",0],filename_prefix="slate_sfx")})
 
-ENGLISH=re.compile(r"\b(?:a|the|and|with|voice|very|man|woman|boy|girl|male|female|old|young|child|teenager|elderly|calm|sad|angry|afraid|happy|warm|soft|deep|slow|fast|loud|quiet|tired|\w+(?:ing|ed|ly))\b",re.I)
+ENGLISH=re.compile(r"\b(?:a|the|and|with|voice|very|man|woman|boy|girl|male|female|old|young|child|teenager|elderly|calm|sad|angry|afraid|happy|warm|soft|deep|slow|fast|loud|quiet|tired|make|change|turn|replace|remove|put|into|\w+(?:ing|ed|ly))\b",re.I)
 _english={}  # what was translated once
 def in_english(words):
-    """The speech engine and the sound effects follow descriptions in English and hardly any in other languages, so the writer translates those.
+    """The speech engine, the sound effects and changing a video follow English and hardly any other language, so the writer translates.
     shortcut: words without accents count as English when one of ENGLISH is among them; a language detector if that misses too much."""
     if not words or words.isascii() and ENGLISH.search(words): return words
     if words not in _english:
@@ -342,7 +342,7 @@ def smooth(g, images, times):
 def comfy_i2v(start_name, prompt, frames, w=640, h=640, fps=32, end=None):
     """Wan 2.2 i2v, brought to the frame rate by drawing frames in between. start_name: a png in ComfyUI input; end: one to arrive at. The speed-up LoRA
     keeps the camera nearly still, so the first quarter, where the movement is decided, is made without it (k0). cfg 3.5 there burned the colours in 2 of 4 clips."""
-    seed=random.randint(1,2**31); up,nth=FPS[fps]; only("wan")
+    seed=random.randint(1,2**31); only("wan")
     g={"clip":{"class_type":"CLIPLoader","inputs":{"clip_name":"umt5_xxl_fp8_e4m3fn_scaled.safetensors","type":"wan","device":"default"}},
        "vae":{"class_type":"VAELoader","inputs":{"vae_name":"wan_2.1_vae.safetensors"}},
        "pos":{"class_type":"CLIPTextEncode","inputs":{"clip":["clip",0],"text":prompt}},
@@ -359,10 +359,13 @@ def comfy_i2v(start_name, prompt, frames, w=640, h=640, fps=32, end=None):
        "k0":N("KSamplerAdvanced",model=["shi0",0],add_noise="enable",noise_seed=seed,steps=8,cfg=2.0,sampler_name="euler",scheduler="simple",positive=["i2v",0],negative=["i2v",1],latent_image=["i2v",2],start_at_step=0,end_at_step=2,return_with_leftover_noise="enable"),
        "khi":{"class_type":"KSamplerAdvanced","inputs":{"model":["shi",0],"add_noise":"disable","noise_seed":seed,"steps":4,"cfg":1.0,"sampler_name":"euler","scheduler":"simple","positive":["i2v",0],"negative":["i2v",1],"latent_image":["k0",0],"start_at_step":1,"end_at_step":2,"return_with_leftover_noise":"enable"}},
        "klo":{"class_type":"KSamplerAdvanced","inputs":{"model":["slo",0],"add_noise":"disable","noise_seed":seed,"steps":4,"cfg":1.0,"sampler_name":"euler","scheduler":"simple","positive":["i2v",0],"negative":["i2v",1],"latent_image":["khi",0],"start_at_step":2,"end_at_step":4,"return_with_leftover_noise":"disable"}},
-       "dec":{"class_type":"VAEDecode","inputs":{"samples":["klo",0],"vae":["vae",0]}},
-       "save":{"class_type":"SaveVideo","inputs":{"video":["cv",0],"filename_prefix":"film_clip","format":"auto","codec":"auto"}}}
-    g["cv"]=N("CreateVideo",images=smooth(g,["dec",0],up),fps=float(fps*nth))
+       "dec":{"class_type":"VAEDecode","inputs":{"samples":["klo",0],"vae":["vae",0]}}}
     if end: g["last"]=N("LoadImage",image=end); g["i2v"]["class_type"]="WanFirstLastFrameToVideo"; g["i2v"]["inputs"]["end_image"]=["last",0]
+    return filmed(g,["dec",0],fps)
+
+def filmed(g, images, fps):
+    """Run a graph whose pictures come at base_rate(fps), and bring them to the frame rate -> the clip."""
+    up,nth=FPS[fps]; g["cv"]=N("CreateVideo",images=smooth(g,images,up),fps=float(fps*nth)); g["save"]=N("SaveVideo",video=["cv",0],filename_prefix="film_clip",format="auto",codec="auto")
     clip=comfy_run(g, timeout=1800)
     if nth>1:  # every nth frame of the finer steps; ComfyUI itself cannot leave frames out
         out=clip.with_name(clip.stem+"_n.mp4"); ff("-i",clip,"-vf",f"framestep={nth}","-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","15",out); clip=out
@@ -441,6 +444,35 @@ def detail(src, out, fps, status=lambda s:None):
             "cv":N("CreateVideo",images=["post",0],fps=float(fps)),"save":N("SaveVideo",video=["cv",0],filename_prefix="film_clip",format="auto",codec="auto")},1800))
     ff(*(x for p in parts for x in ("-i",p)),"-filter_complex",";".join(f"[{i}:v]trim=start_frame={LAP*bool(i)},setpts=PTS-STARTPTS,fps={fps},settb=1/{fps}[v{i}]" for i in range(len(parts)))+";"
         +"".join(f"[v{i}]" for i in range(len(parts)))+f"concat=n={len(parts)}:v=1[o]","-map","[o]","-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","15","-r",fps,out)
+    return out
+
+CHANGE_AREA = 832*480  # pixels Bernini-R draws; larger clips are enlarged again. shortcut: a card with more than 16 GB could draw more; measure one before raising it
+CHANGE_RATE = 8  # seconds per megapixel-frame, measured on an RTX 5070 Ti
+def change(src, words, out, fps, refs=(), status=lambda s:None):
+    """Draw a silent clip again as the words (in English) say, with its own movement, size and length (Bernini-R). refs: pictures the words call image 1, image 2, ..."""
+    only("change"); w,h=ff_size(src); k=min(1,(CHANGE_AREA/w/h)**.5); W,H=(round(x*k/16)*16 for x in (w,h)); up,nth=FPS[fps]; rate=base_rate(fps)
+    n=frames(src,fps); lens=chunk_frames(math.ceil((n-1)*nth/up)+1); parts=[]; refs=[to_input(r,"ref") for r in refs]
+    for i,f in enumerate(lens):
+        status(f"part {i+1} of {len(lens)}" if len(lens)>1 else ""); a=i*(f-1); name=f"film_change_{uuid.uuid4().hex[:6]}.mp4"; seen=[*refs]; said=words.rstrip(" .")+"."
+        if parts:  # without this the light jumps between the parts. A seed of its own for each part: with the same one the colours grew stronger from part to part
+            seen.append(last_frame_to_input(parts[-1],f"change{i}")); said+=f" The look, the light and the colours are the same as in image {len(seen)}."
+        ff("-i",src,"-an","-vf",f"{fill(W,H)},fps={rate},tpad=stop_mode=clone:stop_duration={sum(lens)/rate:.3f},trim=start_frame={a}:end_frame={a+f},setpts=PTS-STARTPTS","-r",rate,"-c:v","libx264","-pix_fmt","yuv420p","-crf","10",COMFY_IN/name)
+        said+=" Keep the movement, the poses, the framing and the camera movement unchanged, and everything else that is not mentioned."
+        said="You are a helpful assistant specialized in video editing"+(" with reference." if seen else ".")+re.sub(r"\bimage (\d)\b",lambda m:f"image{int(m[1])-1}",said,flags=re.I)  # the model counts from 0
+        g={"v":N("LoadVideo",file=name),"c":N("GetVideoComponents",video=["v",0]),"clip":N("CLIPLoader",clip_name="umt5_xxl_fp8_e4m3fn_scaled.safetensors",type="wan",device="default"),"vae":N("VAELoader",vae_name="wan_2.1_vae.safetensors"),
+           "p":N("CLIPTextEncode",clip=["clip",0],text=said),"q":N("CLIPTextEncode",clip=["clip",0],text=NEG_WAN),"k":N("KSamplerSelect",sampler_name="res_multistep")}
+        g|={f"r{x}":N("LoadImage",image=r) for x,r in enumerate(seen)}
+        g["b"]=N("BerniniConditioning",positive=["p",0],negative=["q",0],vae=["vae",0],width=W,height=H,length=f,batch_size=1,source_video=["c",0],ref_max_size=848,**{f"reference_images.reference_image_{x}":[f"r{x}",0] for x in range(len(seen))})
+        for x,strength in (("high",3.0),("low",1.5)):
+            g["u"+x]=N("UNETLoader",unet_name=f"wan2.2_bernini_r_{x}_noise_int8_convrot.safetensors",weight_dtype="default")
+            g["m"+x]=N("LoraLoaderModelOnly",model=["u"+x,0],lora_name="Wan21_T2V_14B_lightx2v_cfg_step_distill_lora_rank64.safetensors",strength_model=strength)
+        g|={"s":N("BasicScheduler",model=["ulow",0],scheduler="simple",steps=6,denoise=1),"two":N("SplitSigmas",sigmas=["s",0],step=3)}
+        draw=lambda x,sigmas,latent: N("SamplerCustom",model=["m"+x,0],add_noise=x=="high",noise_seed=random.randint(1,2**31),cfg=1,positive=["b",0],negative=["b",1],sampler=["k",0],sigmas=["two",sigmas],latent_image=latent)
+        g|={"hi":draw("high",0,["b",2]),"lo":draw("low",1,["hi",0]),"d":N("VAEDecode",samples=["lo",0],vae=["vae",0])}
+        part=filmed(g,["d",0],fps)
+        if parts: even=part.with_name(part.stem+"_e.mp4"); ff("-i",part,"-vf",grade.like(part,COMFY_IN/seen[-1]),"-c:v","libx264","-pix_fmt","yuv420p","-crf","14",even); part=even
+        parts.append(part)
+    joined=out.with_name(out.stem+"_j.mp4"); concat_clips(parts,joined,fps); ff("-i",joined,"-vf",fill(w,h),"-frames:v",n,"-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","16",out); joined.unlink()
     return out
 
 def frame_at(mp4, t, out_png):
