@@ -1,10 +1,11 @@
 """Self-check for request hardening (no engines needed). Run: python test_server.py"""
-import sys, os, re, http.client, tempfile, threading, time
+import sys, os, re, http.client, socket, tempfile, threading, time
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config, server, uvicorn
 
-def test_hardening(port=7862):
+def test_hardening():
+    with socket.socket() as free: free.bind(("127.0.0.1",0)); port=free.getsockname()[1]  # several copies may be tested at once
     server.OUTDIR=Path(tempfile.mkdtemp())/"out"; server.OUTDIR.mkdir()
     (server.OUTDIR/"ok.txt").write_text("x"); (server.OUTDIR.parent/"secret.txt").write_text("x")
     threading.Thread(target=lambda: uvicorn.run(server.app, host="127.0.0.1", port=port, log_level="error"), daemon=True).start()
