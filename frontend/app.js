@@ -329,7 +329,7 @@ function paintEngines(){
 
 // ================= events =================
 const together=(...parts)=>parts.reduce((all,p)=>{for(const k in p){if(k in all) throw new Error(`Two buttons are called ${k}`); all[k]=p[k];} return all;},{});
-const acts=together(craftActs,panelActs,homeActs,quickActs,logoActs,dubActs,libraryActs,trimActs,toneActs,timelineActs,writerActs,presetActs,pictureActs,exportActs,stageActs,{
+const acts=together(craftActs,panelActs,homeActs,quickActs,logoActs,posterActs,dubActs,libraryActs,trimActs,toneActs,timelineActs,writerActs,presetActs,pictureActs,exportActs,stageActs,{
   example:b=>{DRAFT.synopsis=b.textContent.trim(); paintBrief(); $("#synopsis").focus();}, blank:()=>DRAFT.mode==="edit"?startEdit([]):newFilm(true),
   pick:b=>pick(b.dataset.id), film:()=>render("film"), stills:()=>render("stills"),
   rest:()=>render("rest",sel), repair:()=>{const s=F.scenes.find(s=>s.broken); if(s){pick(s.id); render("rest",s.id);}},
@@ -370,6 +370,7 @@ document.addEventListener("input",e=>{
   else if(d.g){F[d.g]=v; dirty();}
   else if(d.l) typedEntry(d.l,v);
   else if(d.o) logoTyped(d.o,v,el);
+  else if(d.b) posterTyped(d.b,v,el);
   else if(d.y) toneTyped(d.y,v,el);
   else if(d.t) stageTyped(d.t,v);
   else if(d.v==="say") voxText=v; else if(d.v==="own") VOX.own=v;
@@ -379,7 +380,7 @@ document.addEventListener("input",e=>{
   else if(d.s){if(el.type==="number"&&(!el.value&&!d.auto||!el.checkValidity())) return; F.settings[d.s]=v; dirty(); if(el.type==="checkbox"||d.s==="lora"||d.s==="upscale"){paintFields(); $(`[data-s="${d.s}"]`).focus();}}
 });
 document.addEventListener("change",e=>{ // a number outside its limits goes to the nearest limit
-  const el=e.target; if(el.closest(".dropzone")) return showFile(el);
+  const el=e.target; if(el.type==="file"&&el.dataset.b) return el.files.length&&posterTook(el.dataset.b,el.files[0]); if(el.closest(".dropzone")) return showFile(el);
   if(el.dataset.dub) return dubLeft(el);
   if(el.type!=="number"||el.checkValidity()&&(el.value||el.dataset.auto)) return;
   el.value=el.value?Math.max(+el.min,Math.min(+el.max,el.step==="any"?+(+el.value).toFixed(2):Math.round(+el.value))):el.defaultValue; if(!el.checkValidity()) el.value=el.defaultValue;

@@ -138,6 +138,20 @@ def dub(lines, lang, shorter=False):
         except Exception as e: print("dub:", repr(e)[:200])
     raise RuntimeError("The writer did not answer. Is Ollama running? What was heard is kept.")
 
+def poster(brief):
+    """The words of a poster for something, in the language of the brief, and what its picture shows -> {head,text,call,small,picture}."""
+    ask=(f"Write a poster or a post for this: {brief}\n"
+         'Return a JSON object: {"head":"the headline, 2-6 words, the one thing somebody walking past should keep","text":"one sentence with the reason to care, at most 16 words","call":"what to do now, 2-4 words, or empty","small":"place, date or terms, only when they are given above, else empty",'
+         '"picture":"in English: one strong picture for it with ONE clear main subject and a calm background, as a photographer would describe it, 15-35 words, without any writing in it"}\n'
+         "head, text, call and small are in the language of the text above, written as people really speak it. Never invent a date, a price, an address, a name or a promise.")
+    for _ in range(2):
+        try:
+            got=json.loads(re.search(r"\{.*\}",_llm_chat([{"role":"system","content":"You are a copywriter at a good advertising agency. Output ONLY valid JSON."},{"role":"user","content":ask}],as_json=True),re.S).group(0))
+            out={k:" ".join(str(got.get(k) or "").split()) for k in ("head","text","call","small","picture")}
+            if out["head"] and out["picture"]: return out
+        except Exception as e: print("poster:", repr(e)[:200])
+    raise RuntimeError("The writer did not answer. Is Ollama running? You can also write the words yourself and choose your own picture.")
+
 def in_english(words):
     """A description of a voice, of how somebody speaks, of sounds or of a change to a video, in English. None when the writer does not answer."""
     try: return " ".join(_llm_chat([{"role":"system","content":"You translate short descriptions of a voice, of a way to speak, of sounds or of a change to a video into plain English. Keep the meaning and names like image 1, and add nothing. Output ONLY the translation, in lower case."},{"role":"user","content":words}],timeout=120).split()).strip(' ."“”')[:600] or None

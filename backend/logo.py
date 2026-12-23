@@ -187,7 +187,10 @@ def svg(l, on="colour"):
 
 def png(l, side=2048, on="colour"):
     """The longer side has that many pixels; the ground is clear -> BGRA."""
-    out,w,h=parts(l,on); k=2*side/max(w,h); W,H=(max(1,round(x*k/2)) for x in (w,h)); pic=np.zeros((H,W,4),np.float32)  # colour times cover, cover
+    out,w,h=parts(l,on); return drawn(out,w,h,side/max(w,h))
+def drawn(out, w, h, k):
+    """[(paths, colour), ...] on a clear ground of w x h, drawn k times as large -> BGRA."""
+    k*=2; W,H=(max(1,round(x*k/2)) for x in (w,h)); pic=np.zeros((H,W,4),np.float32)  # colour times cover, cover
     for paths,c in out:
         bgr=np.float32([int(c[i:i+2],16) for i in (5,3,1)]+[255])
         for p in paths:  # one by one, each in its own corner at twice the size: joined letters lie on each other

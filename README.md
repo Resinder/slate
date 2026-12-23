@@ -22,6 +22,8 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
 - **Speech** — describe a voice, listen, keep it. Characters speak with their own voice, and their lips follow the words.
 - **Logos** — a mark from your words, your sketch or a logo you have, and a name in 14 letterings. Both are real shapes: change
   words, layout and colours and see it at once, then take SVG and PNG for light and dark grounds. A film takes it as its logo.
+- **Posters and social pictures** — say what it is for: words, picture and layout come as one design in six sizes, from a square post
+  to A4 for print. Change words, colours, lettering and the place of the picture and see every size at once; take PNG and PDF.
 - **Music** — genre, tempo, key, time and lyrics (ACE-Step 1.5), standalone or as the score of a film.
 - **Film and ad** — a synopsis or brief becomes a storyboard you can edit, then one narrated film with music. Tell the
   writer what should be different ("make it night", "funnier") and it changes one scene, adds one, or changes the script. Every
@@ -87,10 +89,10 @@ enter the folder at the bottom of the setup page.
 ## Project layout
 
 ```
-backend/    Python: server.py (API), film.py (film projects), stage.py (positions and poses), logo.py (logos), pipeline.py (media
+backend/    Python: server.py (API), film.py (film projects), stage.py (positions and poses), logo.py (logos), poster.py (posters), pipeline.py (media
             engine), draw.py (pictures), engines.py (starts ComfyUI and the speech engine), planner.py, writer.py (changes a storyboard), dub.py and split.py (dubbing), reviewer.py (QC), models.py (Models page), setup.py (setup page), api.py (public API), library.py, presets.py, titles.py
             (captions, title, logo, end card), grade.py (matching colours), export.py (platforms, video editors), config.py, tests
-frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, quick.js, logo.js, dub.js, library.js, writer.js, presets.js, pictures.js, export.js, stage.js, models.js, setup.js, connect.js, icons.js, app.css, examples/ (no build step)
+frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, quick.js, logo.js, poster.js, dub.js, library.js, writer.js, presets.js, pictures.js, export.js, stage.js, models.js, setup.js, connect.js, icons.js, app.css, examples/ (no build step)
 docs/       design docs & roadmap
 ```
 

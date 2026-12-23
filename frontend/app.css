@@ -102,9 +102,9 @@ main:has(.page){overflow:clip auto;z-index:0;position:relative}
 
 /* ---- the first page: a door for every room, with the last thing made there on it ---- */
 .home .mhead h1{font-size:clamp(34px,4.2vw,58px);line-height:1;font-stretch:75%} .mhead input[type=search]{width:min(100%,260px)} #all{margin-top:22px}
-#doors{display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(2,clamp(150px,23vh,230px));grid-auto-rows:124px;gap:12px;margin-top:28px}
+#doors{display:grid;grid-template-columns:repeat(20,1fr);grid-template-rows:repeat(2,clamp(150px,23vh,230px));grid-auto-rows:124px;gap:12px;margin-top:28px} .door{grid-column:span 5} .door:nth-child(n+6){grid-column:span 4}
 .door{position:relative;isolation:isolate;overflow:hidden;border-radius:var(--R);background:var(--s1);display:flex;align-items:flex-end;padding:16px 18px;text-decoration:none}
-.door.tofilm{grid-area:span 2/span 2;padding:24px 28px}
+.door.tofilm{grid-area:span 2/span 10;padding:24px 28px}
 .door>img,.door>video,.door>svg{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover;object-position:50% 30%;transition:transform .6s cubic-bezier(.2,.7,.3,1)} .door:hover>:first-child{transform:scale(1.03)}
 .door::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:linear-gradient(transparent 20%,#0b0b0ce0 88%);box-shadow:inset 0 0 0 1px var(--line)} .door:hover::before{box-shadow:inset 0 0 0 1px var(--yellow)}
 .door span{font-size:13px;line-height:1.35;color:#d8d5cf;text-shadow:0 1px 8px #000} .door b{display:block;color:var(--chalk);font-size:28px;line-height:1.1;font-weight:600;font-stretch:76%;margin-bottom:3px} .door.tofilm b{font-size:clamp(44px,5.4vw,76px);line-height:.95;margin-bottom:8px} .door.tofilm span{font-size:15px}
@@ -117,7 +117,7 @@ main:has(.page){overflow:clip auto;z-index:0;position:relative}
 .tile>:hover .pic img{transform:scale(1.035)}
 .pic .badge{position:absolute;z-index:1;right:9px;bottom:9px;background:#000b;border-radius:6px;padding:1px 7px;font-size:12px;color:var(--chalk);font-variant-numeric:tabular-nums}
 .pic .wave:is(img){object-fit:fill;padding:22% 9%;opacity:.8} .tile>[aria-current] .pic::after{box-shadow:inset 0 0 0 2px var(--yellow)!important}
-.pic .paper{object-fit:contain;object-position:50% 50%;padding:9% 11%;background:#fff} .door>.paper{object-fit:contain;object-position:50% 35%;padding:18px 24px 64px;background:#fff}
+.pic .paper{object-fit:contain;object-position:50% 50%;padding:9% 11%;background:#fff} .pic .allbill{object-fit:contain;object-position:50% 50%;padding:9% 8%} .door>.allbill{inset:12px 14px auto auto;width:44%;height:auto;border-radius:5px} .door>.paper{object-fit:contain;object-position:50% 35%;padding:14px 20px 60px 38%;background:#fff}
 img.clear{background:repeating-conic-gradient(#d9d9dc 0 25%,#fff 0 50%) 0 0/22px 22px!important} .pic img.clear{object-fit:contain}
 .pic>.i{width:34px;height:34px;stroke-width:1.25;color:#ffffff40}
 .tile h3{font-size:15px;font-weight:600;margin-top:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -310,6 +310,10 @@ dialog.entry .end .quiet{margin-right:auto} dialog.entry .check{margin-top:18px}
 .fonts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px} .fonts button{height:64px;padding:10px 14px;background:var(--s1)} .fonts button[hidden]{display:none} .fonts img{width:100%;height:100%;object-fit:contain} .fonts button[aria-pressed=true]{border-color:var(--yellow);background:color-mix(in srgb,var(--yellow) 12%,var(--s1))}
 #edit>.note{margin-top:20px}
 .spots{display:flex;flex-wrap:wrap;gap:10px} .spots label{flex:1 1 76px;max-width:120px;font-size:13px;color:var(--dust);display:grid;gap:6px} .spots input{height:46px;padding:4px}
+/* a poster: the size on show is large, all of them stand below it and choose */
+.bill{display:grid;place-items:center;position:relative;outline-offset:4px;border-radius:6px;width:min(100%,calc(58vh*var(--shape,.8)));margin:0 auto;cursor:grab;touch-action:pan-y} .bill img{width:100%;aspect-ratio:var(--shape,.8);display:block;border-radius:6px;background:var(--s1);user-select:none} .bill.still{cursor:default} .bill.held{cursor:grabbing} .bill.held img{outline:2px solid var(--yellow)}
+.sizes{display:flex;align-items:flex-end;gap:6px;overflow-x:auto;margin:16px 0;padding:2px 2px 10px} .sizes button{flex:1 0 auto;min-width:92px;display:grid;justify-items:center;gap:2px;padding:10px 6px 8px;background:none;border-color:transparent;font-size:12.5px;color:var(--dust)} .sizes img{height:76px;border-radius:3px;margin-bottom:6px;box-shadow:0 0 0 1px var(--line2);background:var(--s1)} .sizes b{color:var(--chalk);font-weight:500} .sizes button[aria-pressed=true]{border-color:var(--yellow);background:var(--s1)}
+.hues button{width:62px;height:44px;padding:0 10px;display:flex;justify-content:space-between;border-color:var(--line2)} .hues button:hover:enabled{filter:brightness(1.1)} .hues b{font-size:17px} .hues i{flex:none;width:12px;height:12px;border-radius:50%} .hues button[aria-pressed=true]{outline:2px solid var(--yellow);outline-offset:2px} #billlook .spots{margin-bottom:18px} #billlook .slide{margin-bottom:12px} #billlook .fonts{grid-template-columns:repeat(auto-fill,minmax(112px,1fr));margin-bottom:14px} #billlook .fonts button{height:52px} .setting .own{margin-top:14px}
 dialog.logos{width:min(94vw,640px);max-height:90vh;overflow-y:auto} dialog.logos .fonts{grid-template-columns:1fr 1fr} dialog.logos .fonts button{height:120px;background:#fff;padding:16px} dialog.logos .fonts .onwhite{background:#17181b}
 .out .grid{grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:18px 14px} .out .shelf{margin-top:40px} .out .tile h3{font-size:13px;font-weight:500}
 .dropzone{position:relative;display:flex;align-items:center;gap:12px;border:1px dashed var(--line2);border-radius:var(--r);padding:12px 14px;color:var(--dust);font-size:14px} .dropzone:hover,.dropzone:focus-within{border-color:var(--yellow);color:var(--chalk)}
@@ -395,7 +399,7 @@ dialog li{margin:8px 0} dialog ul{list-style:none;padding:0;margin:0 0 16px}
   body{--menu:0px} body:not(.infilm){padding-bottom:calc(58px + env(safe-area-inset-bottom))} body:not(.infilm) .top{display:flex;justify-content:space-between;min-height:52px} #slot:empty{display:none}
   .menu{inset:auto 0 0;width:auto;padding:4px 6px calc(4px + env(safe-area-inset-bottom));background:var(--ink);border:0;border-top:1px solid var(--line);z-index:4;overflow:visible} .menu .brand,.menu .lights,#rooms .make{display:none}
   #rooms{display:flex} #rooms>a,#rooms>div>a{flex:1} #rooms>div{display:flex;flex:2;margin:0;padding:0;border:0} body:not(.infilm) #toast{bottom:calc(70px + env(safe-area-inset-bottom))}
-  #doors{grid-template-columns:1fr 1fr;grid-template-rows:none;grid-auto-rows:128px;gap:10px;margin-top:18px} .door{padding:12px 14px} .door.tofilm{grid-area:auto/1/span 2/-1;padding:16px 18px} .door:not(.tofilm) span{font-size:12px} .door b{font-size:24px} .mhead button,.mhead input[type=search]{width:100%}
+  #doors{grid-template-columns:1fr 1fr;grid-template-rows:none;grid-auto-rows:128px;gap:10px;margin-top:18px} .door{padding:12px 14px} .door.tofilm{grid-area:auto/1/span 2/-1;padding:16px 18px} .door,.door:nth-child(n+6){grid-column:auto} .door:last-child{grid-column:1/-1} .door:not(.tofilm) span{font-size:12px} .door b{font-size:24px} .mhead button,.mhead input[type=search]{width:100%}
 }
 @media (max-width:600px){
   .sheet>li{grid-template-columns:34px minmax(0,1fr)} .sheet .num{font-size:26px} .sheet .state,.sets{grid-column:2} .sets .check,.sets .row{grid-template-columns:38px minmax(0,1fr) 56px;gap:4px 12px} .sets .tags{grid-row:2;grid-column:2/-1;justify-content:flex-start} .total button,.total .btn{width:100%}
