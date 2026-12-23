@@ -205,7 +205,7 @@ function paintView(){
   else if(s.image) media=`<img src="${url(s.image)}" alt="First picture of this scene">`;
   else media=blank(`<p>${esc(s.visual)||"Describe this scene on the right."}</p>`+(s.continues&&F.scenes[0]!==s?`<p class="small">Starts where the previous scene ends.</p>`:busy()?"":`<p class="small">Drop your own picture or video here to start from it.</p>`));
   if(s&&!film&&says(s)) note=`<p class="cap">${quote(s)}</p>`;
-  else if(quick&&media===ROUGH) note=`<p class="dust small">A quick preview. Titles, captions and transitions are drawn when the film is ${edit?"finished":"rendered"}.</p>`;
+  else if(quick&&media===ROUGH) note=`<p class="dust small">A quick preview. Titles and captions are drawn when the film is ${edit?"finished":"rendered"}.</p>`;
   const view=$("#view"), y=$(".board")?.scrollTop; view.style.setProperty("--ar",F.size[0]/F.size[1]); glow(view,s?thumb(s):F.scenes.map(thumb).find(Boolean)); if(rolling&&(!film||viewer!==media)) still(); viewer=media;
   put($("#vtabs"),(!s||film)&&!edit?`<div class="seg" role="group" aria-label="View"><button data-act="board" data-v="" data-k="film" aria-pressed="${film}">Film</button><button data-act="board" data-v="1" data-k="board" aria-pressed="${!film}">Storyboard</button></div>`:"");
   put($("#screen"),media); put($("#cap"),note); paintTrim(s,s&&!film&&s.state!=="new"&&!(next(s)&&!old)&&t);
@@ -353,7 +353,7 @@ const acts=together(craftActs,panelActs,homeActs,quickActs,logoActs,dubActs,libr
 });
 const newId=()=>[...crypto.getRandomValues(new Uint8Array(3))].map(b=>b.toString(16).padStart(2,"0")).join("");
 // everything the user says about a scene; its files and takes are the server's
-const WORDS={visual:"",motion:"static",narration:"",how:"",music_mood:"",sound:"",shot:"",angle:"",lens:"",light:"",enter:"",blocking:"",ending:"",speaker:"",lips:false,photo:false,cast:[],stage:[],stage_end:[],vol:100,fit:"",text:"",text_at:"bottom",text_size:"medium"};
+const WORDS={visual:"",motion:"static",narration:"",how:"",music_mood:"",sound:"",shot:"",angle:"",lens:"",light:"",enter:"",enter_sec:.6,blocking:"",ending:"",speaker:"",lips:false,photo:false,cast:[],stage:[],stage_end:[],vol:100,fit:"",text:"",text_at:"bottom",text_size:"medium"};
 const words=s=>Object.fromEntries(Object.keys(WORDS).map(k=>[k,structuredClone(s[k])]));
 const blankScene=f=>({...words(WORDS),seconds:5,continues:false,...f,id:newId(),takes:[],take:null,stale:false,state:"new",broken:false,image:null,own:false,end:null,end_own:false,line:null,effect:null});
 
@@ -374,7 +374,7 @@ document.addEventListener("input",e=>{
   else if(d.t) stageTyped(d.t,v);
   else if(d.v==="say") voxText=v; else if(d.v==="own") VOX.own=v;
   else if(d.c){const c=F.cast.find(c=>c.id===member); c[d.c]=v; dirty(); if(d.c==="name"){$(".member.open .row b").textContent=nameless(c); paintStrip();}}
-  else if(d.f){const s=scene(); s[d.f]=v; if(d.f==="photo"){paced(s,+s.seconds||5); ahead=true; paintInfo();} else if(d.f==="seconds"&&v){paced(s,v); ahead=true;} else if(d.f==="text"||d.f==="vol") ahead=true; paintStrip(); paintView(); dirty(); if(d.f==="continues"||d.f==="mute"||d.f==="photo"){paintFields(); $(`[data-f=${d.f}]`).focus();}}
+  else if(d.f){const s=scene(); s[d.f]=v; if(d.f==="photo"){paced(s,+s.seconds||5); ahead=true; paintInfo();} else if(d.f==="seconds"&&v){paced(s,v); ahead=true;} else if(d.f==="text"||d.f==="vol"||d.f==="enter_sec") ahead=true; paintStrip(); paintView(); dirty(); if(d.f==="continues"||d.f==="mute"||d.f==="photo"){paintFields(); $(`[data-f=${d.f}]`).focus();}}
   else if(d.s==="remix"||d.s==="lora_weight"){F.settings[d.s]=+v; dirty(); paintFields(); $(`[data-s=${d.s}]`).focus();}
   else if(d.s){if(el.type==="number"&&(!el.value&&!d.auto||!el.checkValidity())) return; F.settings[d.s]=v; dirty(); if(el.type==="checkbox"||d.s==="lora"||d.s==="upscale"){paintFields(); $(`[data-s="${d.s}"]`).focus();}}
 });

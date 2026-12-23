@@ -45,7 +45,7 @@ def normalize_scene(s):
     photo=s.get("photo") is True; sec=float(s.get("seconds") or 5)
     pick=lambda k,table,none="": v if (v:=str(s.get(k) or "").lower().strip()) in table else none
     return {"visual":str(s.get("visual","")).strip(),"motion":pick("motion",MOTION_EN,"static"),"shot":pick("shot",SHOTS),"angle":pick("angle",ANGLES),
-        "lens":pick("lens",LENSES),"light":pick("light",LIGHTS),"enter":pick("enter",TRANSITIONS),"blocking":str(s.get("blocking") or "").strip()[:500],"ending":str(s.get("ending") or "").strip()[:1000],
+        "lens":pick("lens",LENSES),"light":pick("light",LIGHTS),"enter":pick("enter",TRANSITIONS),"enter_sec":round(max(0.2,min(3,float(s.get("enter_sec") or 0.6))),2),"blocking":str(s.get("blocking") or "").strip()[:500],"ending":str(s.get("ending") or "").strip()[:1000],
         "cast":list(dict.fromkeys(str(c) for c in s.get("cast") or [] if isinstance(c,str)))[:8],"speaker":str(s.get("speaker") or ""),"lips":s.get("lips") is not False,
         "photo":photo,"seconds":round(max(0.5,min(60,sec)),2) if photo else max(2,min(30,int(sec))),  # photo: a still picture, no video model
         "narration":str(s.get("narration","")).strip(),"how":str(s.get("how") or "").strip()[:120],"music_mood":str(s.get("music_mood","")).strip(),"sound":str(s.get("sound") or "").strip()[:500],

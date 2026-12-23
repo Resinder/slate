@@ -399,29 +399,31 @@ def last_frame_to_input(mp4, tag, frame=None):
     if not dst.exists(): ff("-i",mp4,"-update","1",dst)
     return name
 
-BLEND = 0.6  # seconds a transition takes
+BLEND = 0.6  # seconds a transition takes when nothing else is chosen
 def tint(gain):
     """The filter that multiplies red, green and blue. setpts: the change to RGB loses how long the last frame lasts, and a later fps would drop that frame."""
     return "format=gbrp10le,colorchannelmixer=rr={:.4f}:gg={:.4f}:bb={:.4f},format=yuv420p,setpts=N/FR/TB".format(*gain)
-def concat_clips(clips, out, fps=32, enter=(), fade=False, hold=0, cuts=(), gains=()):
+def concat_clips(clips, out, fps=32, enter=(), fade=False, hold=0, cuts=(), gains=(), long=()):
     """Concat clips; drop the first (shared/duplicate) frame of every clip after the first. enter: per clip the xfade transition it
-    comes in with, or ""; the clip before it holds its last frame meanwhile, so the sound stays in step. fade: from and to black. hold: seconds the
+    comes in with, or "", and long: the seconds it takes. Meanwhile the clip before it goes on with what was cut off its end, and then holds its last
+    frame: so a transition never changes how long the film is, and the sound stays in step. fade: from and to black. hold: seconds the
     last picture stays (the end card is drawn on it, and then fades instead). cuts: per clip the seconds to leave out at its start and end.
     gains: per clip what its red, green and blue are multiplied with."""
     cuts=cuts or [(0,0)]*len(clips); gains=gains or [(1,1,1)]*len(clips)
     if len(clips)==1 and not fade and not hold and not any(cuts[0]) and set(gains[0])=={1}: shutil.copy(clips[0],out); return out
-    cmd=[]; parts=[]; groups=[]; same=f"fps={fps},settb=1/{fps},format=yuv420p"  # groups: clips joined by cuts, [transition, labels, seconds]
-    for i,(c,(a,b),gain) in enumerate(zip(clips,cuts,gains)):
-        d=ff_dur(c); first=bool(i)+round(a*fps); last=f":end_frame={round((d-b)*fps)}" if b else ""
+    cmd=[]; parts=[]; groups=[]; same=f"fps={fps},settb=1/{fps},format=yuv420p"  # groups: clips joined by cuts, [transition, labels, seconds, how long the transition takes]
+    durs=[ff_dur(c) for c in clips]; secs=[d-a-b-(1/fps if i else 0) for i,(d,(a,b)) in enumerate(zip(durs,cuts))]
+    mix=[min(long[i] if long else BLEND,max(0.1,sec-0.1)) if i and i<len(enter) and enter[i] else 0 for i,sec in enumerate(secs)]+[0]
+    for i,(c,d,(a,b),gain) in enumerate(zip(clips,durs,cuts,gains)):
+        first=bool(i)+round(a*fps); last=f":end_frame={round((d-b+min(b,mix[i+1]))*fps)}" if b else ""
         cmd+=["-i",c]; parts.append(f"[{i}:v]{f'fps={fps},trim=start_frame={first}{last},' if first or last else ''}setpts=PTS-STARTPTS,{same}"
             +(","+tint(gain) if set(gain)!={1} else "")+f"[v{i}]")
-        blend=enter[i] if i and i<len(enter) else ""
-        if blend or not i: groups.append([blend,"",0.0])
-        groups[-1][1]+=f"[v{i}]"; groups[-1][2]+=d-a-b-(1/fps if i else 0)
+        if mix[i] or not i: groups.append([enter[i] if i else "","",0.0,mix[i]])
+        groups[-1][1]+=f"[v{i}]"; groups[-1][2]+=secs[i]
     now=""; end=0.0
-    for n,(blend,labels,sec) in enumerate(groups):
-        parts.append(labels+f"concat=n={labels.count('[')}:v=1,{same}"+(f",tpad=stop_mode=clone:stop_duration={BLEND+0.2}" if n+1<len(groups) else "")+f"[g{n}]")
-        if n: parts.append(f"{now}[g{n}]xfade=transition={blend}:duration={min(BLEND,max(0.1,sec-0.1)):.3f}:offset={end:.3f}[x{n}]")
+    for n,(blend,labels,sec,took) in enumerate(groups):
+        parts.append(labels+f"concat=n={labels.count('[')}:v=1,{same}"+(f",tpad=stop_mode=clone:stop_duration={groups[n+1][3]+0.2:.3f}" if n+1<len(groups) else "")+f"[g{n}]")
+        if n: parts.append(f"{now}[g{n}]xfade=transition={blend}:duration={took:.3f}:offset={end:.3f}[x{n}]")
         now=f"[{'x' if n else 'g'}{n}]"; end+=sec
     parts.append(now+",".join([f"tpad=stop_mode=clone:stop_duration={hold}"]*bool(hold)+["fade=t=in:d=0.8"]*fade+[f"fade=t=out:st={max(0,end-1):.3f}:d=1"]*(fade and not hold) or ["null"])+"[o]")
     ff(*cmd,"-filter_complex",";".join(parts),"-map","[o]","-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","18","-r",fps,out)
@@ -541,12 +543,12 @@ def photo(src, out, w, h, sec, fps, move="", whole=False):
     return handheld(out) if move=="handheld" else out
 
 def build_track(items, total_dur, out):
-    """items: [(wav|None, scene_seconds[, seconds of the wav to skip[, how loud (1: as it is)[, fade in and out]]])] for all scenes in order; negative seconds go back. Place each scene's audio (narration or SFX) at its scene offset; fit to total_dur. None if no audio."""
+    """items: [(wav|None, scene_seconds[, seconds of the wav to skip[, how loud (1: as it is)[, fade in and out; "out": only out, all the way]]])] for all scenes in order; negative seconds go back. Place each scene's audio (narration or SFX) at its scene offset; fit to total_dur. None if no audio."""
     cmd=[]; fc=[]; labels=[]; off=0.0; k=0
     for wav,dur,*more in items:
         if wav:
             cmd+=["-i",str(wav)]; ms=int(off*1000); at,loud,fade=(*more,*(0,1,False)[len(more):]); soft=min(1,dur/2)
-            how=(f",volume={loud}" if loud!=1 else "")+(f",afade=t=in:d={soft:.3f},afade=t=out:st={dur-soft:.3f}:d={soft:.3f}" if fade else "")
+            how=(f",volume={loud}" if loud!=1 else "")+(f",afade=t=out:d={dur:.3f}" if fade=="out" else f",afade=t=in:d={soft:.3f},afade=t=out:st={dur-soft:.3f}:d={soft:.3f}" if fade else "")
             # trim to the scene length (no bleed into the next), then delay to the scene start
             fc.append(f"[{k}:a]atrim={at:.3f}:{at+dur:.3f},asetpts=PTS-STARTPTS{how},adelay={ms}|{ms}[a{k}]"); labels.append(f"[a{k}]"); k+=1
         off+=float(dur)

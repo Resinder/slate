@@ -28,6 +28,7 @@ Feature design docs live beside this file in `docs/`.
 - Renders in stages: a four-scene film takes 11 minutes instead of 28 on an RTX 5070 Ti (#38, first part)
 - Models page: search and download picture models and style add-ons, with what fits this computer (#58)
 - Models page: recognises the graphics card of any make, says which models suit it and gets them with one button; video models show their pictures and play (#90)
+- Transitions by sliding a clip over its neighbour, 0.2 to 3 seconds, seen and heard in the quick preview; the play head and clips catch at cuts and sounds (#87)
 - Redesign: storyboard, layered timeline, render stages with a time estimate for the whole film
 - The writer keeps characters out of the style, so they no longer turn up in the wrong scenes
 - Cast: people, places and things keep their look in every scene (#31)
@@ -73,7 +74,7 @@ The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
 **P1 — a studio for everything (next)**
 - #80 Graphics: cut-outs, posters and social pictures, a brand kit (logos and lettering as SVG are done)
 - #79 3D objects from a picture or words
-- #87 Edit, later: transitions in the quick preview, freeze frames, dropping files and results into the fields of the other rooms
+- #87 Edit, later: freeze frames, dropping files and results into the fields of the other rooms
 
 **P2 — creative control**
 - #46 Compare newer video models with Wan 2.2

@@ -1,11 +1,11 @@
 "use strict";
 // The play head, and playing a film before it is rendered: the browser shows the clips, voices and music one after another.
-// The levels are close to those of the finished film (master_mix in pipeline.py); titles and transitions come with the render.
+// The levels are close to those of the finished film (master_mix in pipeline.py); titles come with the render, and a few transitions look a little different there.
 let T=0;                                                    // the play head, in seconds of the film
 let watching=false;                                         // the viewer shows the film although a scene is selected
 let rolling=false, ahead=false, ticked=0, looped=0, spot=0, viewer="";  // ahead: changed since the server last said what is rendered; spot: the time on show
-const deck={line:new Audio(),own:new Audio(),music:new Audio()}, laid=new Map();  // laid: a player for each sound of tones.js
-const ROUGH=`<div class="rough" data-act="roll"><video muted playsinline preload="auto"></video><video muted playsinline preload="auto"></video><div class="photo" hidden><img alt="" hidden><img alt=""></div><p class="txt" hidden></p><p class="said" hidden></p><p class="put" hidden></p></div>`;
+const deck={line:new Audio(),own:new Audio(),tail:new Audio(),music:new Audio()}, laid=new Map();  // laid: a player for each sound of tones.js
+const ROUGH=`<div class="rough" data-act="roll"><video muted playsinline preload="auto"></video><video muted playsinline preload="auto"></video>${`<div class="photo"><div><img alt="" hidden><img alt=""></div></div>`.repeat(2)}<p class="txt" hidden></p><p class="said" hidden></p><p class="put" hidden></p></div>`;
 
 const bare=s=>s.state==="new"&&!s.image&&!s.visual&&!s.narration&&!s.recording;                 // nothing in it yet
 const plays=s=>s.state!=="new"&&!(s.photo&&s.state==="stale")?current(s):null;  // the take that is seen; a changed photo is shown as it will be
@@ -14,6 +14,7 @@ const whole=s=>{const t=plays(s), l=spoken(s); return t?lasts(t):Math.max(+s.sec
 const first=(t,i)=>ends(t)[0]+(i?1/(t.fps||32):0);          // a clip begins one frame late: that frame is the last one of the clip before
 const span=(s,i)=>{const t=plays(s); return Math.max(.04,t?lasts(t)-(i?1/(t.fps||32):0):whole(s));};
 const starts=()=>{let at=0; return F.scenes.map((s,i)=>{const b=at; at+=span(s,i); return b;});};
+const mixOf=(s,i)=>i&&s.enter&&!s.continues?Math.min(s.enter_sec,Math.max(.1,span(s,i)-.1)):0;  // seconds of the transition it starts with
 const planned=()=>F.scenes.reduce((a,s,i)=>a+span(s,i),0);
 const clipAt=t=>Math.max(0,starts().findLastIndex(b=>b<=t+1e-6));
 const rough=()=>!(F.file&&F.status==="done"&&!ahead);
@@ -25,6 +26,12 @@ function moved(s,p){ // the camera move over a photo at p (0–1), as the render
   const k=s.motion==="crash zoom"?Math.max(0,Math.min(1,(p-.15)/.08)):p, [z,x,y]=path[0].map((a,n)=>a+(path[1][n]-a)*k);
   return `scale(${z}) translate(${-(1-1/z)*x*100}%,${-(1-1/z)*y*100}%)`;
 }
+function mixed(name,p){ // how a transition looks at p (0-1): the new picture, the one before under it, what is behind both
+  const q=p*100, ease=x=>{x=Math.max(0,Math.min(1,x)); return x*x*(3-2*x);}, late=p*(1-ease(1-p/.8)), gone=`opacity:${1-ease(5*p)}`;  // the paces are those of ffmpeg's xfade
+  return {"through black":[`opacity:${late}`,gone],"through white":[`opacity:${late}`,gone,"#fff"],"blur":[`opacity:${p};filter:blur(${3-3*p}cqw)`,`filter:blur(${3*p}cqw)`],
+    "smooth":[`mask-image:linear-gradient(to left,#000 ${q*1.4-40}%,transparent ${q*1.4}%)`],"wipe":[`clip-path:inset(0 0 0 ${100-q}%)`],"slide":[`translate:${100-q}%`,`translate:${-q}%`],"push up":[`translate:0 ${100-q}%`,`translate:0 ${-q}%`],
+    "circle":[`mask-image:radial-gradient(circle,#000 ${3*q-150}%,transparent ${3*q-50}%)`],"zoom":[`opacity:${1-ease(2-2*p)}`,`scale:${1/Math.max(.05,ease(1-2*p))}`]}[name]||[`opacity:${p}`];
+}
 function cue(v,at){ // the video stands at this time, or goes on from there
   const off=Math.abs(v.currentTime-at);
   if(rolling){if(v.paused&&!v.ended) v.play().catch(()=>{}); if(off>.3&&!v.seeking) v.currentTime=at;}
@@ -32,17 +39,17 @@ function cue(v,at){ // the video stands at this time, or goes on from there
 }
 function show(t=T){
   const box=$("#screen>.rough"); spot=t; if(!box||!F.scenes.length) return;
-  const i=clipAt(t), s=F.scenes[i], o=Math.min(span(s,i),t-starts()[i]), k=plays(s), vids=[...box.querySelectorAll("video")], photo=box.querySelector(".photo"), [back,img]=photo.children, [txt,said,put]=box.querySelectorAll("p");
-  const key=(s,t)=>s.id+t.clip, load=(v,s,t,i)=>{if(v.dataset.key===key(s,t)) return; v.dataset.key=key(s,t); v.src=url(t.clip); v.currentTime=first(t,i);};
-  let on=null;
-  if(k){
-    on=vids.find(v=>v.dataset.key===key(s,k))||vids.find(v=>!v.classList.contains("on"))||vids[0]; load(on,s,k,i);
-    cue(on,Math.min(first(k,i)+o+(rolling?0:.2/(k.fps||32)),k.sec-.02));
-    const n=F.scenes[i+1], after=n&&plays(n), other=vids.find(v=>v!==on); if(after) load(other,n,after,i+1);  // the next clip waits at its first frame
-  }
-  for(const v of vids){v.classList.toggle("on",v===on); if(v!==on&&!v.paused) v.pause();}
-  photo.hidden=!!k||!s.image; if(!photo.hidden){if(img.dataset.f!==s.image){img.dataset.f=s.image; img.src=back.src=url(s.image);} back.hidden=!(s.photo&&(s.fit?s.fit==="whole":s.whole)); photo.style.transform=s.photo?moved(s,Math.min(1,o/span(s,i))):"none";}
-  txt.hidden=!!k||!!s.image; if(!txt.hidden) txt.textContent=s.visual||(F.mode==="edit"?"An empty clip":`Scene ${i+1} is not rendered yet.`);
+  const i=clipAt(t), s=F.scenes[i], o=Math.min(span(s,i),t-starts()[i]), vids=[...box.querySelectorAll("video")], photos=[...box.querySelectorAll(".photo")], [txt,said,put]=box.querySelectorAll("p");
+  const free=(els,key,not)=>{els=els.filter(e=>e!==not); return els.find(e=>e.dataset.key===key)||els.find(e=>!e.classList.contains("on"))||els[0];};
+  const drawn=(s,i,o,not)=>{ // the element with the picture of clip i, o seconds after its start; without o it only waits there
+    const k=plays(s); if(!k&&!s.image) return null; const key=s.id+(k?k.clip:s.image), el=free(k?vids:photos,key,not), fresh=el.dataset.key!==key; el.dataset.key=key;
+    if(k){if(fresh){el.src=url(k.clip); el.currentTime=first(k,i);} if(o!==undefined) cue(el,Math.min(first(k,i)+o+(rolling?0:.2/(k.fps||32)),k.sec-.02)); return el;}
+    const [back,img]=el.firstChild.children; if(fresh) img.src=back.src=url(s.image); back.hidden=!(s.photo&&(s.fit?s.fit==="whole":s.whole)); el.firstChild.style.transform=s.photo?moved(s,Math.min(1,(o||0)/span(s,i))):"none"; return el;
+  };
+  const on=drawn(s,i,o), took=on?mixOf(s,i):0, was=o<took?drawn(F.scenes[i-1],i-1,span(F.scenes[i-1],i-1)+o,on):null, look=was?mixed(s.enter,o/took):[];
+  if(!was&&F.scenes[i+1]) drawn(F.scenes[i+1],i+1,undefined,on);  // the next one waits at its first picture
+  for(const el of [...vids,...photos]){el.classList.toggle("on",el===on); el.classList.toggle("was",el===was); el.style.cssText=(el===on?look[0]:el===was?look[1]:"")||""; if(el!==on&&el!==was&&el.pause&&!el.paused) el.pause();}
+  box.style.background=look[2]||""; txt.hidden=!!on; if(!txt.hidden) txt.textContent=s.visual||(F.mode==="edit"?"An empty clip":`Scene ${i+1} is not rendered yet.`);
   const words=F.settings.narrate?s.narration:""; said.hidden=!words; if(words&&said.textContent!==words) said.textContent=words; said.classList.toggle("up",!!s.text&&s.text_at==="bottom");
   put.hidden=!s.text; if(s.text){ // as titles.py writes it: a font size there is the height of a line
     const font=F.settings.lettering, high=O.text_sizes[font][s.text_size]*100; if(put.textContent!==s.text) put.textContent=s.text; put.dataset.at=s.text_at;
@@ -65,10 +72,12 @@ function sounds(){ // what is heard at the play head
     if(a.paused&&!a.ended) a.play().catch(()=>{}); if(!a.seeking&&Math.abs(a.currentTime-at)>.15){a.currentTime=at; if(a.ended) a.play().catch(()=>{});}
     return true;
   };
-  const at=l&&o-(t?.lead?t.lead-ends(t)[0]:Math.max(0,Math.min(.3+(i&&s.enter&&!s.continues?.6:0),span(s,i)-l.sec-.2)));  // as in placed() of film.py
+  const at=l&&o-(t?.lead?t.lead-ends(t)[0]:Math.max(0,Math.min(.3+(mixOf(s,i)?.6:0),span(s,i)-l.sec-.2)));  // as in placed() of film.py
   let talk=hold(deck.line,l&&at>=0&&at<l.sec&&l.wav,at,part(st.vol_voice));
   const own=t?.sound&&!s.mute, from=(t?ends(t)[0]:0)+o; if(own&&s.speech) talk=true;
   hold(deck.own,own?t.sound:st.sfx&&s.effect?.fresh&&s.effect.wav,from,part(s.vol)*(own&&s.speech?part(st.vol_voice):.7*part(st.vol_sfx)));
+  const b=F.scenes[i-1], bt=b&&plays(b), left=bt?Math.min(mixOf(s,i),ends(bt)[1]):0, dying=o<left&&(bt.sound?!b.mute&&bt.sound:st.sfx&&b.effect?.fresh&&b.effect.wav);  // the clip before dies away under a transition
+  hold(deck.tail,dying,bt?.sec-(bt?ends(bt)[1]:0)+o,part(b?.vol)*(1-o/left)*(bt?.sound&&b.speech?part(st.vol_voice):.7*part(st.vol_sfx)));
   for(const [id,a] of laid) if(!F.sounds.some(x=>x.id===id)){a.pause(); laid.delete(id);}
   for(const x of F.sounds){
     const p=T-x.at, on=p>=0&&p<x.len, soft=x.fade?Math.min(1,x.len/2):0; if(on&&x.talk) talk=true; if(!on&&!laid.has(x.id)) continue; if(!laid.has(x.id)) laid.set(x.id,new Audio());
@@ -107,7 +116,7 @@ function still(){if(rolling) roll(false); mute();}
 // the film's own player and the play head go together; these events do not bubble
 for(const kind of ["play","pause","seeking","seeked","timeupdate"]) document.addEventListener(kind,e=>{
   const v=e.target; if(page!=="film"||!v.matches?.("#screen video")) return;
-  if(v.closest(".rough")){if(kind==="seeked"&&!rolling&&v.classList.contains("on")) show(spot); return;}
+  if(v.closest(".rough")){if(kind==="seeked"&&!rolling&&v.matches(".on,.was")) show(spot); return;}
   if(v===finished()){
     if(kind==="play"&&!rolling) roll(true); else if(kind==="pause"&&rolling&&!v.seeking) roll(false); else if(!rolling&&kind!=="play"){T=Math.min(planned(),v.currentTime); follow();}
   }else if(sel&&kind==="timeupdate"&&!onFilm()){const i=F.scenes.indexOf(scene()), t=current(scene()); if(t){T=Math.min(planned(),starts()[i]+Math.max(0,Math.min(span(scene(),i),v.currentTime-first(t,i)))); follow();}}

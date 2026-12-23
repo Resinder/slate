@@ -27,7 +27,7 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
   scene is checked against its description, and weak ones are redone. Regenerate one scene, trim it, keep every take, undo,
   and continue after a restart. Save a film's settings as a preset and start the next one from it. Or start from up to 8 of
   your own pictures and videos: Slate Studio looks at them and writes one scene for each, with or without a synopsis.
-- **Edit** — your own videos, photos and music on a timeline, as in the editing programs you know: drop files, drag clips, pull their edges, split,
+- **Edit** — your own videos, photos and music on a timeline, as in the editing programs you know: drop files, drag clips, slide one over the next to blend them, pull their edges, split,
   copy, undo, and play it at once. No model is needed. A photo stands still or the camera glides over it, and an AI scene can stand beside your clips.
   Lay sounds under them at any second, write words on a clip, make it faster or slower, and set how loud it is.
   Films and ads have the same timeline.

@@ -4,7 +4,7 @@ from test_film import *
 def picture(name, colour, size="1920x1080"): return media(name,"-f","lavfi","-i",f"color={colour}:s={size}:d=1","-frames:v","1")
 def video(name, sec, size, *more): return media(name,"-f","lavfi","-i",f"testsrc=s={size}:r=30:d={sec},noise=alls=60",*more,"-pix_fmt","yuv420p")
 def pixel(name, at, x=.5): f=TMP/"pixel.png"; P.frame_at(OUT/name,at,f); import cv2; im=cv2.imread(str(f)); return [int(x) for x in im[im.shape[0]//2,int(im.shape[1]*x)]][::-1]
-def words(s): return {k:s[k] for k in ("id","visual","motion","seconds","narration","photo","continues","take","enter","vol","fit","text","text_at","text_size")}
+def words(s): return {k:s[k] for k in ("id","visual","motion","seconds","narration","photo","continues","take","enter","enter_sec","vol","fit","text","text_at","text_size")}
 
 def test_edit():
     fake_engines(); threading.Thread(target=lambda: uvicorn.run(server.app,host="127.0.0.1",port=PORT,log_level="error"),daemon=True).start()
@@ -89,6 +89,15 @@ def test_studio():
     v=run(v); assert loud(v["file"],0,.5)>-40>loud(v["file"],.6,1.9) and loud(v["file"],2.3,2.9)>-40 and v["status"]=="done"
     v=edit(v,sounds=[]); v=edit(v,sounds=[p]); assert v["sounds"]==[p] and v["fid"]; v=edit(v,sounds=[{**p,"vol":0}]); v=run(v); assert loud(v["file"],0,.5)<-40 and not CALLS, CALLS
     send(at,picture("no.png","red"),400,use="sound",at=0)
+
+    # a transition takes as long as the user wants; the clip before it is heard on under it, and the film stays as long as it was
+    v=api("POST","/film",{"blank":True,"mode":"edit","settings":{"fmt":"Custom","cw":256,"ch":144,"upscale":"None"}}); at=f"/film/{v['fid']}/upload"
+    v=send(at,video("tone.mp4",4,"256x144","-f","lavfi","-i","sine=frequency=500:duration=4")); v=send(at,picture("blue.png","blue")); a,b=map(words,v["scenes"]); assert b["enter_sec"]==.6
+    a["trims"]=[[0,2]]; b["seconds"]=2; v=run(edit(v,scenes=[a,{**b,"enter":"dissolve"}])); assert loud(v["file"],2,2.3)>-40>loud(v["file"],2.7,3.9), v
+    assert "enter_sec" not in film.load(v["fid"])["built"][-1]
+    for sec,kept in ((99,3),(.01,.2),(1.234,1.23)): v=edit(v,scenes=[a,{**b,"enter":"dissolve","enter_sec":sec}]); assert v["scenes"][1]["enter_sec"]==kept and v["status"]=="changed", v
+    v=run(v); assert abs(P.ff_dur(OUT/v["file"])-4)<.1 and loud(v["file"],2.6,2.9)>-40>loud(v["file"],3.3,3.9) and not CALLS, P.ff_dur(OUT/v["file"])
+    v=edit(v,scenes=[a,{**b,"enter":"","enter_sec":2}]); v=run(v); assert loud(v["file"],2.1,3.9)<-40; v=edit(v,scenes=[a,b]); assert v["status"]=="done", "the length of no transition changes nothing"
 
 if __name__=="__main__":
     try: test_edit(); test_studio(); print("edit self-check OK")

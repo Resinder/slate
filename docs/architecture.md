@@ -52,7 +52,7 @@ docs/       roadmap, needs analysis and design docs
 - **export.py**: `POST /film/{id}/export`, only for a film that is up to date; nothing is rendered again. A film keeps its last
   export. The timing is the film's own: `film.lay`, `film.join` and `film.tracks` do the work for `film.mix` too.
   - `editor`: a zip with the whole takes on the first video track, where the timeline leaves out what is trimmed; matched colours are in the pictures. Transitions, fades and the end card are cut out of the joined
-    film and lie on the second track, because a take has no pictures left after its end to blend with. The timeline is
+    film and lie on the second track, because a take that is not trimmed has no pictures left after its end to blend with. The timeline is
     Final Cut Pro 7 XML (`film.xml`). `test_export.py` plays it back and compares every picture with the film.
   - a key of `PLATFORMS` (`config.py`: frame and length limits): the takes are cropped to the faces or put on a blurred copy
     of themselves, joined again, and `titles.finish` draws the text for the new frame.
@@ -206,10 +206,12 @@ Somebody who says only a few words gets a voice that is less like theirs. The so
 ## Frontend
 - `app.js`: the pages `#/` and `#/film/<id>`, saving, undo.
 - `timeline.js`: the timeline: its tools, the time scale, dragging, pulling edges, splitting, copying, keys and dropped files. Mouse, pen, finger and keyboard.
+  A transition starts at the cut and never changes how long the film is: under it the clip before goes on with what is trimmed off
+  its end, picture and sound (`concat_clips`, `film.tracks`). Sliding a clip over the one before trims that one by as much (`overlap`, `blend`).
 - `tones.js`: the user's own sounds under the clips: their lane, their settings, moving, trimming and splitting them.
 - `rough.js`: the play head (`T`), and playing a film before it is rendered: the browser shows the clips, voices and music one after another, with the words
-  on a clip and the user's own sounds. Titles,
-  captions and transitions come with the render. When the film is up to date, the player shows the finished file, and the play head follows it.
+  on a clip and the user's own sounds, and blends them as the film will (`mixed` follows the paces of ffmpeg's xfade). Titles and
+  captions come with the render. When the film is up to date, the player shows the finished file, and the play head follows it.
 - `trim.js`: the two handles under the player.
 - `panels.js`: the settings of the film (look, cast, voice, music, finish, story) and of a scene (picture, movement, sound, text).
 - `craft.js`: choosing by example, listening, and the voice dialog.
