@@ -7,7 +7,7 @@ const CHOICES={ // field of a scene -> its list in /options, name, question, wha
   lens:{list:"lenses",icon:"lens",name:"Lens",ask:"Which lens?",none:"Automatic"},
   light:{list:"lights",icon:"sun",name:"Light",ask:"What light is it in?",none:"Automatic"},
   motion:{list:"cameras",icon:"motion",name:"Camera move",ask:"How does the camera move?",clip:true},
-  enter:{list:"transitions",icon:"cut",name:"Starts with",ask:"How does this scene begin?",none:"A cut",clip:true},
+  enter:{list:"transitions",icon:"cut",name:"Starts with",ask:"How should it begin?",none:"A cut",clip:true},
   look:{list:"looks",icon:"look",name:"Look",ask:"What should it look like?",none:"Automatic"},
 };
 const WHY={

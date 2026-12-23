@@ -119,7 +119,7 @@ const chip=(act,id,on,pic,name)=>`<button type="button" class="chip${pic?" who":
 const asPhoto=s=>check(`data-f="photo"`,s.photo,"Keep it a still photo","It stands still, or the camera moves over it slowly. Off: the video model brings it to life.");
 const ownMove=s=>(s.photo?asPhoto(s)+field("Seconds",`<input type="number" data-f="seconds" min="0.5" max="60" step="any" value="${s.seconds}">`)
     +`<span class="lab">Camera over the photo</span><div class="chips" role="group" aria-label="Camera over the photo">${["static",...Object.keys(O.glides)].map(m=>`<button type="button" class="chip" data-act="glide" data-v="${m}" data-k="g${m}" aria-pressed="${s.motion===m}">${m==="static"?"Still":nameOf("motion",m)}</button>`).join("")}</div>`
-    :`<p class="dust small">Pull the edges of the clip on the timeline to trim it, or press S to split it at the play head.</p>`)
+    :`<p class="note small">Pull the edges of the clip on the timeline to trim it, or press S to split it at the play head.</p>`)
   +(F.scenes[0]===s?"":choice("enter",s.enter));
 const mini=c=>`<span class="face">${face(c)}</span>`;
 const sides={
