@@ -2,7 +2,7 @@
 
 ## Layout
 ```
-backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, reviewer.py, titles.py, film.py, library.py, models.py, setup.py, server.py, fonts/, test_*.py
+backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, reviewer.py, titles.py, grade.py, film.py, library.py, models.py, setup.py, server.py, fonts/, test_*.py
 frontend/   index.html, app.js, trim.js, panels.js, craft.js, quick.js, library.js, models.js, setup.js, icons.js, app.css, fonts/, examples/
             (plain JavaScript, no build step)
 docs/       roadmap, needs analysis and design docs
@@ -57,6 +57,10 @@ memory.
   voice. A scene lists who is in it, and its picture is drawn from theirs with an edit model (FLUX.2 klein) and checked for likeness (`faces.py`).
 - **Direction**: shot, angle, lens, light, positions, camera move, the picture a scene ends on, and how it begins. An
   empty value leaves the choice to the model.
+- **Matching colours** (`match`, on in new films, off in older ones): `grade.py` measures every take and gives it one gain for red, green and blue
+  from its first to its last frame, so nothing flickers. A take moves towards the average of the film, in which takes count less the more they differ
+  from it (`NEAR`, `TINT`), and not at all when both scenes name a light and it is not the same one. So accidental differences get smaller, and a
+  night beside a dawn stays a night. Scenes that go on from the one before share one gain. `match_by` is the strength.
 - **Trim**: `trim` on a take is the seconds left out at its start and end, in whole frames; the clip stays whole. The mix
   applies it (picture, moving lips, captions, effects), so it needs no render. A scene that continues a trimmed one starts
   from the last frame that is shown; its take remembers which (`follows_cut`), and `jumps` says when that is no longer true.

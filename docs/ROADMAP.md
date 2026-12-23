@@ -34,6 +34,7 @@ Feature design docs live beside this file in `docs/`.
 - Characters who speak, each with their own voice, and lips that follow the words
 - Voice designer: describe a voice, listen, keep it
 - Trim the start and the end of a take without rendering it again (#30)
+- Match colours between scenes (#44)
 - Music: genre, tempo, key, time, lyrics, versions to compare (ACE-Step 1.5); sound mix
 - Change a picture with words
 - Camera moves that really move the camera (#62)
@@ -54,7 +55,6 @@ The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
 
 **P1 — trust and quality (next)**
 - #42 Sound effects that may be used commercially (needed for ads)
-- #44 Match colours between scenes
 
 **P2 — creative control**
 - #45 Rewrite one scene with AI

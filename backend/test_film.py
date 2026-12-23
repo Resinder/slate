@@ -301,6 +301,20 @@ def test_trim():
     t={"lead":0.3,"sec":4,"trim":[0.2,0]}; assert film.placed(t,2,3.8,False)==(0.1,0) and film.placed({**t,"trim":[1,0]},2,3,False)==(0,0.7)
     assert api("DELETE",f"/item/{fid}")["ok"]
 
+def test_match():
+    """Colours are matched in new films, and films from before stay as they were."""
+    v=api("POST","/film",{"blank":True,"settings":{"fmt":"Custom","cw":64,"ch":64,"music":False,"narrate":False}}); fid=v["fid"]; up=f"/film/{fid}/upload"; assert v["settings"]["match"]
+    grey=lambda y: media(f"m{y}.mp4","-f","lavfi","-i",f"nullsrc=s=64x64:d=2:r=24,geq=lum={y}:cb=128:cr=128","-pix_fmt","yuv420p")
+    send(up,grey(90)); v=run(send(up,grey(110))); at=lambda v,t: P.frame_at(OUT/v["file"],t,TMP/"g.ppm").read_bytes()[-1]; step=lambda v: at(v,3)-at(v,1)
+    long=sum(s["takes"][0]["sec"] for s in v["scenes"])-1/24
+    assert v["status"]=="done" and 2<step(v)<18 and abs(P.ff_dur(OUT/v["file"])-long)<0.03, (step(v),P.ff_dur(OUT/v["file"]),v)
+    assert edit(v,settings={"match_by":999})["settings"]["match_by"]==100; api("POST",f"/film/{fid}",{"settings":{"match_by":"x"}},fail=400)
+    v=run(edit(v,settings={"match":False})); assert v["status"]=="done" and step(v)>20, step(v)
+    v=edit(v,settings={"match":True}); assert v["status"]=="changed"; s=v["scenes"]; s[0]["light"],s[1]["light"]="moonlight","overcast"; v=run(edit(v,scenes=s)); assert step(v)>20, step(v)      # two lights
+    v=edit(v,settings={"match":False}); v=run(v); p=OUT/f"{fid}.job.json"; m=json.loads(p.read_text()); del m["settings"]["match"],m["settings"]["match_by"]; p.write_text(json.dumps(m))
+    v=api("GET",f"/film/{fid}"); assert v["status"]=="done" and v["settings"]["match"] is False, v
+    assert api("DELETE",f"/item/{fid}")["ok"]
+
 def test_quick():
     """Quick create with more to choose: a voice, a talking photo, a picture from pictures."""
     HAVE.update(("references","lips")); photo=media("own.jpg","-f","lavfi","-i","testsrc=s=300x200","-frames:v","1")
@@ -327,4 +341,4 @@ def test_migrate():
     assert [len(x["takes"]) for x in v["scenes"]]==[1,2,0] and b["take"]==1 and not b["broken"] and c["state"]=="new", v
 
 if __name__ == "__main__":
-    test_film(); test_uploads(); test_direction(); test_trim(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")
+    test_film(); test_uploads(); test_direction(); test_trim(); test_match(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")
