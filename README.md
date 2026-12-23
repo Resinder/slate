@@ -13,7 +13,8 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
 ## What it does today
 
 - **Video** — any requested duration, split into safe chunks and chained for continuity, at 24, 25, 30 or 60 fps.
-- **Image** — single still, choice of model, with your own people and products in it.
+- **Image** — single still, choice of model, with your own people and products in it. Any picture loses its background with
+  one click, fine hair included, and new ones can be drawn without one: a PNG for stickers, shop pages and layouts.
 - **Direction** — look, shot, angle, lens, light, camera move and transition, each chosen from an example. A cast of
   people, places and things keeps its look in every scene.
 - **Position and pose** — put up to four people and things on a stage: where they stand, how they sit, kneel, run or point, and where they

@@ -4,7 +4,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config
 TMP=Path(tempfile.mkdtemp()); config.OUTDIR=TMP/"out"; config.COMFY_IN=TMP/"in"; config.COMFY_OUT=TMP/"back"; config.OUTDIR.mkdir(); config.COMFY_IN.mkdir()  # before the imports below copy them
-import engines, faces, film, models, pipeline as P, planner, reviewer, server, uvicorn
+import cv2, numpy as np, engines, faces, film, models, pipeline as P, planner, reviewer, server, uvicorn
 with socket.socket() as free: free.bind(("127.0.0.1",0)); PORT=free.getsockname()[1]  # several copies may be tested at once
 OUT=config.OUTDIR; CALLS=[]; SCORES=[]; LIKE=[]; MUSIC=[]; ASKED=[]; HAVE=set(); HOLD=threading.Event(); HOLD.set()
 
@@ -378,8 +378,8 @@ def test_match():
 def test_quick():
     """Quick create with more to choose: a voice, a talking photo, a picture from pictures."""
     HAVE.update(("references","lips")); photo=media("own.jpg","-f","lavfi","-i","testsrc=s=300x200","-frames:v","1")
-    def quick(data,fail=None,**f):
-        CALLS.clear(); ASKED.clear(); r=send("/generate",data,fail,topic="a dog",fmt="Custom",cw=64,ch=64,**f)
+    def quick(data,fail=None,topic="a dog",**f):
+        CALLS.clear(); ASKED.clear(); r=send("/generate",data,fail,topic=topic,fmt="Custom",cw=64,ch=64,**f)
         while r and ((j:=api("GET",f"/status/{r['job_id']}"))["status"]=="running" or list(OUT.glob(f"{r['job_id']}_*"))): time.sleep(0.05)
         return r and (j["error"] or j["result"])
     HOW={"instruct":"female, low pitch","speed":0.8,"effect_preset":"","seed":0}
@@ -395,6 +395,22 @@ def test_quick():
     quick(None,400,kind="video",upscale="4K",detail=True); HAVE.add("detail"); CALLS.clear(); s=quick(None,kind="video",seconds=1,upscale="1080p",detail=True); assert "large" in CALLS and min(P.ff_size(OUT/s))==1080, s
     movie=media("quick.mp4","-f","lavfi","-i","testsrc=s=64x64:d=1:r=24","-pix_fmt","yuv420p"); quick(movie,400,kind="video",restyle=True); HAVE.add("change"); quick(photo,400,kind="video",restyle=True); quick(None,400,kind="video",restyle=True)
     out=quick(movie,kind="video",restyle=True,refs=[photo],look=look); assert CALLS==["change"] and ASKED[0][0]==f"a dog. Give the whole video this look: {words}" and len(ASKED[0][1])==1 and out.endswith(".mp4"), (out,CALLS,ASKED)
+    # a picture without its background: a new one, or the user's own as it is. The old background does not stay in the soft edge.
+    a=np.clip((np.arange(200)-60)/20,0,1)[None,:,None].repeat(200,0); red,green=np.array([0,0,255]),np.array([0,255,0])
+    img=np.dstack([a*red+(1-a)*green,a*255]).round().astype(np.uint8); c=P.own_colours(img); assert (c[...,3]==img[...,3]).all() and not c[:,:60].any() and c[:,61:,1].max()<40 and c[:,61:,2].min()>200, c[100,60:80]
+    quick(photo,400,kind="image",cutout=True); HAVE.add("cutout"); real=P.comfy_run; graphs=[]
+    def cut(g): graphs.append(g); f=TMP/"cut.png"; cv2.imencode(".png",img)[1].tofile(f); return f
+    P.comfy_run=cut; out=quick(photo,topic=" ",kind="image",cutout=True); assert not CALLS and len(graphs)==1 and out.endswith(".png") and cv2.imread(str(OUT/out),cv2.IMREAD_UNCHANGED).shape==(200,200,4), (out,CALLS)
+    g=next(g for g in api("GET","/gallery")["items"] if g["file"]==out); assert g["title"]=="mine" and g["asked"]["cutout"] is True, g
+    out=quick(None,kind="image",refs=[photo],cutout=True); assert CALLS==["klein"] and len(graphs)==2 and next(g for g in api("GET","/gallery")["items"] if g["file"]==out)["title"]=="a dog", (out,CALLS)
+    for seen in ({"a":.9,"b":.1},{"a":.2,"b":.8}):  # one model keeps only the print on the cup, the other the cup
+        see=lambda k: seen[k] if k in seen else min(1,max(0,see(n["destination"][0])+{"add":1,"subtract":-1}[n["operation"]]*see(n["source"][0]))) if (n:=graphs[0][k]["inputs"]) else 0
+        assert abs(see(graphs[0]["n"]["inputs"]["mask"][0])-max(seen.values()))<1e-9, seen
+    for bad in ({"kind":"image"},{"kind":"image","cutout":True},{"kind":"video","cutout":True},{"kind":"voice"}): quick(None,422,topic=" ",**bad)
+    quick(photo,422,topic="",kind="image"); img[...,3]=9; assert "found nothing" in quick(photo,topic="",kind="image",cutout=True); P.comfy_run=real
+    # what lies hidden under clear ground is never shown to a model; a logo keeps its clear ground
+    hid=TMP/"hid.png"; cv2.imencode(".png",np.full((40,40,4),(0,0,255,0),np.uint8))[1].tofile(hid)
+    assert cv2.imread(str(P.own_photo(hid,TMP/"w.png")),cv2.IMREAD_UNCHANGED).min()>250 and cv2.imread(str(P.own_photo(hid,TMP/"w.png",clear=True)),cv2.IMREAD_UNCHANGED).shape[2]==4
     quick(None,400,kind="image",refs=[b"nothing"]); quick(None,400,kind="video",fps=7); quick(None,400,kind="voice",effect="evil"); assert not list(OUT.glob("*_upload")); HAVE.clear()
 
 def test_migrate():

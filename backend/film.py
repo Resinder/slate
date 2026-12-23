@@ -458,7 +458,7 @@ def prepare(ctx, use, raw, name):
         wav=(P.own_voice if use=="voice" else P.own_sound)(raw, OUTDIR/f"{tag}_{use}.wav")
         return {"wav":wav.name,"name":name,"sec":P.ff_dur(wav)}
     size=P.ff_size(raw) if kind in ("image","video") else (1,1)
-    if kind=="image": return {"image":P.own_photo(raw, OUTDIR/f"{tag}.png").name,"shape":size[0]/size[1],**({"name":name} if use=="logo" else {})}
+    if kind=="image": return {"image":P.own_photo(raw, OUTDIR/f"{tag}.png",clear=use=="logo").name,"shape":size[0]/size[1],**({"name":name} if use=="logo" else {})}
     if kind!="video" or use!="picture": raise ValueError("There is no picture in this file." if kind!="video" else "Choose a picture here, not a video.")
     snd=P.own_sound(raw, OUTDIR/f"{tag}_sound.wav") if sound else None
     t={"source":f"{tag}_source","sound":snd and snd.name,"follows":None,"qc":None,"lines":min(size),"shape":size[0]/size[1]}

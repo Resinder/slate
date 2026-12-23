@@ -82,7 +82,7 @@ def receive(file, tag):
 # ================= QUICK CREATE (video / image / music) =================
 def run_job(j, jid, p):
     src=p["src"]
-    if p["imgmodel"]=="auto" and (p["kind"]=="image" or p["kind"]=="video" and not src):  # AI picks the image model from the topic
+    if p["imgmodel"]=="auto" and (p["kind"]=="image" and p["topic"] or p["kind"]=="video" and not src):  # AI picks the image model from the topic
         j["step"]="Choosing an image model"; p["imgmodel"]=planner.pick_model(p["topic"], P.image_models(p["lora"]))
     if p["kind"]=="music":
         j["step"]="Remixing your music" if src else "Composing music"; args=[]
@@ -90,11 +90,13 @@ def run_job(j, jid, p):
         a=P.g_music(p["musicstyle"] or p["topic"], p["musicseconds"], *args, ends=True, **p["song"]); dst=OUTDIR/f"{jid}{a.suffix}"; shutil.copy(a,dst)
     elif p["kind"]=="voice":
         j["step"]="Speaking"; a=P.g_voice(p["topic"],**p["speech"]); dst=OUTDIR/f"{jid}.wav"; os.replace(a,dst)
-    elif p["kind"]=="image" and p["refs"]:
-        j["step"]="Drawing from your pictures"; a=P.klein(p["scene"],[P.own_photo(f,f.with_suffix(".png")) for f in p["refs"]],p["w"],p["h"]); dst=OUTDIR/f"{jid}{a.suffix}"; shutil.copy(a,dst)
     elif p["kind"]=="image":
-        j["step"]=f"Drawing with {p['imgmodel']}"
-        a=P.picture(p["scene"],p["imgmodel"],p["w"],p["h"],p["lora"],src=src and P.own_photo(src,OUTDIR/f"{jid}_start.png"),change=p["change"]); dst=OUTDIR/f"{jid}{a.suffix}"; shutil.copy(a,dst)
+        a=src and P.own_photo(src,OUTDIR/f"{jid}_start.png")
+        if p["refs"]: j["step"]="Drawing from your pictures"; a=P.klein(p["scene"],[P.own_photo(f,f.with_suffix(".png")) for f in p["refs"]],p["w"],p["h"])
+        elif p["topic"]: j["step"]=f"Drawing with {p['imgmodel']}"; a=P.picture(p["scene"],p["imgmodel"],p["w"],p["h"],p["lora"],src=a,change=p["change"])
+        dst=OUTDIR/f"{jid}{'.png' if p['cutout'] else a.suffix}"
+        if p["cutout"]: j["step"]="Removing the background"; P.cutout(a,dst)
+        else: shutil.copy(a,dst)
     else:
         w,h,fps=p["w"],p["h"],p["fps"]; rate=base_rate(fps); frames=int(p["seconds"]*rate)+1; bp=MOTION_EN[p["motion"]]+" "+p["scene"]
         voice=sfx=music=None; tmp=[]; clip=src and P.probe(src)[0]=="video"
@@ -125,7 +127,7 @@ def run_job(j, jid, p):
         if short and not (p["detail"] and short==P.LARGE): j["step"]=f"Upscaling to {p['upscale']}"; P.upscale_video(mixed,dst,short)
         else: shutil.copy(mixed,dst)
         for f in tmp: f.unlink(missing_ok=True)
-    (OUTDIR/f"{jid}.json").write_text(json.dumps({"title":p["topic"][:200],"kind":p["kind"],"asked":p["asked"]}),encoding="utf-8")
+    (OUTDIR/f"{jid}.json").write_text(json.dumps({"title":(p["topic"] or p["name"])[:200],"kind":p["kind"],"asked":p["asked"]}),encoding="utf-8")
     return dst.name
 
 def speech(voice, instruct, speed, effect, seed, how):
@@ -138,15 +140,19 @@ def speech(voice, instruct, speed, effect, seed, how):
 NO_CHANGE="Changing a video needs Bernini-R. You can download it on the Models page."
 NO_DETAIL="Drawing fine detail needs SeedVR2. You can download it on the Models page, or enlarge without it."
 @app.post("/generate")
-def generate(kind:str=Form("video"),topic:str=Form(...),motion:str=Form("static"),seconds:float=Form(5),imgmodel:str=Form("auto"),lora:str=Form(""),
+def generate(kind:str=Form("video"),topic:str=Form(""),motion:str=Form("static"),seconds:float=Form(5),imgmodel:str=Form("auto"),lora:str=Form(""),
     sfx:bool=Form(False),music:bool=Form(False),musicstyle:str=Form(""),voicetext:str=Form(""),voice:str=Form(""),
     musicseconds:float=Form(30),fmt:str=Form("Square 1:1 (640²)"),cw:int=Form(0),ch:int=Form(0),upscale:str=Form("None"),detail:bool=Form(False),
-    file:UploadFile=File(None),change:float=Form(0.5),restyle:bool=Form(False),refs:list[UploadFile]=File([]),look:str=Form(""),shot:str=Form(""),angle:str=Form(""),lens:str=Form(""),light:str=Form(""),fps:int=Form(24),lips:bool=Form(False),
+    file:UploadFile=File(None),change:float=Form(0.5),restyle:bool=Form(False),cutout:bool=Form(False),refs:list[UploadFile]=File([]),look:str=Form(""),shot:str=Form(""),angle:str=Form(""),lens:str=Form(""),light:str=Form(""),fps:int=Form(24),lips:bool=Form(False),
     tempo:int=Form(0),key:str=Form(""),beat:str=Form("4"),lyrics:str=Form(""),lyrics_lang:str=Form("en"),instruct:str=Form(""),how:str=Form(""),speed:float=Form(1.0),effect:str=Form(""),seed:int=Form(0)):
     """file: the user's own picture (image, video), video (video) or song (music) to start from; change: how far a redraw or remix may go.
-    refs: pictures to draw a new one from, or for restyle to put in the video, called image 1, image 2, ... in the topic. restyle: change the video as the topic says. kind voice: the topic is spoken."""
+    refs: pictures to draw a new one from, or for restyle to put in the video, called image 1, image 2, ... in the topic. restyle: change the video as the topic says. kind voice: the topic is spoken.
+    cutout: a picture with a clear ground; without a topic only the background of the file goes."""
     asked={k:v for k,v in locals().items() if isinstance(v,(str,int,float)) and v}|{"files":bool(file and file.filename or any(f.filename for f in refs))}  # kept with the result, so that the page can ask again with a change
     if fps not in FPS or motion not in MOTION_EN or beat not in ("2","3","4","6") or key not in ("",*KEYS): raise HTTPException(400,"unknown choice")
+    cutout=cutout and kind=="image"; topic=topic.strip()
+    if not (topic or cutout and file and file.filename): raise HTTPException(422,"Say in words what you want.")
+    if cutout and not M.has("cutout"): raise HTTPException(400,"Removing a background needs the Cut-out models. You can download them on the Models page.")
     said=speech(voice,instruct,speed,effect,seed,how); refs=[f for f in refs if f.filename][:4]
     restyle=restyle and kind=="video"
     if restyle and not M.has("change"): raise HTTPException(400,NO_CHANGE)
@@ -163,9 +169,9 @@ def generate(kind:str=Form("video"),topic:str=Form(...),motion:str=Form("static"
             src.unlink(); raise HTTPException(400,f"This file is not {'music' if kind=='music' else 'a picture' if kind=='image' else 'a picture or video'} Slate Studio can read.")
         if restyle and got!="video": src.unlink(); raise HTTPException(400,"Choose a video to change, not a picture.")
     elif restyle: raise HTTPException(400,"Choose the video that should be changed.")
-    p=dict(asked=asked,kind=kind,topic=topic,restyle=restyle and topic.rstrip(" .")+(f". Give the whole video this look: {LOOKS[look]}" if look in LOOKS else ""),motion=motion,seconds=max(1,min(60,seconds)),imgmodel=imgmodel,lora=lora,sfx=sfx,music=music,musicstyle=musicstyle,
+    p=dict(asked=asked,kind=kind,topic=topic,cutout=cutout,name=Path(file.filename).stem if src else "",restyle=restyle and topic.rstrip(" .")+(f". Give the whole video this look: {LOOKS[look]}" if look in LOOKS else ""),motion=motion,seconds=max(1,min(60,seconds)),imgmodel=imgmodel,lora=lora,sfx=sfx,music=music,musicstyle=musicstyle,
         voicetext=voicetext,musicseconds=max(5,min(240,musicseconds)),w=w,h=h,upscale=upscale,detail=detail and upscale in film.LARGE and min(w,h)<P.LARGE,src=src,change=max(0.05,min(1,change)),
-        fps=fps,lips=lips,scene=", ".join(x for x in (LOOKS.get(look),SHOTS.get(shot),ANGLES.get(angle),topic.rstrip(" ,"),LIGHTS.get(light),LENSES.get(lens)) if x),refs=[receive(f,jid) for f in refs] if kind=="image" or restyle else [],
+        fps=fps,lips=lips,scene=", ".join(x for x in (LOOKS.get(look),SHOTS.get(shot),ANGLES.get(angle),topic.rstrip(" ,"),LIGHTS.get(light),LENSES.get(lens),"on a plain light background, nothing else in the picture" if cutout else "") if x),refs=[receive(f,jid) for f in refs] if kind=="image" or restyle else [],
         song={k:v for k,v in (("tempo",tempo and max(40,min(220,tempo))),("key",key),("beat",beat if beat!="4" else ""),("lyrics",lyrics.strip()[:4000]),("language",lyrics_lang if lyrics.strip() else "")) if v},
         speech=said)
     for f in p["refs"]:
@@ -207,7 +213,7 @@ def logo_new(topic:str=Form(""),name:str=Form(""),tagline:str=Form(""),mark:str=
         except RuntimeError: ok=False
         if not ok: src.unlink(); raise HTTPException(400,"This file is not a picture Slate Studio can read.")
     def work(j):
-        pic=src and P.own_photo(src,OUTDIR/f"{jid}_sketch.png"); words=logo.ask(topic,mark,colours,hues.strip()[:100],bool(src))
+        pic=src and P.own_photo(src,OUTDIR/f"{jid}_sketch.png",clear=keep); words=logo.ask(topic,mark,colours,hues.strip()[:100],bool(src))
         if not (src and keep) and (src or topic.strip()):
             j["step"]="Drawing the mark"; pic=P.klein(words,[pic] if pic else [],logo.SIDE,logo.SIDE) if M.has("references") else P.picture(words,planner.pick_model(words,P.image_models("")),logo.SIDE,logo.SIDE)
         j["step"]="Turning it into clean shapes" if pic else "Setting the letters"
@@ -659,7 +665,7 @@ def options():
 
 @app.get("/models")
 def models():
-    return {"image_models":draw.usable(),"loras":P.loras(),"voices":library.voices(),"can":{k:M.has(k) for k in ("references","faces","lips","speech","music","effects","detail","dub")}}
+    return {"image_models":draw.usable(),"loras":P.loras(),"voices":library.voices(),"can":{k:M.has(k) for k in ("references","faces","lips","speech","music","effects","detail","dub","cutout")}}
 
 def more_parts(path):
     """Download the text encoders and the VAE that a picture model (its path in MODELS) still needs."""

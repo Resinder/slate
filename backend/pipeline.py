@@ -2,6 +2,7 @@
 ffmpeg helpers, and the chunked frame-chained render. Pure orchestration; no HTTP layer.
 The picture graphs are in draw.py, starting the engines in engines.py, transport in server.py, planning in planner.py, verification in reviewer.py."""
 import base64, json, math, re, uuid, time, random, shutil, subprocess, threading, urllib.request, urllib.error
+import cv2
 import numpy as np
 from pathlib import Path
 from config import *
@@ -245,9 +246,11 @@ def framed(w, h, whole=False):
     return (f"split[a][b];[a]{fill(w//8*2,h//8*2)},gblur=sigma={w/100:.1f},eq=brightness=-0.08,scale={w}:{h},setsar=1[back];"
             f"[b]scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,setsar=1[whole];[back][whole]overlay=(W-w)/2:(H-h)/2")
 
-def own_photo(src, out):
-    """Also turns a phone photo upright. Smaller than the camera's: nothing here renders above 1920."""
-    ff("-i",src,"-vf","scale=w='min(2048,iw)':h='min(2048,ih)':force_original_aspect_ratio=decrease","-frames:v","1",out)
+def own_photo(src, out, clear=False):
+    """Also turns a phone photo upright. Smaller than the camera's: nothing here renders above 1920. The models do not know
+    clear ground and would show whatever colour is hidden under it, so it becomes white unless clear."""
+    size="scale=w='min(2048,iw)':h='min(2048,ih)':force_original_aspect_ratio=decrease"
+    ff("-i",src,"-vf",size if clear else size+",format=rgba,split[a][b];[a]lutrgb=r=255:g=255:b=255:a=255[white];[white][b]overlay=format=rgb,format=rgb24","-frames:v","1",out)
     return out
 
 def own_clip(src, w, h, out, sec=0, fps=32, speed=1, whole=False):
@@ -305,6 +308,26 @@ def klein(prompt, refs, w, h):
     g|={"g":N("CFGGuider",model=["m",0],positive=pos,negative=neg,cfg=1.0),"a":N("SamplerCustomAdvanced",noise=["r",0],guider=["g",0],sampler=["k",0],sigmas=["s",0],latent_image=["l",0]),
         "d":N("VAEDecode",samples=["a",0],vae=["v",0]),"o":N("SaveImage",images=["d",0],filename_prefix="slate_still")}
     return comfy_run(g)
+
+def cutout(src, out):
+    """The subject of a picture without what is behind it -> a PNG with a clear ground, as large as the picture.
+    Either model at times takes a print for the subject and drops the cup or the sticker it is on, so what one of them sees stays: b, or a where it sees more.
+    shortcut: glass keeps what was seen through it. Lucida alone makes it clear, but also a framed poster; ask the user when that matters."""
+    mask=lambda n: N("RemoveBackground",bg_removal_model=["m"+n,0],image=["i",0]); both=lambda how,a,b: N("MaskComposite",destination=[a,0],source=[b,0],x=0,y=0,operation=how)
+    g={"i":N("LoadImage",image=to_input(src,"cut")),"ma":N("LoadBackgroundRemovalModel",bg_removal_name="birefnet.safetensors"),"mb":N("LoadBackgroundRemovalModel",bg_removal_name="lucida.safetensors"),
+       "a":mask("a"),"b":mask("b"),"more":both("subtract","a","b"),"all":both("add","b","more"),"n":N("InvertMask",mask=["all",0]),"j":N("JoinImageWithAlpha",image=["i",0],alpha=["n",0]),"o":N("SaveImage",images=["j",0],filename_prefix="slate_still")}
+    img=cv2.imdecode(np.fromfile(comfy_run(g),np.uint8),cv2.IMREAD_UNCHANGED)
+    if img[...,3].max()<128: raise RuntimeError("Slate Studio found nothing in this picture that stands before a background.")
+    img[...,3]=np.clip((img[...,3]-6.)*255/208,0,255)  # white paper comes out a little see-through, and a veil stays outside
+    cv2.imencode(".png",own_colours(img))[1].tofile(out); return Path(out)
+def own_colours(img):
+    """Take the old background out of the soft edges of a cut-out (BGRA), else hair and glass keep a rim of it.
+    Blur fusion: the colours of subject and ground are estimated around every pixel, first widely, then closely."""
+    c=img[...,:3].astype(np.float32)/255; a=img[...,3:].astype(np.float32)/255; blur=lambda x,r: cv2.blur(x,(r,r)).reshape(x.shape); f=b=c
+    for r in (90,6):
+        near,far=blur(a,r)+1e-5,blur(1-a,r)+1e-5; f,b=blur(f*a,r)/near,blur(b*(1-a),r)/far
+        f=np.clip(f+a*(c-a*f-(1-a)*b),0,1)
+    return np.dstack([np.where(a>0,f*255,0).round().astype(np.uint8),img[...,3]])
 
 def only(family):
     """Two video models do not fit in the memory of a normal PC: the last one leaves before the other comes."""

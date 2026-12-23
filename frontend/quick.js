@@ -50,7 +50,7 @@ function paintQuick(){
   const pictures=`<div class="pair">${field("Picture model",`<select name="imgmodel">${models("auto")}</select>`)}${field("Style add-on (LoRA)",`<select name="lora">${loras("")}</select>`)}</div>`;
   $("#quick").innerHTML=`<h1>${r.name}</h1>`
     +(k==="logo"?field("Name",`<input type="text" name="name" maxlength="60" placeholder="As it is written">`)+field("Second line (optional)",`<input type="text" name="tagline" maxlength="90" placeholder="What you do, or since when">`):"")
-    +field(ask,`<textarea name="topic"${k==="logo"?"":" required"} data-q="topic" placeholder="${hint}">${esc(Q.topic)}</textarea>`)
+    +field(ask,`<textarea name="topic"${k==="logo"||k==="image"?"":" required"} data-q="topic" placeholder="${hint}">${esc(Q.topic)}</textarea>`)
     +({
       video:()=>crafts(["look","shot","angle","light","lens","motion"])
         +`<div class="field"><span class="lab">Start from your own (optional)</span>${drop("file","A picture or video: drop it here or click",ACCEPT.picture)}</div><p class="note small">A picture is animated. A video stays as it is and gets the voice, music and effects you choose below.</p>`
@@ -62,6 +62,7 @@ function paintQuick(){
       image:()=>crafts(["look","shot","angle","light","lens"])
         +(can("references")?`<div class="field"><span class="lab">Put these in the picture (optional, up to 4)</span>${drop("refs","People, products, places: drop them here or click",ACCEPT.image," multiple")}</div><p class="note small">Say in your words who is who: “the woman from image 1 holds the bottle from image 2”.</p>`:needs("Putting your own people and products in a picture","FLUX.2 klein"))
         +`<div class="field"><span class="lab">Or redraw a picture (optional)</span>${drop("file","A picture: drop it here or click",ACCEPT.image)}</div>`+change
+        +(can("cutout")?check(`name="cutout"`,false,"Transparent background","Only the subject stays, for a sticker, a shop page or a layout. With a picture above and no words, that picture is kept and just its background goes."):needs("A transparent background","Cut-out"))
         +field("Size",`<select name="size">${opt("1024x1024","Square 1024²","")}${opt("1280x720","Wide 1280×720","")}${opt("720x1280","Tall 720×1280","")}</select>`)+pictures,
       logo:()=>`<div class="pair">${field("Kind of mark",`<select name="mark">${O.marks.map(m=>opt(m,m,"Symbol")).join("")}</select>`)}${field("Colours",`<select name="colours">${[1,2,3,4].map(n=>opt(n,n===1?"One":n,2)).join("")}</select>`)}</div>`
         +field("Which colours, in words",`<input type="text" name="hues" maxlength="100" placeholder="Automatic. For example: deep green and cream">`)
@@ -73,9 +74,13 @@ function paintQuick(){
       voice:()=>speechFields(d),
     })[k]()+`<div class="send"><label class="pill" title="How many">${icon("copy")}<select name="count" aria-label="How many">${[1,2,3,4].map(n=>opt(n,n+"×",1)).join("")}</select></label><button class="primary">Make ${{image:"the picture",voice:"the voice",music:"the music",logo:"the logo"}[k]||"the video"}</button></div>`;
 }
+async function order(fd){
+  const kind=fd.get("kind"), {job_id:id}=await api(kind==="logo"?"/logo":"/generate",fd); going.push({id,kind,title:(fd.get("name")||fd.get("topic")||fd.get("file")?.name||"").slice(0,80)}); watch();
+}
 async function quickGo(form){
   const fd=new FormData(form), size=fd.get("size"), count=+fd.get("count")||1, kind=Q.kind; fd.delete("count"); fd.set("kind",kind); if(!fd.get("file")?.size) fd.delete("file");
   if(kind==="logo"&&!fd.get("file")&&!(fd.get("name")+fd.get("topic")).trim()) return toast("Give a name, or say what the mark should show.");
+  if(kind==="image"&&!fd.get("topic").trim()&&!(fd.get("cutout")&&fd.get("file"))) return toast(fd.get("cutout")?"Say what you want to see, or choose the picture that should lose its background.":"Say what you want to see.");
   const refs=fd.getAll("refs").filter(f=>f.size); fd.delete("refs"); if(refs.length>4) return toast("Choose up to four pictures."); refs.forEach(f=>fd.append("refs",f));
   if(size){const [w,h]=size.split("x"); fd.set("fmt","Custom"); fd.set("cw",w); fd.set("ch",h);}
   if(kind==="video"||kind==="image") for(const k in CHOICES) if(Q[k]&&k!=="enter") fd.set(k,Q[k]);
@@ -83,7 +88,7 @@ async function quickGo(form){
   if(fd.get("lips")&&!(fd.get("file")&&fd.get("voicetext").trim())) return toast("A talking picture needs a picture and something to say.");
   if(fd.get("restyle")&&!fd.get("file")) return toast("Choose the video that should be changed.");
   const b=form.querySelector(".send .primary"); b.disabled=true;  // a large file takes a while to arrive
-  try{for(let i=0;i<count;i++){const {job_id:id}=await api(kind==="logo"?"/logo":"/generate",fd); going.push({id,kind,title:(fd.get("name")||fd.get("topic")||fd.get("file")?.name||"").slice(0,80)}); watch();}}catch(e){oops(e);} b.disabled=false;
+  try{for(let i=0;i<count;i++) await order(fd);}catch(e){oops(e);} b.disabled=false;
   if(page!=="quick"||Q.kind!==kind) return;
   if(onShow) location.hash="#/make/"+roomOf(kind).id;  // the new one is shown when it is ready
   if(innerWidth<=900) $("#orders").scrollIntoView({block:"center"});
@@ -122,7 +127,7 @@ const moreActs=x=>`<button type="button" data-act="reuse" data-id="${x.id}" titl
 function paintResult(){
   const r=roomOf(Q.kind), list=library.filter(x=>x.kind===Q.kind).map(clipWork), x=list.find(x=>x.id===onShow)||list[0], u=x&&url(x.file), own=x?.kind==="logo";  // a logo stays open for changes: logo.js
   put($("#result"),!x?`<div class="empty">${icon(r.pic)}<h2>${r.line}</h2><p>Describe it on the left, or begin with one of these.</p><div class="examples">${IDEAS[Q.kind].map(e=>`<button type="button" data-act="idea">${icon("spark")}<span>${esc(e)}</span></button>`).join("")}</div></div>`:own?""
-    :`<figure class="made">${x.type==="video"?`<video src="${u}" controls loop playsinline></video>`:x.type==="image"?`<img src="${u}" alt="${esc(x.title)}">`:`<div class="sounding">${x.media}</div><audio src="${u}" controls></audio>`}
+    :`<figure class="made">${x.type==="video"?`<video src="${u}" controls loop playsinline></video>`:x.type==="image"?`<img${x.clear} src="${u}" alt="${esc(x.title)}">`:`<div class="sounding">${x.media}</div><audio src="${u}" controls></audio>`}
       <figcaption><h2>${esc(x.title)}</h2><div class="btnrow"><a class="btn primary" href="${u}" download="${esc(saveAs(x))}">${icon("download")}Download</a>${moreActs(x)}</div></figcaption></figure>`); showLogo(own?x:null);
   put($("#library"),list.length>1?`<div class="shelf"><h2>Made here</h2><span class="dust small">${list.length}</span></div><div class="grid">${list.map(y=>workTile(y,"",y.id===x.id)).join("")}</div>`:"");
 }

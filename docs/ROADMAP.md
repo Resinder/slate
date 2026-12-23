@@ -72,7 +72,7 @@ Feature design docs live beside this file in `docs/`.
 The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
 
 **P1 — a studio for everything (next)**
-- #80 Graphics: cut-outs, posters and social pictures, a brand kit (logos and lettering as SVG are done)
+- #80 Graphics: posters and social pictures, a brand kit (logos and lettering as SVG, and cut-outs, are done)
 - #79 3D objects from a picture or words
 - #87 Edit, later: freeze frames, dropping files and results into the fields of the other rooms
 

@@ -24,8 +24,8 @@ const go=to=>{if(location.hash===to) route(); else location.hash=to;};
 const filmWork=f=>({id:f.fid,room:madeIn(f.mode).id,file:f.file,href:"#/film/"+f.fid,title:f.title,at:f.mtime,running:f.status==="running",badge:clock(f.seconds),thumb:f.thumb,seen:!!(f.thumb||f.file),
   line:`${f.status==="running"?`<span class="live">Rendering</span>`:f.mode==="edit"&&f.status!=="done"?"Not finished yet":STATUS[f.status]}, ${f.scenes} ${f.mode==="edit"?"clip":"scene"}${f.scenes===1?"":"s"}`,
   media:f.file?`<video src="${url(f.file)}" poster="${f.thumb?url(f.thumb):""}" preload="none" muted loop playsinline></video>`:f.thumb?`<img src="${url(f.thumb)}" alt="" loading="lazy">`:icon("scenes")});
-const clipWork=x=>{const r=roomOf(x.kind); return {...x,room:r.id,href:`#/make/${r.id}/${x.id}`,title:x.title||"Untitled "+r.name.toLowerCase(),line:r.name,thumb:x.type==="image"&&x.kind!=="logo"?x.file:"",seen:true,
-  media:x.kind==="logo"?`<img class="paper" src="${logoFile(x,"colour","svg")}" alt="" loading="lazy">`:x.type==="video"?`<video src="${url(x.file)}#t=0.5" preload="metadata" muted loop playsinline></video>`:x.type==="image"?`<img src="${url(x.file)}" alt="" loading="lazy">`:`<img class="wave" src="/wave/${encodeURIComponent(x.file)}" alt="" loading="lazy">`};};
+const clipWork=x=>{const r=roomOf(x.kind), clear=x.asked?.cutout?` class="clear"`:""; return {...x,clear,room:r.id,href:`#/make/${r.id}/${x.id}`,title:x.title||"Untitled "+r.name.toLowerCase(),line:r.name,thumb:x.type==="image"&&x.kind!=="logo"?x.file:"",seen:true,
+  media:x.kind==="logo"?`<img class="paper" src="${logoFile(x,"colour","svg")}" alt="" loading="lazy">`:x.type==="video"?`<video src="${url(x.file)}#t=0.5" preload="metadata" muted loop playsinline></video>`:x.type==="image"?`<img${clear} src="${url(x.file)}" alt="" loading="lazy">`:`<img class="wave" src="/wave/${encodeURIComponent(x.file)}" alt="" loading="lazy">`};};
 const dubWork=d=>({id:d.id,room:"dub",file:d.file,href:"#/make/dub/"+d.id,title:d.title,at:d.at,running:d.step!==null,seen:true,line:dubHow(d),media:`<video src="${url(d.file||d.src)}#t=0.5" preload="metadata" muted loop playsinline></video>`});
 const workTile=(x,line=x.line,now=false)=>`<article class="tile"><a href="${x.href}" data-k="w${x.id}"${now?` aria-current="true"`:""}><div class="pic">${x.media}${x.badge?`<span class="badge">${x.badge}</span>`:""}</div>
   <h3>${esc(x.title)}</h3>${line?`<p class="dust small">${line}</p>`:""}</a><button class="icon" data-act="remove" data-id="${x.id}" data-title="${esc(x.title.slice(0,60))}" title="Delete" aria-label="Delete ${esc(x.title.slice(0,60))}">${icon("trash")}</button></article>`;
@@ -70,10 +70,10 @@ function paintAll(){
 }
 
 // ================= what a file can be used for =================
-// One list for something made here and for the user's own file. room: where it goes; as: the field of that room's form that takes it; many: how many files at once; keep: an entry of the library.
+// One list for something made here and for the user's own file. room: where it goes; as: the field of that room's form that takes it; many: how many files at once; keep: an entry of the library; now: these fields, ordered at once.
 const FILMS=[{room:"film",many:99,pic:"scenes",name:"Start a film with it"},{room:"ad",many:99,pic:"ad",name:"Start an ad with it"},{room:"edit",many:99,pic:"cut",name:"Edit it on a timeline"}];
 const USES={
-  image:[{room:"video",as:"file",pic:"motion",name:"Make it move"},{room:"picture",as:"file",pic:"pen",name:"Draw it differently"},{room:"picture",as:"refs",many:4,needs:"references",pic:"plus",name:"Put it in a new picture"},{room:"logo",as:"file",pic:"logo",name:"Make a logo of it"},...FILMS,{keep:"person",pic:"person",name:"Keep it in the library"}],
+  image:[{room:"video",as:"file",pic:"motion",name:"Make it move"},{room:"picture",as:"file",pic:"pen",name:"Draw it differently"},{room:"picture",many:20,needs:"cutout",now:{kind:"image",cutout:true},pic:"cut",name:"Remove its background"},{room:"picture",as:"refs",many:4,needs:"references",pic:"plus",name:"Put it in a new picture"},{room:"logo",as:"file",pic:"logo",name:"Make a logo of it"},...FILMS,{keep:"person",pic:"person",name:"Keep it in the library"}],
   video:[{room:"video",as:"file",tick:"restyle",needs:"change",pic:"look",name:"Change what is in it"},{room:"video",as:"file",pic:"sound",name:"Give it a voice, music or effects"},{room:"dub",as:"file",needs:"dub",pic:"globe",name:"Say it in another language"},...FILMS],
   logo:[{room:"video",as:"file",pic:"motion",name:"Make it move"},{room:"picture",as:"refs",many:4,needs:"references",pic:"plus",name:"Put it on something"}],
   music:[{room:"music",as:"file",pic:"redo",name:"Play it differently"},{room:"edit",pic:"cut",name:"Put pictures to it"}],
@@ -81,7 +81,11 @@ const USES={
 };
 const usesOf=(kinds,n=1)=>(kinds.length>1?FILMS:USES[kinds[0]]).filter(u=>(u.many||1)>=n&&(!u.needs||can(u.needs)));
 let carried=null;                        // {files,use}: on their way into a room
-function carry(files,use){
+async function carry(files,use){
+  if(use.now){
+    go("#/make/"+use.room); for(const f of files){const fd=new FormData(); Object.entries({...use.now,file:f}).forEach(([k,v])=>fd.append(k,v)); await order(fd);}
+    return;
+  }
   if(!use.keep){carried={files,use}; return go("#/make/"+use.room);}
   const [file]=files, got={file,name:file.name,url:URL.createObjectURL(file)}; openEntry(); E.kind=use.keep; if(use.keep==="voice") setSound(got); else{Object.assign(E,{photo:got,touched:true}); paintEntry();}
 }
@@ -102,7 +106,7 @@ function offer(files){
   d.className="offer"; d.onclose=()=>{URL.revokeObjectURL(show); d.innerHTML="";};
   d.innerHTML=`<div class="shead"><h2>What should happen with ${many?`these ${files.length} files`:"it"}?</h2><form method="dialog"><button class="icon quiet" aria-label="Close">${icon("x")}</button></form></div>
     ${kinds[0]==="sound"?`<audio src="${show}" controls></audio>`:kindOf(files[0])==="video"?`<video src="${show}" controls muted playsinline></video>`:`<img src="${show}" alt="">`}<p class="dust small">${esc(files.map(f=>f.name).join(", "))}</p>
-    <div class="uses">${uses.map((u,i)=>`<button type="button" data-act="offered" data-n="${i}">${icon(u.pic)}${many?u.name.replace(/\bit\b/,"them"):u.name}</button>`).join("")}</div>`;
+    <div class="uses">${uses.map((u,i)=>`<button type="button" data-act="offered" data-n="${i}">${icon(u.pic)}${many?u.name.replace(/\bit\b/,"them").replace("its background","their backgrounds"):u.name}</button>`).join("")}</div>`;
   d.showModal(); d.querySelector(".uses button").focus();
 }
 const saveAs=x=>(x.title.slice(0,40).replace(/[^\p{L}\p{N} ]+/gu,"").trim()||"Slate Studio")+x.file.slice(x.file.lastIndexOf("."));
@@ -111,9 +115,9 @@ async function fetched(x){ // something made here, as a file
 }
 const homeActs={
   start:()=>{const f=document.createElement("input"); Object.assign(f,{type:"file",accept:"image/*,video/*,audio/*",multiple:true,onchange:()=>offer([...f.files])}); f.click();},
-  offered:async b=>{const [files,uses]=offered, u=uses[b.dataset.n]; await closed(); carry(files,u);},
+  offered:async b=>{const [files,uses]=offered, u=uses[b.dataset.n]; await closed(); await carry(files,u).catch(oops);},
   show:b=>{showing=b.dataset.v; paintAll();},
   // something made here goes on like any other file
   use:async b=>{const x=library.find(x=>x.id===b.dataset.id), u=usesOf([x.kind])[b.dataset.n]; b.disabled=true;
-    try{carry([await fetched(x)],u);}catch(e){oops(e);} b.disabled=false;},
+    try{await carry([await fetched(x)],u);}catch(e){oops(e);} b.disabled=false;},
 };

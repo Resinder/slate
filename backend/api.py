@@ -78,13 +78,14 @@ class Clip(BaseModel):
     """One picture, video, piece of music or spoken text. The fields are those of server.generate, which says what they do."""
     model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
     kind:Literal["image","video","music","voice"]
-    prompt:str=Field(min_length=1,description="What it shows or sounds like. For voice: the words that are spoken.")
+    prompt:str=Field("",description="What it shows or sounds like. For voice: the words that are spoken. Only a cutout of start does without.")
     start:str=Field("",description="Id of a file to start from: a picture or video, for music a song.")
     refs:list[str]=Field([],max_length=4,description="Ids of pictures: image 1, image 2, ... in the prompt.")
     seconds:float|None=Field(None,gt=0,description="Video: 1 to 60, or 5. Music: 5 to 240, or 30.")
     fmt:str="Square 1:1 (640²)"; cw:int=Field(0,ge=0,le=4096); ch:int=Field(0,ge=0,le=4096); fps:int=24; upscale:str="None"; detail:bool=False
     look:str=""; shot:str=""; angle:str=""; lens:str=""; light:str=""; motion:str="static"; imgmodel:str="auto"; lora:str=""
     change:float=Field(0.5,description="How far a redrawn picture or remixed song may go, 0 to 1."); restyle:bool=Field(False,description="Change the video in start as the prompt says.")
+    cutout:bool=Field(False,description="A picture without its background, as a PNG with a clear ground. With start and no prompt, that picture is cut out as it is.")
     voicetext:str=Field("",description="What is said in a video."); lips:bool=False; voice:str=""; instruct:str=Field("",description="A voice in words, when no voice is chosen."); how:str=""; speed:float=1; effect:str=""; seed:int=0
     sfx:bool=False; music:bool=False; musicstyle:str=""; tempo:int=0; key:str=""; beat:str="4"; lyrics:str=""; lyrics_lang:str="en"
     callback:str=""
