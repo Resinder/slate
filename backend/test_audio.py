@@ -111,10 +111,20 @@ def test_graphs():
         try: server.talk("a.png",wav,"p",13,64,64,out); assert False
         except RuntimeError as e: assert "Split" in str(e)
         server.klein("p",["a.png","b.png"],832,480); assert seen[-1]["g"]["inputs"]["positive"]==["rp1",0]
+        server.comfy_run=lambda g: seen.append(g) or _mk(["-f","lavfi","-i","sine=d=7,apad=pad_dur=13"],OUT/"_t_tune.flac")
         for new in (True,False):
             server.models.has=lambda s: new
             server.g_music("sad piano",5,tempo=90,key="D minor",lyrics="la la"); t=seen[-1]["te"]["inputs"]
             assert t["lyrics"]=="la la" and (t["bpm"]==90 and t["keyscale"]=="D minor" if new else "90 bpm, D minor" in t["tags"])
+        server.models.has=lambda s: True
+        for want,how,plan,record,sec in ((10,{},40,25,10),(10,{"ends":True},15,15,7.3),(10,{"lyrics":"la la"},15,15,10),(10,{"song":wav},10,None,10)):  # the end of a piece is not silence
+            f=server.g_music("calm piano",want,**how); g=seen[-1]
+            assert g["te"]["inputs"]["duration"]==plan and g["la"]["inputs"].get("seconds")==record and abs(server.ff_dur(f)-sec)<0.1,(how,server.ff_dur(f))
+        # music with a long pause is composed again, and of three the best is taken
+        gaps=[]; server.comfy_run=lambda g: _mk(["-f","lavfi","-i",f"sine=d=20,volume=0:enable='between(t,3,{3+gaps.pop(0)})'"],OUT/f"_t_tune{len(gaps)}.flac")
+        for tries,left,name in (([1,9,9],2,"2"),([5,1,9],1,"1"),([6,4,5],0,"1")): gaps[:]=tries; f=server.g_music("calm piano",10); assert len(gaps)==left and f.name==f"_t_tune{name}_cut.flac",(f,gaps)
+        assert server.pause(_mk(["-f","lavfi","-i","sine=d=8,apad=pad_dur=2"],OUT/"_t_tune.flac"))==4  # silent at the end
+        for f in OUT.glob("_t_tune*"): f.unlink()
         assert server.guess_tempo("techno, 140 bpm")==140 and server.guess_tempo("calm piano")<80 and server.guess_key("dark tense")=="A minor"
     finally: server.comfy_run,server.to_input,server.release,server.models.has=real
     for f in ("_t_say.wav","_t_raw.mp4","_t_raw_n.mp4","_t_talk.mp4"): (OUT/f).unlink()

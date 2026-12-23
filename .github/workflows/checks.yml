@@ -23,8 +23,8 @@ jobs:
           python-version: "3.13"
           cache: pip
       - run: pip install -r requirements.txt
-      - name: Scripts parse, also together (they share one scope, so no name may be used twice)
-        run: for f in frontend/*.js; do node --check "$f" || exit 1; cat "$f" >> "$RUNNER_TEMP/all.js"; echo >> "$RUNNER_TEMP/all.js"; done; node --check "$RUNNER_TEMP/all.js"
+      - name: Page scripts load together
+        run: node tools/check_frontend.js
       - name: Self-checks
         run: |
           bad=0

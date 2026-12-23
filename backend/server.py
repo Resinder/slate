@@ -85,7 +85,7 @@ def run_job(j, jid, p):
     if p["kind"]=="music":
         j["step"]="Remixing your music" if src else "Composing music"; args=[]
         if src: args=[P.own_sound(src,OUTDIR/f"{jid}_song.wav",p["musicseconds"],loop=True),p["change"]]
-        a=P.g_music(p["musicstyle"] or p["topic"], p["musicseconds"], *args, **p["song"]); dst=OUTDIR/f"{jid}{a.suffix}"; shutil.copy(a,dst)
+        a=P.g_music(p["musicstyle"] or p["topic"], p["musicseconds"], *args, ends=True, **p["song"]); dst=OUTDIR/f"{jid}{a.suffix}"; shutil.copy(a,dst)
     elif p["kind"]=="voice":
         j["step"]="Speaking"; a=P.g_voice(p["topic"],**p["speech"]); dst=OUTDIR/f"{jid}.wav"; os.replace(a,dst)
     elif p["kind"]=="image" and p["refs"]:
