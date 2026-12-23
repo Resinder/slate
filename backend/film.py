@@ -120,10 +120,19 @@ def outdate(s, picture=True):
     """What the scene shows was changed: its take is out of date, and so is its picture unless it is the user's own."""
     s["stale"]=s["stale"] or bool(s["takes"]) and not own_take(s)
     if picture and not s["own"]: s["image"]=None
+    s.pop("before",None)
+def told(ctx, s): return [ctx["style"],frame_size(ctx),*(s[k] for k in DRAWN+MOVED)]
+def taken_back(s, was, words, new):
+    """Remembers what a scene had before its words, the look or the format changed, and gives it back when they return (undo): the take fits again. Anything else that happened to the scene ends that."""
+    had=lambda x,*more: {k:x[k] for k in ("stale","image","end",*more)}; now=lambda x: had(x,"take","own")
+    if words==new or s["take"]!=was["take"] or s["own"]!=was["own"]: return
+    b=was.get("before"); b=b if b and b["now"]==now(was) else {"words":words,"had":had(was)}
+    if b["words"]==new: s.update(b["had"]); s.pop("before",None)
+    else: s["before"]={**b,"now":now(s)}
 
 def edit(ctx, e):
     """Apply an edit from the UI. Scenes and cast come as full lists, matched by id: that covers edit, add, remove and reorder."""
-    st=ctx["settings"]; style=ctx["style"]; size=frame_size(ctx)
+    st=ctx["settings"]; style=ctx["style"]; size=frame_size(ctx); before={s["id"]:(dict(s),told(ctx,s)) for s in ctx.get("removed",[])+ctx["scenes"]}
     for k in ("title","style","synopsis"):
         if k in e: ctx[k]=str(e[k]).strip()[:4000]
     for k,v in (e.get("settings") or {}).items():
@@ -151,8 +160,10 @@ def edit(ctx, e):
         ctx["cast"]=cast; ctx["removed_cast"]=list(old.values())
     known={c["id"] for c in ctx["cast"]}
     st["remix"]=max(0.0,min(0.9,st.get("remix",0.0))); st["lora_weight"]=max(0.1,min(1.5,st.get("lora_weight",0.8)))
-    for k in ("song","narrator","logo"):
+    for k in ("song","logo"):
         if e.get(k) is False: ctx.pop(k,None)
+    if e.get("narrator") is False: narrate(ctx,None)
+    elif (n:=next((n for n in ctx.get("narrators",[]) if n["wav"]==e.get("narrator")),None)): narrate(ctx,n)
     st["qc_threshold"]=max(0,min(100,st["qc_threshold"])); st["qc_retries"]=max(1,min(QC_MAX_RETRIES,st["qc_retries"]))
     if "scenes" in e:
         old={s["id"]:s for s in ctx.get("removed",[])+ctx["scenes"]}; used=set(); scenes=[]
@@ -182,7 +193,12 @@ def edit(ctx, e):
         if style!=ctx["style"] or here!=s["cast"] or fresh&set(here): s["cast"]=here; outdate(s)
         if s["speaker"] not in known: s["speaker"]=""
         if size!=frame_size(ctx) and not s["own"]: s["image"]=None
+        if s["id"] in before and not fresh&set(here): taken_back(s,*before[s["id"]],told(ctx,s))
     return ctx
+
+def narrate(ctx, voice):
+    """The narrator speaks like this sample, or with None like nobody in particular. Earlier ones are remembered, so undo finds them."""
+    ctx["narrators"]=list({n["wav"]:n for n in (*ctx.get("narrators",[]),ctx.get("narrator"),voice) if n}.values()); ctx["narrator"]=voice
 
 # ---------------- what is current, what is missing ----------------
 def frame_size(ctx): st=ctx["settings"]; return list(P.resolve_fmt(st["fmt"],st["cw"],st["ch"]))
@@ -319,14 +335,14 @@ def view(ctx, job=None):
     scenes=[]
     for i,s in enumerate(ctx["scenes"]):
         t=take(ctx,s); n=s.get("narr")
-        scenes.append({**{k:v for k,v in s.items() if k not in ("narr","sfx","endkey","likeness")}, "recording":(recording(s) or {}).get("own"),
+        scenes.append({**{k:v for k,v in s.items() if k not in ("narr","sfx","endkey","likeness","before")}, "recording":(recording(s) or {}).get("own"),
             "line":n and {"wav":n["wav"],"sec":n["sec"],"fresh":bool(recording(s)) or n["key"]==narr_key(ctx,s)}, "talks":bool(mouth(ctx,s)) and not own_take(s), "still":not glides(s) and s["motion"] not in ("static","handheld"), "strangers":strangers(ctx,s),
             "state":"new" if not t else "stale" if s["stale"] or outdated(ctx,s) else "ok",
             "broken":jumps(ctx,i), "lost":lost(ctx,i)})
     states=[s["state"] for s in scenes]; f=ctx.get("file"); f=f if f and (OUTDIR/f).is_file() else None
     status=("running" if job else "done" if f and set(states)<={"ok"} and ctx.get("built")==signature(ctx)
             else "changed" if f else "partial" if set(states)-{"new"} else "draft")
-    return {**{k:ctx.get(k) for k in ("fid","title","synopsis","mode","cta","style","settings","error")},**{k:(ctx.get(k) or {}).get("name") for k in ("song","narrator")},"logo":ctx.get("logo"),"subtitles":bool(f and ctx.get("said")),"file":f,"status":status,
+    return {**{k:ctx.get(k) for k in ("fid","title","synopsis","mode","cta","style","settings","error")},**{k:(ctx.get(k) or {}).get("name") for k in ("song","narrator")},"narrator_file":(ctx.get("narrator") or {}).get("wav"),"logo":ctx.get("logo"),"subtitles":bool(f and ctx.get("said")),"file":f,"export":x if f and (x:=ctx.get("export")) and x["film"]==f else None,"status":status,
             "cast":ctx["cast"],"tunes":[{"wav":t["wav"],"sec":t["sec"],"used":t["wav"]==(ctx.get("score") or {}).get("wav")} for t in ctx["tunes"]],"references":with_klein(ctx),
             "size":frame_size(ctx),"estimate":round(estimate(ctx)),"scenes":scenes,
             "job":job and {"what":job.get("what"),"step":job["step"],"scene":job.get("scene"),"eta":left(ctx,job)}}
@@ -372,7 +388,7 @@ def fit(ctx, t, src, sec=0):
 def attach(ctx, use, sid, new):
     """Put a prepared upload in the film. A picture or video without a scene goes to the first empty scene, or a new one."""
     if use=="music": ctx["song"]=new; ctx["settings"]["music"]=True; return
-    if use=="voice" and not sid: ctx["narrator"]=new; ctx["settings"]["voice"]=""; return
+    if use=="voice" and not sid: narrate(ctx,new); ctx["settings"]["voice"]=""; return
     if use=="logo":
         ctx["logo"]=new
         if not ctx["settings"]["card"]: ctx["settings"]["logo_at"]=ctx["settings"]["logo_at"] or "top right"  # it should be seen somewhere
@@ -658,25 +674,36 @@ def lost(ctx, i):
     if not (t and t.get("trim") and ctx["settings"]["narrate"] and (own or s["narration"])): return 0
     sec=n["sec"] if n and (own or n["key"]==narr_key(ctx,s)) else len(s["narration"])/14  # not spoken yet: as long as such a line usually is
     room=length(t)-(1/t.get("fps",32) if i else 0); at,skip=placed(t,sec,room,bool(i and s["enter"])); return round(max(skip,sec-room+at),1)
+def lay(j, ctx):
+    """How the film lies in time: its takes, how long each scene lasts in it, the scenes' [(narration, seconds)], and when each of these starts in its scene with the seconds of it that a trim takes away."""
+    takes=[take(ctx,s) for s in ctx["scenes"]]; secs=[length(t)-(1/ctx["settings"]["fps"] if i else 0) for i,t in enumerate(takes)]  # join drops the shared first frame
+    voices=narrations(j,ctx,ctx["scenes"]); j["scene"]=None
+    return takes,secs,voices,[placed(t,sec,d,bool(i and s["enter"])) for i,(s,t,d,(_,sec)) in enumerate(zip(ctx["scenes"],takes,secs,voices))]
+def even(j, ctx, takes):
+    """What the red, green and blue of each take are multiplied with, so that the scenes match."""
+    by=ctx["settings"]["match"] and ctx["settings"]["match_by"]
+    if not by or len(takes)<2: return [(1,1,1)]*len(takes)
+    j["step"]="Matching the colours"; long=[length(t) for t in takes]
+    return grade.gains([grade.measure(OUTDIR/t["clip"],ends(t)[0],d) for t,d in zip(takes,long)], long, *alike(ctx), by/100)
+def join(ctx, takes, clips, gains, out):
+    """clips: the pictures of the takes, whole; what is trimmed off is left out here."""
+    st=ctx["settings"]; return P.concat_clips(clips, out, st["fps"], [TRANSITIONS.get(s["enter"],"") for s in ctx["scenes"]], st["fade"], titles.card_sec(st), [ends(t) for t in takes], gains)
+def tracks(ctx, takes, secs, voices, starts, dur, out):
+    """The voice and the effects of the whole film, each as one wav or None. out: name -> file."""
+    voice=P.build_track([x for (wav,_),d,(at,skip) in zip(voices,secs,starts) for x in ((None,at),(wav,d-at,skip))], dur, out("voice.wav"))
+    sounds=[clip_sound(t,s) or (s["sfx"]["wav"] if ctx["settings"]["sfx"] else None) for s,t in zip(ctx["scenes"],takes)]
+    return voice, P.build_track([(x and OUTDIR/x,d,ends(t)[0]) for x,d,t in zip(sounds,secs,takes)], dur, out("sfx.wav"))
 
 def mix(j, ctx):
     """Stitch the takes in the film and master narration, effects and music. Sound that still fits is reused."""
     fid=ctx["fid"]; st=ctx["settings"]; tmp=[]; j["scene"]=None; j["eta"]=0
-    takes=[take(ctx,s) for s in ctx["scenes"]]; clips=[OUTDIR/t["clip"] for t in takes]
-    secs=[length(t)-(1/st["fps"] if i else 0) for i,t in enumerate(takes)]  # concat drops the shared first frame
     def out(name): tmp.append(OUTDIR/f"{fid}_{name}"); return tmp[-1]
-    voices=narrations(j,ctx,ctx["scenes"]); j["scene"]=None
-    starts=[placed(t,sec,d,bool(i and s["enter"])) for i,(s,t,d,(_,sec)) in enumerate(zip(ctx["scenes"],takes,secs,voices))]
-    even=()
-    if st["match"] and st["match_by"] and len(takes)>1:
-        j["step"]="Matching the colours"; long=[length(t) for t in takes]
-        even=grade.gains([grade.measure(c,ends(t)[0],d) for c,t,d in zip(clips,takes,long)], long, *alike(ctx), st["match_by"]/100)
-    j["step"]="Joining the scenes"; silent=P.concat_clips(clips, out("silent.mp4"), st["fps"], [TRANSITIONS.get(s["enter"],"") for s in ctx["scenes"]], st["fade"], titles.card_sec(st), [ends(t) for t in takes], even); dur=P.ff_dur(silent)
+    takes,secs,voices,starts=lay(j,ctx); music=None; gains=even(j,ctx,takes)
+    j["step"]="Joining the scenes"; silent=join(ctx, takes, [OUTDIR/t["clip"] for t in takes], gains, out("silent.mp4")); dur=P.ff_dur(silent)
     lines=[s["narration"] if st["narrate"] else "" for s in ctx["scenes"]]; lang=st["captions"] and st["captions_lang"] or st["lang"]
     if lang!=st["lang"]: lines=translated(j,ctx,lines,lang); j["step"]="Joining the scenes"
     # shortcut: the captions of a line that a trim cuts off show all its words in the time that is left; cut them too when lines get word times
     said=[(round(sum(secs[:i])+at,3),min(sec-skip,d-at) if ends(t)!=[0,0] else sec,text) for i,((_,sec),d,(at,skip),text,t) in enumerate(zip(voices,secs,starts,lines,takes)) if sec and text]
-    voice=P.build_track([x for (wav,_),d,(at,skip) in zip(voices,secs,starts) for x in ((None,at),(wav,d-at,skip))], dur, out("voice.wav")); music=None
     if st["sfx"]:
         for s,t in zip(ctx["scenes"],takes):
             if clip_sound(t,s): continue  # the user's video brings its own
@@ -685,8 +712,7 @@ def mix(j, ctx):
                 src=P.g_sfx(OUTDIR/t["clip"], s["visual"], t["sec"]); dst=OUTDIR/f"{fid}_{s['id']}_sfx{src.suffix}"; shutil.copy(src,dst)
                 s["sfx"]={"clip":t["clip"],"wav":dst.name}; save(ctx)
         j["scene"]=None
-    sounds=[clip_sound(t,s) or (s["sfx"]["wav"] if st["sfx"] else None) for s,t in zip(ctx["scenes"],takes)]
-    sfx=P.build_track([(x and OUTDIR/x,d,ends(t)[0]) for x,d,t in zip(sounds,secs,takes)], dur, out("sfx.wav"))
+    voice,sfx=tracks(ctx,takes,secs,voices,starts,dur,out)
     if st["music"]:
         m=ctx.get("score") or {}
         if m.get("tags")!=music_key(ctx) or m["sec"]<dur-1 or not (OUTDIR/m["wav"]).is_file(): m=compose(j,ctx,dur)

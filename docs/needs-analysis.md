@@ -32,14 +32,14 @@ the material to someone else. From that follows what matters most, in this order
 
 | Stage | Covered | Missing |
 |---|---|---|
-| Idea → storyboard | AI writer for films and ads, blank storyboard, edit, reorder, undo | Rewrite one scene with AI (#45), saved styles (#32), a storyboard from uploaded files (#54) |
+| Idea → storyboard | AI writer for films and ads, blank storyboard, edit, reorder, undo, scenes and script rewritten on request, saved presets, a storyboard from your own pictures | A storyboard from uploaded videos (#54) |
 | Look | Ready looks or your own words, a cast that keeps its face, shot, angle, lens and light, positions, own picture or video per scene, changing a picture with words, matching colours between scenes | Restyling an uploaded video (#53) |
 | Models | Search and download from Civitai and Hugging Face, advice for this computer, style add-ons | Newer video and music models in the pipeline (#46) |
 | Motion | Any length, continuous shots, camera moves, a chosen last picture, transitions, 24 to 60 pictures per second, takes, trimming | Newer video models (#46) |
 | Checking | Score per scene, automatic redo, keep the best take, the picture is checked before it is animated | Check the joins between scenes |
 | Voice | 12 languages, a voice made from a description and tried first, saved voices, characters with their own voice and moving lips, own recording or voice sample, how each line is said, a licence for commercial use | Several people in one scene who talk to each other |
 | Music and effects | Genre, tempo, key, time and lyrics, versions to compare, your own song, effects from the picture, volumes, ducking, loudness | A licence for commercial use for effects (#42), lower music under speech in an uploaded video (#55) |
-| Publishing | 16:9, 9:16, 1:1, 21:9, 1080p and 4K | Real AI upscale (#47), subtitles (#35), end card and logo (#36), export for a video editor (#48) |
+| Publishing | 16:9, 9:16, 1:1, 21:9, 1080p and 4K, subtitles, end card and logo, export for platforms and for a video editor | Real AI upscale (#47) |
 | Running it | Survives restarts and failures, clear engine status, stop and continue, time estimate, a setup page that installs what is missing, no leftovers on the disk | Automatic tests (#50) |
 
 ## The most important findings

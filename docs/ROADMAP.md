@@ -43,13 +43,17 @@ Feature design docs live beside this file in `docs/`.
 - Faces from photos: a cast member keeps the face of a real person, and every picture is checked against it
 - A library of people, places, things and voices for every film; cloned voices are kept there too (#37)
 - Speaking scenes keep the speaker in the picture, and the camera still moves
-- Captions in five styles and other languages, opening title, logo and end card (#36, first part)
+- Captions in five styles and other languages, opening title, logo and end card (#36)
+- Export: a film in the shape of a platform, or as clips, sound tracks and a timeline for a video editor (#36, #48)
 - Self-checks on every pull request (#50)
 - Slate runs ComfyUI itself, SwarmUI is not needed any more; programs and models are found instead of having fixed paths (#60, #1)
 - One launcher, `start-slate.bat` (#7), which also brings Python
 - A setup page that shows what is missing and gets it: ComfyUI, its add-on, the models and the writer's model (#2)
 - Voices that may be used in ads: VoxCPM2 in a small engine Slate downloads and runs itself, VoiceStudio is not needed any more (#42, first part; #60)
 - Voices in your own words and your own language, three to choose from, and how each line is said: whispering, afraid, tired but relieved
+- Ask the writer to change a scene, add one or go through the whole script (#45)
+- Presets: the look, format, voice, music style, text and quality settings of a film, for new films or the open one (#32)
+- A storyboard from up to 8 of your own pictures, one scene for each (#54, the pictures part)
 
 ## Prioritized backlog
 The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
@@ -58,17 +62,13 @@ The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
 - #42 Sound effects that may be used commercially (needed for ads)
 
 **P2 — creative control**
-- #45 Rewrite one scene with AI
-- #32 Saved styles and presets
 - #53 Restyle an uploaded video with AI
-- #54 Write a storyboard from uploaded pictures and videos
+- #54 Write a storyboard from uploaded videos (pictures are done)
 - #55 Lower the music under speech in an uploaded video
 - #46 Compare newer video models with Wan 2.2
 
 **P2 — publishing**
-- #36 Platform presets (logo, title and end card are done)
 - #47 AI upscale for 1080p and 4K
-- #48 Export for a video editor
 
 **P3 — distribution and upkeep**
 - #38 Lower peak memory

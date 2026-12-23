@@ -359,6 +359,9 @@ def last_frame_to_input(mp4, tag, frame=None):
     return name
 
 BLEND = 0.6  # seconds a transition takes
+def tint(gain):
+    """The filter that multiplies red, green and blue. setpts: the change to RGB loses how long the last frame lasts, and a later fps would drop that frame."""
+    return "format=gbrp10le,colorchannelmixer=rr={:.4f}:gg={:.4f}:bb={:.4f},format=yuv420p,setpts=N/FR/TB".format(*gain)
 def concat_clips(clips, out, fps=32, enter=(), fade=False, hold=0, cuts=(), gains=()):
     """Concat clips; drop the first (shared/duplicate) frame of every clip after the first. enter: per clip the xfade transition it
     comes in with, or ""; the clip before it holds its last frame meanwhile, so the sound stays in step. fade: from and to black. hold: seconds the
@@ -367,11 +370,10 @@ def concat_clips(clips, out, fps=32, enter=(), fade=False, hold=0, cuts=(), gain
     cuts=cuts or [(0,0)]*len(clips); gains=gains or [(1,1,1)]*len(clips)
     if len(clips)==1 and not fade and not hold and not any(cuts[0]) and set(gains[0])=={1}: shutil.copy(clips[0],out); return out
     cmd=[]; parts=[]; groups=[]; same=f"fps={fps},settb=1/{fps},format=yuv420p"  # groups: clips joined by cuts, [transition, labels, seconds]
-    # setpts=N: the change to RGB loses how long the last frame lasts, and a later fps would drop that frame
-    for i,(c,(a,b),(red,green,blue)) in enumerate(zip(clips,cuts,gains)):
+    for i,(c,(a,b),gain) in enumerate(zip(clips,cuts,gains)):
         d=ff_dur(c); first=bool(i)+round(a*fps); last=f":end_frame={round((d-b)*fps)}" if b else ""
         cmd+=["-i",c]; parts.append(f"[{i}:v]{f'fps={fps},trim=start_frame={first}{last},' if first or last else ''}setpts=PTS-STARTPTS,{same}"
-            +(f",format=gbrp10le,colorchannelmixer=rr={red:.4f}:gg={green:.4f}:bb={blue:.4f},format=yuv420p,setpts=N" if {red,green,blue}!={1} else "")+f"[v{i}]")
+            +(","+tint(gain) if set(gain)!={1} else "")+f"[v{i}]")
         blend=enter[i] if i and i<len(enter) else ""
         if blend or not i: groups.append([blend,"",0.0])
         groups[-1][1]+=f"[v{i}]"; groups[-1][2]+=d-a-b-(1/fps if i else 0)

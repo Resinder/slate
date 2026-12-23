@@ -34,6 +34,7 @@ MODELS = Path(SETTINGS["models"]) if SETTINGS.get("models") else COMFY_APP/"mode
 # --- generation constants ---
 MAX_CLIP_FRAMES = 81  # ~5s @16fps base; safe single Wan clip on 16 GB VRAM. Lower if OOM.
 QC_REGEN_THRESHOLD = 40  # default: scenes scoring below this (0-100) are auto-regenerated (tunable per film in the UI)
+MAX_PICTURES = 8  # a storyboard is written from at most so many
 MAX_SCENES = 24  # most scenes the planner is asked for; a hand-edited plan may have more
 MIN_FREE_RAM = 1<<30  # bytes; a job that leaves less than this for three seconds is stopped before the computer freezes
 QC_MAX_RETRIES = 3  # upper bound for auto-regenerate attempts per scene (each one is a full scene render)
@@ -109,6 +110,18 @@ FORMATS = {  # 16 GB friendly; multiples of 16 for Wan
 # frames per second of a film -> (how many frames FILM makes of one, which of them are kept): the video model moves naturally at about 16
 FPS = {24:(3,2), 25:(3,2), 30:(2,1), 60:(4,1), 32:(2,1)}
 FPS_ABOUT = {24:"Cinema: films, series and most ads", 25:"European television", 30:"Phones, social media, screen recordings", 60:"Very smooth: sport, games, product close-ups"}  # 32 only for films from before there was a choice
+# where a film can go -> the frame, and [seconds, what to know about a film that is longer]. The limits were checked on 2026-12-23:
+# TikTok: support.tiktok.com, "Camera tools". Instagram: help.instagram.com/225190788256708; a video in the feed is a reel too.
+# YouTube: support.google.com/youtube/answer/12779649 (Shorts) and /71673 (long videos).
+_REEL = [[180,"Instagram takes it, but shows reels over 3 minutes only to people who follow you."],[1200,"Instagram takes reels of up to 20 minutes."]]
+PLATFORMS = {
+    "tiktok": {"name":"TikTok","w":1080,"h":1920,"limits":[[3600,"TikTok takes uploads of up to 60 minutes."]]},
+    "reels": {"name":"Reels","w":1080,"h":1920,"limits":_REEL},
+    "shorts": {"name":"Shorts","w":1080,"h":1920,"limits":[[180,"YouTube takes Shorts of up to 3 minutes."]]},
+    "feed": {"name":"Instagram feed","w":1080,"h":1350,"limits":_REEL},
+    "square": {"name":"Square","w":1080,"h":1080,"limits":_REEL},
+    "youtube": {"name":"YouTube","w":1920,"h":1080,"limits":[[900,"YouTube takes videos over 15 minutes only from verified accounts."],[43200,"YouTube takes videos of up to 12 hours."]]},
+}
 def base_rate(fps): up,nth=FPS[fps]; return fps*nth/up
 # what the user (or the writer) chooses by name -> the words the models are given
 # a camera move comes first in the text for the video model and says what the picture shows in the end: a short phrase at the end hardly moved the camera

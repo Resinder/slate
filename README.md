@@ -18,10 +18,14 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
   people, places and things keeps its look in every scene.
 - **Speech** — describe a voice, listen, keep it. Characters speak with their own voice, and their lips follow the words.
 - **Music** — genre, tempo, key, time and lyrics (ACE-Step 1.5), standalone or as the score of a film.
-- **Film and ad** — a synopsis or brief becomes a storyboard you can edit, then one narrated film with music. Every
+- **Film and ad** — a synopsis or brief becomes a storyboard you can edit, then one narrated film with music. Tell the
+  writer what should be different ("make it night", "funnier") and it changes one scene, adds one, or changes the script. Every
   scene is checked against its description, and weak ones are redone. Regenerate one scene, trim it, keep every take, undo,
-  and continue after a restart.
+  and continue after a restart. Save a film's settings as a preset and start the next one from it. Or start from up to 8 of
+  your own pictures: Slate looks at them and writes one scene for each, with or without a synopsis.
 - **Text** — captions in several styles and languages (also as an SRT file), an opening title, your logo and an end card.
+- **Export** — the film in the shape of TikTok, Reels, Shorts, Instagram, a square or YouTube, with faces kept in view; or a
+  zip for DaVinci Resolve and Premiere Pro with the clips, the sound tracks, the subtitles and a timeline.
 - **Models** — find picture models and style add-ons from Civitai and Hugging Face, see what each one is for and whether it
   fits your graphics card, and download them in the app.
 - **Your own files** — upload pictures, videos, music, a recorded narration or a voice sample. Pictures are animated,
@@ -67,9 +71,9 @@ enter the folder at the bottom of the setup page.
 
 ```
 backend/    Python: server.py (API), film.py (film projects), pipeline.py (media
-            engine), draw.py (pictures), engines.py (starts ComfyUI and the speech engine), planner.py, reviewer.py (QC), models.py (Models page), setup.py (setup page), library.py, titles.py
-            (captions, title, logo, end card), grade.py (matching colours), config.py, tests
-frontend/   index.html, app.js, trim.js, panels.js, craft.js, quick.js, library.js, models.js, setup.js, icons.js, app.css, examples/ (no build step)
+            engine), draw.py (pictures), engines.py (starts ComfyUI and the speech engine), planner.py, writer.py (changes a storyboard), reviewer.py (QC), models.py (Models page), setup.py (setup page), library.py, presets.py, titles.py
+            (captions, title, logo, end card), grade.py (matching colours), export.py (platforms, video editors), config.py, tests
+frontend/   index.html, app.js, trim.js, panels.js, craft.js, quick.js, library.js, writer.js, presets.js, pictures.js, export.js, models.js, setup.js, icons.js, app.css, examples/ (no build step)
 docs/       design docs & roadmap
 ```
 

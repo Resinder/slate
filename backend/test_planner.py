@@ -33,11 +33,31 @@ hope this helps!'''
     assert [s["cast"] for s in sc] == [[],[robot["id"]],[robot["id"],pier["id"]]] and [s["speaker"] for s in sc] == ["","",robot["id"]], sc
     assert (sc[0]["shot"],sc[0]["angle"],sc[0]["light"]) == ("wide","",""), sc[0]
     lang=lambda x: planner.normalize_plan({"lang":x,"scenes":[{"visual":"The sea."}]})["lang"]; assert [lang(x) for x in ("tr","Turkish ","Klingon","",None)]==["tr","tr","","",""]
+    # one scene for each of the user's pictures, in their order; the picture decides how it looks
+    seen=["a red door","a girl","a cat"]; answer=lambda n: __import__("json").dumps({"scenes":[{"visual":f"scene {i}" if i!=1 else "","shot":"wide","angle":"low","light":"neon","continues":True} for i in range(n)]})
+    def plan_of(*answers):
+        left=list(answers); planner._llm_chat=lambda *a,**k: left.pop(0); p=planner._plan("s","u",seen); return p and [s["visual"] for s in p["scenes"]], p, left
+    got,p,left=plan_of(answer(3),"unused"); assert got==["scene 0","a girl","scene 2"] and left==["unused"], got
+    assert all((s["shot"],s["angle"],s["light"],s["continues"])==("","","",False) for s in p["scenes"]), p
+    assert plan_of(answer(4),answer(3))[0]==got and plan_of("no",answer(2))[0]==["scene 0","a girl","a cat"] and plan_of(answer(2),answer(5))[0]==got and plan_of("no","no")[0] is None
     for write in (planner.plan_film, planner.plan_ad):  # both ways of asking can be put together
         for dialogue in (False, True):
-            asked = []; planner._plan = lambda s,u: asked.append(u); write("A tale", 3, "Turkish", dialogue=dialogue)
-            assert ('"speaker"' in asked[0]) == dialogue and "Turkish" in asked[0] and "over the shoulder" in asked[0] and "{" in asked[0], asked
+            asked = []; planner._plan = lambda s,u,seen=(): asked.append(u); write("A tale", 3, "Turkish", dialogue=dialogue)
+            assert ('"speaker"' in asked[0]) == dialogue and "Turkish" in asked[0] and "over the shoulder" in asked[0] and "{" in asked[0] and "picture 1" not in asked[0], asked
+        write("", 3, seen=seen); assert planner.NO_WORDS in asked[1] and "\n1. a red door\n2. a girl\n3. a cat\n" in asked[1], asked[1]
     print("planner self-check OK")
 
+def test_ask():
+    """Ollama is asked with a context size and gives the memory back; any other service gets the usual form."""
+    import io, json
+    sent=[]; base,real=planner.LLM_BASE,planner.urllib.request.urlopen
+    def answer(r, timeout): sent.append((r.full_url,json.loads(r.data))); return io.BytesIO(json.dumps({"message":{"content":"a"},"choices":[{"message":{"content":"b"}}]}).encode())
+    planner.urllib.request.urlopen=answer
+    try:
+        assert planner._llm_chat([],as_json=True)=="a"; planner.LLM_BASE="https://example.com/v1"; assert planner._llm_chat([],as_json=True)=="b"
+    finally: planner.LLM_BASE,planner.urllib.request.urlopen=base,real
+    (u,o),(v,s)=sent; assert u.endswith(":11434/api/chat") and o["options"]["num_ctx"]==planner.LLM_CONTEXT and (o["keep_alive"],o["format"],o["think"])==(0,"json",False), o
+    assert v=="https://example.com/v1/chat/completions" and s["response_format"] and not {"options","think","format"}&set(s), s
+
 if __name__ == "__main__":
-    test_parse()
+    test_ask(); test_parse()

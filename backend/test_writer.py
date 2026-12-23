@@ -1,0 +1,80 @@
+"""Self-check of what the writer may do to a storyboard, with a made-up writer and the fake engines of test_film.py. Run: python test_writer.py"""
+import sys, os, json
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from test_film import *
+import writer
+
+def story():
+    ctx=film.create("A tale","film","",{"lang":"tr"},planner.normalize_plan({"style":"ink","cast":[{"name":"Rıza","look":"old man"},{"name":"Ada","look":"a girl"}],"scenes":[
+        {"visual":"Morning. Rıza opens a door.","cast":["Rıza"],"speaker":"Rıza","narration":"Kim o?","light":"golden hour","shot":"wide"},
+        {"visual":"Ada waits.","cast":["Ada"],"continues":True},{"visual":"They walk.","cast":["Ada","Rıza"],"continues":True}]}))
+    return ctx,[s["id"] for s in ctx["scenes"]],{c["name"]:c["id"] for c in ctx["cast"]}
+
+def answers(*texts):
+    asked=[]; texts=list(texts)
+    def chat(messages,**k):
+        asked.append(messages[1]["content"]); x=texts.pop(0)
+        if isinstance(x,Exception): raise x
+        return x if isinstance(x,str) else json.dumps(x)
+    planner._llm_chat=chat; return asked
+def refused(words, *a, **k):
+    try: writer.rewrite(*a,**k)
+    except RuntimeError as e: assert words in str(e),e; return
+    raise AssertionError("not refused")
+
+def test_scene():
+    ctx,ids,who=story(); before=json.dumps(ctx)
+    # only what is different counts: not a repeated field, an unknown choice or a value of the wrong kind
+    asked=answers({"visual":"Night. Rıza opens a door.","light":"Moonlight","shot":"gigantic","angle":None,"blocking":{"a":1},"cast":["rıza"],"narration":"Kim o?","id":"x","takes":[1]})
+    got=writer.rewrite(ctx,"gece olsun",ids[0])
+    assert got==[{"id":ids[0],"set":{"visual":"Night. Rıza opens a door.","light":"moonlight"}},*({"id":i,"set":{}} for i in ids[1:])], got
+    assert all(x in asked[0] for x in ("gece olsun","Turkish","Rıza (person): old man","Ada waits.","ink")) and who["Ada"] not in asked[0] and "They walk" not in asked[0], asked
+    answers({"visual":" morning, Rıza opens a door","seconds":"9"}); assert writer.rewrite(ctx,"longer",ids[0])[0]["set"]=={"seconds":9}
+    # who speaks is seen; nobody from the cast is the narrator
+    answers({"speaker":"Rıza"}); assert writer.rewrite(ctx,"x",ids[1])[1]["set"]=={"cast":[who["Rıza"],who["Ada"]],"speaker":who["Rıza"]}
+    answers({"speaker":"narrator"}); assert writer.rewrite(ctx,"x",ids[0])[0]["set"]=={"speaker":""}
+    # one more try, then a plain message
+    asked=answers("no JSON",'```json\n{"how":"angry"}\n```'); assert writer.rewrite(ctx,"x",ids[0])[0]["set"]=={"how":"angry"} and len(asked)==2
+    asked=answers({"shot":"wide","visual":""},{"seconds":"soon"}); refused("other words",ctx,"x",ids[0]); assert len(asked)==2
+    asked=answers(OSError("refused")); refused("Ollama",ctx,"x",ids[0]); assert len(asked)==1 and json.dumps(ctx)==before
+
+def test_add():
+    ctx,ids,who=story(); new={"visual":"A cat looks up.","cast":["Ada","Tom"],"narration":"Bir kedi.","continues":"true","motion":"orbit"}
+    asked=answers({"visual":""},new); got=writer.rewrite(ctx,"a cat",ids[0],add=True); made=got[1]["set"]; assert len(asked)==2 and "a cat" in asked[1]
+    assert [g.get("id") for g in got]==[ids[0],None,*ids[1:]] and (made["visual"],made["cast"],made["continues"],made["motion"],made["seconds"])==("A cat looks up.",[who["Ada"]],True,"orbit",5), got
+    assert [g["set"] for g in got[2:]]==[{"continues":False},{}], got  # it went on from a scene that is not before it any more
+    answers(new); assert "id" not in writer.rewrite(ctx,"",ids[2],add=True)[3]
+
+def test_script():
+    ctx,ids,who=story(); n=lambda got: [ids.index(g["id"])+1 if "id" in g else "new" for g in got]
+    answers({"scenes":[{"scene":1,"speaker":"","narration":"Kapı açıldı."},{"scene":"2"},{"scene":3,"visual":"They walk"}],"removed":[]})
+    got=writer.rewrite(ctx,"Rıza should not speak"); assert n(got)==[1,2,3] and [g["set"] for g in got]==[{"speaker":"","narration":"Kapı açıldı."},{},{}], got
+    # a scene the writer forgot stays in its place; only "removed" removes
+    asked=answers({"scenes":[{"scene":2},{"visual":"Ada waits."}]},{"scenes":[{"scene":2,"how":"sad"},{"scene":"new","visual":"Rain."}]}); assert n(writer.rewrite(ctx,"x"))==[1,2,"new",3]
+    answers({"scenes":[{"scene":1}],"removed":[2]}); assert n(writer.rewrite(ctx,"x"))==[1,3]
+    answers({"scenes":[{"scene":3},{"scene":3},{"scene":1},"junk"],"removed":[2]}); got=writer.rewrite(ctx,"x"); assert n(got)==[3,1] and got[0]["set"]=={"continues":False}, got
+    answers({"scenes":[],"removed":[1,2,3]},{"scenes":[{"scene":1},{"scene":2},{"scene":3}]}); refused("other words",ctx,"x")
+    answers({"scenes":[{"scene":1},{"visual":""}]},{"scenes":None}); refused("other words",ctx,"x")
+
+def test_api():
+    """What the UI does with the answer: only a scene whose picture or movement changed is rendered again, and an older list brings everything back."""
+    fake_engines(); threading.Thread(target=lambda: uvicorn.run(server.app,host="127.0.0.1",port=PORT,log_level="error"),daemon=True).start()
+    for _ in range(50):
+        try: api("GET","/films"); break
+        except OSError: time.sleep(0.2)
+    def asks(v, fail=None, **body):
+        r=api("POST",f"/film/{v['fid']}/rewrite",body,fail)
+        while r and (j:=api("GET",f"/status/{r['job_id']}"))["status"]=="running": time.sleep(0.05)
+        return r and j
+    def put(v, got): old={s["id"]:s for s in v["scenes"]}; return edit(v,scenes=[{**old.get(g.get("id"),{"id":"abc123"}),**g["set"]} for g in got])
+    v=run(api("POST","/film",{"synopsis":"a robot","settings":{"fmt":"Custom","cw":64,"ch":64,"sfx":False,"music":False}})); a,b,c=v["scenes"]; assert v["status"]=="done"
+    answers({"scenes":[{"scene":1,"narration":"Good evening.","how":"sad"},{"scene":2},{"scene":3,"visual":"a dead flower"}]})
+    got=asks(v,wish="sadder")["result"]["scenes"]; assert api("GET",f"/film/{v['fid']}")["scenes"]==v["scenes"]
+    w=put(v,got); assert states(w)==["ok","ok","stale"] and w["scenes"][0]["how"]=="sad" and w["scenes"][2]["takes"]==c["takes"], w
+    w=edit(v,scenes=v["scenes"]); assert states(w)==["ok"]*3 and w["status"]=="done", w
+    answers({"visual":"rain"}); w=put(v,asks(v,scene=a["id"],add=True)["result"]["scenes"]); assert states(w)==["ok","new","ok","ok"] and not w["scenes"][2]["continues"], w
+    answers("no","no"); j=asks(v,wish="x",scene=a["id"]); assert j["status"]=="error" and "other words" in j["error"], j
+    asks(v,400,wish=" "); asks(v,404,wish="x",scene="../x"); asks(v,404,add=True)
+
+if __name__ == "__main__":
+    test_scene(); test_add(); test_script(); test_api(); shutil.rmtree(TMP,ignore_errors=True); print("writer self-check OK")
