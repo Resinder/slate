@@ -92,6 +92,9 @@ MODEL_SETS = [  # what Slate itself works with. about: the repository that descr
     {"id":"effects","name":"Stable Audio 3","job":"Makes the sound effects, from what is heard in each scene","about":"stabilityai/stable-audio-3-medium","ads":True,"licence":"Stability AI Community: free below $1 million yearly revenue","files":[
         (_SA,"checkpoints/stable_audio_3_medium.safetensors","checkpoints",9222116660),
         (_SA,"text_encoders/t5gemma_b_b_ul2.safetensors","text_encoders",1187264003)]},
+    {"id":"detail","name":"SeedVR2","job":"Draws the detail of a larger picture when a film is enlarged: skin, hair, cloth","about":"ByteDance-Seed/SeedVR2-3B","ads":True,"licence":"Apache 2.0","files":[  # "old": the newer weights draw patterns on cloth and water
+        ("Comfy-Org/SeedVR2","diffusion_models/seedvr2_3b_old_int8_convrot.safetensors","diffusion_models",3458259704),
+        ("Comfy-Org/SeedVR2","vae/seedvr2_ema_vae_fp16.safetensors","vae",501324814)]},
 ]
 
 # --- lookup tables ---

@@ -29,7 +29,7 @@ def fake_engines():
         P.ff("-f","lavfi","-i",f"sine=frequency={300+next(n)}:duration={sec}",f); return f
     P.release=lambda engine: None; reviewer.unload=lambda: None  # the real engines may be running
     models.has=lambda sid: sid in HAVE or sid=="effects"; P.klein=klein; P.talk=talk
-    P.first_frame=image; P.comfy_i2v=clip; P.image_models=lambda lora="":["m"]
+    P.detail=lambda src,out,fps,status=None: CALLS.append("large") or P.upscale_video(src,out,P.LARGE) or out; P.first_frame=image; P.comfy_i2v=clip; P.image_models=lambda lora="":["m"]
     def say(text,like=None,plain=None,**more):
         ASKED.append((text,more)); LIKE.append(like and like.name); f=tone("voice",len(text)/15)
         if plain: shutil.copy(f,plain)
@@ -293,6 +293,11 @@ def test_direction():
     # a speaker too small for lip sync gets a clip like any other, and the film goes on
     CALLS.clear(); s=v["scenes"]; s[0]["narration"]="TINY"; v=run(edit(v,scenes=s)); t=v["scenes"][0]["takes"][-1]; assert t["small"] and not t["lead"] and v["status"]=="done" and v["scenes"][0]["state"]=="ok" and ("talk" not in [c[0] for c in CALLS]), v
     s=v["scenes"]; s[0]["narration"]="What is this?"; v=run(edit(v,scenes=s)); assert not v["scenes"][0]["takes"][-1]["small"]
+    # enlarged with fine detail: every clip once, also when the film changes afterwards
+    v=edit(v,settings={"upscale":"1080p","detail":True}); more=v["estimate"]; assert v["status"]=="changed" and more>20, v; api("POST",f"/film/{fid}/render",{"what":"film"},400); HAVE.add("detail")
+    CALLS.clear(); v=run(v); assert CALLS.count("large")==len(v["scenes"]) and min(P.ff_size(OUT/v["file"]))==1080 and v["status"]=="done", CALLS
+    CALLS.clear(); v=run(edit(v,settings={"upscale":"4K","fade":True})); assert "large" not in CALLS and min(P.ff_size(OUT/v["file"]))==2160 and not list(OUT.glob("*_part.mp4")), CALLS
+    v=run(edit(v,settings={"upscale":"None","fade":False})); assert v["status"]=="done"
     HAVE.clear(); v=api("GET",f"/film/{fid}"); assert not v["references"] and states(v)==["ok"]*2 and v["status"]=="done", v
     api("POST",f"/film/{fid}/render",{"what":"cast"},fail=400); assert api("DELETE",f"/item/{fid}")["ok"] and not list(OUT.glob(f"{fid}*"))
 
@@ -359,6 +364,7 @@ def test_quick():
     out=quick(None,kind="voice",instruct="female, low pitch",speed=0.8,how=" sad "); assert out.endswith(".wav") and ASKED==[("a dog",{**HOW,"how":"sad"})], (out,ASKED)
     out=quick(photo,kind="video",voicetext="Hello you.",lips=True,seconds=2,fps=60,shot="Close-up"); assert CALLS[1][0]=="talk" and "60 fps" in probe(out) and " Audio:" in probe(out), (out,CALLS)
     look,words=next(iter(config.LOOKS.items())); out=quick(None,kind="image",refs=[photo,photo],look=look); assert CALLS==["klein"] and len(ASKED[0][1])==2 and ASKED[0][0].startswith(words) and out.endswith(".png"), (out,CALLS,ASKED)
+    quick(None,400,kind="video",upscale="4K",detail=True); HAVE.add("detail"); CALLS.clear(); s=quick(None,kind="video",seconds=1,upscale="1080p",detail=True); assert "large" in CALLS and min(P.ff_size(OUT/s))==1080, s
     quick(None,400,kind="image",refs=[b"nothing"]); quick(None,400,kind="video",fps=7); quick(None,400,kind="voice",effect="evil"); assert not list(OUT.glob("*_upload")); HAVE.clear()
 
 def test_migrate():

@@ -30,14 +30,10 @@ Video 2: what the film does between them: transitions, fades and the end card. R
 Audio: {sound}, not mixed yet: the levels are the original ones, and the music is not lowered under the voice.
 Captions are in subtitles.srt. The opening title and the logo are not drawn on the clips.
 """
-def frames(clip, fps):
-    """How many pictures a clip has at the film's rate."""
-    return int(re.findall(r"frame=\s*(\d+)",P.ff("-i",clip,"-map","0:v","-vf",f"fps={fps}","-f","null","-"))[-1])
-
 def for_editor(j, ctx, tmp):
     st=ctx["settings"]; fps=st["fps"]; w,h=film.frame_size(ctx); takes,secs,voices,starts=film.lay(j,ctx); clips=[OUTDIR/t["clip"] for t in takes]; gains=film.even(j,ctx,takes)
-    j["step"]="Joining the scenes"; joined=film.join(ctx,takes,clips,gains,tmp/"joined.mp4"); dur=P.ff_dur(joined); total=frames(joined,fps)
-    whole=[frames(c,fps) for c in clips]; first=[round(film.ends(t)[0]*fps)+bool(i) for i,t in enumerate(takes)]  # the first picture of a later scene is the last one of the scene before
+    j["step"]="Joining the scenes"; joined=film.join(ctx,takes,clips,gains,tmp/"joined.mp4"); dur=P.ff_dur(joined); total=P.frames(joined,fps)
+    whole=[P.frames(c,fps) for c in clips]; first=[round(film.ends(t)[0]*fps)+bool(i) for i,t in enumerate(takes)]  # the first picture of a later scene is the last one of the scene before
     lens=[(round((P.ff_dur(c)-b)*fps) if b else n)-f for c,n,f,b in zip(clips,whole,first,(film.ends(t)[1] for t in takes))]; at=[sum(lens[:i]) for i in range(len(lens))]; end=sum(lens)
     # Transitions, fades and the end card come as finished pictures. Editors have none of ffmpeg's transitions but the dissolve, and
     # that needs pictures after the end of a clip, which a take does not have: the film holds its last picture meanwhile.

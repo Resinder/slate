@@ -181,7 +181,7 @@ function paint(){ // everything that comes from the server; the form fields are 
 }
 // The way through a whole render. A step's name says where it is; a stage that this film does not have passes its steps to the one after it.
 const STAGES=[["Narration","voice",/narration/i,s=>s.narrate],["Pictures","picture",/image|picture before|drawing/i],["Motion","motion",/animating|your video/i],["Check","check",/against the script/i,s=>s.qc_check],
-  ["Effects","sound",/joining|effects|translating/i,s=>s.sfx],["Music","music",/music/i,s=>s.music],["Mix","mix",/mixing|upscaling|the text/i]];
+  ["Detail","spark",/fine detail/i,s=>s.detail&&s.upscale!=="None"],["Effects","sound",/joining|effects|translating/i,s=>s.sfx],["Music","music",/music/i,s=>s.music],["Mix","mix",/mixing|upscaling|the text/i]];
 function stages(step){
   const have=STAGES.filter(([,,,on])=>!on||on(F.settings)), now=STAGES.findIndex(([,,re])=>re.test(step)), at=now<0?-1:have.findIndex(x=>STAGES.indexOf(x)>=now);
   return `<ol class="stages">${have.map(([name,pic],i)=>`<li${i===at?` class="at" aria-current="step"`:i<at?` class="past"`:""}>${icon(i<at?"check":pic)}${name}</li>`).join("")}</ol>`;
@@ -378,7 +378,7 @@ document.addEventListener("input",e=>{
   else if(d.c){const c=F.cast.find(c=>c.id===member); c[d.c]=v; dirty(); if(d.c==="name"){$(".member.open .row b").textContent=nameless(c); paintStrip();}}
   else if(d.f){scene()[d.f]=v; paintStrip(); paintView(); dirty(); if(d.f==="continues"||d.f==="mute"){paintFields(); $(`[data-f=${d.f}]`).focus();}}
   else if(d.s==="remix"||d.s==="lora_weight"){F.settings[d.s]=+v; dirty(); paintFields(); $(`[data-s=${d.s}]`).focus();}
-  else if(d.s){if(el.type==="number"&&(!el.value&&!d.auto||!el.checkValidity())) return; F.settings[d.s]=v; dirty(); if(el.type==="checkbox"||d.s==="lora"){paintFields(); $(`[data-s="${d.s}"]`).focus();}}
+  else if(d.s){if(el.type==="number"&&(!el.value&&!d.auto||!el.checkValidity())) return; F.settings[d.s]=v; dirty(); if(el.type==="checkbox"||d.s==="lora"||d.s==="upscale"){paintFields(); $(`[data-s="${d.s}"]`).focus();}}
 });
 document.addEventListener("change",e=>{ // a number outside its limits goes to the nearest limit
   const el=e.target; if(el.closest(".dropzone")&&el.files[0]) el.previousElementSibling.textContent=[...el.files].map(f=>f.name).join(", ");

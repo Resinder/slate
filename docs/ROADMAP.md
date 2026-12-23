@@ -53,6 +53,7 @@ Feature design docs live beside this file in `docs/`.
 - Voices in your own words and your own language, three to choose from, and how each line is said: whispering, afraid, tired but relieved
 - Sound effects that may be used in ads: Stable Audio 3, from what is heard in each scene, with a try-out per scene (#42)
 - Ask the writer to change a scene, add one or go through the whole script (#45)
+- Enlarging with fine detail: skin, hair and cloth are drawn again for 1080p instead of only made larger (#47)
 - Presets: the look, format, voice, music style, text and quality settings of a film, for new films or the open one (#32)
 - A storyboard from up to 8 of your own pictures and videos, one scene for each (#54)
 - Lower music while somebody speaks in an uploaded video (#55)
@@ -63,9 +64,6 @@ The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
 **P2 — creative control (next)**
 - #53 Restyle an uploaded video with AI
 - #46 Compare newer video models with Wan 2.2
-
-**P2 — publishing**
-- #47 AI upscale for 1080p and 4K
 
 **P3 — distribution and upkeep**
 - #38 Lower peak memory

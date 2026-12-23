@@ -21,7 +21,7 @@ docs/       roadmap, needs analysis and design docs
 - **draw.py**: ComfyUI graphs for pictures from words. Knows which family a model file belongs to, which text encoders and
   VAE it still needs, and which style add-ons go with it.
 - **pipeline.py**: the media engine. Runs graphs (`comfy_run`), pictures (`picture`), clips (`comfy_i2v`), generators
-  (`g_music`, `g_sfx`, `g_voice`), pictures drawn from reference pictures, lip sync, ffmpeg helpers (`concat_clips`, `upscale_video`, `build_track`, `master_mix`), and
+  (`g_music`, `g_sfx`, `g_voice`), pictures drawn from reference pictures, lip sync, ffmpeg helpers (`concat_clips`, `upscale_video`, `detail`, `build_track`, `master_mix`), and
   `render_one_scene`, which splits a long scene into chained clips. `probe` and the `own_*` helpers turn an uploaded
   file into a picture, clip or sound the rest of the pipeline can use. `STOP` cancels the running job.
 - **planner.py**: writes the storyboard (`plan_film`, `plan_ad`) through an OpenAI-compatible LLM. Ollama by default,
@@ -104,6 +104,9 @@ memory.
   the user has already seen (previewed or uploaded) is never replaced.
 - **Continuous shots**: a take records which clip it follows. When that clip is replaced, the join is *broken* and the
   UI offers a repair.
+- **Fine detail**: with it, every take in the film is drawn again at 1080 lines (`detail`, SeedVR2) before the scenes are joined,
+  and kept as `<clip>_large.mp4`. So another text, transition or volume does not draw anything again. 4K is that picture, enlarged.
+  Long clips are drawn in pieces of about 49 frames, because all frames of a piece are in memory at once.
 - **Sound effects**: made once from what is heard in a scene (`sound`, or its picture's description), so they do not follow the
   action to the moment. A new take keeps them while the words are the same and they are long enough.
 - **Narration**: recorded once per text, language and voice. If no voice is chosen, later scenes copy the voice of the

@@ -52,7 +52,7 @@ def test_audio():
     for n in (17,81,98,200,481):  # never shorter than asked for: a short clip cuts its narration off
         c=server.chunk_frames(n); got=sum(c)-len(c)+1
         assert n<=got<=n+4*len(c) and all(x%4==1 and x<=server.MAX_CLIP_FRAMES for x in c), (n,c)
-    test_voice_sample(); test_comfy_run(); test_probe(); test_effects(); test_joining(); test_glide(); test_graphs()
+    test_voice_sample(); test_pieces(); test_comfy_run(); test_probe(); test_effects(); test_joining(); test_glide(); test_graphs()
     print("audio self-check OK")
 
 def test_joining():
@@ -128,6 +128,12 @@ def test_graphs():
         assert server.guess_tempo("techno, 140 bpm")==140 and server.guess_tempo("calm piano")<80 and server.guess_key("dark tense")=="A minor"
     finally: server.comfy_run,server.to_input,server.release,server.models.has=real
     for f in ("_t_say.wav","_t_raw.mp4","_t_raw_n.mp4","_t_talk.mp4"): (OUT/f).unlink()
+
+def test_pieces():
+    for n in (1,5,30,49,50,94,169,1000):
+        for size in (13,49,97):
+            p=server.pieces(n,size); seen=[x for i,(a,b) in enumerate(p) for x in range(a+4*bool(i),b)]
+            assert seen==list(range(n)) and all(b-a<=size for a,b in p) and all((b-a)%4==1 for a,b in p[:-1]), (n,size,p)
 
 def test_comfy_run():
     """The file a graph saved is found among what its nodes show; an engine that dies ends the wait."""
