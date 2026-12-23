@@ -1,0 +1,9 @@
+{
+ "name": "thinking",
+ "words": "stands thoughtfully with one hand at the chin",
+ "rarm": [0.08, -0.84, 0.54],
+ "rfore": [0.38, 0.92, -0.08],
+ "larm": [0.28, -1, 0.2],
+ "lfore": [-1, 0.05, 0.55],
+ "tags": ["doubt", "idea"]
+}

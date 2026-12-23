@@ -1,0 +1,15 @@
+{
+ "name": "climb",
+ "words": "climbs with one arm up and one knee raised",
+ "spine": [0, 1, 0.12],
+ "lthigh": [0.2, -0.1, 1],
+ "lshin": [0, -1, -0.1],
+ "rthigh": [-0.08, -1, -0.05],
+ "rfoot": [0, -0.8, 0.6],
+ "larm": [0.15, -0.4, 0.9],
+ "lfore": [0, 0.5, 0.8],
+ "rarm": [-0.15, 1, 0.35],
+ "rfore": [0, 1, 0.3],
+ "view": 150,
+ "tags": ["ladder", "rock"]
+}

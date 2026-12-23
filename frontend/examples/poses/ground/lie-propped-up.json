@@ -1,0 +1,19 @@
+{
+ "name": "lie propped up",
+ "words": "lies on the ground, propped up on the elbows",
+ "spine": [0, 0.62, -1],
+ "nod": [0, 0.5, 0.35],
+ "lthigh": [0.12, -0.02, 1],
+ "lshin": [0.02, -0.03, 1],
+ "lfoot": [0.3, 1, 0.4],
+ "rthigh": [-0.12, 0.42, 1],
+ "rshin": [-0.02, -0.75, 0.7],
+ "rfoot": [0, -0.2, 1],
+ "larm": [0.2, -1, -0.1],
+ "lfore": [0.1, -0.1, 1],
+ "rarm": [-0.2, -1, -0.1],
+ "rfore": [-0.1, -0.1, 1],
+ "under": 0.1,
+ "view": 100,
+ "tags": ["beach", "relax"]
+}

@@ -1,0 +1,9 @@
+{
+ "name": "turn around",
+ "words": "turns around",
+ "from": "stand",
+ "to": "stand",
+ "path": [0, 0, 180],
+ "view": 160,
+ "tags": []
+}

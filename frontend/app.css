@@ -276,6 +276,21 @@ dialog.model{width:min(94vw,860px)} dialog .shots{display:grid;grid-template-col
 dialog .about{white-space:pre-line;max-height:11.2em;overflow-y:auto;margin:12px 0;max-width:70ch;overflow-wrap:anywhere} .file{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:center;border-top:1px solid var(--line);padding:11px 0}
 dialog .words{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 16px} .words code{font:13px Consolas,monospace;background:var(--s3);border-radius:6px;padding:2px 8px;overflow-wrap:anywhere}
 
+/* ---- the stage ---- */
+dialog.onstage{width:min(96vw,1180px);max-height:94vh;padding:0;overflow:hidden} dialog.onstage[open]{display:flex;flex-direction:column}
+.onstage .shead{margin:0;padding:18px 24px 14px} .onstage>.end{margin:0;padding:14px 24px;border-top:1px solid var(--line)} .onstage>.end .quiet{margin-right:auto}
+.set{flex:1;min-height:0;overflow-y:auto;display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:24px;padding:4px 24px 20px} .set figure{margin:0}
+.lookin{display:grid;place-items:center;background:var(--s2);border-radius:12px;overflow:hidden;aspect-ratio:var(--shape);width:min(100%,calc(36vh*var(--shape)));margin:0 auto!important} .lookin img{width:100%;max-height:none;margin:0;border-radius:0}
+.lenses{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0} .lenses .field{margin:0} #stagenote .note{margin:10px 0 0}
+.above svg{display:block;width:100%;height:clamp(230px,32vh,340px);background:var(--s2);border-radius:12px;touch-action:none;user-select:none} .above figcaption{font-size:13px;color:var(--dust);margin-top:6px}
+#metres path{fill:none;stroke:var(--line);stroke-width:.02} .above text{font-size:.24px;fill:var(--chalk);text-anchor:middle;pointer-events:none} .above .eye{fill:var(--chalk)} .above .sees{fill:var(--chalk);fill-opacity:.07} .above .way{stroke:var(--chalk);stroke-opacity:.5;stroke-width:.04;stroke-dasharray:.12 .1}
+.above .body{cursor:grab;outline:none} .above .ring{fill:transparent;stroke:none;stroke-width:.025} .above .body[aria-pressed=true] .ring{fill:color-mix(in srgb,var(--yellow) 12%,transparent);stroke:var(--yellow)} .above .body:focus-visible .ring{stroke:var(--yellow);stroke-width:.06}
+.above .turn{fill:var(--yellow);cursor:crosshair} .above .stick{stroke:var(--yellow);stroke-width:.03}
+.dot{width:12px;height:12px;border-radius:50%;margin-left:4px} #person .chips{margin-bottom:14px}
+.acts{display:grid;grid-auto-flow:column;grid-auto-columns:104px;gap:8px;overflow-x:auto;padding:2px 2px 8px;margin-bottom:10px} .poses{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.acts button,.poses button{flex-direction:column;justify-content:flex-start;gap:5px;padding:0 0 6px;font-size:12px;line-height:1.25;white-space:normal;overflow:hidden} .acts img,.poses img{width:100%;aspect-ratio:16/10;max-height:none;margin:0;border-radius:0;object-fit:cover}
+.poses button[aria-pressed=true]{border-color:var(--yellow);color:var(--yellow)} #poses h3{font-size:14px;margin:16px 0 8px} #person .find{display:flex;gap:6px;position:sticky;top:0;background:var(--s1);padding-bottom:8px;z-index:1}
+
 /* ---- toast, dialog ---- */
 #toast{position:fixed;inset:auto auto 26px 50%;margin:0;border:0;transform:translateX(-50%);background:var(--chalk);color:var(--ink);border-radius:12px;padding:11px 18px;display:flex;gap:14px;align-items:center;max-width:min(92vw,640px);box-shadow:0 12px 40px #000a;overflow-wrap:anywhere;font-weight:500;animation:pop .2s}
 @keyframes pop{from{opacity:0;transform:translate(-50%,10px)}}
@@ -292,6 +307,7 @@ dialog li{margin:8px 0} dialog ul{list-style:none;padding:0;margin:0 0 16px}
   .infilm .top{flex-wrap:wrap;padding-bottom:8px;gap:8px 12px} .infilm .brand{display:none} .infilm #slot{display:contents} .infilm .lights{order:1} #acts{order:2;width:100%} #acts>*{flex:1}
   .screen{display:block} .screen>video,.screen>img{height:auto;max-height:56vh} .board{height:auto} .blank{margin:0 auto}
   .quick{grid-template-columns:minmax(0,1fr)}
+  .set{grid-template-columns:minmax(0,1fr);padding:4px 16px 16px} .onstage .shead,.onstage>.end{padding-inline:16px} .onstage .shead{flex-wrap:wrap;gap:8px} .onstage .shead .seg{order:1;flex-basis:100%;margin:0} .onstage .shead .seg button{flex:1} .lenses{grid-template-columns:1fr 1fr} .lookin{width:min(100%,calc(34vh*var(--shape)))}
 }
 @media (max-width:600px){
   .sheet>li{grid-template-columns:34px minmax(0,1fr)} .sheet .num{font-size:26px} .sheet .state,.sets{grid-column:2} .sets .check,.sets .row{grid-template-columns:38px minmax(0,1fr) 56px;gap:4px 12px} .sets .tags{grid-row:2;grid-column:2/-1;justify-content:flex-start} .total button,.total .btn{width:100%}

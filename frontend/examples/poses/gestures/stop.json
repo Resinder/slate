@@ -1,0 +1,8 @@
+{
+ "name": "stop",
+ "words": "holds the open palm out in front",
+ "rarm": [-0.1, 0.02, 1],
+ "rfore": [0.05, 0.25, 1],
+ "rhand": [0, 1, 0.1],
+ "tags": ["no", "halt"]
+}

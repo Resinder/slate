@@ -3,7 +3,9 @@ a render brings the film up to date with it, and nothing is lost when the server
 Every render of a scene is kept as a "take"; the scene's `take` index says which one is in the film."""
 import json, os, re, shutil, threading, time, uuid
 from pathlib import Path
-import faces, grade, models, planner, reviewer, titles
+import cv2
+import numpy as np
+import faces, grade, models, planner, reviewer, stage, titles
 import pipeline as P
 from config import *
 
@@ -115,7 +117,7 @@ def migrate(old):
         ctx["built"]=signature(ctx) if newest<=f.stat().st_mtime else None
     return ctx
 
-DRAWN = ("visual","shot","angle","lens","light","blocking","cast")  # what a scene's picture is made from
+DRAWN = ("visual","shot","angle","lens","light","blocking","cast","stage","stage_end")  # what a scene's picture is made from
 MOVED = ("motion","seconds","ending")                               # what its movement is made from, besides the picture
 def outdate(s, picture=True):
     """What the scene shows was changed: its take is out of date, and so is its picture unless it is the user's own."""
@@ -172,10 +174,12 @@ def edit(ctx, e):
             sid=str(x.get("id","")); sid=sid if re.fullmatch("[0-9a-f]{6}",sid) and sid not in used else uuid.uuid4().hex[:6]
             used.add(sid); s=old.pop(sid,None) or new_scene(sid)
             was=dict(s); s.update(planner.normalize_scene(x)); s["cast"]=[c for c in s["cast"] if c in known]
+            for p in s["stage"]+s["stage_end"]:  # who stands on the stage is in the scene
+                if p["who"] in known and p["who"] not in s["cast"]: s["cast"].append(p["who"])
             if any(was[k]!=s[k] for k in DRAWN): outdate(s)
             if any(was[k]!=s[k] for k in MOVED): outdate(s,picture=False)
             if x.get("end_own") is False and s["end_own"]: s.update(end_own=False,end=None); outdate(s,picture=False)
-            if was["ending"]!=s["ending"] and not s["end_own"]: s["end"]=None
+            if (was["ending"],was["stage_end"])!=(s["ending"],s["stage_end"]) and not s["end_own"]: s["end"]=None
             t=x.get("take")
             if t!=s["take"] and isinstance(t,int) and 0<=t<len(s["takes"]):
                 s["take"]=t; s["stale"]=False
@@ -194,6 +198,8 @@ def edit(ctx, e):
         here=[c for c in s["cast"] if c in known]
         if style!=ctx["style"] or here!=s["cast"] or fresh&set(here): s["cast"]=here; outdate(s)
         if s["speaker"] not in known: s["speaker"]=""
+        for p in s["stage"]+s["stage_end"]:
+            if p["who"] not in known: p["who"]=""
         if size!=frame_size(ctx) and not s["own"]: s["image"]=None
         if s["id"] in before and not fresh&set(here): taken_back(s,*before[s["id"]],told(ctx,s))
     return ctx
@@ -266,13 +272,25 @@ def jumps(ctx, i):
     """The scene goes on from the one before it, but its take does not start where that one ends now."""
     s=ctx["scenes"][i]; t=take(ctx,s)
     return bool(s["continues"] and t and not t.get("source") and i and (t["follows"]!=prev_clip(ctx,i) or t.get("follows_cut",0)!=cut_before(ctx,i) or ends(t)[0]))
-def describe(ctx, s):
+def seen(ctx, s, end=False):
+    """The cast in the picture. With a stage: who the camera sees on it, and the places and things nobody put on it."""
+    if not (s["stage_end"] if end else stage.start(s)): return members(ctx,s)
+    bodies,cam=stage.setting(s,*frame_size(ctx),end); there={b.who["who"] for b in bodies if stage.visible(b,cam)}; placed={p["who"] for p in stage.start(s)+s["stage_end"]}
+    return [c for c in members(ctx,s) if c["id"] in there or c["kind"]!="person" and c["id"] not in placed]
+def names(ctx): return {c["id"]:c["name"] for c in ctx["cast"] if c["name"]}
+def where(ctx, s):
+    """Where everyone is: what the stage shows, or else the user's words. Never both, they could disagree."""
+    return stage.words(*stage.setting(s,*frame_size(ctx)),names(ctx)) if stage.start(s) else "" if s["stage_end"] else s["blocking"].rstrip(" .,")
+def describe(ctx, s, still=False):
     """What is to be seen in the scene, with the looks of the cast."""
-    return ". ".join(x for x in [s["visual"].rstrip(" .,"),s["blocking"].rstrip(" .,")]+[f"{c['name']}: {c['look'].rstrip(' .')}" for c in members(ctx,s) if c["look"]] if x)
-def prompt(ctx, s, still=False):
-    end=s["ending"].rstrip(" .,")
-    return ("" if still else MOTION_EN[s["motion"]]+" ")+", ".join(x for x in [ctx["style"].rstrip(" .,"), SHOTS.get(s["shot"]), ANGLES.get(s["angle"]), describe(ctx,s), LIGHTS.get(s["light"]), LENSES.get(s["lens"])]
-                     +([] if still else [end and f"in the end: {end}"]) if x)
+    here=seen(ctx,s); here=here+[c for c in seen(ctx,s,end=True) if c not in here] if s["stage_end"] and not still else here
+    return ". ".join(x for x in [s["visual"].rstrip(" .,"),where(ctx,s)]+[f"{c['name']}: {c['look'].rstrip(' .')}" for c in here if c["look"]] if x)
+def prompt(ctx, s, still=False, before=False):
+    """The scene in words: for its picture (still), its video, or the part of its video before what happens in the end."""
+    end=". ".join(x for x in (stage.moves(s,names(ctx)),s["ending"].rstrip(" .,")) if x); angle="" if stage.start(s)+s["stage_end"] and s["angle"] in stage.ROUND else s["angle"]
+    shot="" if len(stage.start(s))>1 and s["shot"]=="over the shoulder" else s["shot"]  # its words would add one more person
+    return ("" if still else MOTION_EN[s["motion"]]+" ")+", ".join(x for x in [ctx["style"].rstrip(" .,"), SHOTS.get(shot), ANGLES.get(angle), describe(ctx,s,still or before), LIGHTS.get(s["light"]), LENSES.get(s["lens"])]
+                     +([] if still or before else [end and f"in the end: {end}"]) if x)
 def people(ctx, s): return [c for c in members(ctx,s) if c["kind"]=="person"]
 def glides(s):
     """Can the camera make this move while somebody speaks? One that begins closer would jump when the scene goes on from the last picture."""
@@ -470,10 +488,11 @@ def narrations(j, ctx, scenes):
     if any(s.get("narr") is not o for s,o in zip(scenes,old)): P.release("voice")
     return out
 
-def look(j, ctx, s, name, step, more=False):
-    """The checker's verdict on a picture of this scene, or None. more: other pictures follow it."""
+def look(j, ctx, s, name, step, more=False, still=False):
+    """The checker's verdict on a picture of this scene, or None. more: other pictures follow it. still: the scene's first picture, not one from its middle."""
     P.check_stop(); j["scene"]=s["id"]; j["step"]=step; P.release("comfy")
-    return reviewer.verify_scene(str(OUTDIR/name), describe(ctx,s), s["narration"], more)
+    goes="" if still else stage.moves(s,names(ctx))
+    return reviewer.verify_scene(str(OUTDIR/name), describe(ctx,s,still)+(f". During the scene: {goes}. The picture may show any moment before, during or after that" if goes else ""), s["narration"], more)
 
 def stills(j, ctx, scenes, vet=False):
     """Give each of these scenes a start image: the user's own, the one already made, or a new one.
@@ -488,7 +507,7 @@ def stills(j, ctx, scenes, vet=False):
             try: pics=[draw(j,ctx,s) for s in new]
             except Exception as e: print("redraw:", repr(e)[:300]); return  # the first pictures are still there
         for s,name in zip(new,pics):
-            q=look(j,ctx,s,name,"Checking the picture before animating it",more=s is not new[-1]); m=q["match"] if q else -1 if n else 100
+            q=look(j,ctx,s,name,"Checking the picture before animating it",more=s is not new[-1],still=True); m=q["match"] if q else -1 if n else 100
             drop=name
             if not n or m>score[s["id"]]: drop=s["image"]; s["image"]=name; score[s["id"]]=m; save(ctx)
             if drop!=s["image"]: (OUTDIR/drop).unlink(missing_ok=True)
@@ -512,18 +531,30 @@ def portrait(j, ctx, c):
 def keep_picture(ctx, owner, src):
     img=OUTDIR/f"{ctx['fid']}_{owner}_{uuid.uuid4().hex[:6]}{src.suffix}"; shutil.copy(src,img); return img.name
 
+def sketch(ctx, s, here, first, end=False):
+    """The stage as the picture model gets it: (a picture of the mannequins, the words that say who they are). here: the cast whose pictures follow from image number `first` on."""
+    bodies,cam=stage.setting(s,*frame_size(ctx),end); f=OUTDIR/f"{ctx['fid']}_{s['id']}_{uuid.uuid4().hex[:6]}_stage.png"; f.write_bytes(stage.encoded(bodies,cam,".png")); said=[]
+    for (colour,_),b in zip(stage.COLOURS,bodies):
+        if not stage.visible(b,cam): continue
+        n,c=next(((n,c) for n,c in enumerate(here,first) if c["id"]==b.who["who"]),(0,None)); what="block" if b.box else "figure"
+        said.append(f"Replace the {colour} {what} in image 1 with "+(f"{c['name']}, the {c['kind']} from image {n}"+(", seen from behind: only the hair and the clothes, no face" if not b.box and stage.away(b,cam,bodies) else "") if c else "something that fits the scene" if b.box else "a person who fits the scene"))
+    return f,". ".join(said)+". Keep exactly the pose, the place in the frame, the direction of the gaze, the camera angle and the framing of image 1. No mannequin, no grid, no bare grey floor. "
+
 def draw(j, ctx, s):
     """Draw a new start image for the scene; returns its file name."""
-    P.check_stop(); j["scene"]=s["id"]
-    if with_klein(ctx):
-        here=sorted(members(ctx,s),key=lambda c:planner.KINDS.index(c["kind"]))[:4]  # more references than that blur into each other
+    P.check_stop(); j["scene"]=s["id"]; staged=bool(stage.start(s)) and models.has("references")  # only that model can follow the mannequins
+    if staged or with_klein(ctx):
+        placed={p["who"] for p in s["stage"]} if staged else (); here=sorted(seen(ctx,s),key=lambda c:(c["id"] not in placed,planner.KINDS.index(c["kind"])))[:4]  # more references than that blur into each other
         for c in here:
             if not (c["image"] and (OUTDIR/c["image"]).is_file()): portrait(j,ctx,c)
-        who="".join(f"{c['name']} is the {c['kind']} from image {n+1}. " for n,c in enumerate(here)); refs=[OUTDIR/c["image"] for c in here]; j["step"]="Drawing the first image"
+        turned={b.who["who"] for v in [stage.setting(s,*frame_size(ctx))] for b in v[0] if not b.box and stage.away(b,v[1],v[0])} if staged else ()
+        P.check_stop(); j["step"]="Drawing the first image"; refs=[OUTDIR/c["image"] for c in here]; plan,who=sketch(ctx,s,here,2) if staged else (None,"")
+        who+="".join(f"{c['name']} is the {c['kind']} from image {n}. " for n,c in enumerate(here,2 if plan else 1) if c["id"] not in placed); refs=[plan]*bool(plan)+refs
         people={c["id"]:OUTDIR/c["image"] for c in here if c["kind"]=="person"} if faces.ready() else {}
         for c in here if s["shot"] not in ("extreme wide","wide","full") else []:  # there a close-up makes the person appear twice
-            if len(refs)<5 and c["id"] in people and (up:=faces.close_up(people[c["id"]])): refs.append(up); who+=f"Image {len(refs)} shows the face of {c['name']} up close. "
-        pic,like=faces.likest(lambda: _retry(lambda: P.klein(who+prompt(ctx,s,still=True),refs,*frame_size(ctx))),people)
+            if len(refs)<5 and c["id"] in people and c["id"] not in turned and (up:=faces.close_up(people[c["id"]])): refs.append(up); who+=f"Image {len(refs)} shows the face of {c['name']} up close. "
+        try: pic,like=faces.likest(lambda: _retry(lambda: P.klein(who+prompt(ctx,s,still=True),refs,*frame_size(ctx))),people)
+        finally: plan and plan.unlink(missing_ok=True)
         img=keep_picture(ctx,s["id"],pic); s["likeness"]={"image":img,"who":like}; return img
     st=ctx["settings"]; mdl=st["imgmodel"]; lora=st.get("lora",""); fits=P.image_models(lora) if lora or not ctx.get("auto_model") else [ctx["auto_model"]]
     if mdl=="auto":
@@ -535,14 +566,56 @@ def draw(j, ctx, s):
     src=COMFY_IN/_retry(lambda: P.first_frame(prompt(ctx,s,still=True), mdl, *frame_size(ctx), f"{ctx['fid']}{s['id']}", lora, st.get("lora_weight",0.8)))
     return keep_picture(ctx,s["id"],src)
 
+def one_by_one(ctx, s, start, there, here):
+    """The last picture of a scene with several people, in layers: the place is emptied, everybody who moves is drawn alone in it, and those who stay come from the first picture.
+    Drawn together they keep their old pose or swap faces and clothes."""
+    stay,come,before,cam=there; w,h=frame_size(ctx); first=faces.read(start); H,W=first.shape[:2]; bodies,_=stage.setting(s,w,h,end=True); cast={c["id"]:c for c in here}; files=[]
+    outline=lambda who,room: stage.outline(who,cam,W,H,room); known=names(ctx); told=dict(zip((b.who["id"] for b in bodies if stage.visible(b,cam)),stage.words(bodies,cam,known).split(". ")))
+    def keep(im): f=OUTDIR/f"{ctx['fid']}_{s['id']}_{uuid.uuid4().hex[:6]}_stage.png"; f.write_bytes(cv2.imencode(".png",im)[1].tobytes()); files.append(f); return f
+    def drawn(text, refs, like, but):
+        """A new picture in the colours of the old one: the model shifts them all a little. but: 1 where something else is meant to be."""
+        new=cv2.resize(faces.read(_retry(lambda: P.klein(text,refs,w,h))),(W,H),interpolation=cv2.INTER_LANCZOS4); k=but<.5
+        if k.mean()<.1: return new
+        a,b=new[k].astype(np.float32),like[k].astype(np.float32); return np.rint(np.clip((new-a.mean(0))*np.clip(b.std(0)/np.maximum(a.std(0),1),.8,1.25)+b.mean(0),0,255)).astype(np.uint8)
+    try:
+        empty=drawn("Remove all people from image 1. Show the empty place: the same camera, light and style, everything else exactly as it is. ",[start],first,outline([b for b in before if not b.box],.06)); place=keep(empty)
+        gone=outline([b for b in before if not b.box and b.who["id"] not in {x.who["id"] for x in stay}],.06)[...,None]; layers=[(b,empty*gone+first*(1-gone)) for b in stay]
+        for b in come:
+            c=cast.get(b.who["who"]); was=next((x for x in before if x.who["id"]==b.who["id"]),None); refs=[keep(stage.picture([b],cam)),place]; own=None; best=None
+            if c: refs.append(OUTDIR/c["image"]); own=refs[2] if c["kind"]=="person" and faces.ready() and not stage.away(b,cam,bodies) else None
+            elif was and len((spot:=np.argwhere(outline([was],.04)>.5))): (y0,x0),(y1,x1)=spot.min(0),spot.max(0)+1; refs.append(keep(first[y0:y1,x0:x1]))
+            text=(f"Put {known.get(b.who['who'],'the person')}"+(", the person from image 3," if len(refs)>2 else " who fits the scene")+" into image 2, in place of the blue figure of image 1: exactly the pose, size, place in the frame and direction of the gaze of the blue figure. "
+                  +told[b.who["id"]]+". Everything else in image 2 stays exactly as it is: the place, light, camera and style. No other people, no mannequin, no grid. ")
+            x,y,_=stage.project(cam,b.J["head"])
+            for _ in range(3):
+                P.check_stop(); new=drawn(text,refs,empty,outline([b],.06)); like=faces.at(new,(x*W/w,y*H/h),W*.1,own) if own else 1
+                if best is None or like>best[0]: best=(like,new)
+                if like>=faces.LIKELY: break
+            layers.append((b,best[1]))
+        # every part of the frame comes from the picture of the person nearest to it, so the seams lie in the background between them; where two overlap, the one in front counts
+        layers.sort(key=lambda l:stage.project(cam,l[0].J["head"])[2]); whose=np.argmin([cv2.distanceTransform((outline([b],0)<.5).astype(np.uint8),cv2.DIST_L2,5) for b,_ in layers],axis=0)
+        share=[cv2.GaussianBlur((whose==n).astype(np.float32),(0,0),W*.008)[...,None] for n in range(len(layers))]; whole=sum(im*m for (_,im),m in zip(layers,share))/sum(share)
+        return keep_picture(ctx,s["id"],keep(np.rint(whole).astype(np.uint8)))
+    finally:
+        for f in files: f.unlink(missing_ok=True)
+
 def end_picture(j, ctx, s, start, new=False):
     """The picture the scene arrives at (its file), or None. Drawn from the actual first picture, so that it is the same place and people."""
     if s["end_own"]: return OUTDIR/s["end"]
-    if not s["ending"] or not models.has("references"): return None
-    key=[s["ending"],s["image"] if not s["continues"] else None,frame_size(ctx)]
+    there=s["stage_end"] if s["motion"]!="orbit" else []  # shortcut: the picture model cannot draw a place from its other side; there the words alone tell the end
+    if not (s["ending"] or there) or not models.has("references"): return None
+    key=[s["ending"],s["image"] if not s["continues"] else None,frame_size(ctx)]+([s[k] for k in ("stage_end","stage","shot","angle","lens","motion")] if there else [])
     if new or s["continues"] or s.get("endkey")!=key or not (s["end"] and (OUTDIR/s["end"]).is_file()):
         P.check_stop(); j["step"]="Drawing the last image"
-        s["end"]=keep_picture(ctx,s["id"],_retry(lambda: P.klein(f"The same scene a moment later, same people, clothes, place, light and style as image 1. Now: {s['ending'].rstrip(' .')}.",[start],*frame_size(ctx))))
+        now=f"The same scene a moment later, same people, clothes, place, light and style as image {2 if there else 1}. "; refs=[start]; plan=None
+        if there:
+            placed={p["who"] for p in there}; here=[c for c in seen(ctx,s,end=True) if c["id"] in placed and c["image"] and (OUTDIR/c["image"]).is_file()]; steps=stage.alone(s,*frame_size(ctx))
+            if steps:
+                s["end"]=one_by_one(ctx,s,start,steps,here); s["endkey"]=key; save(ctx); return OUTDIR/s["end"]
+            plan,who=sketch(ctx,s,here,3,end=True)
+            now=who+now+stage.words(*stage.setting(s,*frame_size(ctx),end=True),names(ctx))+". "; refs=[plan,start]+[OUTDIR/c["image"] for c in here]
+        try: s["end"]=keep_picture(ctx,s["id"],_retry(lambda: P.klein(now+(f"Now: {s['ending'].rstrip(' .')}." if s["ending"] else ""),refs,*frame_size(ctx))))
+        finally: plan and plan.unlink(missing_ok=True)
         s["endkey"]=key; save(ctx)
     return OUTDIR/s["end"]
 
@@ -572,7 +645,7 @@ def new_take(j, ctx, i, chain=True):
     lead,small=P.LEAD if clip else 0,bool(said and not clip)
     if not clip:
         end=end_picture(j,ctx,s,COMFY_IN/start); end=end and P.to_input(end,name); t0=time.time()
-        clip=_retry(lambda: P.render_one_scene(prompt(ctx,s), frames, start, w, h, name, step, fps, end))
+        clip=_retry(lambda: P.render_one_scene(prompt(ctx,s), frames, start, w, h, name, step, fps, end, prompt(ctx,s,before=True)))
         RATE=(time.time()-t0)/(frames*w*h/1e6)
     if s["motion"]=="handheld": P.handheld(clip)
     sec=P.ff_dur(clip); thumb=P.frame_at(clip, sec/2, OUTDIR/f"{name}.jpg")

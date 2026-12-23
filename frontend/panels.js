@@ -115,7 +115,8 @@ const mini=c=>`<span class="face">${face(c)}</span>`;
 const sides={
   picture:s=>field("What we see",`<textarea data-f="visual" placeholder="Who does what, and where. English works best.">${esc(s.visual)}</textarea>`)
     +`<span class="lab">In this scene</span><div class="chips" role="group" aria-label="In this scene">${F.cast.map(c=>chip("inscene",c.id,s.cast.includes(c.id),mini(c),nameless(c))).join("")}<button type="button" class="chip" data-act="panel" data-v="cast">${icon("plus")}${F.cast.length?"Edit cast":"Add a person, place or thing"}</button></div>`
-    +field("Where everyone is",`<input type="text" data-f="blocking" value="${esc(s.blocking)}" placeholder="for example: Ada left, the door behind her">`)
+    +(can("references")||onStage(s)?goesOn(s)?"":stageCard(s):needs("Placing people exactly","FLUX.2 klein"))
+    +(!goesOn(s)&&s.stage.length?"":field(can("references")?"Or in words":"Where everyone is",`<input type="text" data-f="blocking" value="${esc(s.blocking)}" placeholder="for example: Ada left, the door behind her">`))
     +`<div class="choices4">${["shot","angle","lens","light"].map(k=>choice(k,s[k])).join("")}</div>`
     +(s.continues&&F.scenes[0]!==s?`<p class="note small">This scene goes on where the last one ends, so the first picture is already there. These words guide its movement.</p>`:""),
   move:s=>choice("motion",s.motion).replace(`class="choice"`,`class="choice big"`)
@@ -123,8 +124,9 @@ const sides={
     +(F.scenes[0]===s?"":check(`data-f="continues"`,s.continues,"Continue the previous shot","No cut: this scene starts from the last frame of the one before."))
     +(F.scenes[0]===s||s.continues?"":choice("enter",s.enter))
     +field("Seconds",`<input type="number" data-f="seconds" min="2" max="30" value="${s.seconds}">`)
+    +(can("references")||s.stage_end.length?stageCard(s,true):"")
     +(!can("references")?needs("Choosing how a scene ends","FLUX.2 klein"):field("How it ends",`<textarea data-f="ending" placeholder="Optional. What has changed at the end: the door is open, she holds the letter">${esc(s.ending)}</textarea>`))
-    +(can("references")||s.end?`<div class="ending">${s.end?`<img src="${url(s.end)}" alt="Last picture of this scene">`:`<span class="ex">${icon("picture")}</span>`}<div class="tools">${s.end_own||!can("references")?"":`<button type="button" data-act="ending" data-with="ending"${s.ending?"":" disabled"}>${icon(s.end?"redo":"picture")}${s.end?"Draw again":"Draw the last picture"}</button>`}<button type="button" data-act="upload" data-use="end">${icon("upload")}Use a picture</button>${s.end_own?`<button type="button" data-act="unend">${icon("x")}Remove mine</button>`:""}</div></div>`:mine("end","","Use my own last picture")),
+    +(can("references")||s.end?`<div class="ending">${s.end?`<img src="${url(s.end)}" alt="Last picture of this scene">`:`<span class="ex">${icon("picture")}</span>`}<div class="tools">${s.end_own||!can("references")?"":`<button type="button" data-act="ending"${s.stage_end.length?"":` data-with="ending"${s.ending?"":" disabled"}`}>${icon(s.end?"redo":"picture")}${s.end?"Draw again":"Draw the last picture"}</button>`}<button type="button" data-act="upload" data-use="end">${icon("upload")}Use a picture</button>${s.end_own?`<button type="button" data-act="unend">${icon("x")}Remove mine</button>`:""}</div></div>`:mine("end","","Use my own last picture")),
   sound:s=>{const st=F.settings, people=F.cast.filter(c=>c.kind==="person"), c=people.find(c=>c.id===s.speaker), l=s.line;
     if(!st.narrate) return `<p class="note">Spoken words are off for this film.<br><button type="button" data-act="speak">Turn them on</button></p>`+mood(s)+noises(s);
     return `<span class="lab">Who speaks</span><div class="chips" role="group" aria-label="Who speaks">${chip("speaker","",!c,"","Narrator")}${people.map(p=>chip("speaker",p.id,p===c,mini(p),nameless(p))).join("")}</div>`
@@ -148,7 +150,7 @@ const noises=s=>(s.state!=="new"&&current(s)?.sound?`<h3>The sound of your video
 const mood=s=>F.settings.music&&!F.song?field("Mood of the music here",`<input type="text" data-f="music_mood" value="${esc(s.music_mood)}" placeholder="for example: hopeful piano">`):"";
 function paintFields(){
   if(page!=="film"||!F) return; const s=scene(), el=$("#fields"); el.disabled=busy();
-  el.innerHTML=s?sides[side](s):filmPanels[panel](); samples();
+  el.innerHTML=s?sides[side](s):filmPanels[panel](); samples(); stageThumbs();
 }
 const someone=b=>F.cast.find(c=>c.id===b.dataset.id);
 const WISHES=[["Night","Make it a clear night with cold moonlight."],["Winter","Make it deep winter: snow on everything and a pale grey sky."],["Rain","Make it a rainy day: wet ground, dark clouds and falling rain."],["Golden hour","Give it the low, warm light just before sunset."],
@@ -169,11 +171,11 @@ const panelActs={
   side:b=>{side=b.dataset.v; paintInfo(); paintFields();}, member:b=>{member=member===b.dataset.id?null:b.dataset.id; paintFields(); document.querySelector(`[data-k="m${b.dataset.id}"]`)?.focus();},
   cast:b=>{change(()=>{const c={id:newId(),kind:b.dataset.v,name:"",look:"",image:null,own:false,voice:"",sample:null,speed:1}; F.cast.push(c); member=c.id;}); $("#fields [data-c=name]").focus();},
   kindof:b=>change(()=>F.cast.find(c=>c.id===member).kind=b.dataset.v),
-  dismiss:b=>{const c=someone(b); change(()=>{F.cast.splice(F.cast.indexOf(c),1); F.scenes.forEach(s=>{s.cast=s.cast.filter(i=>i!==c.id); if(s.speaker===c.id) s.speaker="";});}); toast(`${nameless(c)} is out of the film.`,"undo","Undo");},
+  dismiss:b=>{const c=someone(b); change(()=>{F.cast.splice(F.cast.indexOf(c),1); F.scenes.forEach(s=>{s.cast=s.cast.filter(i=>i!==c.id); offStage(s,c.id); if(s.speaker===c.id) s.speaker="";});}); toast(`${nameless(c)} is out of the film.`,"undo","Undo");},
   portrait:b=>render("cast",b.dataset.id), unown:b=>change(()=>{const c=someone(b); c.own=false; c.unown=true;}),
   unvoice:b=>change(()=>{const c=someone(b); if(c){c.voice=""; c.sample=null; c.unsaid=true;} else{F.settings.voice=""; F.narrator=false; F.narrator_file=null;}}),
   retouch:async b=>{const id=b.dataset.id||sel, text=await askText("What should change?","Everything else stays as it is. For example: make it night, or: give her a red scarf.","Change it"); if(text) render("retouch",id,text);},
-  inscene:b=>change(()=>{const s=scene(), id=b.dataset.id; if(s.cast.includes(id)){s.cast=s.cast.filter(i=>i!==id); if(s.speaker===id) s.speaker="";} else s.cast.push(id);}),
+  inscene:b=>change(()=>{const s=scene(), id=b.dataset.id; if(s.cast.includes(id)){s.cast=s.cast.filter(i=>i!==id); offStage(s,id); if(s.speaker===id) s.speaker="";} else s.cast.push(id);}),
   manner:b=>change(()=>{const s=scene(), v=b.dataset.v; s.how=s.how===v?"":v;}),
   speaker:b=>change(()=>{const s=scene(), id=b.dataset.id; s.speaker=id; if(id&&!s.cast.includes(id)) s.cast.push(id);}),
   speak:()=>change(()=>F.settings.narrate=true), record:()=>render("voice",sel), noise:()=>render("sound",sel), ending:()=>render("end",sel), unend:()=>change(()=>{const s=scene(); s.end_own=false; s.end=null; s.unend=true;}),

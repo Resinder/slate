@@ -1,0 +1,10 @@
+{
+ "name": "hug",
+ "words": "holds out both arms for a hug",
+ "larm": [0.45, -0.2, 1],
+ "lfore": [-0.35, 0.05, 1],
+ "rarm": [-0.45, -0.2, 1],
+ "rfore": [0.35, 0.05, 1],
+ "spine": [0, 1, 0.08],
+ "tags": ["love", "welcome"]
+}

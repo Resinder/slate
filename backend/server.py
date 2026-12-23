@@ -1,9 +1,9 @@
 """Slate Studio — HTTP layer: FastAPI app, the job queue and endpoints.
 Film projects in film.py, media engine in pipeline.py, planning in planner.py, verification in reviewer.py, starting the engines in engines.py, config in config.py."""
-import sys, os, json, re, shutil, subprocess, uuid, threading, time, traceback, urllib.error, webbrowser
+import base64, sys, os, json, re, shutil, subprocess, uuid, threading, time, traceback, urllib.error, webbrowser
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I/embedded python: script dir not on sys.path
 from pathlib import Path
-import draw, engines, export, film, library, planner, presets, reviewer, setup, titles, writer
+import draw, engines, export, film, library, planner, presets, reviewer, setup, stage, titles, writer
 import models as M
 import pipeline as P
 from config import *
@@ -322,7 +322,7 @@ def film_render(fid:str, what:str=Body("film"), scene:str=Body(""), text:str=Bod
         if (what=="sound" or ctx["settings"]["sfx"] and what in ("film","take","animate","rest")) and not M.has("effects"):  # said now, not after an hour of work
             raise HTTPException(400,"Sound effects need Stable Audio 3. You can download it on the Models page, or turn the effects off under Finish.")
         if what=="film" and film.finer(ctx) and not M.has("detail"): raise HTTPException(400,NO_DETAIL)
-        if what=="end" and not (one and one["ending"]): raise HTTPException(400,"Describe first how the scene ends.")
+        if what=="end" and not (one and (one["ending"] or one["stage_end"] and one["motion"]!="orbit")): raise HTTPException(400,"Describe first how the scene ends.")
         if what=="cast" and not (someone["look"] if someone else not scene and any(c["look"] for c in ctx["cast"])): raise HTTPException(400,"Describe first how they look.")
         if what in ("voice","sound","score","cast") or someone: todo=[]
         elif what in ("film","stills"): todo=ctx["scenes"]
@@ -487,9 +487,19 @@ def describe(file:str=Body(...), kind:str=Body("person")):
 def index(): return INDEX_HTML.read_text(encoding="utf-8")
 
 
+@app.post("/stage")
+def stage_preview(scene:dict=Body(...), w:int=Body(832), h:int=Body(480)):
+    """How the scene's camera sees its stage at the beginning and at the end. Nothing is saved."""
+    s=planner.normalize_scene(scene); s["continues"]=scene.get("continues") is True; w,h=(max(64,min(4096,x)) for x in (w,h)); out={"stage":s["stage"],"stage_end":s["stage_end"]}
+    for k,there in (("start",stage.start(s)),("end",s["stage_end"])):
+        if there: jpg,cam,outside=stage.preview(s,w,h,k=="end"); out[k]={"out":outside,"image":"data:image/jpeg;base64,"+base64.b64encode(jpg).decode(),"camera":cam}
+    return out
+
 @app.get("/options")
 def options():
     return {"cameras":list(MOTION_EN),"shots":list(SHOTS),"angles":list(ANGLES),"lenses":list(LENSES),"lights":list(LIGHTS),"looks":LOOKS,"transitions":list(TRANSITIONS),
+            "poses":[{"name":k,"group":p["group"],"about":p["words"],"tags":p["tags"],"thing":p.get("thing"),"tall":p.get("tall",1.75)} for k,p in stage.POSES.items()],
+            "actions":[{"name":k,"about":p["words"],"from":p["from"],"to":p["to"],"path":p.get("path",[0,0,0])} for k,p in stage.ACTIONS.items()],"gazes":stage.GAZES,"most_on_stage":stage.MOST,
             "fps":[{"fps":k,"about":v} for k,v in FPS_ABOUT.items()],"voice_design":VOICE_DESIGN,"voice_effects":list(VOICE_EFFECTS),"keys":KEYS,"kinds":planner.KINDS,"formats":[{"name":k,"w":w,"h":h} for k,(w,h) in FORMATS.items()],
             "upscales":["None",*film.LARGE],"captions":{k:v["about"] for k,v in titles.CAPTIONS.items()},"places":titles.PLACES,"corners":titles.CORNERS[1:],"lettering":list(titles.LETTERING),"langs":LANG_NAMES,"defaults":film.DEFAULTS,"max_pictures":MAX_PICTURES,"max_scenes":MAX_SCENES,"platforms":PLATFORMS}
 

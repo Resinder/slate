@@ -1,0 +1,16 @@
+{
+ "name": "sit leaning forward",
+ "words": "sits leaning forward with the elbows on the knees",
+ "seat": true,
+ "spine": [0, 1, 0.75],
+ "nod": [0, 0.35, 0.1],
+ "lthigh": [0.3, -0.05, 1],
+ "lshin": [0, -1, 0.05],
+ "rthigh": [-0.3, -0.05, 1],
+ "rshin": [0, -1, 0.05],
+ "larm": [0.12, -0.9, 0.55],
+ "lfore": [-0.55, -0.15, 0.8],
+ "rarm": [-0.12, -0.9, 0.55],
+ "rfore": [0.55, -0.15, 0.8],
+ "tags": ["listen", "tense"]
+}

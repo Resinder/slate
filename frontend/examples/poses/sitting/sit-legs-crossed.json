@@ -1,0 +1,14 @@
+{
+ "name": "sit legs crossed",
+ "words": "sits with one leg crossed over the other",
+ "seat": true,
+ "lthigh": [0.05, -0.03, 1],
+ "lshin": [0, -1, 0.05],
+ "rthigh": [0.28, 0.16, 1],
+ "rshin": [0.45, -0.9, 0.3],
+ "larm": [0.2, -1, 0.2],
+ "lfore": [-0.4, -0.3, 1],
+ "rarm": [-0.15, -1, 0.3],
+ "rfore": [0.45, -0.2, 1],
+ "tags": ["elegant", "talk show"]
+}

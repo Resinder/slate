@@ -24,7 +24,8 @@ def test_hardening():
 def test_examples():  # the choosers show one picture or clip per word; slug() is the one of craft.js
     slug=lambda s: re.sub("[^a-z0-9]+", "-", s.lower()).strip("-"); folder=Path(__file__).parent.parent/"frontend"/"examples"
     for kind, words, end in (("shots",config.SHOTS,"webp"), ("angles",config.ANGLES,"webp"), ("lenses",config.LENSES,"webp"), ("lights",config.LIGHTS,"webp"),
-                             ("looks",config.LOOKS,"webp"), ("cameras",config.MOTION_EN,"mp4"), ("transitions",config.TRANSITIONS,"mp4")):
+                             ("looks",config.LOOKS,"webp"), ("cameras",config.MOTION_EN,"mp4"), ("transitions",config.TRANSITIONS,"mp4"),
+                             *((f"poses/{g}",[n for n,p in {**server.stage.POSES,**server.stage.ACTIONS}.items() if p["group"]==g],"webp") for g in {p["group"] for p in {**server.stage.POSES,**server.stage.ACTIONS}.values()})):
         lost=[w for w in words if not (folder/kind/f"{slug(w)}.{end}").is_file()]
         assert not lost, f"no example for {kind}: {lost}"
     print("examples self-check OK")

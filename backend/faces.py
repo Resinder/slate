@@ -12,6 +12,7 @@ except ImportError: cv2 = None
 
 SAME = 0.363        # from this on SFace takes two faces for one person (cosine; from its makers)
 STRANGER = 0.2      # the same person in dark, coloured light can score as low as this; below it people see somebody else
+LIKELY = 0.3        # good enough for somebody seen from the side in the dark
 FAINT = 0.1         # below this it is probably somebody else in the picture
 SMALL = (28, 64)    # pixels: narrower faces come out wrong when they are redrawn, wider ones lose their expression
 REDRAW = ("Replace the face of the person in image 1 with the face of the person in image 2. Same head pose, same expression, "
@@ -58,6 +59,11 @@ def who(people, seen):
     for score,p,n in pairs:
         if p not in got and n not in taken: got[p]=(score,seen[n][1]); taken.add(n)
     return got
+
+def at(im, point, reach, pic):
+    """How much the largest face within reach of this point looks like the person's own picture; 0 when there is none."""
+    k=known(pic); part=cut(im,(point[0]-reach,point[1]-reach,2*reach,2*reach),1); part=cv2.resize(part,(640,640),interpolation=cv2.INTER_CUBIC)  # enlarged: small faces from the side are missed otherwise
+    return 1. if not k else max((alike(k[0],f) for f,_ in find(part)[:1]),default=0.)
 
 def redrawn(im, box, pic):
     """The picture with this one face drawn anew, large, after the person's own, and set back with a soft edge."""

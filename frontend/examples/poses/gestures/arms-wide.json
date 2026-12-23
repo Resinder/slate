@@ -1,0 +1,10 @@
+{
+ "name": "arms wide",
+ "words": "spreads both arms wide",
+ "larm": [1, 0.12, 0.1],
+ "lfore": [1, 0.2, 0.15],
+ "rarm": [-1, 0.12, 0.1],
+ "rfore": [-1, 0.2, 0.15],
+ "spine": [0, 1, -0.05],
+ "tags": ["freedom", "welcome"]
+}

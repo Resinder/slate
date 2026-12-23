@@ -1,0 +1,15 @@
+{
+ "name": "drive",
+ "words": "sits with both hands on a steering wheel",
+ "seat": true,
+ "spine": [0, 1, -0.14],
+ "lthigh": [0.12, 0.02, 1],
+ "lshin": [0, -0.75, 0.65],
+ "rthigh": [-0.12, 0.02, 1],
+ "rshin": [0, -0.75, 0.65],
+ "larm": [0.15, -0.55, 0.8],
+ "lfore": [-0.1, 0.3, 1],
+ "rarm": [-0.15, -0.55, 0.8],
+ "rfore": [0.1, 0.3, 1],
+ "tags": ["car", "ride"]
+}

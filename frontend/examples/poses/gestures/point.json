@@ -1,0 +1,7 @@
+{
+ "name": "point",
+ "words": "points ahead with the outstretched right arm",
+ "rarm": [-0.4, 0.12, 1],
+ "rfore": [-0.3, 0.1, 1],
+ "tags": ["show", "accuse"]
+}
