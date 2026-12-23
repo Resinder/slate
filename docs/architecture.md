@@ -2,7 +2,7 @@
 
 ## Layout
 ```
-backend/    config.py, pipeline.py, planner.py, reviewer.py, titles.py, film.py, library.py, models.py, server.py, fonts/, test_*.py
+backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, reviewer.py, titles.py, film.py, library.py, models.py, server.py, fonts/, test_*.py
 frontend/   index.html, app.js, panels.js, craft.js, quick.js, library.js, models.js, icons.js, app.css, fonts/, examples/
             (plain JavaScript, no build step)
 docs/       roadmap, needs analysis and design docs
@@ -11,7 +11,13 @@ docs/       roadmap, needs analysis and design docs
 ## Modules
 - **config.py**: service URLs, paths, limits and the vocabulary: formats, frame rates, camera moves, shots, angles, lenses,
   light, looks, transitions, voices. Each word has the text the model gets.
-- **pipeline.py**: the media engine. SwarmUI and ComfyUI calls (`swarm_gen`, `comfy_run`, `comfy_i2v`), generators
+- **engines.py**: finds, starts, watches and stops ComfyUI and VoiceStudio. ComfyUI runs on Slate's own port with its own
+  folders in `data/engine/`, without the user's add-ons. `ready(id)` waits for an engine and starts it when a job needs it.
+  An engine that ends three times in a row stays off, and the page shows its last words. Nothing starts before `start()`,
+  so tests and scripts can import everything.
+- **draw.py**: ComfyUI graphs for pictures from words. Knows which family a model file belongs to, which text encoders and
+  VAE it still needs, and which style add-ons go with it.
+- **pipeline.py**: the media engine. Runs graphs (`comfy_run`), pictures (`picture`), clips (`comfy_i2v`), generators
   (`g_music`, `g_sfx`, `g_voice`), pictures drawn from reference pictures, lip sync, ffmpeg helpers (`concat_clips`, `upscale_video`, `build_track`, `master_mix`), and
   `render_one_scene`, which splits a long scene into chained clips. `probe` and the `own_*` helpers turn an uploaded
   file into a picture, clip or sound the rest of the pipeline can use. `STOP` cancels the running job.
@@ -47,7 +53,8 @@ memory.
 - **Speech**: a scene is spoken by the narrator or by someone from the cast. With `lips` the mouth follows the
   recording (LTX-2). Its prompt names only the people: words for things that are not in the picture make LTX-2 cut away.
   It also closes the mouth when it moves the camera, so it always films standing still, and `pipeline.glide` makes the
-  move (`TALK_MOVES`) on the finished picture.
+  move (`TALK_MOVES`) on the finished picture. Somebody tiny in a wide view makes it cut to a face of its own; `talk`
+  notices (`Wandered`), and the film then uses a clip without moving lips.
 - **Takes**: every render of a scene is kept, and `take` says which one is in the film. Changing the picture, camera,
   length or look of a rendered scene marks it *stale*.
 - **Status** is derived, never stored. `signature` lists what the finished file depends on; if it differs from the one
@@ -91,12 +98,8 @@ draws the form, so a refresh during a render never disturbs typing. Edits save t
 wait and are sent when it returns.
 
 ## Engines: where this is going
-Today three programs run beside Slate. Only one of them is really needed (#60):
-
-- **ComfyUI stays.** It runs the picture, video, music and effect models and manages their memory. Slate should install
-  and start it, so that the user never sees it.
-- **SwarmUI goes.** It draws the stills with that same ComfyUI, names a model's family and starts ComfyUI. Slate can do
-  all three itself.
+- **ComfyUI stays.** It runs the picture, video, music and effect models and manages their memory. Slate starts it; an
+  installer should also bring it (#2).
 - **VoiceStudio becomes optional.** Only its speech model is used, and that one is not licensed for ads (#42).
 
 ## Principle

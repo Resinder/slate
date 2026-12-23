@@ -1,0 +1,144 @@
+"""Slate Studio — engines: finds, starts, watches and stops the programs that do the work: ComfyUI (pictures, video, music,
+effects) and VoiceStudio (speech). server.py calls start(); until then, as in the tests, nothing here starts or stops anything."""
+import os, re, subprocess, sys, threading, time, urllib.request
+from pathlib import Path
+from config import *
+import psutil
+
+WAIT = 300  # seconds an engine may take until it answers
+
+def answers(url, timeout=3):
+    try: urllib.request.urlopen(url,timeout=timeout).close(); return True
+    except (OSError,ValueError): return False
+
+def comfy_python():
+    """The Python that ComfyUI was installed with; Slate's own when there is no other."""
+    there=(COMFY_APP.parent/"python_embeded/python.exe",*(COMFY_APP/v/p for v in (".venv","venv") for p in ("Scripts/python.exe","bin/python")))
+    return next((p for p in there if p.is_file()),Path(sys.executable))
+
+def comfy_command():
+    """Slate's own ComfyUI: with its own port and folders, and of the add-ons only MMAudio. So it neither disturbs a ComfyUI
+    the user has open, nor breaks on an add-on they installed."""
+    nodes=COMFY_APP/"custom_nodes"; mm=[d.name for d in nodes.glob("*") if "mmaudio" in d.name.lower() and d.is_dir()] if nodes.is_dir() else []
+    (ENGINE/"user").mkdir(parents=True,exist_ok=True); tidy()
+    return [comfy_python(),"-s","main.py","--port",COMFY_PORT,"--disable-auto-launch","--input-directory",COMFY_IN,"--output-directory",COMFY_OUT,"--temp-directory",ENGINE,
+        "--user-directory",ENGINE/"user","--database-url",f"sqlite:///{(ENGINE/'comfy.db').as_posix()}","--disable-metadata","--fast","fp16_accumulation","cublas_ops",
+        *(["--models-directory",MODELS] if SETTINGS.get("models") else []),"--disable-all-custom-nodes",*(["--whitelist-custom-nodes",*mm] if mm else [])]
+
+def tidy():
+    """What went to ComfyUI and came back is copied where it belongs; the rest can go. Not today's: a job may be waiting for this very start."""
+    for d in (COMFY_IN,COMFY_OUT):
+        d.mkdir(parents=True,exist_ok=True)
+        for f in d.rglob("*"):
+            try:
+                if f.is_file() and time.time()-f.stat().st_mtime>86400: f.unlink()
+            except OSError: pass
+
+def children(p):
+    try: return p.children(recursive=True)
+    except psutil.Error: return []
+
+class Engine:
+    def __init__(self, name, app, url, command, home):
+        self.name,self.app,self.url,self.command,self.home=name,app,url,command,home
+        self.proc=None; self.want=False; self.state="stopped"; self.error=""; self.began=self.seen=0; self.falls=0; self.lock=threading.RLock(); self.log=ENGINE/f"{name}.log"
+    def alive(self): return bool(self.proc) and self.proc.poll() is None
+    def launch(self):
+        # it shares the server's console window: closing that ends both. A window of its own opens minimized (7)
+        ENGINE.mkdir(parents=True,exist_ok=True); extra={}
+        if os.name=="nt": extra["startupinfo"]=subprocess.STARTUPINFO(dwFlags=subprocess.STARTF_USESHOWWINDOW,wShowWindow=7)
+        self.began=time.time(); self.state="starting"
+        with self.log.open("wb") as out: self.proc=subprocess.Popen([*map(str,self.command())],cwd=self.home,stdin=subprocess.DEVNULL,stdout=out,stderr=subprocess.STDOUT,env={**os.environ,"PYTHONUTF8":"1"},**extra)
+    def look(self):
+        """What is it doing now, and does it have to be started (again)?"""
+        up=answers(self.url); now=time.time()
+        with self.lock:
+            if up:
+                self.state,self.error,self.seen="ready","",now
+                if now-self.began>120: self.falls=0
+            elif not self.want: self.state="stopped"
+            elif not self.app: self.state="missing"
+            elif self.state=="failed" or self.alive() or not self.proc and now-self.seen<30: pass  # it is starting, or too busy to answer
+            elif self.proc and now-self.began<20*self.falls: self.state="starting"  # it ended soon after its start: not at once again
+            else:
+                self.falls+=bool(self.proc)
+                if self.falls>=3: self.state="failed"; self.error=self.last_words(); return
+                try: self.launch()
+                except OSError as e: self.state="failed"; self.error=str(e)[:300]
+    def last_words(self):
+        try: return "\n".join(re.sub(r"\x1b\[[\d;]*m","",self.log.read_text(encoding="utf-8",errors="replace")).strip().splitlines()[-6:])[-600:]
+        except OSError: return ""
+    def wake(self):
+        with self.lock:
+            if self.state in ("failed","stopped"): self.falls=0; self.proc=self.proc if self.alive() else None
+            self.want=True; self.error=""
+            if not self.alive(): self.state="starting"
+    def stop(self):
+        with self.lock:
+            self.want=False; tree=[]
+            for p in [psutil.Process(self.proc.pid)] if self.alive() else self.others(): tree+=[*children(p),p]
+            for p in tree:
+                try: p.kill()
+                except psutil.Error: pass
+            psutil.wait_procs(tree,timeout=15); self.proc=None; self.seen=0; self.state="stopped"; self.error=""
+    def others(self):
+        """Its processes when this server did not start it: an earlier one did, or the user."""
+        if self.app and self.app.suffix==".exe": return [p for p in psutil.process_iter(["exe"]) if p.info["exe"] and Path(p.info["exe"])==self.app]
+        if not answers(self.url): return []  # another program may have this port
+        port=int(self.url.split(":")[2].split("/")[0])
+        return [psutil.Process(c.pid) for c in psutil.net_connections("tcp") if c.pid and c.status==psutil.CONN_LISTEN and c.laddr.port==port]
+
+ALL = {"comfy":Engine("ComfyUI",COMFY_APP,COMFY+"/system_stats",comfy_command,COMFY_APP),
+       "voice":Engine("VoiceStudio",VOICE_APP,VOICE+"/.well-known/voicestudio-speech",lambda: [VOICE_APP],VOICE_APP and VOICE_APP.parent)}
+MISSING = {"comfy":"Slate needs ComfyUI for pictures, video, music and effects, and did not find it on this computer.",
+           "voice":"Slate needs VoiceStudio for speech, and did not find it on this computer."}
+watching = threading.Event()
+
+def start():
+    """Start both, and keep them running until they are stopped."""
+    def watch(e):
+        while True:
+            try: e.look()
+            except Exception as x: print("engines:",e.name,repr(x)[:300])
+            time.sleep(3)
+    wake(); watching.set()
+    for e in ALL.values(): threading.Thread(target=watch,args=(e,),daemon=True).start()
+def wake():
+    for e in ALL.values(): e.wake()
+def stop():
+    """Free their memory. The next job starts what it needs."""
+    for e in ALL.values(): e.stop()
+def end():
+    """The server ends, and with it what it started. An engine that was already there stays."""
+    for e in ALL.values():
+        if e.alive(): e.stop()
+
+def ready(id, check=lambda: None):
+    """Wait until an engine answers; start it when it is stopped. Raises when that does not work out. check: may raise to stop waiting."""
+    e=ALL[id]
+    if not watching.is_set() or answers(e.url): return
+    e.wake(); until=time.time()+WAIT
+    while time.time()<until:
+        check()
+        if e.state=="ready": return
+        if e.state=="missing": raise RuntimeError(MISSING[id])
+        if e.state=="failed": raise RuntimeError(f"{e.name} does not start. Its last words: {e.error or 'none'}")
+        time.sleep(1)
+    raise RuntimeError(f"{e.name} did not answer within {WAIT//60} minutes. Stop the engines (the lights at the top right) and start them again. If that does not help, look in {e.log}.")
+
+def states():
+    """{engine: {name, state, error}}. state: ready, starting, stopped, missing or failed."""
+    if not watching.is_set(): return {id:{"name":e.name,"state":"ready" if answers(e.url) else "stopped","error":""} for id,e in ALL.items()}
+    return {id:{"name":e.name,"state":e.state,"error":MISSING[id] if e.state=="missing" else e.error} for id,e in ALL.items()}
+
+def updater():
+    """ComfyUI's own program to update itself, which only its portable version has."""
+    f=COMFY_APP and COMFY_APP.parent/"update"/"update_comfyui_stable.bat"; return f if f and f.is_file() else None
+def update():
+    """Update ComfyUI and start it again."""
+    e=ALL["comfy"]; e.stop(); ENGINE.mkdir(parents=True,exist_ok=True); log=ENGINE/"update.log"
+    try:
+        with log.open("wb") as out:  # the argument: do not wait for a key at the end
+            r=subprocess.run(["cmd","/c",updater().name,"x"],cwd=updater().parent,stdin=subprocess.DEVNULL,stdout=out,stderr=subprocess.STDOUT,timeout=1800)
+    finally: e.wake()
+    if r.returncode: raise RuntimeError(f"ComfyUI's updater ended with an error. See {log}.")

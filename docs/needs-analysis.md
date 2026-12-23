@@ -77,7 +77,7 @@ picture on an RTX 5070 Ti. The video step did not change.
 it makes sound together with the picture. MiniMax H3 accepts reference pictures and sound, but according to Video Producer's README its
 licence excludes the EU, the UK, the US and South Korea. Compare one fixed storyboard on time, memory and check score.
 
-**5. Two of the three engines can go.** SwarmUI only passes work on to ComfyUI, and of VoiceStudio only the speech model
+**5. Two of the three engines can go.** (SwarmUI is gone since December 2026.) SwarmUI only passes work on to ComfyUI, and of VoiceStudio only the speech model
 is used. ComfyUI is worth keeping. The reasons and the steps are in #60 and in [architecture.md](architecture.md).
 
 ## Not planned

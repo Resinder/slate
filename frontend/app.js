@@ -48,20 +48,23 @@ function askText(title,text,yes){ // -> what was typed, or "" when cancelled
 
 // ================= engines =================
 let H=null, wasDown=false, healthTimer=0;
+// what the server says about an engine: {name, state, error}. A stopped one is started by the first job that needs it.
+const light=e=>`<i class="lamp ${{ready:"on",starting:"wait",stopped:""}[e?.state]??"off"}"></i>`;
 async function health(){
   clearTimeout(healthTimer);
   let h=null; try{h=await (await fetch("/health",{signal:AbortSignal.timeout(12000)})).json();}catch{}
   H=h;
-  const lamp=(on,name)=>`<span><i class="lamp ${on?"on":"off"}"></i>${name}</span>`;
-  put($("#lights"),lamp(h?.engine,"Picture")+lamp(h?.voice,"Voice")+lamp(h?.writer,"Writer"));
+  const lamp=(e,name)=>`<span>${light(e)}${name}</span>`, up=k=>h[k].state==="ready";
+  put($("#lights"),lamp(h?.engine,"Picture")+lamp(h?.voice,"Voice")+lamp(h?.writer,"Writer")); if(enginesOpen()) paintEngines();
+  const trouble=(k,name,wait)=>{const {state,error}=h[k]; return state==="ready"||state==="stopped"?"":state==="starting"?`<b>The ${name} is starting.</b> ${wait}`
+    :`<b>The ${name} ${state==="missing"?"is missing":"does not start"}.</b> ${state==="missing"?esc(error):""} <button class="quiet" data-act="settings">Show details</button>`;};
   const msg=!h?"<b>Slate has stopped.</b> Start Slate Studio from your desktop. This page reconnects by itself and then saves what you typed."
-    :!h.engine?"<b>The picture engine is not ready.</b> It takes a minute or two to start. You can write and edit in the meantime."
-    :!h.voice?"<b>The voice engine is not ready.</b> Films with narration have to wait for it."
-    :!h.writer?"<b>The writer (Ollama) is not running.</b> You can still start with a blank storyboard; pictures will not be checked.":"";
+    :trouble("engine","picture engine","You can write and edit in the meantime.")||trouble("voice","voice engine","Films with narration wait for it.")
+    ||(!up("writer")?"<b>The writer (Ollama) is not running.</b> You can still start with a blank storyboard; pictures will not be checked.":"");
   put($("#banner"),msg); $("#banner").hidden=!msg;
   if(h&&(wasDown||!O)) reconnect();
-  wasDown=!h||!h.engine||!h.voice;
-  healthTimer=setTimeout(health,msg?5000:20000);
+  wasDown=!h||!up("engine")||!up("voice");
+  healthTimer=setTimeout(health,msg||enginesOpen()?5000:20000);
 }
 async function reconnect(){
   try{
@@ -224,6 +227,7 @@ function paintInfo(){ // the selected scene's takes and actions
   if(s.takes.length) h+=`<div class="takes" role="group" aria-label="Takes">`+s.takes.map((x,n)=>`<button class="take" data-act="take" data-n="${n}" data-k="t${n}" aria-pressed="${n===s.take&&!seen}"${run} title="${x.size+""===F.size+""?"Use this take in the film":"Rendered in another format"}"><img src="${url(x.thumb)}" alt=""><span>${x.source?"Yours":`Take ${n+1} ${score(x.qc)}`}</span></button>`).join("")
     +(pic?`<button class="take" data-act="next" data-k="next" aria-pressed="${seen}" title="The picture for the next take"><img src="${url(pic)}" alt=""><span>Next</span></button>`:"")+`</div>`;
   if(s.state==="stale") h+=`<div class="note warn">You changed this scene after take ${s.take+1}. Updating the film renders it again.<br><button data-act="keep" data-k="keep"${run}>Keep this take</button></div>`;
+  if(done&&t?.small&&!pic) h+=`<div class="note warn">The lips do not move in this take: the speaker is too small in the picture. For moving lips choose a closer shot, such as Medium or Close-up.</div>`;
   if(s.broken) h+=`<div class="note bad">Scene ${i} has changed, so there is a jump where this scene starts.<br><button data-act="rest" data-k="rest"${run}>${F.scenes[i+1]?.continues?"Redo from here to the end of the shot":"Redo this scene"}</button></div>`;
   if(done&&q&&(q.match<70||(q.issues&&!/^none\b/i.test(q.issues)))) h+=`<div class="note ${q.match<F.settings.qc_threshold?"bad":""}"><b>${q.match}% match.</b> ${esc(/^none\b/i.test(q.issues)?q.depicts:q.issues||q.depicts)}</div>`;
   if(s.strangers?.length) h+=`<div class="note">${esc(s.strangers.join(" and "))} may look like somebody else in this picture. A new picture often helps, or a photo with the face large and in even light.</div>`;
@@ -298,13 +302,15 @@ function poll(){
 }
 
 // ================= settings dialog =================
-function settings(){
-  const d=$("#dialog"), row=(on,name,what)=>`<li><i class="lamp ${on?"on":"off"}" style="display:inline-block;margin-right:8px"></i><b>${name}</b> <span class="dust">${what}, ${on?"ready":"not running"}</span></li>`;
-  d.className=""; d.onclose=null;
-  d.innerHTML=`<h2>Engines and models</h2><ul>${row(H?.engine,"SwarmUI","pictures, video, music and effects")}${row(H?.voice,"VoiceStudio","narration")}${row(H?.writer,"Ollama","storyboards and picture checks")}</ul>
-    <p>${M.image_models.length} picture model${M.image_models.length===1?"":"s"}, ${M.voices.length} saved voice${M.voices.length===1?"":"s"}.</p>
-    <form method="dialog" class="end"><a class="btn" href="#/models" data-act="shut">Models</a><button type="button" data-act="update">Update engines</button><button class="primary">Close</button></form>`;
-  d.showModal();
+const enginesOpen=()=>$("#dialog").open&&$("#dialog").className==="engines";
+function settings(){const d=$("#dialog"); d.className="engines"; d.onclose=()=>{d.className="";}; d.innerHTML=""; d._html=null; paintEngines(); d.showModal(); health();}
+function paintEngines(){
+  const SAY={ready:"Ready",starting:"Starting",stopped:"Stopped",missing:"Not found",failed:"Does not start"}, up=e=>e&&["ready","starting"].includes(e.state);
+  const row=(e,name,what)=>`<li>${light(e)}<div><b>${esc(e?.name||name)}</b> <span class="dust">${what}</span>${e?.error?`<pre class="err small">${esc(e.error)}</pre>`:""}</div><span class="small">${SAY[e?.state]||"Unknown"}</span></li>`;
+  put($("#dialog"),`<h2>Engines</h2><p class="dust">The programs that do the work. Slate starts them itself. Stop them when you need the memory for something else; the next render starts what it needs.</p>
+    <ul>${row(H?.engine,"ComfyUI","pictures, video, music and effects")}${row(H?.voice,"VoiceStudio","speech")}${row(H?.writer,"Ollama","storyboards and picture checks")}</ul>
+    ${H&&!["ready"].includes(H.writer.state)?`<p class="note small">Slate does not start Ollama. Open it from your Start menu, or install it from <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer">ollama.com</a>.</p>`:""}
+    <form method="dialog" class="end"><button type="button" data-act="update"${H?"":" disabled"}>Update ComfyUI</button>${up(H?.engine)||up(H?.voice)?`<button type="button" data-act="engines" data-v="stop">Stop engines</button>`:`<button type="button" data-act="engines" data-v="start"${H?"":" disabled"}>Start engines</button>`}<button class="primary">Close</button></form>`);
 }
 
 // ================= events =================
@@ -329,7 +335,9 @@ const acts=together(craftActs,panelActs,quickActs,libraryActs,{
     try{const r=await api("/item/"+id,undefined,"DELETE"); if(!r.ok) toast("Some files are open in another program and could not be deleted.");}catch(e){oops(e);} page==="films"?paintShelf():paintLibrary();},
   settings,
   shut:()=>$("#dialog").close(),
-  update:async()=>{if(!await ask("Update the engines?","SwarmUI and ComfyUI are updated and restarted. Rendering is not possible for a few minutes.","Update")) return; try{await api("/update",{}); toast("The update has started. The lights at the top show when the engines are back.");}catch(e){oops(e);}},
+  engines:async b=>{b.disabled=true; try{H=await api("/engines/"+b.dataset.v,{});}catch(e){oops(e);} health();},
+  update:async()=>{if(!await ask("Update ComfyUI?","It stops, is updated and starts again. You cannot render for a few minutes.","Update")) return;
+    try{const j=await api("/update",{}); toast("The update has started."); await jobDone(j); toast("ComfyUI is up to date and starts again.");}catch(e){oops(e);} health();},
 });
 const newId=()=>[...crypto.getRandomValues(new Uint8Array(3))].map(b=>b.toString(16).padStart(2,"0")).join("");
 // everything the user says about a scene; its files and takes are the server's

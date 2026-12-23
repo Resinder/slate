@@ -1,10 +1,11 @@
-"""Slate Studio — media engine: SwarmUI/ComfyUI calls, generators (music/SFX/voice),
+"""Slate Studio — media engine: ComfyUI and VoiceStudio calls, generators (pictures/video/music/SFX/voice),
 ffmpeg helpers, and the chunked frame-chained render. Pure orchestration; no HTTP layer.
-Transport lives in server.py, planning in planner.py, verification in reviewer.py."""
-import base64, json, re, uuid, time, random, shutil, subprocess, threading, urllib.request, urllib.error, urllib.parse
+The picture graphs are in draw.py, starting the engines in engines.py, transport in server.py, planning in planner.py, verification in reviewer.py."""
+import json, re, uuid, time, random, shutil, subprocess, threading, urllib.request, urllib.error
 from pathlib import Path
 from config import *
-import models
+import draw, engines, models
+from draw import N
 
 # ---- HTTP helpers ----
 def jpost(url, obj, timeout=1800):
@@ -33,11 +34,6 @@ def release(engine):
             time.sleep(0.5)
     except Exception as e: print("release:", engine, repr(e)[:200])  # slower without it, not broken
 
-def base_params(model, w, h, lora="", weight=0.8):
-    """Base/first-frame image params: the settings of the model's family; SwarmUI defaults when it is not known."""
-    base=models.known(model).get("base") or ("ZImageTurbo" if re.search("z[_-]image",model) else ""); own=BASES.get(base,{})
-    if own is SDXL and re.search("lightning|hyper|turbo|dmd|lcm",model,re.I): own={"steps":8,"cfgscale":2}  # made for few steps
-    return {"model":model,"width":int(w),"height":int(h),**own,**({"loras":lora,"loraweights":str(weight)} if lora else {})}
 def trigger(lora):
     """What a prompt has to say to wake the LoRA up, as its page tells it."""
     w=(models.known(lora,("loras",)).get("words") or [""])[0].strip(" ,"); return ", "+w[:200] if w else ""
@@ -46,52 +42,34 @@ def resolve_fmt(fmt, cw=0, ch=0):
         r=lambda x:max(16,(int(x)//16)*16); return r(cw),r(ch)
     return FORMATS.get(fmt, (640,640))
 
-# ---- SwarmUI (video/image) ----
-def swarm_gen(req):
-    check_stop()
-    req["session_id"] = jpost(SWARM+"/API/GetNewSession", {})["session_id"]
-    r = jpost(SWARM+"/API/GenerateText2Image", req)
-    if r.get("error"): raise RuntimeError("SwarmUI: "+str(r["error"]))
-    return r.get("images", [])
-def swarm_file(view_path, dst):
-    """Save a picture SwarmUI made; dst gets its extension. Over HTTP: SwarmUI answers before the file is on the disk."""
-    dst=dst.with_suffix(Path(view_path).suffix)
-    with urllib.request.urlopen(f"{SWARM}/{urllib.parse.quote(view_path.lstrip('/'))}",timeout=60) as r: dst.write_bytes(r.read())
-    return dst
-def list_models(subtype="Stable-Diffusion"):
-    """{name without extension: family}, as SwarmUI knows them. A LoRA only works with models of its own family."""
-    s=jpost(SWARM+"/API/GetNewSession",{})["session_id"]
-    r=jpost(SWARM+"/API/ListModels",{"session_id":s,"path":"","depth":3,"subtype":subtype})
-    return {f["name"].removesuffix(".safetensors"):f.get("compat_class") for f in r.get("files",[])}
+# ---- picture models ----
 def loras():
     """Style add-ons for the user to choose from: [{id, name, words}]."""
-    mine={Path(p).stem for s in MODEL_SETS for _,p,folder,_ in s["files"] if folder=="loras"}; fits=set(list_models().get(m) for m in image_models())
-    known={n:models.known(n,("loras",)) for n,family in list_models("LoRA").items() if n not in mine and family in fits}
+    fits={m["family"] for m in draw.all_models().values()}
+    known={n:models.known(n,("loras",)) for n,l in draw.all_loras().items() if l["family"] in fits}
     return [{"id":n,"name":i.get("name") or n,"words":i.get("words") or []} for n,i in known.items()]
 def image_models(lora=""):
-    """Just the text-to-image (first-frame) models (excludes video/audio models); with lora only those it works with."""
-    out=[]
-    try: found=list_models(); family=lora and list_models("LoRA").get(lora)
-    except Exception: found={}; family=None
-    for m in found:
-        if lora and found[m]!=family: continue
-        info=models.known(m)
-        if models.kind("checkpoints/"+m,info)!="picture" or info.get("base") not in BASES and any(x in m.lower() for x in IMG_EXCLUDE): continue
-        out.append(m)
-    if lora and not out: raise RuntimeError(f"No installed picture model works with the style add-on “{lora}”. Download one from the same family on the Models page, or choose another add-on.")
-    return out or ["z_image_turbo_bf16"]
+    """The installed models that can draw a picture; with lora only those it works with. Never empty: raises instead."""
+    if found:=draw.usable(lora): return found
+    if not draw.usable(): raise RuntimeError("No picture model is installed yet. Download one on the Models page.")
+    raise RuntimeError(f"No installed picture model works with the style add-on “{lora}”. Download one from the same family on the Models page, or choose another add-on.")
 
-# ---- ComfyUI (audio graphs) via ComfyBackendDirect ----
+# ---- ComfyUI ----
 def comfy_run(graph, timeout=1200):
-    check_stop(); pid = jpost(COMFY+"/prompt", {"prompt":graph})["prompt_id"]
-    t0 = time.time()
+    """Run a graph and return the file it saved, which stays in COMFY_OUT for a day."""
+    check_stop(); engines.ready("comfy",check_stop); pid = jpost(COMFY+"/prompt", {"prompt":graph})["prompt_id"]
+    t0 = time.time(); lost = 0
     while time.time()-t0 < timeout:
         if STOP.is_set():
             for url,body in (("/queue",{"delete":[pid]}),("/interrupt",{"prompt_id":pid})):
                 try: jpost(COMFY+url, body, timeout=10)
                 except Exception as e: print("interrupt:", repr(e)[:200])
             raise Cancelled()
-        h = jget(COMFY+f"/history/{pid}")
+        try: h = jget(COMFY+f"/history/{pid}"); lost = 0
+        except OSError as e:  # busy for a moment, or gone: engines.py starts it again, but the job is lost
+            lost += 1; print("comfy:", repr(e)[:200])
+            if lost==3: raise RuntimeError("ComfyUI stopped while it was working, probably because the memory was full.")
+            time.sleep(1); continue
         if pid in h:
             st = h[pid].get("status",{})
             if st.get("status_str")=="error": raise RuntimeError("ComfyUI: "+json.dumps(st)[:300])
@@ -100,13 +78,11 @@ def comfy_run(graph, timeout=1200):
                     for v in o.values():
                         if isinstance(v,list):
                             for it in v:
-                                if isinstance(it,dict) and it.get("filename"):
+                                if isinstance(it,dict) and it.get("filename") and it.get("type")=="output":  # LoadVideo shows its input here
                                     return COMFY_OUT/it.get("subfolder","")/it["filename"]
                 raise RuntimeError("ComfyUI finished without producing a file")
         time.sleep(1.5)
     raise TimeoutError("ComfyUI generation timeout")
-
-N = lambda kind,**inputs: {"class_type":kind,"inputs":inputs}
 
 def guess_tempo(tags):
     """Beats per minute for a description that may not name them."""
@@ -137,7 +113,7 @@ def g_music(tags, seconds, song=None, change=0.5, tempo=0, key="", beat="4", lyr
        "ms":{"class_type":"ModelSamplingSD3","inputs":{"model":["ck",0],"shift":5.0}},
        "ks":{"class_type":"KSampler","inputs":{"model":["ms",0],"positive":["te",0],"negative":["zo",0],"latent_image":["la",0],"seed":seed,"steps":50,"cfg":5.0,"sampler_name":"euler","scheduler":"simple","denoise":1.0}},
        "da":{"class_type":"VAEDecodeAudio","inputs":{"samples":["ks",0],"vae":["ck",2]}},
-       "sa":{"class_type":"SaveAudio","inputs":{"audio":["da",0],"filename_prefix":"lite_music"}}}
+       "sa":{"class_type":"SaveAudio","inputs":{"audio":["da",0],"filename_prefix":"slate_music"}}}
     if song:
         g["lo"]={"class_type":"LoadAudio","inputs":{"audio":to_input(song,"song")}}
         g["la"]={"class_type":"VAEEncodeAudio","inputs":{"audio":["lo",0],"vae":["ck",2]}}; g["ks"]["inputs"]["denoise"]=float(change)
@@ -147,18 +123,16 @@ SFX_MIN = 6.5  # seconds
 def g_sfx(video_path, prompt, seconds):
     """Sound for a clip; for a short clip it is longer than the clip (the mix cuts it)."""
     # Clips under 5.9 s make cuDNN ask for a 19 GB block in MMAudio's first convolution: minutes of swapping, or a frozen PC
-    if seconds<SFX_MIN:
-        loop=OUTDIR/f"{Path(video_path).stem}_loop.mp4"; ff("-stream_loop",-1,"-i",video_path,"-t",SFX_MIN+0.2,"-an","-pix_fmt","yuv420p",loop)
-        try: return g_sfx(loop,prompt,SFX_MIN)
-        finally: loop.unlink(missing_ok=True)
     # 512 px wide: MMAudio looks at 384 px anyway, and full-size frames of a long clip fill the RAM
-    seed=random.randint(1,2**31)
-    g={"load":{"class_type":"VHS_LoadVideoPath","inputs":{"video":str(video_path).replace("\\","/"),"force_rate":25,"custom_width":512,"custom_height":0,"frame_load_cap":0,"skip_first_frames":0,"select_every_nth":1}},
+    short=seconds<SFX_MIN; seconds=max(seconds,SFX_MIN); seed=random.randint(1,2**31); seen=COMFY_IN/f"sfx_{uuid.uuid4().hex[:8]}.mp4"
+    ff(*(["-stream_loop",-1] if short else []),"-i",video_path,*(["-t",SFX_MIN+0.2] if short else []),"-an","-vf","fps=25,scale=512:-2","-pix_fmt","yuv420p","-crf","18",seen)
+    g={"file":N("LoadVideo",file=seen.name),"load":N("GetVideoComponents",video=["file",0]),
        "mm":{"class_type":"MMAudioModelLoader","inputs":{"mmaudio_model":"mmaudio_large_44k_v2_fp16.safetensors","base_precision":"fp16"}},
        "feat":{"class_type":"MMAudioFeatureUtilsLoader","inputs":{"vae_model":"mmaudio_vae_44k_fp16.safetensors","synchformer_model":"mmaudio_synchformer_fp16.safetensors","clip_model":"apple_DFN5B-CLIP-ViT-H-14-384_fp16.safetensors","mode":"44k","precision":"fp16"}},
        "samp":{"class_type":"MMAudioSampler","inputs":{"mmaudio_model":["mm",0],"feature_utils":["feat",0],"duration":float(seconds),"steps":25,"cfg":4.5,"seed":seed,"prompt":prompt,"negative_prompt":"music, speech, voice","mask_away_clip":False,"force_offload":True,"images":["load",0]}},
-       "save":{"class_type":"SaveAudio","inputs":{"audio":["samp",0],"filename_prefix":"lite_sfx"}}}
-    return comfy_run(g)
+       "save":{"class_type":"SaveAudio","inputs":{"audio":["samp",0],"filename_prefix":"slate_sfx"}}}
+    try: return comfy_run(g)
+    finally: seen.unlink(missing_ok=True)
 
 def g_voice(text, lang="en", profile="", like=None, **more):
     """Narration wav. profile: a VoiceStudio voice profile id. Without one the engine invents a voice on every call,
@@ -170,7 +144,7 @@ def g_voice(text, lang="en", profile="", like=None, **more):
                  +([("ref_text",like[1])] if like and like[1] and ff_dur(like[0])<=15 else [])+[(k,v) for k,v in more.items() if v]).encode("utf-8")  # it refuses the text of a longer sample
     if like: body+=f'--{bnd}\r\nContent-Disposition: form-data; name="ref_audio"; filename="voice.wav"\r\nContent-Type: audio/wav\r\n\r\n'.encode()+Path(like[0]).read_bytes()+b"\r\n"
     body+=f"--{bnd}--\r\n".encode()
-    out=OUTDIR/f"voice_{uuid.uuid4().hex}.wav"
+    out=OUTDIR/f"voice_{uuid.uuid4().hex}.wav"; check_stop(); engines.ready("voice",check_stop)
     with urllib.request.urlopen(urllib.request.Request(VOICE+"/generate",data=body,
          headers={"Content-Type":f"multipart/form-data; boundary={bnd}"}),timeout=300) as r:
         out.write_bytes(r.read())
@@ -233,23 +207,17 @@ def own_voice(src, out):
     if bad: out.unlink(); raise ValueError(bad)
     return out
 
-def redraw_params(src, w, h, change):
-    """SwarmUI parameters that make it redraw the user's picture; change (0-1) is how far it may move away from it."""
-    png=OUTDIR/f"redraw_{uuid.uuid4().hex}.png"
-    try: ff("-i",src,"-vf",fill(w,h),"-frames:v","1",png); b=base64.b64encode(png.read_bytes()).decode()
-    finally: png.unlink(missing_ok=True)
-    return {"initimage":"data:image/png;base64,"+b,"initimagecreativity":change}
-
 # ---- first frames ----
 def to_input(src, tag):
     """Copy an image into ComfyUI's input folder, return its name there."""
     dst=COMFY_IN/f"film_{tag}_{uuid.uuid4().hex[:6]}{Path(src).suffix}"; shutil.copy(src,dst); return dst.name
 
-def swarm_first_frame(prompt, model, w, h, tag, lora="", weight=0.8):
-    """Generate the first frame with SwarmUI (selected model) -> image in ComfyUI input, return filename."""
-    imgs=swarm_gen({"images":1,"prompt":prompt+trigger(lora)+", cinematic, highly detailed",**base_params(model,w,h,lora,weight)})
-    pics=[x for x in imgs if not x.lower().endswith((".mp4",".webm"))] or imgs
-    return swarm_file(pics[-1], COMFY_IN/f"film_{tag}_{uuid.uuid4().hex[:6]}.png").name
+def picture(prompt, model, w, h, lora="", weight=0.8, src=None, change=1.0):
+    """Draw a picture -> file. src: a picture to redraw; change (0-1): how far to move away from it."""
+    return comfy_run(draw.graph(model,prompt+trigger(lora),w,h,lora,weight,src and to_input(src,"redraw"),change))
+def first_frame(prompt, model, w, h, tag, lora="", weight=0.8):
+    """Draw the picture a clip starts with -> its name in ComfyUI's input folder."""
+    return to_input(picture(prompt+", cinematic, highly detailed",model,w,h,lora,weight),tag)
 
 def klein(prompt, refs, w, h):
     """Draw a picture with FLUX.2 klein -> file. refs: the pictures the prompt calls "image 1", "image 2", ...: people, places
@@ -275,6 +243,7 @@ only.last=None
 
 LEAD = 0.3      # seconds before a character starts to speak
 TALK_MAX = 12   # seconds of one speaking clip. shortcut: a longer line would have to be cut between words and chained; do that when people ask for speeches
+class Wandered(RuntimeError): """The model left the picture and showed the speaker somewhere else."""
 def talk(start, wav, prompt, sec, w, h, out, fps=32):
     """A clip of the picture (in ComfyUI input) speaking the wav, with LTX-2. The voice starts LEAD seconds in. The prompt is
     about the people only: words for something that is not in the picture make the model cut to another place, and "tripod" draws one."""
@@ -283,7 +252,7 @@ def talk(start, wav, prompt, sec, w, h, out, fps=32):
     if sec>TALK_MAX: raise RuntimeError(f"This line takes {said:.0f} seconds to say, and lip sync works up to {TALK_MAX-1}. Split the line over two scenes, or switch lip sync off for this scene.")
     only("ltx"); tag=uuid.uuid4().hex[:6]; level,voice=(OUTDIR/f"{Path(out).stem}_{tag}{x}.wav" for x in ("_level","_said"))
     rate=30 if fps==60 else fps; k=min(1,(832*480/(w*h))**0.5); gw,gh=(max(256,round(x*k/32)*32) for x in (w,h))
-    skip=3; frames=-(-round(sec*rate+skip)//8)*8+1  # skip: the first frames still show the compressed start picture
+    skip=round(rate*0.7); frames=-(-round(sec*rate+skip)//8)*8+1  # skip: the compressed start picture shows for this long
     ck="ltx-2-19b-dev-fp8.safetensors"
     try:
         ff("-i",wav,"-af","loudnorm=I=-16:TP=-1.5","-ar","48000","-ac","2",level)
@@ -301,18 +270,25 @@ def talk(start, wav, prompt, sec, w, h, out, fps=32):
                "s":N("ManualSigmas",sigmas="1.0, 0.99375, 0.9875, 0.98125, 0.975, 0.909375, 0.725, 0.421875, 0.0"),"k":N("KSamplerSelect",sampler_name="euler"),"r":N("RandomNoise",noise_seed=seed),
                "sa":N("SamplerCustomAdvanced",noise=["r",0],guider=["g",0],sampler=["k",0],sigmas=["s",0],latent_image=["al",0]),"sp":N("LTXVSeparateAVLatent",av_latent=["sa",0]),
                "d":N("VAEDecodeTiled",samples=["sp",0],vae=["ck",2],tile_size=512,overlap=64,temporal_size=64,temporal_overlap=8)}
-            if fps>rate: g["rife"]=rife(["d",0],fps//rate)
-            g|={"cv":N("CreateVideo",images=["rife" if fps>rate else "d",0],fps=float(fps)),"o":N("SaveVideo",video=["cv",0],filename_prefix="slate_talk",format="auto",codec="auto")}
-            ff("-i",comfy_run(g,timeout=1800),"-an","-vf",f"trim=start_frame={skip*fps//rate},setpts=PTS-STARTPTS,"+fill(w,h),"-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","18",out)
+            g|={"cv":N("CreateVideo",images=smooth(g,["d",0],fps//rate),fps=float(fps)),"o":N("SaveVideo",video=["cv",0],filename_prefix="slate_talk",format="auto",codec="auto")}
+            raw=comfy_run(g,timeout=1800)
+            if cut:="pts_time" in ff("-i",raw,"-vf","select='gte(scene,0.2)',showinfo","-an","-f","null","-"): continue  # somebody tiny in a wide view: it cuts to a face of its own
+            ff("-i",raw,"-an","-vf",f"trim=start_frame={skip*fps//rate},setpts=PTS-STARTPTS,"+fill(w,h),"-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","18",out)
             if "freeze_start" not in ff("-i",out,"-vf","freezedetect=n=0.001:d=1.2","-f","null","-"): break
+        if cut: raise Wandered("The speaker is too small in this picture for moving lips. Choose a closer shot, or switch the moving lips off.")
         return Path(out)
     finally:
         for f in (level,voice): f.unlink(missing_ok=True)
 
-def rife(images, times): return N("RIFE VFI",ckpt_name="rife49.pth",frames=images,clear_cache_after_n_frames=10,multiplier=times,fast_mode=True,ensemble=True,scale_factor=1.0,dtype="float32",torch_compile=False,batch_size=1)
+def smooth(g, images, times):
+    """Add to a graph what draws the pictures between its frames: times as many of them -> the link to take instead."""
+    if times==1: return images
+    if not (MODELS/"frame_interpolation"/SMOOTH).is_file(): raise RuntimeError("Smooth motion needs one more file (70 MB), which belongs to Slate's video model. Download it on the Models page.")
+    g|={"fm":N("FrameInterpolationModelLoader",model_name=SMOOTH),"fi":N("FrameInterpolate",interp_model=["fm",0],images=images,multiplier=times)}
+    return ["fi",0]
 
 def comfy_i2v(start_name, prompt, frames, w=640, h=640, fps=32, end=None):
-    """Wan 2.2 i2v, brought to the frame rate by RIFE. start_name: a png in ComfyUI input; end: one to arrive at. The speed-up LoRA
+    """Wan 2.2 i2v, brought to the frame rate by drawing frames in between. start_name: a png in ComfyUI input; end: one to arrive at. The speed-up LoRA
     keeps the camera nearly still, so the first quarter, where the movement is decided, is made without it (k0). cfg 3.5 there burned the colours in 2 of 4 clips."""
     seed=random.randint(1,2**31); up,nth=FPS[fps]; only("wan")
     g={"clip":{"class_type":"CLIPLoader","inputs":{"clip_name":"umt5_xxl_fp8_e4m3fn_scaled.safetensors","type":"wan","device":"default"}},
@@ -332,11 +308,13 @@ def comfy_i2v(start_name, prompt, frames, w=640, h=640, fps=32, end=None):
        "khi":{"class_type":"KSamplerAdvanced","inputs":{"model":["shi",0],"add_noise":"disable","noise_seed":seed,"steps":4,"cfg":1.0,"sampler_name":"euler","scheduler":"simple","positive":["i2v",0],"negative":["i2v",1],"latent_image":["k0",0],"start_at_step":1,"end_at_step":2,"return_with_leftover_noise":"enable"}},
        "klo":{"class_type":"KSamplerAdvanced","inputs":{"model":["slo",0],"add_noise":"disable","noise_seed":seed,"steps":4,"cfg":1.0,"sampler_name":"euler","scheduler":"simple","positive":["i2v",0],"negative":["i2v",1],"latent_image":["khi",0],"start_at_step":2,"end_at_step":4,"return_with_leftover_noise":"disable"}},
        "dec":{"class_type":"VAEDecode","inputs":{"samples":["klo",0],"vae":["vae",0]}},
-       "rife":rife(["dec",0],up), "cv":N("CreateVideo",images=["rife",0],fps=float(fps)),
        "save":{"class_type":"SaveVideo","inputs":{"video":["cv",0],"filename_prefix":"film_clip","format":"auto","codec":"auto"}}}
-    if nth>1: g["nth"]=N("VHS_SelectEveryNthImage",images=["rife",0],select_every_nth=nth,skip_first_images=0); g["cv"]["inputs"]["images"]=["nth",0]
+    g["cv"]=N("CreateVideo",images=smooth(g,["dec",0],up),fps=float(fps*nth))
     if end: g["last"]=N("LoadImage",image=end); g["i2v"]["class_type"]="WanFirstLastFrameToVideo"; g["i2v"]["inputs"]["end_image"]=["last",0]
-    return comfy_run(g, timeout=1800)
+    clip=comfy_run(g, timeout=1800)
+    if nth>1:  # every nth frame of the finer steps; ComfyUI itself cannot leave frames out
+        out=clip.with_name(clip.stem+"_n.mp4"); ff("-i",clip,"-vf",f"framestep={nth}","-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","15",out); clip=out
+    return clip
 
 def last_frame_to_input(mp4, tag):
     """Extract the exact last frame of mp4 as a png in ComfyUI input (for chaining continuity)."""

@@ -1,9 +1,9 @@
-"""build_track + master_mix ffmpeg filtregraf'ları için self-check (model gerekmez, sadece ffmpeg).
-pipeline.py'yi import eder (bu makinede ffmpeg/yollar hazır). Çalıştır: python test_audio.py"""
+"""Self-check for pipeline.py: sound, joining, moves and what the engines are asked for. Needs only ffmpeg. Run: python test_audio.py"""
 import sys, os, re, shutil, subprocess, tempfile
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config; config.OUTDIR=Path(tempfile.mkdtemp())  # before pipeline copies it: never the user's films
+config.COMFY_IN,config.MODELS=config.OUTDIR/"in",config.OUTDIR/"models"; config.COMFY_IN.mkdir(); (config.MODELS/"frame_interpolation").mkdir(parents=True)
 import pipeline as server
 F, OUT = server.FFMPEG, server.OUTDIR
 
@@ -13,12 +13,12 @@ def _mk(args, out):
 def test_short_sfx():
     """MMAudio must never see a clip under 5.9 s: it freezes the PC."""
     seen=[]; real=server.comfy_run
-    server.comfy_run=lambda g: seen.append((g["samp"]["inputs"]["duration"],server.ff_dur(g["load"]["inputs"]["video"])))
+    server.comfy_run=lambda g: seen.append((g["samp"]["inputs"]["duration"],server.ff_dur(server.COMFY_IN/g["file"]["inputs"]["file"])))
     try:
         for sec in (1.5,5,8):
             clip=_mk(["-f","lavfi","-i",f"testsrc=size=64x64:rate=32:duration={sec}","-pix_fmt","yuv420p"], OUT/"_t_short.mp4"); server.g_sfx(clip,"wind",server.ff_dur(clip)); clip.unlink()
     finally: server.comfy_run=real
-    assert [d for d,_ in seen]==[6.5,6.5,8.0] and all(have>=d for d,have in seen) and not list(OUT.glob("*_loop.mp4")), seen
+    assert [d for d,_ in seen]==[6.5,6.5,8.0] and all(have>=d for d,have in seen) and not list(server.COMFY_IN.iterdir()), seen
 
 def test_audio():
     vid=_mk(["-f","lavfi","-i","testsrc=size=320x240:rate=32:duration=6","-pix_fmt","yuv420p"], OUT/"_t_vid.mp4")
@@ -49,7 +49,7 @@ def test_audio():
     for n in (17,81,98,200,481):  # never shorter than asked for: a short clip cuts its narration off
         c=server.chunk_frames(n); got=sum(c)-len(c)+1
         assert n<=got<=n+4*len(c) and all(x%4==1 and x<=server.MAX_CLIP_FRAMES for x in c), (n,c)
-    test_voice_sample(); test_probe(); test_short_sfx(); test_joining(); test_glide(); test_graphs()
+    test_voice_sample(); test_comfy_run(); test_probe(); test_short_sfx(); test_joining(); test_glide(); test_graphs()
     print("audio self-check OK")
 
 def test_joining():
@@ -88,12 +88,21 @@ def test_graphs():
         seen.append(g); return _mk(["-f","lavfi","-i","testsrc=s=64x64:r=24:d=3","-pix_fmt","yuv420p"],OUT/"_t_raw.mp4")
     server.comfy_run=run
     try:
+        try: server.comfy_i2v("a.png","p",33,64,64,24); assert False
+        except RuntimeError as e: assert "Models page" in str(e)  # the file that draws frames in between is missing
+        (server.MODELS/"frame_interpolation"/server.SMOOTH).write_bytes(b"x")
         for fps,(up,nth) in server.FPS.items():
-            server.comfy_i2v("a.png","p",33,64,64,fps,"b.png" if fps==24 else None); g=seen[-1]
-            assert g["rife"]["inputs"]["multiplier"]==up and g["cv"]["inputs"]["fps"]==fps and ("nth" in g)==(nth>1) and ("last" in g)==(fps==24)
+            clip=server.comfy_i2v("a.png","p",33,64,64,fps,"b.png" if fps==24 else None); g=seen[-1]
+            assert g["fi"]["inputs"]["multiplier"]==up and g["cv"]["inputs"]["fps"]==fps*nth and ("last" in g)==(fps==24)
+            assert f"{24//nth} fps" in server.ff("-i",clip,"-f","null","-") and abs(server.ff_dur(clip)-3)<0.1,(fps,clip)  # every nth of the 24 frames the fake engine gives
         out=server.talk("a.png",wav,"p",2,64,64,OUT/"_t_talk.mp4",24); g=seen[-1]
         assert g["cam"]["inputs"]["lora_name"].endswith("-static.safetensors")
-        assert "comfy" in seen and g["lv"]["inputs"]["length"]%8==1 and abs(server.ff_dur(out)-(3-3/24))<0.1 and not list(OUT.glob("*_said.wav"))  # Wan left the memory before LTX came
+        assert "comfy" in seen and g["lv"]["inputs"]["length"]%8==1 and abs(server.ff_dur(out)-(3-17/24))<0.1 and not list(OUT.glob("*_said.wav"))  # Wan left the memory before LTX came
+        def cuts(g,timeout=0): return _mk(["-f","lavfi","-i","color=blue:s=64x64:r=24:d=1","-f","lavfi","-i","testsrc=s=64x64:r=24:d=2","-filter_complex","[0:v][1:v]concat,format=yuv420p"],OUT/"_t_raw.mp4")
+        server.comfy_run=cuts
+        try: server.talk("a.png",wav,"p",2,64,64,out); assert False
+        except server.Wandered: pass
+        server.comfy_run=run
         try: server.talk("a.png",wav,"p",13,64,64,out); assert False
         except RuntimeError as e: assert "Split" in str(e)
         server.klein("p",["a.png","b.png"],832,480); assert seen[-1]["g"]["inputs"]["positive"]==["rp1",0]
@@ -103,7 +112,19 @@ def test_graphs():
             assert t["lyrics"]=="la la" and (t["bpm"]==90 and t["keyscale"]=="D minor" if new else "90 bpm, D minor" in t["tags"])
         assert server.guess_tempo("techno, 140 bpm")==140 and server.guess_tempo("calm piano")<80 and server.guess_key("dark tense")=="A minor"
     finally: server.comfy_run,server.to_input,server.release,server.models.has=real
-    for f in ("_t_say.wav","_t_raw.mp4","_t_talk.mp4"): (OUT/f).unlink()
+    for f in ("_t_say.wav","_t_raw.mp4","_t_raw_n.mp4","_t_talk.mp4"): (OUT/f).unlink()
+
+def test_comfy_run():
+    """The file a graph saved is found among what its nodes show; an engine that dies ends the wait."""
+    real=server.jpost,server.jget; server.jpost=lambda *a,**k: {"prompt_id":"p"}
+    try:
+        server.jget=lambda *a: {"p":{"status":{"completed":True},"outputs":{"1":{"images":[{"filename":"in.mp4","type":"input"}]},"2":{"audio":[{"filename":"a.flac","subfolder":"","type":"output"}]}}}}
+        assert server.comfy_run({})==server.COMFY_OUT/"a.flac"
+        def dead(*a): raise ConnectionRefusedError()
+        server.jget=dead
+        try: server.comfy_run({}); assert False
+        except RuntimeError as e: assert "stopped" in str(e)
+    finally: server.jpost,server.jget=real
 
 def test_voice_sample():
     """The narrator sample must reach VoiceStudio as a form file; its text only when the sample is short enough."""
