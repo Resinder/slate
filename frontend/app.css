@@ -265,7 +265,7 @@ dialog li{margin:8px 0} dialog ul{list-style:none;padding:0;margin:0 0 16px}
 @media (max-width:600px){
   .entrypic{grid-template-columns:96px minmax(0,1fr)} .read{font-size:18px} .grid.kept{grid-template-columns:1fr 1fr}
   .shelf{flex-direction:column;gap:2px}
-  .page{padding:16px 14px 60px} .top{gap:10px;padding:0 12px} nav a{padding:7px 9px} .lights span{font-size:0;gap:0} .lights{gap:6px;padding:0 4px} .brand{font-size:0}
+  .page{padding:16px 14px 60px} .top{gap:10px;padding:0 12px} nav{gap:0} nav a{padding:7px;font-size:14px;white-space:nowrap} .lights span{font-size:0;gap:0} .lights{gap:6px;padding:0 4px} .brand{font-size:0}
   .bar .gap{display:none} .pill{flex:1 1 40%;max-width:none} .pill select{flex:1} .bar>button{flex:1} .stages{display:none} .grid{grid-template-columns:1fr 1fr;gap:20px 12px}
 }
 @media (prefers-reduced-motion:reduce){*,::before,::after{animation:none!important;transition:none!important}}

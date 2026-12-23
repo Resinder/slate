@@ -120,7 +120,7 @@ async function newFilm(blank){
     if(page==="films") location.hash="#/film/"+v.fid; else toast(`The storyboard for “${v.title}” is ready.`);}
   catch(e){writing=false; oops(e); if(page==="films") paintBrief();}
 }
-const STATUS={draft:"Storyboard",partial:"Partly rendered",changed:"Changed since the last render",done:"Finished"};
+const STATUS={draft:"Storyboard",partial:"Partly rendered",changed:"Needs an update",done:"Finished"};
 async function paintShelf(){
   let items; try{items=(await api("/films")).items;}catch{return;}
   if(page!=="films") return;
@@ -393,7 +393,7 @@ async function upload(files,use,id=""){
     for(const f of files){const fd=new FormData(); fd.set("file",f); fd.set("use",use); if(to) fd.set("scene",to); v=await api(`/film/${fid}/upload`,fd);}
   }catch(e){oops(e);}
   uploading=false; if(page!=="film") return;
-  if(v&&F.fid===fid){F=v; past=[]; old=false;}
+  if(v&&F.fid===fid){F=v; past=[]; old=false; drawn++;}
   paint(); paintFields();
 }
 function dropped(files){ // a sound becomes the scene's narration or the film's music; pictures and videos go to the scene, or make scenes
