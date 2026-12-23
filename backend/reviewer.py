@@ -27,6 +27,15 @@ def unload():
     try: urllib.request.urlopen(urllib.request.Request(VLM_BASE+"/api/generate",data=json.dumps({"model":VLM_MODEL,"keep_alive":0}).encode()),timeout=30).read()
     except Exception as e: print("unload:", repr(e)[:200])
 
+LOOK = {"person":"the person: age, hair, face, build and clothes. Do not guess who it is", "place":"the place: what it is, its materials, colours, light and weather",
+        "object":"the object: what it is, its shape, material, colours and size"}
+def describe(pic, kind):
+    """What is in a picture, in the words a picture model needs to draw it again."""
+    body={"model":VLM_MODEL,"stream":False,"keep_alive":0,"think":False,"messages":[{"role":"user","images":[base64.b64encode(open(pic,"rb").read()).decode()],
+        "content":f"Describe {LOOK[kind]}. It is for a picture model that has to draw it again. One phrase of at most 35 English words, no introduction, nothing about the camera or mood."}]}
+    r=urllib.request.Request(VLM_BASE+"/api/chat",data=json.dumps(body).encode(),headers={"Content-Type":"application/json"})
+    return json.loads(urllib.request.urlopen(r,timeout=300).read())["message"]["content"].strip().strip('"').rstrip(".")[:1000]
+
 def verify_scene(frame_path, intended_visual, narration="", more=False):
     """Does the frame show what was meant? {match 0-100, depicts, issues}, or None when the model cannot be reached.
     more: another picture follows, so the model stays loaded for it."""

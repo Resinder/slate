@@ -57,6 +57,7 @@ def new_scene(sid=None, **fields):
     return {"id":sid or uuid.uuid4().hex[:6], **planner.normalize_scene({}), **fields,
             "takes":[], "take":None, "stale":False, "image":None, "own":False, "end":None, "end_own":False}
 
+CAST_MAX = 40
 def new_member(cid=None, **fields):
     """Someone or something the film shows more than once. sample: the voice to copy when no saved voice is chosen."""
     return {"id":cid or uuid.uuid4().hex[:6], "kind":"person", "name":"", "look":"", **fields, "image":None, "own":False, "voice":"", "sample":None, "speed":1.0}
@@ -132,7 +133,7 @@ def edit(ctx, e):
     fresh=set()  # cast members that look different now
     if "cast" in e:
         old={c["id"]:c for c in ctx.get("removed_cast",[])+ctx["cast"]}; cast=[]
-        for x in e["cast"][:40]:
+        for x in e["cast"][:CAST_MAX]:
             cid=str(x.get("id","")); cid=cid if re.fullmatch("[0-9a-f]{6}",cid) and all(c["id"]!=cid for c in cast) else uuid.uuid4().hex[:6]
             c=old.pop(cid,None) or new_member(cid); was=(c["kind"],c["look"],c["own"])
             c.update(kind=x["kind"] if x.get("kind") in planner.KINDS else "person", name=str(x.get("name") or "").strip()[:60], look=str(x.get("look") or "").strip()[:1000],
@@ -309,7 +310,7 @@ def prepare(ctx, use, raw, name):
     fid=ctx["fid"]; tag=f"{fid}_{uuid.uuid4().hex[:6]}"; name=(name or "your file")[:120]; kind,sound=P.probe(raw)
     if use not in ("picture","end","cast"):
         if not sound: raise ValueError("There is no sound in this file.")
-        wav=P.own_sound(raw, OUTDIR/f"{tag}_{use}.wav", 60 if use=="voice" else None)
+        wav=(P.own_voice if use=="voice" else P.own_sound)(raw, OUTDIR/f"{tag}_{use}.wav")
         return {"wav":wav.name,"name":name,"sec":P.ff_dur(wav)}
     if kind=="image": return {"image":P.own_photo(raw, OUTDIR/f"{tag}.png").name}
     if kind!="video" or use!="picture": raise ValueError("There is no picture in this file." if kind!="video" else "Choose a picture here, not a video.")
@@ -354,6 +355,10 @@ def _retry(fn, n=2):
             if a==n-1: raise
             print("retrying after:", repr(e)[:300]); time.sleep(2)
 
+def first_said(ctx, key):
+    """The film's first recording in the voice and language of this narr_key, or None."""
+    return next((x for x in (y.get("narr") for y in ctx["scenes"]) if x and not x.get("own") and x["key"][1:3]==key[1:3] and (OUTDIR/x["wav"]).is_file()),None)
+
 def narration(j, ctx, s):
     """(wav, seconds) of a scene's narration, made once per text, language and voice; (None, 0) if it has none."""
     st=ctx["settings"]; n=recording(s)
@@ -363,8 +368,7 @@ def narration(j, ctx, s):
     if not n or n["key"]!=key or not (OUTDIR/n["wav"]).is_file():
         P.check_stop(); j["step"]="Recording narration"
         # no voice chosen: speak like the sample, or keep the voice of the film's first recording of this person
-        like=None if voice else (OUTDIR/sample["wav"],sample.get("text","")) if sample else next(((OUTDIR/x["wav"],x["key"][0]) for x in (y.get("narr") for y in ctx["scenes"])
-            if x and not x.get("own") and x["key"][1:3]==key[1:3] and (OUTDIR/x["wav"]).is_file()),None)
+        like=None if voice else (OUTDIR/sample["wav"],sample.get("text","")) if sample else (x:=first_said(ctx,key)) and (OUTDIR/x["wav"],x["key"][0])
         if speaker(ctx,s) and not (voice or like) and (new:=first_voice(speaker(ctx,s)["look"])): more={**more,"instruct":new}
         wav=OUTDIR/f"{ctx['fid']}_{s['id']}_{uuid.uuid4().hex[:6]}_voice.wav"; os.replace(_retry(lambda: P.g_voice(s["narration"],st["lang"],voice,like,**more)), wav)
         old=n; n=s["narr"]={"key":key,"wav":wav.name,"sec":P.ff_dur(wav)}; save(ctx)

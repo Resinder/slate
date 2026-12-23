@@ -49,6 +49,12 @@ player.onended=()=>playing&&hear(playing);
 // ---- finding a voice for the narrator or a character: describe it, listen, use it ----
 const LINES={en:"Every evening, just before the lamps are lit, somebody comes down to the quay and waits.",tr:"Her akşam, lambalar yanmadan hemen önce, biri rıhtıma iner ve bekler.",de:"Jeden Abend, kurz bevor die Lampen angehen, kommt jemand zum Kai und wartet.",
   fr:"Chaque soir, juste avant qu'on allume les lampes, quelqu'un descend sur le quai et attend.",es:"Cada tarde, justo antes de que se enciendan las lámparas, alguien baja al muelle y espera."};
+// waits for a job of the server -> its result
+async function jobDone({job_id}){
+  let j; do{await new Promise(r=>setTimeout(r,500)); j=await api("/status/"+job_id);}while(j.status==="running");
+  if(j.status!=="done") throw new Error(j.error||"The engine did not answer."); return j.result;
+}
+const took=(v,msg)=>{F=v; past=[]; paint(); paintFields(); toast(msg);};  // the server changed the film: there is nothing older to undo to
 const VOX={way:"design",voice:"",gender:"female",age:"",pitch:"",accent:"",style:""}; let tries=[], trying=false, voxFor="", voxText="";
 const instruct=v=>["gender","age","pitch","accent","style"].map(k=>v[k]).filter(Boolean).join(", ");
 const plain=w=>cap(w.replace(/ (pitch|accent)$/,"").replace(/^(american|british|australian|canadian|indian|chinese|japanese|korean|portuguese|russian)$/,cap));
@@ -63,7 +69,7 @@ function paintVoice(){
   d.innerHTML=`<div class="shead"><h2>${c?`A voice for ${esc(c.name||"this person")}`:"The narrator's voice"}</h2><form method="dialog"><button class="icon quiet" aria-label="Close">${icon("x")}</button></form></div>
     <div class="seg" role="group" aria-label="Where the voice comes from">${[["design","Describe a voice"],["saved","Saved voices"]].map(([w,n])=>`<button type="button" data-act="vox" data-f="way" data-v="${w}" aria-pressed="${v.way===w}">${n}</button>`).join("")}</div>`
     +(v.way==="design"?chips("gender","Voice",vd.gender)+chips("age","Age",vd.age)+chips("pitch","Tone",vd.pitch)+(F.settings.lang==="en"?chips("accent","Accent",vd.accent):"")+chips("style","Manner",vd.style).replace(">Any<",">Normal<")
-      :M.voices.length?`<div class="field"><span class="lab">Your voices in VoiceStudio</span><div class="chips">${M.voices.map(x=>`<button type="button" class="chip" data-act="vox" data-f="voice" data-v="${esc(x.id)}" aria-pressed="${v.voice===x.id}">${esc(x.name)}</button>`).join("")}</div></div>`:`<p class="note">There are no saved voices yet. Describe one, or close this and add a recording.</p>`)
+      :M.voices.length?`<div class="field"><span class="lab">Your library, then VoiceStudio</span><div class="chips">${M.voices.map(x=>`<button type="button" class="chip" data-act="vox" data-f="voice" data-v="${esc(x.id)}" aria-pressed="${v.voice===x.id}">${esc(x.name)}</button>`).join("")}</div></div>`:`<p class="note">There are no saved voices yet. Describe one, or record yours in the <a href="#/library">library</a>.</p>`)
     +field("What it says, to try it",`<textarea data-v="say">${esc(voxText)}</textarea>`)
     +`<div class="btnrow"><button type="button" class="primary" data-act="try"${trying||v.way==="saved"&&!v.voice?" disabled":""}>${icon("play")}${trying?"Speaking…":tries.length?"Try again":"Listen"}</button>${v.way==="saved"&&v.voice?`<button type="button" data-act="usevoice">Use this voice</button>`:""}</div>`
     +(tries.length?`<ul class="tries" aria-label="Voices you tried">${tries.map((t,n)=>`<li>${listen(t.file)}<span>${esc(t.name)}</span>${t.voice?"":`<button type="button" data-act="usevoice" data-n="${n}">Use this voice</button>`}</li>`).join("")}</ul>`:v.way==="design"?`<p class="dust small">Every try gives a new voice. Keep trying until you hear the right one; it then stays the same in the whole film.</p>`:"");
@@ -71,17 +77,15 @@ function paintVoice(){
 async function tryVoice(){
   if(trying||!voxText.trim()) return; const saved=VOX.way==="saved", words=saved?"":instruct(VOX), voice=saved?VOX.voice:"", from=voxFor; trying=true; paintVoice();
   try{
-    const {job_id}=await api("/voice/try",{text:voxText,lang:F.settings.lang,voice,instruct:words,speed:1}); let j;
-    do{await new Promise(r=>setTimeout(r,500)); j=await api("/status/"+job_id);}while(j.status==="running");
-    if(j.status!=="done") throw new Error(j.error||"The voice engine did not answer.");
-    if(from===voxFor&&page==="film"){tries.unshift({file:j.result,voice,text:voxText,name:saved?M.voices.find(v=>v.id===voice)?.name||"Saved voice":words.split(", ").map(plain).join(", ")||"Any voice"}); tries=tries.slice(0,8); if($("#dialog").className==="vox"&&$("#dialog").open){playing=""; hear(j.result);}}
+    const file=await jobDone(await api("/voice/try",{text:voxText,lang:F.settings.lang,voice,instruct:words,speed:1}));
+    if(from===voxFor&&page==="film"){tries.unshift({file,voice,text:voxText,name:saved?M.voices.find(v=>v.id===voice)?.name||"Saved voice":words.split(", ").map(plain).join(", ")||"Any voice"}); tries=tries.slice(0,8); if($("#dialog").className==="vox"&&$("#dialog").open){playing=""; hear(file);}}
   }catch(e){oops(e);}
   trying=false; if($("#dialog").open&&$("#dialog").className==="vox") paintVoice();
 }
 async function useVoice(n){
   const d=$("#dialog"), member=d.dataset.member, c=F.cast.find(c=>c.id===member), t=tries[n];
-  if(!t){d.close(); return change(()=>{if(c) c.voice=VOX.voice; else F.settings.voice=VOX.voice;});}
-  try{await settle(); const v=await api(`/film/${F.fid}/voice`,{file:t.file,member,text:t.text}); d.close(); F=v; past=[]; paint(); paintFields(); toast(c?`${c.name||"This person"} has a new voice.`:"The narrator has a new voice.");}catch(e){oops(e);}
+  if(!t){d.close(); if(VOX.voice.startsWith("lib:")) return bring(VOX.voice.slice(4),member,true); return change(()=>{if(c) c.voice=VOX.voice; else F.settings.voice=VOX.voice;});}
+  try{await settle(); const v=await api(`/film/${F.fid}/voice`,{file:t.file,member,text:t.text}); d.close(); took(v,c?`${c.name||"This person"} has a new voice.`:"The narrator has a new voice.");}catch(e){oops(e);}
 }
 const craftActs={
   choose:b=>{const k=b.dataset.v, again=()=>document.querySelector(`[data-k="c${k}"]`)?.focus(); chooser(k,b.dataset.now,v=>{

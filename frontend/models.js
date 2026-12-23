@@ -145,7 +145,7 @@ document.addEventListener("input",e=>{
   if(z==="kind") $("#find [data-z=base]").disabled=Z.kind==="video";
   typed=setTimeout(()=>{if(page==="models"&&Z.tab==="find") find();},z==="q"?700:0);
 });
-Object.assign(acts,{
+Object.assign(acts,together(acts,{
   tab:b=>{Z.tab=b.dataset.v; paintTab();}, model:b=>openModel(b.dataset.from,+b.dataset.n), more:()=>find(true),
   get:b=>{const {c,v,files}=card, n=+b.dataset.n; b.disabled=true; queue(c.versions?{site:"civitai",id:c.versions[v].id,file:c.versions[v].files[n].name}:{site:"huggingface",id:c.id,file:files[n].name});},
   getset:b=>{b.disabled=true; queue({site:"set",id:b.dataset.id,file:""});},
@@ -155,4 +155,4 @@ Object.assign(acts,{
     try{I=await api("/models/delete",{path}); toast(`${title} is deleted.`); if(page==="models"&&Z.tab==="mine") paintMine(); M=await api("/models");}catch(e){oops(e);}},
   rescan:async b=>{b.disabled=true; try{const r=await api("/refresh",{}); if(!r.ok) throw new Error("SwarmUI does not answer, so it does not know about new files yet."); M=await api("/models");}catch(e){oops(e);} await loadMine(); b.disabled=false;},
   nokeys:()=>sendKeys({civitai:"",huggingface:""},"The saved keys are deleted."),
-});
+}));

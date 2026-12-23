@@ -209,6 +209,13 @@ input[type=range]{width:100%;height:24px;margin:0;accent-color:var(--yellow);cur
 .tall{min-height:260px;max-height:none}
 dialog.vox{width:min(94vw,640px);max-height:92vh;overflow-y:auto} dialog.vox .seg{margin-bottom:18px} dialog.vox .tries{margin:18px 0 0} dialog.vox .chips{margin:0} dialog.vox .btnrow{margin-bottom:12px}
 
+/* ---- library ---- */
+.grid.kept{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))} #kept .chips{margin-bottom:22px} .kept .pic{aspect-ratio:1} .kept .tile{display:block}
+.kept .tile>.hear{opacity:1;top:auto;right:auto;position:absolute;inset:8px 8px auto auto;background:#000b;width:38px;min-height:38px}
+dialog.entry h3{margin:20px 0 10px} dialog.entry .pic img{max-height:none;margin:0;border-radius:0} .entrypic{display:grid;grid-template-columns:150px minmax(0,1fr);gap:18px;margin-bottom:18px} .entrypic .pic{aspect-ratio:1} .entrypic p{margin:10px 0 0}
+.taking{background:var(--s2);border-radius:14px;padding:18px;margin-bottom:16px} .read{font-size:21px;line-height:1.5;margin:0 0 16px} .taking meter{flex:1;height:8px;background:none} .taking meter::-webkit-meter-bar{background:var(--s1);border:0;border-radius:9px;height:8px} .taking meter::-webkit-meter-optimum-value{background:var(--yellow)} .taking output{font-variant-numeric:tabular-nums}
+dialog.entry .end .quiet{margin-right:auto} dialog.entry .check{margin-top:18px}
+
 /* ---- quick create ---- */
 #quick .submit{position:sticky;bottom:14px;z-index:1;box-shadow:0 0 0 14px var(--s1)}
 .quick{display:grid;grid-template-columns:380px minmax(0,1fr);gap:28px;align-items:start}
@@ -237,7 +244,7 @@ dialog .about{white-space:pre-line;max-height:11.2em;overflow-y:auto;margin:12px
 dialog .words{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 16px} .words code{font:13px Consolas,monospace;background:var(--s3);border-radius:6px;padding:2px 8px;overflow-wrap:anywhere}
 
 /* ---- toast, dialog ---- */
-#toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--chalk);color:var(--ink);border-radius:12px;padding:11px 18px;display:flex;gap:14px;align-items:center;max-width:min(92vw,640px);z-index:20;box-shadow:0 12px 40px #000a;overflow-wrap:anywhere;font-weight:500;animation:pop .2s}
+#toast{position:fixed;inset:auto auto 26px 50%;margin:0;border:0;transform:translateX(-50%);background:var(--chalk);color:var(--ink);border-radius:12px;padding:11px 18px;display:flex;gap:14px;align-items:center;max-width:min(92vw,640px);box-shadow:0 12px 40px #000a;overflow-wrap:anywhere;font-weight:500;animation:pop .2s}
 @keyframes pop{from{opacity:0;transform:translate(-50%,10px)}}
 #toast button{background:var(--ink);color:var(--chalk);border:0;min-height:32px;padding:2px 12px}
 dialog{background:var(--s1);color:var(--chalk);border:1px solid var(--line2);border-radius:20px;padding:24px;width:min(92vw,560px);box-shadow:0 30px 100px #000c} dialog.media{width:min(94vw,980px)}
@@ -254,6 +261,7 @@ dialog li{margin:8px 0} dialog ul{list-style:none;padding:0;margin:0 0 16px}
   .quick{grid-template-columns:1fr}
 }
 @media (max-width:600px){
+  .entrypic{grid-template-columns:96px minmax(0,1fr)} .read{font-size:18px} .grid.kept{grid-template-columns:1fr 1fr}
   .shelf{flex-direction:column;gap:2px}
   .page{padding:16px 14px 60px} .top{gap:10px;padding:0 12px} nav a{padding:7px 9px} .lights span{font-size:0;gap:0} .lights{gap:6px;padding:0 4px} .brand{font-size:0}
   .bar .gap{display:none} .pill{flex:1 1 40%;max-width:none} .pill select{flex:1} .bar>button{flex:1} .stages{display:none} .grid{grid-template-columns:1fr 1fr;gap:20px 12px}

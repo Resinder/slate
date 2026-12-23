@@ -3,7 +3,7 @@ Film projects in film.py, media engine in pipeline.py, planning in planner.py, v
 import sys, os, json, re, shutil, uuid, threading, time, traceback, urllib.error, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I/embedded python: script dir not on sys.path
 from concurrent.futures import ThreadPoolExecutor
-import film, planner, reviewer
+import film, library, planner, reviewer
 import models as M
 import pipeline as P
 from config import *
@@ -84,7 +84,7 @@ def run_job(j, jid, p):
         if src: args=[P.own_sound(src,OUTDIR/f"{jid}_song.wav",p["musicseconds"],loop=True),p["change"]]
         a=P.g_music(p["musicstyle"] or p["topic"], p["musicseconds"], *args, **p["song"]); dst=OUTDIR/f"{jid}{a.suffix}"; shutil.copy(a,dst)
     elif p["kind"]=="voice":
-        j["step"]="Speaking"; a=P.g_voice(p["topic"],p["lang"],p["voice"],**p["speech"]); dst=OUTDIR/f"{jid}.wav"; os.replace(a,dst); P.release("voice")
+        j["step"]="Speaking"; a=P.g_voice(p["topic"],p["lang"],**p["speech"]); dst=OUTDIR/f"{jid}.wav"; os.replace(a,dst); P.release("voice")
     elif p["kind"]=="image" and p["refs"]:
         j["step"]="Drawing from your pictures"; a=P.klein(p["scene"],[P.own_photo(f,f.with_suffix(".png")) for f in p["refs"]],p["w"],p["h"]); dst=OUTDIR/f"{jid}{a.suffix}"; shutil.copy(a,dst)
     elif p["kind"]=="image":
@@ -95,7 +95,7 @@ def run_job(j, jid, p):
         w,h,fps=p["w"],p["h"],p["fps"]; rate=base_rate(fps); frames=int(p["seconds"]*rate)+1; bp=MOTION_EN[p["motion"]]+" "+p["scene"]
         voice=sfx=music=None; tmp=[]; clip=src and P.probe(src)[0]=="video"
         if p["voicetext"].strip():
-            j["step"]="Recording narration"; voice=P.g_voice(p["voicetext"],p["lang"],p["voice"],**p["speech"]); P.release("voice"); tmp.append(voice)
+            j["step"]="Recording narration"; voice=P.g_voice(p["voicetext"],p["lang"],**p["speech"]); P.release("voice"); tmp.append(voice)
             frames=max(frames, int((P.ff_dur(voice)+0.5)*rate)+2)  # the picture must cover the narration
         if clip:  # the user's video is kept; it gets the sound asked for
             j["step"]="Fitting your video"; video=P.own_clip(src,w,h,OUTDIR/f"{jid}_raw.mp4",P.ff_dur(voice)+0.5 if voice else 0,fps)
@@ -123,7 +123,9 @@ def speech(voice, instruct, speed, effect, seed):
     """The voice settings of a request, as g_voice takes them. instruct: a designed voice, in the words of VOICE_DESIGN."""
     words={w for group in VOICE_DESIGN.values() for w in group}
     if any(w not in words for w in filter(None,instruct.split(", "))) or effect not in ("",*VOICE_EFFECTS): raise HTTPException(400,"unknown voice")
-    return {"instruct":"" if voice else instruct,"speed":0 if speed==1 else max(0.5,min(1.5,speed)),"effect_preset":effect,"seed":seed}
+    try: who=library.speaks(voice)
+    except KeyError: raise HTTPException(404,"This voice is not in your library any more.")
+    return {**who,"instruct":"" if voice else instruct,"speed":0 if speed==1 else max(0.5,min(1.5,speed)),"effect_preset":effect,"seed":seed}
 
 @app.post("/generate")
 def generate(kind:str=Form("video"),topic:str=Form(...),motion:str=Form("static"),seconds:float=Form(5),imgmodel:str=Form("auto"),lora:str=Form(""),
@@ -145,7 +147,7 @@ def generate(kind:str=Form("video"),topic:str=Form(...),motion:str=Form("static"
         if not (sound if kind=="music" else got=="image" or kind=="video" and got=="video"):
             src.unlink(); raise HTTPException(400,f"This file is not {'music' if kind=='music' else 'a picture' if kind=='image' else 'a picture or video'} Slate can read.")
     p=dict(kind=kind,topic=topic,motion=motion,seconds=max(1,min(60,seconds)),imgmodel=imgmodel,lora=lora,sfx=sfx,music=music,musicstyle=musicstyle,
-        voicetext=voicetext,lang=lang,voice=voice,musicseconds=max(5,min(240,musicseconds)),w=w,h=h,upscale=upscale,src=src,change=max(0.05,min(1,change)),
+        voicetext=voicetext,lang=lang,musicseconds=max(5,min(240,musicseconds)),w=w,h=h,upscale=upscale,src=src,change=max(0.05,min(1,change)),
         fps=fps,lips=lips,scene=", ".join(x for x in (LOOKS.get(look),SHOTS.get(shot),ANGLES.get(angle),topic.rstrip(" ,"),LIGHTS.get(light),LENSES.get(lens)) if x),refs=[receive(f,jid) for f in refs] if kind=="image" else [],
         song={k:v for k,v in (("tempo",tempo and max(40,min(220,tempo))),("key",key),("beat",beat if beat!="4" else ""),("lyrics",lyrics.strip()[:4000]),("language",lyrics_lang if lyrics.strip() else "")) if v},
         speech=said)
@@ -162,10 +164,13 @@ def generate(kind:str=Form("video"),topic:str=Form(...),motion:str=Form("static"
 # ================= OUTPUT FILES =================
 KINDS = {"mp4":"video","webm":"video","wav":"audio","flac":"audio","mp3":"audio","png":"image","jpg":"image","jpeg":"image","webp":"image"}
 
+def inside(folder, name):
+    """The file, when it is right in this folder (on Windows a backslash in the name escapes it), or None."""
+    f=(folder/name).resolve(); return f if f.parent==folder.resolve() and f.is_file() else None
+
 @app.get("/outputs/{name}")
 def out(name:str):
-    f=(OUTDIR/name).resolve()  # "..\x" escapes the folder on Windows
-    return FileResponse(f) if f.parent==OUTDIR.resolve() and f.is_file() else JSONResponse({"error":"not found"},status_code=404)
+    f=inside(OUTDIR,name); return FileResponse(f) if f else JSONResponse({"error":"not found"},status_code=404)
 
 @app.get("/gallery")
 def gallery():
@@ -212,8 +217,10 @@ def film_create(synopsis:str=Body(""), mode:str=Body("film"), cta:str=Body(""), 
         ln=LANG_NAMES.get(settings.get("lang"),"English"); n=max(1,min(MAX_SCENES,scenes))
         talk=settings.get("dialogue") is True; plan=planner.plan_ad(synopsis,n,ln,cta,talk) if mode=="ad" else planner.plan_film(synopsis,n,ln,talk)
         if not plan: raise HTTPException(502,"The writer (Ollama) did not answer with a storyboard. Check that Ollama is running, or start with a blank storyboard.")
-    try: ctx=film.create(synopsis.strip(), mode, cta, settings, plan)
+    voice=str(settings.get("voice") or ""); ours=voice.startswith("lib:")
+    try: ctx=film.create(synopsis.strip(), mode, cta, {**settings,"voice":""} if ours else settings, plan)
     except (ValueError,TypeError) as e: raise HTTPException(400,f"bad settings: {e}")
+    if ours: from_library(library.to_film,ctx,voice[4:],voice=True)
     film.save(ctx); return show(ctx)
 
 @app.get("/film/{fid}")
@@ -290,19 +297,87 @@ def voice_try(text:str=Body(...), lang:str=Body("en"), voice:str=Body(""), instr
     said=speech(voice,instruct,speed,effect,seed); jid=uuid.uuid4().hex[:12]
     def work(j):
         j["step"]="Speaking"; old=sorted(OUTDIR.glob("try_*.wav"),key=lambda p:p.stat().st_mtime)[:-9]
-        out=P.g_voice(text[:500],lang,voice,None,**said)
+        out=P.g_voice(text[:500],lang,**said)
         dst=OUTDIR/f"try_{jid}.wav"; os.replace(out,dst); P.release("voice")
         for f in old: film.discard(f.name)
         return dst.name
     return start_job(jid,work)
+
+# ================= LIBRARY =================
+def from_library(fn, *args, **more):
+    try: return fn(*args,**more)
+    except KeyError: raise HTTPException(404,"This is not there any more.")
+    except ValueError as e: raise HTTPException(400,str(e))
+
+@app.get("/library")
+def library_all(): return {"items":[library.show(e) for e in library.entries()]}
+
+@app.post("/library")
+def library_put(id:str=Form(""), kind:str=Form("person"), name:str=Form(""), look:str=Form(""), speed:float=Form(1.0), photo:UploadFile=File(None),
+    recording:UploadFile=File(None), said:str=Form(""), without:list[str]=Form([])):
+    """Create or change an entry. said: the words of the recording, when they are known. without: photo and/or voice, to remove them."""
+    if not name.strip(): raise HTTPException(400,"Give it a name.")
+    tag=f"lib_{uuid.uuid4().hex[:12]}"; new={}
+    try:
+        if photo and photo.filename:
+            raw=receive(photo,tag)
+            if P.probe(raw)[0]!="image": raise ValueError("There is no picture in this file.")
+            new.update(image=P.own_photo(raw,OUTDIR/f"{tag}.png"),own=True)
+        elif "photo" in without: new.update(image=False,own=False)
+        if recording and recording.filename:
+            raw=receive(recording,tag)
+            if not P.probe(raw)[1]: raise ValueError("There is no sound in this file.")
+            wav=P.own_voice(raw,OUTDIR/f"{tag}.wav"); new.update(voice="",sample={"wav":wav,"name":recording.filename[:120],"sec":P.ff_dur(wav),"text":said.strip()[:1000]})
+        elif "voice" in without: new.update(voice="",sample=False)
+        return library.show(from_library(library.put,id,kind=kind,name=name.strip()[:60],look=look.strip()[:1000],speed=max(0.5,min(1.5,speed)),**new))
+    except ValueError as e: raise HTTPException(400,str(e))
+    except RuntimeError as e: print("library:",e); raise HTTPException(400,"Slate cannot read this file. Save it as JPG, PNG, MP3 or WAV and try again.")
+    finally:
+        for f in OUTDIR.glob(f"{tag}*"): f.unlink(missing_ok=True)
+
+@app.get("/library/{id}/{name}")
+def library_file(id:str, name:str):
+    f=inside(from_library(library.folder,id),name)
+    if not f: raise HTTPException(404,"not found")
+    return FileResponse(f)
+
+@app.delete("/library/{id}")
+def library_delete(id:str): from_library(library.delete,id); return {"ok":True}
+
+@app.post("/film/{fid}/keep")
+def film_keep(fid:str, member:str=Body(""), name:str=Body("")):
+    """Save a cast member, or the narrator's voice, in the library."""
+    with film.lock:
+        idle(fid); ctx=get_film(fid); from_library(library.from_film,ctx,member,name); film.save(ctx)
+    return show(ctx)
+
+@app.post("/film/{fid}/bring")
+def film_bring(fid:str, entry:str=Body(...), member:str=Body(""), voice:bool=Body(False)):
+    """Put someone or something from the library in the film; see library.to_film."""
+    with film.lock:
+        idle(fid); ctx=get_film(fid); from_library(library.to_film,ctx,entry,member,voice); film.save(ctx)
+    return show(ctx)
+
+@app.post("/describe")
+def describe(file:str=Body(...), kind:str=Body("person")):
+    """Put a picture into words. file: as the UI knows it, a name in outputs or /library/<entry>/<name>."""
+    if kind not in reviewer.LOOK: raise HTTPException(400,"unknown kind")
+    m=re.fullmatch("/library/([0-9a-f]{12})/([^/]+)",file); f=inside(library.folder(m[1]),m[2]) if m else inside(OUTDIR,file)
+    if not f: raise HTTPException(404,"This picture is not there any more.")
+    def work(j):
+        j["step"]="Looking at the picture"; P.release("comfy")
+        try: return reviewer.describe(f,kind)
+        except OSError as e: print("describe:",e); raise RuntimeError("The scene checker (Ollama) did not answer. Check that it is running.")
+    return start_job(uuid.uuid4().hex[:12],work)
 
 # ================= APP =================
 @app.get("/", response_class=HTMLResponse)
 def index(): return INDEX_HTML.read_text(encoding="utf-8")
 
 def voices():
-    try: return [{"id":v["id"],"name":v["name"]} for v in P.jget(VOICE+"/profiles",timeout=5)]
-    except Exception: return []  # voice engine not up (yet): the default voice still works
+    ours=library.voices()
+    try: return ours+[{"id":v["id"],"name":v["name"]} for v in P.jget(VOICE+"/profiles",timeout=5)]
+    except Exception: return ours  # voice engine not up (yet): the default voice still works
 
 @app.get("/options")
 def options():

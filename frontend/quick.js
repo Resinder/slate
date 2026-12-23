@@ -1,5 +1,5 @@
 "use strict";
-// Quick create: one clip, picture, song or spoken text without a film, and the library of what was made.
+// Quick create: one clip, picture, song or spoken text without a film, and what was made before.
 const Q={kind:"video",topic:""}; let qJob=null, qTimer=0;
 const QUICK={video:["What do you want to see?","A red fox crossing a frozen lake at dawn, low sun"],image:["What do you want to see?","A ceramic coffee cup on wet stone, morning light"],
   music:["What should it sound like?","Slow lo-fi beat with rain on a window"],voice:["What should be said?","Welcome back. Tonight we walk along the old harbour."]};
@@ -47,7 +47,7 @@ async function quickGo(form){
   const b=form.querySelector(".submit"); b.disabled=true;  // a large file takes a while to arrive
   try{follow((await api("/generate",fd)).job_id);}catch(e){oops(e);} b.disabled=false;
 }
-async function follow(id){ // shows the latest job; earlier ones still finish and land in the library
+async function follow(id){ // shows the latest job; earlier ones still finish and land in the list
   localStorage.setItem("slate.quick",id); clearTimeout(qTimer);
   let j=null; try{j=await api("/status/"+id);}catch{}
   if(localStorage.getItem("slate.quick")!==id) return;
@@ -63,7 +63,7 @@ let library=[];
 const IDEAS=[["video","motion","A red fox crossing a frozen lake at dawn, low sun, breath in the cold air"],["image","picture","A ceramic coffee cup on wet stone, morning light, product photo"],["music","music","Slow lo-fi beat, rain on a window"],["voice","voice","Welcome back. Tonight we walk along the old harbour."]];
 async function paintLibrary(){
   try{library=(await api("/gallery")).items;}catch{return;}
-  put($("#library"),library.length?`<div class="shelf"><h2>Your library</h2><span class="dust small">${library.length}</span></div><div class="grid">`+library.map((x,i)=>`<article class="tile"><button class="open" data-act="open" data-n="${i}"><div class="pic">${x.type==="video"?`<video src="${url(x.file)}#t=0.5" preload="metadata" muted loop playsinline></video>`:x.type==="image"?`<img src="${url(x.file)}" alt="" loading="lazy">`:icon("sound")}</div>
+  put($("#library"),library.length?`<div class="shelf"><h2>What you made</h2><span class="dust small">${library.length}</span></div><div class="grid">`+library.map((x,i)=>`<article class="tile"><button class="open" data-act="open" data-n="${i}"><div class="pic">${x.type==="video"?`<video src="${url(x.file)}#t=0.5" preload="metadata" muted loop playsinline></video>`:x.type==="image"?`<img src="${url(x.file)}" alt="" loading="lazy">`:icon("sound")}</div>
     <h3>${esc(x.title||"Untitled "+x.type)}</h3></button><button class="icon" data-act="remove" data-id="${x.id}" data-title="${esc((x.title||"this "+x.type).slice(0,60))}" title="Delete" aria-label="Delete">${icon("trash")}</button></article>`).join("")+`</div>`
     :`<div class="empty">${icon("spark")}<h2>One clip, one picture, one song</h2><p>For when you do not need a whole film. What you make is kept here.</p><div class="examples">${IDEAS.map(([k,pic,e])=>`<button type="button" data-act="idea" data-v="${k}" data-t="${esc(e)}">${icon(pic)}<span>${esc(e)}</span></button>`).join("")}</div></div>`);
 }

@@ -6,13 +6,13 @@
 </head><body>
 <header class="top">
   <a class="brand" href="#/"><i class="mark" aria-hidden="true"></i>Slate</a>
-  <nav aria-label="Main"><a href="#/" data-nav="films">Films</a><a href="#/quick" data-nav="quick">Quick create</a><a href="#/models" data-nav="models">Models</a></nav>
+  <nav aria-label="Main"><a href="#/" data-nav="films">Films</a><a href="#/quick" data-nav="quick">Quick create</a><a href="#/library" data-nav="library">Library</a><a href="#/models" data-nav="models">Models</a></nav>
   <div id="slot"></div>
   <button class="lights" id="lights" data-act="settings" title="Engines and models">Engines</button>
 </header>
 <div id="banner" role="status" aria-live="polite" hidden></div>
 <main id="app"></main>
-<div id="toast" role="status" aria-live="polite" hidden></div>
+<div id="toast" popover="manual" role="status" aria-live="polite" hidden></div>
 <dialog id="dialog"></dialog>
 <input type="file" id="file" hidden>
 <noscript>Slate Studio needs JavaScript.</noscript>
@@ -20,6 +20,7 @@
 <script src="/static/craft.js"></script>
 <script src="/static/panels.js"></script>
 <script src="/static/quick.js"></script>
+<script src="/static/library.js"></script>
 <script src="/static/app.js"></script>
 <script src="/static/models.js"></script>
 </body></html>

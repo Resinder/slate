@@ -3,7 +3,7 @@
 ## Layout
 ```
 backend/    config.py, pipeline.py, planner.py, reviewer.py, film.py, models.py, server.py, test_*.py
-frontend/   index.html, app.js, panels.js, craft.js, quick.js, models.js, icons.js, app.css, fonts/, examples/
+frontend/   index.html, app.js, panels.js, craft.js, quick.js, library.js, models.js, icons.js, app.css, fonts/, examples/
             (plain JavaScript, no build step)
 docs/       roadmap, needs analysis and design docs
 ```
@@ -25,6 +25,9 @@ docs/       roadmap, needs analysis and design docs
   redraws small faces (`likest`). YuNet and SFace through OpenCV, on the processor; off when they are not installed.
 - **models.py**: the Models page. Finds what is installed, searches Civitai and Hugging Face, downloads (resumable, checked)
   and says what fits this computer's graphics card and memory. `MODEL_SETS` in `config.py` lists what Slate itself needs.
+- **library.py**: people, places, things and voices for every film, one folder each in `data/library/`, shaped like cast
+  members. A film gets copies (`to_film`), so the library can change without changing a film. `lib:<id>` is a voice id
+  wherever a voice can be chosen, except in a film's manifest.
 - **server.py**: HTTP only. Jobs, one GPU lock, endpoints, and a middleware that refuses cross-site requests.
 
 ## Film projects
@@ -72,7 +75,8 @@ memory.
 - `app.js`: the pages `#/` and `#/film/<id>`, saving, undo, the timeline.
 - `panels.js`: the settings of the film (look, cast, voice, music, finish, story) and of a scene (picture, movement, sound).
 - `craft.js`: choosing by example, listening, and the voice dialog.
-- `quick.js`: `#/quick`. `models.js`: `#/models`.
+- `quick.js`: `#/quick`. `library.js`: `#/library`, recording a voice, and saving to and adding from the library.
+  `models.js`: `#/models`.
 - `examples/`: one picture or clip for each word of the vocabulary, made with Slate itself. `test_server.py` fails if a
   word has none.
 

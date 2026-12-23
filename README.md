@@ -65,8 +65,8 @@ that pulls the right models and nodes is planned.
 
 ```
 backend/    Python: server.py (API), film.py (film projects), pipeline.py (media
-            engine), planner.py, reviewer.py (QC), models.py (Models page), config.py, tests
-frontend/   index.html, app.js, panels.js, craft.js, quick.js, models.js, icons.js, app.css, examples/ (no build step)
+            engine), planner.py, reviewer.py (QC), models.py (Models page), library.py, config.py, tests
+frontend/   index.html, app.js, panels.js, craft.js, quick.js, library.js, models.js, icons.js, app.css, examples/ (no build step)
 docs/       design docs & roadmap
 ```
 

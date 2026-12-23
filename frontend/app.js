@@ -1,9 +1,9 @@
 "use strict";
 // Slate Studio UI. Pages: #/ (films), #/film/<id> (workspace; its settings are in panels.js, its choosers in craft.js), #/quick (quick.js),
-// #/models (models.js). The server holds the film; this file shows it, saves edits as you type and never keeps anything that a reload would lose.
+// #/library (library.js), #/models (models.js). The server holds the film; this file shows it, saves edits as you type and never keeps anything that a reload would lose.
 const $=s=>document.querySelector(s), app=$("#app");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
-const url=f=>"/outputs/"+encodeURIComponent(f);
+const url=f=>/^(\/|blob:)/.test(f)?f:"/outputs/"+encodeURIComponent(f);  // library files and new recordings bring their own address
 const clock=s=>{s=Math.round(s);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");};
 const about=s=>s<60?"under a minute":s<3600?`about ${Math.round(s/60)} min`:`about ${(s/3600).toFixed(1)} h`;
 const cap=s=>s?s[0].toUpperCase()+s.slice(1):"";
@@ -31,7 +31,7 @@ function put(el,html){
 }
 let toastTimer=0;
 function toast(msg,act,label){
-  const t=$("#toast"); t.innerHTML=`<span>${esc(msg)}</span>`+(act?`<button data-act="${act}">${label}</button>`:""); t.hidden=false;
+  const t=$("#toast"); t.innerHTML=`<span>${esc(msg)}</span>`+(act?`<button data-act="${act}">${label}</button>`:""); t.hidden=false; t.hidePopover(); t.showPopover();  // above an open dialog
   clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.hidden=true,act?9000:6000);
 }
 const oops=e=>toast(e.message);
@@ -308,7 +308,8 @@ function settings(){
 }
 
 // ================= events =================
-const acts={...craftActs,...panelActs,...quickActs,
+const together=(...parts)=>parts.reduce((all,p)=>{for(const k in p){if(k in all) throw new Error(`Two buttons are called ${k}`); all[k]=p[k];} return all;},{});
+const acts=together(craftActs,panelActs,quickActs,libraryActs,{
   mode:b=>{DRAFT.mode=b.dataset.v; DRAFT.scenes=DRAFT.mode==="ad"?3:4; paintBrief();}, example:b=>{DRAFT.synopsis=b.textContent.trim(); paintBrief(); $("#synopsis").focus();}, blank:()=>newFilm(true),
   pick:b=>pick(b.dataset.id), film:()=>render("film"), stills:()=>render("stills"),
   rest:()=>render("rest",sel), repair:()=>{const s=F.scenes.find(s=>s.broken); if(s){pick(s.id); render("rest",s.id);}},
@@ -329,7 +330,7 @@ const acts={...craftActs,...panelActs,...quickActs,
   settings,
   shut:()=>$("#dialog").close(),
   update:async()=>{if(!await ask("Update the engines?","SwarmUI and ComfyUI are updated and restarted. Rendering is not possible for a few minutes.","Update")) return; try{await api("/update",{}); toast("The update has started. The lights at the top show when the engines are back.");}catch(e){oops(e);}},
-};
+});
 const newId=()=>[...crypto.getRandomValues(new Uint8Array(3))].map(b=>b.toString(16).padStart(2,"0")).join("");
 // everything the user says about a scene; its files and takes are the server's
 const WORDS={visual:"",motion:"static",narration:"",music_mood:"",shot:"",angle:"",lens:"",light:"",enter:"",blocking:"",ending:"",speaker:"",lips:false,cast:[]};
@@ -338,7 +339,7 @@ const blankScene=f=>({...words(WORDS),seconds:5,continues:false,...f,id:newId(),
 function move(id,by){change(()=>{const i=F.scenes.findIndex(s=>s.id===id); F.scenes.splice(i+by,0,...F.scenes.splice(i,1));});}
 
 document.addEventListener("click",e=>{const b=e.target.closest("[data-act]"); if(b&&!b.disabled) acts[b.dataset.act](b);});
-document.addEventListener("submit",e=>{if(e.target.method==="dialog") return; e.preventDefault(); ({brief:()=>newFilm(false),quick:quickGo,find:()=>find(),keys:saveKeys})[e.target.id](e.target);});
+document.addEventListener("submit",e=>{if(e.target.method==="dialog") return; e.preventDefault(); ({brief:()=>newFilm(false),quick:quickGo,find:()=>find(),keys:saveKeys,entry:saveEntry})[e.target.id](e.target);});
 document.addEventListener("input",e=>{
   const el=e.target, d=el.dataset, v=el.type==="checkbox"?el.checked:el.type==="number"||el.type==="range"||el.type==="radio"||d.d==="fps"?+el.value:el.value;
   if(d.f||d.c) document.querySelectorAll(`[data-with="${d.f||d.c}"]`).forEach(b=>b.disabled=!String(v).trim());  // buttons that need these words
@@ -346,6 +347,7 @@ document.addEventListener("input",e=>{
   if(d.d){if(d.d in DRAFT) DRAFT[d.d]=v; else DRAFT.settings[d.d]=v;}
   else if(d.q) Q[d.q]=v;
   else if(d.g){F[d.g]=v; dirty();}
+  else if(d.l) typedEntry(d.l,v);
   else if(d.v==="say") voxText=v;
   else if(d.c){const c=F.cast.find(c=>c.id===member); c[d.c]=v; dirty(); if(d.c==="name"){$(".member.open .row b").textContent=nameless(c); paintStrip();}}
   else if(d.f){scene()[d.f]=v; paintStrip(); paintView(); dirty(); if(d.f==="continues"){paintFields(); $("[data-f=continues]").focus();}}
@@ -423,8 +425,8 @@ async function route(){
   clearTimeout(pollTimer); document.body.classList.remove("infilm"); $("#slot").innerHTML="";
   if(!O){page=""; app.innerHTML=`<p class="page dust">Starting…</p>`; return;}  // health() calls again when Slate answers
   const h=location.hash, m=h.match(/^#\/film\/([0-9a-f]{12})$/);
-  document.querySelectorAll("nav a").forEach(a=>a.dataset.nav===({"#/quick":"quick","#/models":"models"}[h]||"films")?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"));
-  if(m) await filmPage(m[1]); else if(h==="#/quick") quickPage(); else if(h==="#/models") modelsPage(); else filmsPage();
+  document.querySelectorAll("nav a").forEach(a=>a.dataset.nav===({"#/quick":"quick","#/library":"library","#/models":"models"}[h]||"films")?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"));
+  if(m) await filmPage(m[1]); else if(h==="#/quick") quickPage(); else if(h==="#/library") libraryPage(); else if(h==="#/models") modelsPage(); else filmsPage();
 }
 window.addEventListener("hashchange",()=>{$("#dialog").close(); route();});  // Back leaves the page, so its dialog goes too
 window.addEventListener("load",()=>{route(); reconnect(); health();});  // models.js is there by then

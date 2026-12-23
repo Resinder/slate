@@ -221,6 +221,14 @@ def own_sound(src, out, sec=None, loop=False):
     ff(*(["-stream_loop","-1"] if loop else []),"-i",src,"-map","0:a:0","-ac","2","-ar","44100",*(["-t",f"{sec:.3f}"] if sec else []),out)
     return out
 
+def own_voice(src, out):
+    """A sample to copy a voice from: the first minute. ValueError when there is too little to hear in it."""
+    own_sound(src,out,60); sec=ff_dur(out)
+    bad="Slate needs at least two seconds of the voice." if sec<2 else "This recording is almost silent. Check the microphone, or choose a louder one." \
+        if float(re.search(r"max_volume: (-?[\d.]+)",ff("-i",out,"-af","volumedetect","-f","null","-"))[1])<-35 else ""
+    if bad: out.unlink(); raise ValueError(bad)
+    return out
+
 def redraw_params(src, w, h, change):
     """SwarmUI parameters that make it redraw the user's picture; change (0-1) is how far it may move away from it."""
     png=OUTDIR/f"redraw_{uuid.uuid4().hex}.png"
