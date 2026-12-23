@@ -42,6 +42,8 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
   zip for DaVinci Resolve and Premiere Pro with the clips, the sound tracks, the subtitles and a timeline.
 - **Models** — get what suits your graphics card with one button. Find picture models and style add-ons from Civitai and Hugging Face, see what each one is for and whether it
   fits your graphics card, and download them in the app.
+- **Help on every page** — a short guide shows what is where the first time you open a page, and the "?" brings it back. Ask a question
+  there in your language: the local writer answers from Slate Studio's own help and links to the page.
 - **Your own files** — upload pictures, videos, music, a recorded narration or a voice sample. Pictures are animated,
   videos become scenes, music can be reworked by AI, and the narrator can speak with the sampled voice.
 - **Sound effects** — made from words: what is heard in each scene, written by the writer or by you, and tried before you render (Stable Audio 3).
@@ -90,10 +92,10 @@ enter the folder at the bottom of the setup page.
 
 ```
 backend/    Python: server.py (API), film.py (film projects), stage.py (positions and poses), logo.py (logos), poster.py (posters), pipeline.py (media
-            engine), draw.py (pictures), engines.py (starts ComfyUI and the speech engine), planner.py, writer.py (changes a storyboard), dub.py and split.py (dubbing), reviewer.py (QC), models.py (Models page), setup.py (setup page), api.py (public API), library.py, presets.py, titles.py
+            engine), draw.py (pictures), engines.py (starts ComfyUI and the speech engine), planner.py, writer.py (changes a storyboard), dub.py and split.py (dubbing), reviewer.py (QC), models.py (Models page), setup.py (setup page), help.py (help), api.py (public API), library.py, presets.py, titles.py
             (captions, title, logo, end card), grade.py (matching colours), export.py (platforms, video editors), config.py, tests
-frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, quick.js, logo.js, poster.js, dub.js, library.js, writer.js, presets.js, pictures.js, export.js, stage.js, models.js, setup.js, connect.js, icons.js, app.css, examples/ (no build step)
-docs/       design docs & roadmap
+frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, quick.js, logo.js, poster.js, dub.js, library.js, writer.js, presets.js, pictures.js, export.js, stage.js, models.js, setup.js, connect.js, help.js, icons.js, app.css, examples/ (no build step)
+docs/       design docs & roadmap, help.md (the help inside the program)
 ```
 
 ## Running

@@ -5,7 +5,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I/embedded py
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote
-import api, draw, dub, engines, export, film, library, logo, planner, poster, presets, reviewer, setup, stage, titles, writer
+import api, draw, dub, engines, export, film, help, library, logo, planner, poster, presets, reviewer, setup, stage, titles, writer
 import models as M
 import pipeline as P
 from config import *
@@ -767,6 +767,26 @@ def describe(file:str=Body(...), kind:str=Body("person")):
         j["step"]="Looking at the picture"; P.release("comfy")
         try: return reviewer.describe(f,kind)
         except OSError as e: print("describe:",e); raise RuntimeError("The scene checker (Ollama) did not answer. Check that it is running.")
+    return start_job(uuid.uuid4().hex[:12],work)
+
+# ================= HELP =================
+@app.get("/help")
+def help_parts(): return {"parts":help.parts()}
+
+@app.post("/help/ask")
+def help_ask(question:str=Body(...), page:str=Body("")):
+    """An answer from the help: a job when the writer can write one, else at once the parts that fit, and why (busy, writer)."""
+    question=question.strip()[:500]
+    if not question: raise HTTPException(400,"Write your question first.")
+    fits=lambda why: {"parts":help.matching(question),"why":why}
+    if M.busy(): return fits("busy")  # a render keeps the graphics card and its models
+    w=setup.writer()
+    if not (w["running"] and w["has"]): return fits("writer")
+    def work(j):
+        j["step"]="Reading the help"; P.release("comfy")
+        try: got=help.answer(question,page)
+        except OSError as e: print("help:",e); got=None
+        return got or fits("writer")
     return start_job(uuid.uuid4().hex[:12],work)
 
 # ================= APP =================
