@@ -834,7 +834,7 @@ def models_again(did:str): M.again(did); return M.downloads()
 @app.post("/models/delete")
 def models_delete(path:str=Body(...,embed=True)): ask_site(M.delete,path); return models_installed()
 @app.post("/models/keys")
-def models_keys(keys:dict=Body(...)): M.set_keys(keys); return M.has_keys()
+def models_keys(keys:dict=Body(...)): ask_site(M.set_keys,keys); return M.has_keys()
 
 # ================= SETUP =================
 SERVER = None  # uvicorn's, when this file is the program that runs

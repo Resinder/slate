@@ -8,6 +8,8 @@ from config import *
 
 CIVITAI, HUGGING = "https://civitai.com", "https://huggingface.co"
 SITES = {"civitai":CIVITAI, "huggingface":HUGGING}
+NAMES = {"civitai":"Civitai", "huggingface":"Hugging Face"}
+site_of = lambda url: next((s for s,home in SITES.items() if url.startswith(home+"/")),"")
 GB = 2**30
 lock = threading.RLock()  # hold it around reading and writing models.json and the download list
 busy = lambda: False      # server.py: is a render running? Reading 40 GB files would slow it down
@@ -23,16 +25,27 @@ def store(name, value):
     DATA.mkdir(exist_ok=True); tmp=DATA/(name+".tmp"); tmp.write_text(json.dumps(value),encoding="utf-8"); os.replace(tmp,DATA/name)
 def remember(key, info):
     with lock: d=stored("models.json"); d[key]=info; store("models.json",d)
+WHO = {"civitai":"/api/v1/me", "huggingface":"/api/whoami-v2"}  # who a key belongs to; 401 when nobody has it
 def set_keys(keys):
-    with lock: store("keys.json",{**stored("keys.json"),**{k:str(v).strip() for k,v in keys.items() if k in SITES}})
+    """Save API keys ("" clears one). A wrong one is refused here, not at the first download; what waited for a key starts again."""
+    keys={k:str(v).strip() for k,v in keys.items() if k in SITES}
+    for site,key in keys.items():
+        try: key and urllib.request.urlopen(urllib.request.Request(SITES[site]+WHO[site],headers={"User-Agent":"slate-studio","Authorization":"Bearer "+key}),timeout=15).close()
+        except urllib.error.HTTPError as e:
+            if e.code==401: raise Problem(f"{NAMES[site]} does not know this key. Copy it again.")
+        except ValueError: raise Problem("This is not a key. Copy it again.")  # signs that no key has
+        except OSError: pass  # the site cannot be reached now
+    with lock:
+        store("keys.json",{**stored("keys.json"),**keys})
+        for d in list(DOWNLOADS.values()):
+            if "key" in d["error"] and keys.get(site_of(d["url"])): again(d["id"])
 def has_keys(): k=stored("keys.json"); return {s:bool(k.get(s)) for s in SITES}
 
 # ---------------- the two sites ----------------
 def ask(url, headers={}, timeout=40):
     r=urllib.request.Request(url,headers={"User-Agent":"slate-studio",**headers})
-    for site,home in SITES.items():
-        key=url.startswith(home+"/") and stored("keys.json").get(site)
-        if key: r.add_unredirected_header("Authorization","Bearer "+key)  # never sent on to the file server
+    key=stored("keys.json").get(site_of(url))
+    if key: r.add_unredirected_header("Authorization","Bearer "+key)  # never sent on to the file server
     return urllib.request.urlopen(r,timeout=timeout)
 def fetch_json(url):
     with ask(url) as r: return json.loads(r.read()), r.headers
@@ -57,9 +70,10 @@ def civitai_card(m):
     if m.get("nsfw") or ADULT.search(m["name"]+" "+" ".join(m.get("tags") or [])): return None
     versions=[]
     for v in m.get("modelVersions",[])[:12]:
-        files=[{"name":f["name"],"size":round(f.get("sizeKB",0)*1024),"note":" ".join(x for x in ((f.get("metadata") or {}).get("fp"),(f.get("metadata") or {}).get("size")) if x)}
-               for f in v.get("files",[]) if usable(f["name"]) and f.get("type") in ("Model","Pruned Model","Diffusion Model","VAE")]
-        if files and v.get("availability","Public")=="Public":
+        files=[{"name":f["name"],"size":round(f.get("sizeKB",0)*1024),"part":f["type"]=="VAE","note":" ".join(x for x in (f["type"]=="VAE" and "VAE, only a part of the model",(f.get("metadata") or {}).get("fp"),(f.get("metadata") or {}).get("size")) if x)}
+               for f in v.get("files",[]) if usable(f["name"]) and f.get("type") in ("Model","Pruned Model","Diffusion Model","VAE") and f.get("sizeKB",0)>1000]  # smaller ones are placeholders
+        files.sort(key=lambda f:f["part"])
+        if files and not files[0]["part"] and v.get("availability","Public")=="Public":
             versions.append({"id":v["id"],"name":v["name"],"base":v.get("baseModel") or "","words":v.get("trainedWords") or [],"files":files,"images":pictures(v),"of":v})
     if not versions: return None
     card={**civitai_info(m,versions[0]["of"]),"versions":versions}
@@ -123,7 +137,7 @@ def search(site, q="", kind="picture", base="", cursor=""):
     for c in items:
         for v in c.get("versions",[]):
             for f in v["files"]: f["fit"]=fit(f["size"],hw)
-        if c.get("versions"): c["fit"]=min((f["fit"] for f in c["versions"][0]["files"]),key=FITS.index)
+        if c.get("versions"): c["fit"]=min((f["fit"] for f in c["versions"][0]["files"] if not f["part"]),key=FITS.index)
         c["kind"]=kind
         c["works"]=c["type"]=="Checkpoint" and c["base"] in BASES
     items.sort(key=lambda c:(FITS.index(c["fit"]) if c["fit"] else 0, not c["works"]))
@@ -314,7 +328,15 @@ DOWNLOADS = {}  # id -> what the UI shows and what the download needs; what is n
 arrived = lambda path: None  # server.py: there is a new model (its path in MODELS); it may need more files
 GET = {}      # how to get something that is not a model: "how" of the download -> function; setup.py adds its own
 hold = False  # Slate is about to start again: the rest of the list waits for that
-def downloads(): return {"items":[{k:d[k] for k in ("id","name","file","size","done","status","error","step","how")} for d in list(DOWNLOADS.values())],"restarting":hold}
+def downloads():
+    """needs: the site that gives the file only with an API key, while there is none. page: where the site shows the model."""
+    has=has_keys(); needs=lambda d,s: s if d["status"]=="error" and "API key" in d["error"] and s and not has[s] else ""
+    return {"items":[{**{k:d[k] for k in ("id","name","file","size","done","status","error","step","how")},"needs":needs(d,site_of(d["url"])),"page":(d["info"] or {}).get("url","")} for d in list(DOWNLOADS.values())],"restarting":hold}
+def closed(d):
+    """Why a site does not give a file: it wants a key, or the key there is does not open it."""
+    site=site_of(d["url"]) or "huggingface"; name=NAMES[site]
+    if has_keys()[site]: return Problem(f"{name} does not give this file with your key. Open the model's page: it may be paid, or ask you to accept terms first.")
+    return Problem(f"{name} gives this file only to people with an account{'' if site=='civitai' else ' who accepted its terms'}. Add your {name} API key, then try again.")
 
 def add(name, url, size, sha, folder, info, file, how=""):
     did=hashlib.sha1(url.encode()).hexdigest()[:12]
@@ -411,7 +433,7 @@ def transfer(d, place=None):
         if d["stop"]: return False
         try:
             with ask(d["url"],{"Range":f"bytes={have}-"} if have else {}) as r:
-                if "text/html" in (r.headers.get("Content-Type") or ""): raise Problem("The site sent a web page instead of the file. Add your API key, then try again.")
+                if "text/html" in (r.headers.get("Content-Type") or ""): raise closed(d)
                 if have and r.status!=206: have=0; h=hashlib.sha256()  # the server starts from the beginning
                 d["size"]=have+int(r.headers.get("Content-Length") or 0) or d["size"]
                 if shutil.disk_usage(MODELS).free<d["size"]-have+5*GB: raise Problem(f"Not enough disk space: {d['size']/GB:.0f} GB are needed, and 5 GB should stay free.")
@@ -420,8 +442,7 @@ def transfer(d, place=None):
             if have<d["size"] and not d["stop"]: raise OSError("the connection closed early")
         except urllib.error.HTTPError as e:
             if d["how"] and e.code<500 and e.code!=416: raise Problem(f"The site does not give the file ({e.code}). Try again later.")
-            site,terms=("Civitai","") if d["url"].startswith(CIVITAI) else ("Hugging Face"," who accepted its terms")
-            if e.code in (401,403): raise Problem(f"{site} gives this file only to people with an account{terms}. Add your {site} API key, then try again.")
+            if e.code in (401,403): raise closed(d)
             if e.code in (404,410): raise Problem("This file is not available any more.")
             if e.code==416: part.unlink(); raise Problem("The file on the site has changed. Try again.")
             tries+=1

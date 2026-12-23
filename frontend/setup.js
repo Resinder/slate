@@ -7,7 +7,7 @@ let adding=false, sought=false;      // adding: the button was pressed; sought: 
 
 function setupPage(){
   page="setup"; document.title="Setup · Slate Studio";
-  app.innerHTML=`<div class="page"><div class="mhead"><h1>Setup</h1></div><p id="pc" class="dust">Looking at what this computer has…</p><div id="loads" aria-live="polite"></div><div id="sheet"></div><div id="where"></div><div id="connect"></div></div>`;
+  app.innerHTML=`<div class="page"><div class="mhead"><h1>Setup</h1></div><p id="pc" class="dust">Looking at what this computer has…</p><div id="locked"></div><div id="loads" aria-live="polite"></div><div id="sheet"></div><div id="where"></div><div id="connect"></div></div>`;
   loadSetup(true); watchLoads();
 }
 async function loadSetup(all){
