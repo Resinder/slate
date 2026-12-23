@@ -1,6 +1,6 @@
 # Slate Studio — API
 
-Other tools (n8n, Make, scripts, your own apps) can order films, videos, pictures, music and speech from Slate Studio. The address is
+Other tools (n8n, Make, scripts, your own apps) can order films, videos, pictures, logos, music and speech from Slate Studio. The address is
 `http://127.0.0.1:7860/api/v1`. JSON goes in, JSON comes out. On the computer that Slate Studio runs on, no key is needed.
 
 All calls with all their fields: `http://127.0.0.1:7860/api/v1/docs` (opens only on this computer, and loads its viewer from the internet),
@@ -23,7 +23,7 @@ curl http://127.0.0.1:7860/api/v1/jobs -H "Content-Type: application/json" -d "{
 ```json
 {"id": "3f9c1a7be204", "status": "queued", "url": "http://127.0.0.1:7860/api/v1/jobs/3f9c1a7be204"}
 ```
-`kind` is `image`, `video`, `music`, `voice` or `film`. For `voice` the prompt is what is said. More fields for the first four:
+`kind` is `image`, `video`, `music`, `voice`, [`logo`](#a-logo) or [`film`](#a-film-in-one-call). For `voice` the prompt is what is said. More fields for the first four:
 
 - `fmt` (or `"fmt": "Custom"` with `cw` and `ch`), `fps`, `seconds` (video 1 to 60, music 5 to 240)
 - `look`, `shot`, `angle`, `lens`, `light`, `motion` (in `/options`: `looks`, `shots`, `angles`, `lenses`, `lights`, `cameras`), `imgmodel`, `lora`
@@ -49,6 +49,14 @@ A job that was waiting or running when Slate Studio stopped is not started again
 **Or be called.** With `"callback": "https://…"` in the job, Slate Studio posts the same JSON to that address when the job ends, however
 it ends. If the answer is not a 2xx status, it tries again after 5, 30 and 120 seconds. It does not follow redirects. A callback is
 lost when Slate Studio is closed before it.
+
+## A logo
+```json
+{"kind": "logo", "name": "Kuzey", "tagline": "coffee", "prompt": "a lighthouse, seen from the side", "mark": "Symbol", "colours": 2}
+```
+The files are a PNG with a clear ground and an SVG. Without `prompt` the logo is the name alone. More fields: `hues` (the colours in words), `font`
+and `layout` (in `/options`: `lettering`, `layouts`; the kinds of mark are `marks`), `start` (your sketch, drawn again as a clean mark; with
+`"keep": true` a finished mark, only traced). The id of the job is the id of the logo, open to changes in the Logo room.
 
 ## A film in one call
 ```json

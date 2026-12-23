@@ -6,6 +6,7 @@ const ROOMS=[
   {id:"ad",name:"Ad",pic:"ad",mode:"ad",line:"A spot with your product, logo and call to action",door:"looks/commercial"},
   {id:"video",name:"Video",pic:"motion",kind:"video",line:"One clip, a photo that moves, or a new look for your own",door:"looks/science-fiction"},
   {id:"picture",name:"Picture",pic:"picture",kind:"image",line:"Draw one, or change one you have",door:"looks/watercolour"},
+  {id:"logo",name:"Logo",pic:"logo",kind:"logo",line:"A mark and a name that stay sharp at any size",door:"logos"},
   {id:"music",name:"Music",pic:"music",kind:"music",line:"A song or a score, with or without singing"},
   {id:"voice",name:"Voice",pic:"voice",kind:"voice",line:"A text, spoken by any voice, also by your own"},
 ];
@@ -21,8 +22,8 @@ const go=to=>{if(location.hash===to) route(); else location.hash=to;};
 const filmWork=f=>({id:f.fid,room:f.mode==="ad"?"ad":"film",href:"#/film/"+f.fid,title:f.title,at:f.mtime,running:f.status==="running",badge:clock(f.seconds),thumb:f.thumb,seen:!!(f.thumb||f.file),
   line:`${f.status==="running"?`<span class="live">Rendering</span>`:STATUS[f.status]}, ${f.scenes} scene${f.scenes===1?"":"s"}`,
   media:f.file?`<video src="${url(f.file)}" poster="${f.thumb?url(f.thumb):""}" preload="none" muted loop playsinline></video>`:f.thumb?`<img src="${url(f.thumb)}" alt="" loading="lazy">`:icon("scenes")});
-const clipWork=x=>{const r=roomOf(x.kind); return {...x,room:r.id,href:`#/make/${r.id}/${x.id}`,title:x.title||"Untitled "+r.name.toLowerCase(),line:r.name,thumb:x.type==="image"?x.file:"",seen:true,
-  media:x.type==="video"?`<video src="${url(x.file)}#t=0.5" preload="metadata" muted loop playsinline></video>`:x.type==="image"?`<img src="${url(x.file)}" alt="" loading="lazy">`:`<img class="wave" src="/wave/${encodeURIComponent(x.file)}" alt="" loading="lazy">`};};
+const clipWork=x=>{const r=roomOf(x.kind); return {...x,room:r.id,href:`#/make/${r.id}/${x.id}`,title:x.title||"Untitled "+r.name.toLowerCase(),line:r.name,thumb:x.type==="image"&&x.kind!=="logo"?x.file:"",seen:true,
+  media:x.kind==="logo"?`<img class="paper" src="${logoFile(x,"colour","svg")}" alt="" loading="lazy">`:x.type==="video"?`<video src="${url(x.file)}#t=0.5" preload="metadata" muted loop playsinline></video>`:x.type==="image"?`<img src="${url(x.file)}" alt="" loading="lazy">`:`<img class="wave" src="/wave/${encodeURIComponent(x.file)}" alt="" loading="lazy">`};};
 const workTile=(x,line=x.line,now=false)=>`<article class="tile"><a href="${x.href}" data-k="w${x.id}"${now?` aria-current="true"`:""}><div class="pic">${x.media}${x.badge?`<span class="badge">${x.badge}</span>`:""}</div>
   <h3>${esc(x.title)}</h3>${line?`<p class="dust small">${line}</p>`:""}</a><button class="icon" data-act="remove" data-id="${x.id}" data-title="${esc(x.title.slice(0,60))}" title="Delete" aria-label="Delete ${esc(x.title.slice(0,60))}">${icon("trash")}</button></article>`;
 let work=[], showing="", seeking="";     // everything, the newest first; on the page "Your work" the open filter and the words looked for
@@ -66,8 +67,9 @@ function paintAll(){
 // One list for something made here and for the user's own file. room: where it goes; as: the field of that room's form that takes it; many: how many files at once; keep: an entry of the library.
 const FILMS=[{room:"film",many:99,pic:"scenes",name:"Start a film with it"},{room:"ad",many:99,pic:"ad",name:"Start an ad with it"}];
 const USES={
-  image:[{room:"video",as:"file",pic:"motion",name:"Make it move"},{room:"picture",as:"file",pic:"pen",name:"Draw it differently"},{room:"picture",as:"refs",many:4,needs:"references",pic:"plus",name:"Put it in a new picture"},...FILMS,{keep:"person",pic:"person",name:"Keep it in the library"}],
+  image:[{room:"video",as:"file",pic:"motion",name:"Make it move"},{room:"picture",as:"file",pic:"pen",name:"Draw it differently"},{room:"picture",as:"refs",many:4,needs:"references",pic:"plus",name:"Put it in a new picture"},{room:"logo",as:"file",pic:"logo",name:"Make a logo of it"},...FILMS,{keep:"person",pic:"person",name:"Keep it in the library"}],
   video:[{room:"video",as:"file",tick:"restyle",needs:"change",pic:"look",name:"Change what is in it"},{room:"video",as:"file",pic:"sound",name:"Give it a voice, music or effects"},...FILMS],
+  logo:[{room:"video",as:"file",pic:"motion",name:"Make it move"},{room:"picture",as:"refs",many:4,needs:"references",pic:"plus",name:"Put it on something"}],
   music:[{room:"music",as:"file",pic:"redo",name:"Play it differently"}],
   voice:[{keep:"voice",pic:"voice",name:"Keep this voice in the library"}],
 };
@@ -104,5 +106,5 @@ const homeActs={
   show:b=>{showing=b.dataset.v; paintAll();},
   // something made here goes on like any other file
   use:async b=>{const x=library.find(x=>x.id===b.dataset.id), u=usesOf([x.kind])[b.dataset.n]; b.disabled=true;
-    try{const r=await fetch(url(x.file)); if(!r.ok) throw new Error("This file is not there any more."); const blob=await r.blob(); carry([new File([blob],saveAs(x),{type:blob.type})],u);}catch(e){oops(e);} b.disabled=false;},
+    try{const r=await fetch(x.kind==="logo"?`/logo/${x.id}/paper.png`:url(x.file)); if(!r.ok) throw new Error("This file is not there any more."); const blob=await r.blob(); carry([new File([blob],saveAs(x),{type:blob.type})],u);}catch(e){oops(e);} b.disabled=false;},
 };

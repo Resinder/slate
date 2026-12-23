@@ -18,6 +18,8 @@ const ICONS={
   copy:'<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5"/><path d="M15.5 5.5A2 2 0 0013.5 4H6a2 2 0 00-2 2v7.5a2 2 0 001.5 2"/>',
   trash:'<path d="M4 6.5h16M9 6.5V4.5h6v2M6.5 6.5l1 13h9l1-13M10 10.5v5M14 10.5v5"/>',
   upload:'<path d="M12 16V4.5M7 9l5-5 5 5M4.5 15.5V19h15v-3.5"/>', download:'<path d="M12 4v11.5M7 11l5 5 5-5M4.5 16v3.5h15V16"/>',
+  logo:'<circle cx="8.500" cy="12" r="5.500"/><path d="M8.500 6.500a5.500 5.500 0 010 11zM17 8.500h4M17 12h4M17 15.500h2.500"/>',
+  undo:'<path d="M4 5v5h5M4.400 9.500A8 8 0 114.500 15"/>',
   redo:'<path d="M20 5v5h-5M19.6 9.5A8 8 0 1019.5 15"/>',
   spark:'<path d="M12 3.5l2 6.5 6.5 2-6.5 2-2 6.5-2-6.5-6.5-2 6.5-2z"/>',
   scenes:'<rect x="3" y="4" width="8" height="7" rx="1.5"/><rect x="13" y="4" width="8" height="7" rx="1.5"/><rect x="3" y="14" width="8" height="6" rx="1.5"/><rect x="13" y="14" width="8" height="6" rx="1.5"/>',

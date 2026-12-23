@@ -24,15 +24,16 @@ def manifest(fid):
     if not re.fullmatch("[0-9a-f]{12}", fid): raise ValueError("bad film id")
     return OUTDIR/f"{fid}.job.json"
 
+def put(p, data):
+    """Write a file whole or not at all."""
+    tmp=p.with_name(p.name+".tmp"); tmp.write_bytes(data)
+    for n in range(5):  # Windows: an antivirus, an indexer or a page may hold the file for a moment
+        try: os.replace(tmp,p); return
+        except PermissionError:
+            if n==4: raise
+            time.sleep(0.2)
 def save(ctx):
-    p=manifest(ctx["fid"]); tmp=p.with_suffix(".tmp")
-    with lock:
-        tmp.write_text(json.dumps(ctx), encoding="utf-8")
-        for n in range(5):  # Windows: an antivirus or indexer may hold the file for a moment
-            try: os.replace(tmp,p); return
-            except PermissionError:
-                if n==4: raise
-                time.sleep(0.2)
+    with lock: put(manifest(ctx["fid"]),json.dumps(ctx).encode())
 
 def load(fid):
     """The film's manifest, or None if there is no such film."""

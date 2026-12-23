@@ -6,3 +6,5 @@ imageio-ffmpeg>=0.6
 numpy>=2
 opencv-python-headless>=4.10
 psutil>=6
+uharfbuzz>=0.50
+vtracer>=1.0

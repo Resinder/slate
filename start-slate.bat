@@ -29,9 +29,10 @@ if not defined PY (
   pause
   exit /b 1
 )
+:packages
 rem for the Python in data\python, which belongs to Slate alone
 set "PIP_BREAK_SYSTEM_PACKAGES=1"
-"%PY%" -I -c "import cv2,fastapi,imageio_ffmpeg,multipart,numpy,psutil,uvicorn" 2>nul || "%PY%" -I -m pip install --no-warn-script-location -r requirements.txt
+"%PY%" -I -c "import cv2,fastapi,imageio_ffmpeg,multipart,numpy,psutil,uharfbuzz,uvicorn,vtracer" 2>nul || "%PY%" -I -m pip install --no-warn-script-location -r requirements.txt
 if errorlevel 1 (
   echo The packages that Slate Studio needs could not be installed. Check your internet connection and start Slate Studio again.
   pause
@@ -45,7 +46,7 @@ set "OPEN="
 echo Slate Studio ended with an error and starts again in 5 seconds. Close this window to end it.
 rem not timeout.exe: it does not wait without a console
 ping -n 6 127.0.0.1 >nul
-goto run
+goto packages
 
 :own
 for /d %%D in (data\python\cpython-3*) do if exist "%%D\python.exe" set "PY=%%D\python.exe"
