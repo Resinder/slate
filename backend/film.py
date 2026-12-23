@@ -400,7 +400,7 @@ def view(ctx, job=None):
     states=[s["state"] for s in scenes]; f=ctx.get("file"); f=f if f and (OUTDIR/f).is_file() else None
     status=("running" if job else "done" if f and set(states)<={"ok"} and ctx.get("built")==signature(ctx)
             else "changed" if f else "partial" if set(states)-{"new"} else "draft")
-    return {**{k:ctx.get(k) for k in ("fid","title","synopsis","mode","cta","style","settings","error")},**{k:(ctx.get(k) or {}).get("name") for k in ("song","narrator")},"narrator_file":(ctx.get("narrator") or {}).get("wav"),"logo":ctx.get("logo"),"subtitles":bool(f and ctx.get("said")),"file":f,"export":x if f and (x:=ctx.get("export")) and x["film"]==f else None,"status":status,
+    return {**{k:ctx.get(k) for k in ("fid","title","synopsis","mode","cta","style","settings","error")},**{k:(ctx.get(k) or {}).get("name") for k in ("song","narrator")},"narrator_file":(ctx.get("narrator") or {}).get("wav"),"logo":ctx.get("logo"),"music":(m if (m:=ctx.get("score")) and m["tags"]==music_key(ctx) else None) or ctx.get("song"),"subtitles":bool(f and ctx.get("said")),"file":f,"export":x if f and (x:=ctx.get("export")) and x["film"]==f else None,"status":status,
             "cast":ctx["cast"],"tunes":[{"wav":t["wav"],"sec":t["sec"],"used":t["wav"]==(ctx.get("score") or {}).get("wav")} for t in ctx["tunes"]],"references":with_klein(ctx),
             "size":frame_size(ctx),"change_time":round(change_time(ctx)),"estimate":round(estimate(ctx)),"scenes":scenes,
             "job":job and {"what":job.get("what"),"step":job["step"],"scene":job.get("scene"),"eta":left(ctx,job)}}

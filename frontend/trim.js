@@ -24,16 +24,16 @@ function paintTrim(s,t){ // the handles keep their markup while they move, so a 
 }
 function trimmed(n,at){ // a handle was moved to this frame
   const s=scene(), t=current(s), fps=t.fps||32, all=Math.round(t.sec*fps), most=Math.max(0,Math.floor((t.sec-KEEP)*fps)), cut=ends(t).map(x=>Math.round(x*fps));
-  if(Date.now()-trimmedAt>1000) snap(); trimmedAt=Date.now();
+  if(Date.now()-trimmedAt>1000) snap(); trimmedAt=Date.now(); ahead=true;
   cut[n]=Math.max(0,Math.min(most-cut[1-n],n?all-at:at)); t.trim=cut.some(Boolean)?cut.map(x=>x/fps):undefined;
   const v=$("#screen video"); if(v){v.pause(); v.currentTime=((n?all-cut[1]-1:cut[0])+0.5)/fps;}  // the first or last frame that stays
   paintTrim(s,t); paintStrip(); dirty();
 }
 // a single take plays from its new start to its new end, again and again
 function keepInside(v){
-  const t=sel&&current(scene()); if(!t?.trim||v.paused||!v.isConnected||v._loop) return;
+  const t=sel&&current(scene()); if(!t?.trim||v.paused||!v.isConnected||v._loop||onFilm()) return;
   v._loop=requestAnimationFrame(()=>{v._loop=0; keepInside(v);});
   const [a,b]=ends(t); if(!v.seeking&&(v.currentTime<a-0.05||v.currentTime>=t.sec-b)) v.currentTime=a;
 }
 document.addEventListener("play",e=>{if(e.target.matches("#screen video")) keepInside(e.target);},true);
-const trimActs={untrim:()=>{change(()=>{delete current(scene()).trim;}); $("#trim input:enabled")?.focus(); const v=$("#screen video"); if(v?.paused) v.play();}};
+const trimActs={untrim:()=>{change(()=>{delete current(scene()).trim;}); $("#trim input:enabled")?.focus(); const v=$("#screen>video"); if(v?.paused) v.play();}};

@@ -41,7 +41,7 @@ function chooser(k,cur,done){
 const player=new Audio(); let playing="";
 const listen=(file,label="Listen")=>`<button type="button" class="quiet icon hear" data-act="hear" data-f="${esc(file)}" title="${label}" aria-label="${label}" aria-pressed="${file===playing}">${icon("play")}${icon("pause")}</button>`;
 function hear(file){
-  playing=file===playing?"":file; if(playing){player.src=url(playing); player.play().catch(()=>hear(playing));} else player.pause();
+  if(rolling) still(); playing=file===playing?"":file; if(playing){player.src=url(playing); player.play().catch(()=>hear(playing));} else player.pause();
   document.querySelectorAll("[data-act=hear]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.f===playing));
 }
 player.onended=()=>playing&&hear(playing);
@@ -54,7 +54,7 @@ async function jobDone({job_id}){
   let j; do{await new Promise(r=>setTimeout(r,500)); j=await api("/status/"+job_id);}while(j.status==="running");
   if(j.status!=="done") throw new Error(j.error||"The engine did not answer."); return j.result;
 }
-const took=(v,msg)=>{F=v; past=[]; paint(); paintFields(); toast(msg);};  // the server changed the film: there is nothing older to undo to
+const took=(v,msg)=>{F=v; forget(); paint(); paintFields(); toast(msg);};  // the server changed the film: there is nothing older to undo to
 const VOX={way:"design",voice:"",gender:"",age:"",pitch:"",accent:"",style:"",own:""}; let tries=[], tried=0, trying=0, voxFor="", voxText="";  // trying: how many are still to come
 const traits=v=>["gender","age","pitch","accent","style"].map(k=>v[k]).filter(Boolean), instruct=v=>[...traits(v),v.own?.trim()].filter(Boolean).join(", ");
 const plain=w=>cap(w.replace(/ (pitch|accent)$/,"").replace(/^(american|british|australian|canadian|indian|chinese|japanese|korean|portuguese|russian)$/,cap));
