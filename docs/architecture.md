@@ -2,8 +2,8 @@
 
 ## Layout
 ```
-backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, library.py, presets.py, models.py, setup.py, api.py, server.py, fonts/, test_*.py
-frontend/   index.html, app.js, home.js, trim.js, panels.js, craft.js, quick.js, logo.js, library.js, writer.js, presets.js, pictures.js, export.js, stage.js, models.js, setup.js, connect.js, icons.js, app.css, fonts/, examples/
+backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, logo.py, dub.py, split.py, library.py, presets.py, models.py, setup.py, api.py, server.py, fonts/, test_*.py
+frontend/   index.html, app.js, home.js, trim.js, panels.js, craft.js, quick.js, logo.js, dub.js, library.js, writer.js, presets.js, pictures.js, export.js, stage.js, models.js, setup.js, connect.js, icons.js, app.css, fonts/, examples/
             (plain JavaScript, no build step)
 docs/       roadmap, needs analysis and design docs
 ```
@@ -56,6 +56,7 @@ docs/       roadmap, needs analysis and design docs
     Final Cut Pro 7 XML (`film.xml`). `test_export.py` plays it back and compares every picture with the film.
   - a key of `PLATFORMS` (`config.py`: frame and length limits): the takes are cropped to the faces or put on a blurred copy
     of themselves, joined again, and `titles.finish` draws the text for the new frame.
+- **dub.py**: a video in another language, see [Dubbing](#dubbing). `split.py` takes the voices out of a sound; ComfyUI's Python runs it.
 - **library.py**: people, places, things and voices for every film, one folder each in `data/library/`, shaped like cast
   members. A film gets copies (`to_film`), so the library can change without changing a film. `lib:<id>` is a voice id
   wherever a voice can be chosen, except in a film's manifest.
@@ -168,6 +169,29 @@ else it happens twice.
 Limits: after an orbit the end is told in words only, because the picture model cannot draw a place from its other side. Single limbs cannot be
 moved, only whole poses chosen.
 
+## Dubbing
+One dub is `outputs/<id>_dub.json` with its files beside it: the uploaded video, the voices alone, a sample of each speaker and one sound per
+line. The finished video is `<id>.mp4`, a work of the library like any other. Two jobs, with the user between them:
+
+1. `analyse`: `split.py` takes the voices out of the sound (Mel-Band RoFormer). sherpa-onnx finds out who speaks when, whisper.cpp writes down
+   the words with their times, `lines()` makes lines of both, and the writer translates them (`planner.dub`) with a limit of letters
+   for the time each line has.
+2. The table: speaker, words, translation and time can be changed. A line without a translation keeps its original voice.
+3. `make`: copies each voice from its clearest 10 to 25 seconds, says the lines that are new or changed, and puts them in their place.
+
+A line that is too long uses the pause after it, then the writer shortens it, then it is spoken up to 35% faster; if that is not enough,
+the line says so. The user's own words are never shortened.
+
+**What is behind the voices stays.** `lay()` starts from the original sound and changes only the lines that are said anew: there it subtracts the
+separated voice, and adds the new one, as loud and from the same side. Every other sample is the original's, so `master_mix` is not used and
+a mistake of the separation is heard nowhere else. The picture is not touched.
+
+whisper.cpp, sherpa-onnx and their two small models come with the model set "Dubbing" (`setup.DUB_BUILDS`, `DUB_PARTS`) and run on the
+processor. The separation, the writer and the voice need the graphics card one after the other.
+
+Limits: singing counts as a voice, so it goes under the dubbed lines. Two people who talk at the same time become separate lines at best.
+Somebody who says only a few words gets a voice that is less like theirs. The sound becomes stereo. Lips do not follow the new words.
+
 ## Frontend
 - `app.js`: the pages `#/` and `#/film/<id>`, saving, undo, the timeline.
 - `trim.js`: the two handles under the player.
@@ -186,6 +210,7 @@ moved, only whole poses chosen.
 - `logo.js`: the logo room's result, which stays open for changes. The model draws only the mark; `backend/logo.py` traces it into shapes (vtracer) and sets the
   name in a real font (uharfbuzz), so no letter is ever drawn by a model. `<id>.json` holds the shapes and the layout; each change (`POST /logo/<id>`) writes
   `<id>.svg` and `<id>.png` again. One-colour versions leave a gap where two colours met.
+- `dub.js`: the dubbing room: `#/make/dub` starts one and lists them, `#/make/dub/<id>` is its video and the lines to correct.
 - `library.js`: `#/library`, recording a voice, and saving to and adding from the library.
   `models.js`: `#/models`. `setup.js`: `#/setup`, where a new user begins. `connect.js`: its section about the API, other computers and keys.
 - `examples/`: one picture or clip for each word of the vocabulary, made with Slate itself. `test_server.py` fails if a

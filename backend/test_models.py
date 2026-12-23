@@ -34,7 +34,7 @@ class Site(BaseHTTPRequestHandler):
         d={"/api/v1/models":{"items":[model(),model(id=8,nsfw=True),model(id=9,tags=["hentai"]),model(id=10,modelVersions=[version(2,"lora",availability="EarlyAccess")])],"metadata":{"nextCursor":"2|x"}},
            "/api/v1/models/7":model(),"/api/v1/model-versions/1":version(1,"lora"),"/api/v1/model-versions/3":version(3,"bad","0"*64),"/api/v1/model-versions/4":version(4,"page"),
            "/api/v1/model-versions/5":version(5,"pickle",hashlib.sha256(FILES["pickle"]).hexdigest()),
-           "/api/models/a/b/tree/main":[{"type":"file","path":"split/x.safetensors","size":5,"lfs":{"oid":"s"}},{"type":"file","path":"m-00001-of-00002.safetensors","size":5},{"type":"file","path":"x.ckpt","size":5},*({"type":"file","path":n,"size":4,"lfs":{"oid":hashlib.sha256(b"onnx").hexdigest()}} for n in ("y.onnx","y.gguf"))],
+           "/api/models/a/b/tree/main":[{"type":"file","path":"split/x.safetensors","size":5,"lfs":{"oid":"s"}},{"type":"file","path":"m-00001-of-00002.safetensors","size":5},{"type":"file","path":"x.ckpt","size":5},*({"type":"file","path":n,"size":4,"lfs":{"oid":hashlib.sha256(b"onnx").hexdigest()}} for n in ("y.onnx","y.gguf","y.ckpt","y.bin"))],
            }.get(p)
         self.wfile.write(self.send(json.dumps(d or {}).encode(),200 if d else 404))
 web=ThreadingHTTPServer(("127.0.0.1",0),Site); PORT=web.server_port; threading.Thread(target=web.serve_forever,daemon=True).start()
@@ -83,9 +83,9 @@ def main():
     assert not list(config.MODELS.rglob("*.part")) and len(list(config.MODELS.rglob("*.safetensors")))==2
     M.stop(M.downloads()["items"][0]["id"]); assert not M.downloads()["items"]
 
-    # ONNX and GGUF files of a set of Slate's: no safetensors, but checked against the site
+    # ONNX, GGUF and other files of a set of Slate's: no safetensors, but checked against the site
     FILES["onnx"]=b"onnx"; ask,M.ask=M.ask,lambda url,*a,**k: ask(re.sub("/a/b/resolve/main/y.*","/store/onnx",url),*a,**k)
-    config.MODEL_SETS.append({"id":"tiny","name":"Tiny","job":"","about":"","files":[("a/b","y.onnx","faces",4),("a/b","y.gguf","speech",4)]}); M.download("set","tiny")
+    config.MODEL_SETS.append({"id":"tiny","name":"Tiny","job":"","about":"","files":[("a/b","y.onnx","faces",4),("a/b","y.gguf","speech",4),("a/b","y.ckpt","dub",4),("a/b","y.bin","dub",4)]}); M.download("set","tiny")
     for _ in range(100):
         if M.has("tiny"): break
         nap(0.05)
@@ -100,7 +100,7 @@ def main():
         nap(0.05)
     i=M.installed(); mine={x["file"]:x for x in i["items"]}
     assert mine["mine.safetensors"]["name"]=="My model" and mine["mine.safetensors"]["kind"]=="picture" and mine["lora.safetensors"]["kind"]=="lora" and not i["scanning"]
-    assert all(s["missing"]==s["size"] for s in i["sets"]) and [s["ads"] for s in i["sets"]]==[True]*10
+    assert all(s["missing"]==s["size"] for s in i["sets"]) and [s["ads"] for s in i["sets"]]==[True]*11
     # delete: only what the user added
     (config.MODELS/"vae").mkdir(); (config.MODELS/"vae/part.safetensors").write_bytes(b"\0"*2_000_000)
     for path in ("vae/part.safetensors","../models.json","checkpoints/none.safetensors"):

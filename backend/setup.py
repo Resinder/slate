@@ -3,7 +3,7 @@ engine and the writer's model go through the download list of models.py, like th
 and who may use the API from another computer."""
 import hashlib, hmac, json, os, platform, secrets, shutil, socket, subprocess, tarfile, time, urllib.error, urllib.request, uuid, zipfile
 from pathlib import Path
-import config, engines, planner
+import config, dub, engines, planner
 import models as M
 from config import *
 import psutil
@@ -15,6 +15,17 @@ SPEECH_BUILDS = {  # (system, processor): file, bytes, SHA-256
     ("Windows","AMD64"):("win-vulkan-x64.zip",31e6,"bc28e0f0d391e16449a807cea6ff3ab49b036aaab85c621f5e629d81a30db3b8"),
     ("Windows","ARM64"):("win-vulkan-arm64.zip",20e6,"561f0c28623f736c405e1cbb3bd2ee2d87a55532c8a3cdb24515713319bdf48d"),
     ("Linux","x86_64"):("ubuntu-vulkan-x64.tar.gz",29e6,"67486149d89cde5212721e86f3fb8fa10a6f9355162f908f5e93db69fb76d1bc")}
+_WHISPER="https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-"; _SHERPA="https://github.com/k2-fsa/sherpa-onnx/releases/download/"
+DUB_BUILDS = {  # what dub.TOOLS are in: address, bytes, SHA-256. MT: needs nothing else on Windows
+    ("Windows","AMD64"):{"whisper":(_WHISPER+"x64.zip",9168428,"ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b"),
+        "sherpa":(_SHERPA+"v2.0.4/sherpa-onnx-v2.0.4-win-x64-shared-MT-Release-no-tts.tar.bz2",32427158,"156c0bc9d11c2e487988af145b1884e52b407930e4fbe5f0ff16fb65c7a639a8")},
+    ("Windows","ARM64"):{"whisper":(_WHISPER+"win-cpu-arm64.zip",4379517,"4e522946827dcbc517d3cd7ee8d6cfe760e8143076924ac8513622694aa3ccfd"),
+        "sherpa":(_SHERPA+"v2.0.4/sherpa-onnx-v2.0.4-win-arm64-shared-MT-Release-no-tts.tar.bz2",30531720,"ccf41308d53f7ffea7b17a8c41d8e0022b81be7500f80ed53b5bc01659414912")},
+    ("Linux","x86_64"):{"whisper":(_WHISPER+"ubuntu-x64.tar.gz",10413708,"a6199027fe5b4239c84171d2bca4c0ff44ec86a515494d5a39b237b212d429bd"),
+        "sherpa":(_SHERPA+"v2.0.4/sherpa-onnx-v2.0.4-linux-x64-shared-no-tts.tar.bz2",41877951,"cfcec5d93bf52bd3d4653fe766a6cf6018ca2986563a4245617b9353c1eb1327")}}
+DUB_PARTS = {  # the same on every computer
+    "segmentation":(_SHERPA+"speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2",6958444,"24615ee884c897d9d2ba09bb4d30da6bb1b15e685065962db5b02e76e4996488"),
+    "embedding":(_SHERPA+"speaker-recongition-models/wespeaker_en_voxceleb_resnet34_LM.onnx",26530589,"ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b")}
 OLLAMA = planner.LLM_BASE.removesuffix("/v1")
 UNPACKED = 9*M.GB  # what the portable ComfyUI takes, and some room
 changed = lambda: None  # server.py: start Slate again, so that it finds what is new
@@ -95,6 +106,11 @@ def get(what):
         file,size,sha=SPEECH_BUILDS.get((platform.system(),platform.machine()),("",0,""))
         if not file: raise M.Problem("There is no speech engine for this kind of computer yet. You can record the narration yourself.")
         M.add("Speech engine",LLAMA+file,int(size),sha,"",None,"llama.cpp","speech")
+    elif what=="dub":
+        parts=DUB_BUILDS.get((platform.system(),platform.machine()))
+        if not parts: raise M.Problem("Slate Studio cannot dub on this kind of computer yet.")
+        for part,(url,size,sha) in {**parts,**DUB_PARTS}.items():
+            if not dub.tool(part): M.add("Dubbing",url,size,sha,"",None,part,"dub")
     elif what=="writer":
         if not writer()["running"]: raise M.Problem("Ollama is not running. Install it, or open it from the Start menu, and try again.")
         M.add("The writer",f"{OLLAMA}/api/pull#{planner.LLM_MODEL}",0,"","",None,planner.LLM_MODEL,"writer")
@@ -122,16 +138,28 @@ def unpack_comfy(part, d):
     save(comfyui="",models=SETTINGS.get("models") or (str(ours) if ours.is_dir() and any(f!=part for f in ours.rglob("*") if f.is_file()) else ""))
     changed()
 
-def unpack_speech(part, d):
-    d["step"]="Unpacking"; new=DATA/"speech.new"; shutil.rmtree(new,ignore_errors=True)
+def unpack(part, new):
+    """Unpack a download into a new folder. ValueError when it is damaged."""
+    shutil.rmtree(new,ignore_errors=True)
     try:
         if zipfile.is_zipfile(part):
             with zipfile.ZipFile(part) as z: z.extractall(new)
         else:
             with tarfile.open(part) as t: t.extractall(new,filter="data")
-        found=next(new.rglob(SPEECH.name)).parent
-    except (zipfile.BadZipFile,tarfile.TarError,StopIteration): part.unlink(); shutil.rmtree(new,ignore_errors=True); raise M.Problem("The file arrived damaged and was deleted. Try again.")
+    except (zipfile.BadZipFile,tarfile.TarError): damaged(part,new)
+def damaged(part, new): part.unlink(); shutil.rmtree(new,ignore_errors=True); raise M.Problem("The file arrived damaged and was deleted. Try again.")
+def unpack_speech(part, d):
+    d["step"]="Unpacking"; new=DATA/"speech.new"; unpack(part,new); found=next((f.parent for f in new.rglob(SPEECH.name)),None)
+    if not found: damaged(part,new)
     engines.ALL["voice"].stop(); shutil.rmtree(SPEECH.parent,ignore_errors=True); move(found,SPEECH.parent); shutil.rmtree(new,ignore_errors=True)
+
+def unpack_dub(part, d):
+    """One of dub.TOOLS: a program with its libraries, or a small model."""
+    d["step"]="Unpacking"; what=d["file"]; new=config.DATA/"dub.new"/what; to=config.DUB/what
+    if d["url"].endswith(".onnx"): shutil.rmtree(new,ignore_errors=True); new.mkdir(parents=True); shutil.copy(part,new/dub.TOOLS[what])
+    else: unpack(part,new)
+    if not dub.tool(what,new.parent): damaged(part,new)
+    shutil.rmtree(to,ignore_errors=True); to.parent.mkdir(parents=True,exist_ok=True); move(new,to)
 
 def pull(d):
     """Ollama downloads its model itself, and goes on from where it was stopped."""
@@ -148,5 +176,5 @@ def pull(d):
     except urllib.error.URLError: raise M.Problem("Ollama is not running. Open it from the Start menu, then try again.")
     raise M.Problem("Ollama stopped in the middle. Try again: it goes on from there.")
 
-M.GET.update(comfyui=lambda d: M.transfer(d,unpack_comfy), speech=lambda d: M.transfer(d,unpack_speech), writer=pull)
-M.WITH.update(speech=(lambda: SPEECH.is_file(),lambda: get("speech")))
+M.GET.update(comfyui=lambda d: M.transfer(d,unpack_comfy), speech=lambda d: M.transfer(d,unpack_speech), dub=lambda d: M.transfer(d,unpack_dub), writer=pull)
+M.WITH.update(speech=(lambda: SPEECH.is_file(),lambda: get("speech")), dub=(lambda: all(map(dub.tool,dub.TOOLS)),lambda: get("dub")))

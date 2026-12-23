@@ -11,7 +11,7 @@ and a graphics studio, and to be used by other programs as well:
 | Studio | Covered | Next |
 |---|---|---|
 | Film and ads | See the table below | Pages that follow the job (#81) |
-| Voice-over | Voices designed or copied, how a line is said, moving lips | A video in another language, with the sounds behind the voice kept (#78) |
+| Voice-over | Voices designed or copied, how a line is said, moving lips, a video in another language with the sounds behind the voices kept | Lips that follow the dubbed words |
 | Music | Songs and scores in versions, sound effects | |
 | Graphics | Pictures from words or from your own, with people and products that stay the same; logos with real lettering, as SVG and PNG | Cut-outs, posters, a brand kit (#80) |
 | 3D | | Objects from a picture or words, as GLB (#79) |
@@ -72,6 +72,10 @@ the material to someone else. From that follows what matters most, in this order
 | SeedVR2 3B | fine detail when a film is enlarged | Apache-2.0 | yes |
 | Bernini-R | changing a video with words | Apache-2.0 | yes |
 | LTX-2 | moving lips | LTX-2 community licence | yes, below 10 million US dollars of revenue a year; read it first |
+| Mel-Band RoFormer (Kimberley Jensen) | dubbing: takes the voices out of a sound | MIT | yes |
+| Whisper large-v3-turbo (OpenAI), run by whisper.cpp | dubbing: writes down what is said | MIT, both | yes |
+| pyannote segmentation 3.0, run by sherpa-onnx | dubbing: when somebody speaks | MIT; sherpa-onnx Apache-2.0 | yes |
+| WeSpeaker ResNet34 | dubbing: who speaks | CC BY 4.0 | yes, name the authors |
 
 Sources: the model cards. Not checked: RIFE, the writer and checker
 models, and other picture models you select. Flux dev, for example, is non-commercial. This is a reading of the licences, not legal advice.
@@ -92,6 +96,13 @@ else on the computer included. Where two pieces meet, no jump was measured.
 Bernini-R was tried on scenes of this studio with an RTX 5070 Ti: a 5-second clip takes 275 to 353 seconds, needs 13 GB of VRAM and
 about 30 GB of RAM, everything else included. Winter, night, watercolour and replacing a person all kept the movement.
 These are few clips, judged by eye.
+
+Dubbing was tried on two clips made with this studio's own engines, 43 s in Turkish and 51 s in English, each with two speakers and music behind them.
+Every word and every speaker was recognised. The dubbed clips were written down again: 91 of 92 and 64 of 66 words were the intended ones.
+Between the lines the sound differs from the original by about -55 dB, as much as saving it once more does; behind the new voices by -37 and
+-43 dB. On an RTX 5070 Ti the analysis takes 42 to 46 s and the speaking 43 to 49 s, with up to 15.7 GB of VRAM, everything else included.
+Not measured: recordings of real people, people who talk at the same time, and other languages. The translation is the weakest part: the writer
+sometimes picks the wrong word, which is why every line can be corrected.
 
 **2. Checking the picture first saves the most time (built, #43).** A check takes 9 to 18 seconds; animating a scene takes
 minutes. Most failures (a wrong or missing subject) are already visible in the still. Check and redraw the still, and

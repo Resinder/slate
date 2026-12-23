@@ -40,6 +40,8 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
 - **Sound effects** — made from words: what is heard in each scene, written by the writer or by you, and tried before you render (Stable Audio 3).
 - **Voices** — describe a voice in your own words or copy one from a recording, say how each line is spoken, and give every
   character their own (VoxCPM2).
+- **Dubbing** — a video in another language. Slate Studio writes down who says what, translates it, and says it in the voices of the same
+  people; the music and sounds behind the voices stay. Every line can be corrected and said again. Only with voices you may use.
 - **API** — n8n, Make, scripts and other apps can order all of this, up to a whole film in one call: [docs/api.md](docs/api.md).
 - Final mux of video + SFX + music + narration via ffmpeg.
 
@@ -51,6 +53,7 @@ Browser UI (frontend/)
    server.py  (FastAPI, :7860)  ── orchestrates everything
         ├── ComfyUI (:17860) ────────── Z-Image, FLUX.2 klein, Wan 2.2, LTX-2, ACE-Step, Stable Audio 3
         ├── llama.cpp (:17861) ──────── speech (VoxCPM2), only while somebody speaks
+        ├── whisper.cpp, sherpa-onnx ── what is said in a video and by whom, only while a video is dubbed
         └── Ollama (:11434) ─────────── storyboards and picture checks
 ```
 
@@ -70,6 +73,7 @@ At the first start Slate Studio opens its **setup page**. It shows what is missi
 |---|---|---|
 | [ComfyUI](https://github.com/Comfy-Org/ComfyUI) and the models | pictures, video, music, effects | Slate Studio |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) and its model | speech | Slate Studio |
+| [whisper.cpp](https://github.com/ggml-org/whisper.cpp), [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and their models | dubbing, only if you want it | Slate Studio, on the Models page |
 | [Ollama](https://ollama.com/download) | storyboards and picture checks | you; Slate Studio gets its model |
 
 Programs that are there already are found and used. If Slate Studio does not find one, or the models should go to another disk,
@@ -78,10 +82,10 @@ enter the folder at the bottom of the setup page.
 ## Project layout
 
 ```
-backend/    Python: server.py (API), film.py (film projects), stage.py (positions and poses), pipeline.py (media
-            engine), draw.py (pictures), engines.py (starts ComfyUI and the speech engine), planner.py, writer.py (changes a storyboard), reviewer.py (QC), models.py (Models page), setup.py (setup page), api.py (public API), library.py, presets.py, titles.py
+backend/    Python: server.py (API), film.py (film projects), stage.py (positions and poses), logo.py (logos), pipeline.py (media
+            engine), draw.py (pictures), engines.py (starts ComfyUI and the speech engine), planner.py, writer.py (changes a storyboard), dub.py and split.py (dubbing), reviewer.py (QC), models.py (Models page), setup.py (setup page), api.py (public API), library.py, presets.py, titles.py
             (captions, title, logo, end card), grade.py (matching colours), export.py (platforms, video editors), config.py, tests
-frontend/   index.html, app.js, home.js, trim.js, panels.js, craft.js, quick.js, logo.js, library.js, writer.js, presets.js, pictures.js, export.js, stage.js, models.js, setup.js, connect.js, icons.js, app.css, examples/ (no build step)
+frontend/   index.html, app.js, home.js, trim.js, panels.js, craft.js, quick.js, logo.js, dub.js, library.js, writer.js, presets.js, pictures.js, export.js, stage.js, models.js, setup.js, connect.js, icons.js, app.css, examples/ (no build step)
 docs/       design docs & roadmap
 ```
 

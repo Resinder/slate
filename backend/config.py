@@ -28,6 +28,7 @@ COMFY_PORT = 17860                              # Slate's own: a ComfyUI that th
 COMFY = f"http://127.0.0.1:{COMFY_PORT}"        # pictures, video, music, effects
 VOICE = "http://127.0.0.1:17861"                # speech: llama.cpp's server, which setup.py gets
 SPEECH = DATA/"speech"/("llama-server.exe" if os.name=="nt" else "llama-server")
+DUB = DATA/"dub"                                 # the programs that listen to a video, see dub.py; setup.py gets them
 ENGINE = DATA / "engine"; COMFY_IN, COMFY_OUT = ENGINE/"input", ENGINE/"output"  # what goes to ComfyUI and comes from it; engines.py empties them
 MODELS = Path(SETTINGS["models"]) if SETTINGS.get("models") else COMFY_APP/"models" if COMFY_APP else DATA/"models"  # one folder per kind: checkpoints, loras, vae, ...
 
@@ -101,6 +102,9 @@ MODEL_SETS = [  # what Slate itself works with. about: the repository that descr
     {"id":"detail","name":"SeedVR2","job":"Draws the detail of a larger picture when a film is enlarged: skin, hair, cloth","about":"ByteDance-Seed/SeedVR2-3B","ads":True,"licence":"Apache 2.0","files":[  # "old": the newer weights draw patterns on cloth and water
         ("Comfy-Org/SeedVR2","diffusion_models/seedvr2_3b_old_int8_convrot.safetensors","diffusion_models",3458259704),
         ("Comfy-Org/SeedVR2","vae/seedvr2_ema_vae_fp16.safetensors","vae",501324814)]},
+    {"id":"dub","name":"Dubbing","job":"Hears who says what in a video and takes the voices out of its sound, so that it can speak another language","about":"KimberleyJSN/melbandroformer","ads":True,"licence":"MIT, Apache 2.0 and CC BY 4.0","files":[  # setup.py gets the programs that go with them
+        ("KimberleyJSN/melbandroformer","MelBandRoformer.ckpt","dub",913106900),
+        ("ggerganov/whisper.cpp","ggml-large-v3-turbo-q5_0.bin","dub",574041195)]},
 ]
 
 # --- lookup tables ---

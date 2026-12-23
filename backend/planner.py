@@ -120,6 +120,21 @@ def translate(lines, lang):
             return {x:got[str(i)].strip() for i,x in enumerate(lines)}
         except Exception as e: print("translate:", repr(e)[:200])
 
+def dub(lines, lang, shorter=False):
+    """Lines of a video, [(speaker, text, most letters it may have)], in another language, to be spoken in the time they had; or in the same
+    language in fewer words. A list as long as lines."""
+    ask=((f"These {lang} lines take too long to say. Say each in fewer words, in {lang}: keep what matters, leave out the rest." if shorter else
+          f"Translate what is said in a video into {lang}, to be spoken by the same people in the same time. Say everything that is said, as somebody would say it in {lang}, and choose words that fit what they talk about. Every name, number and fact stays exactly the same. Write numbers and abbreviations as words.")+
+         " most_letters is the room a line has, spaces counted: stay below it. The lines follow each other and belong together. "
+         "Return a JSON object with the same keys, and the new text as the value: {\"0\": \"...\"}. The lines: "+json.dumps({i:{"speaker":w,"text":t,"most_letters":n} for i,(w,t,n) in enumerate(lines)},ensure_ascii=False))
+    for _ in range(2):
+        try:
+            got=json.loads(re.search(r"\{.*\}",_llm_chat([{"role":"system","content":"You write the lines of dubbed videos. Output ONLY valid JSON."},{"role":"user","content":ask}],as_json=True),re.S).group(0))
+            out=[" ".join((x["text"] if isinstance(x:=got[str(i)],dict) else x).split()) for i in range(len(lines))]  # it sometimes answers in the shape it was asked in
+            if all(out): return out
+        except Exception as e: print("dub:", repr(e)[:200])
+    raise RuntimeError("The writer did not answer. Is Ollama running? What was heard is kept.")
+
 def in_english(words):
     """A description of a voice, of how somebody speaks, of sounds or of a change to a video, in English. None when the writer does not answer."""
     try: return " ".join(_llm_chat([{"role":"system","content":"You translate short descriptions of a voice, of a way to speak, of sounds or of a change to a video into plain English. Keep the meaning and names like image 1, and add nothing. Output ONLY the translation, in lower case."},{"role":"user","content":words}],timeout=120).split()).strip(' ."“”')[:600] or None

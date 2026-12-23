@@ -4,8 +4,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent)); import config
 TMP=Path(tempfile.mkdtemp()); HOME=TMP/"slate"; HOME.mkdir()
-config.HERE=HOME/"backend"; config.DATA=HOME/"data"; config.ENGINE=config.DATA/"engine"; config.MODELS=config.DATA/"models"; config.COMFY_APP=None; config.SPEECH=config.DATA/"speech/llama-server.exe"; config.SETTINGS.clear()
-import engines, planner, setup
+config.HERE=HOME/"backend"; config.DATA=HOME/"data"; config.ENGINE=config.DATA/"engine"; config.MODELS=config.DATA/"models"; config.COMFY_APP=None; config.SPEECH=config.DATA/"speech/llama-server.exe"; config.DUB=config.DATA/"dub"; config.SETTINGS.clear()
+import dub, engines, planner, setup
 import models as M
 
 def packed(kind, files):
@@ -75,6 +75,16 @@ def main():
         assert M.program("speech") and config.SPEECH.read_bytes()==(b"2" if n else b"") and not (config.DATA/"speech.new").exists(); M.DOWNLOADS.clear()
     assert not M.has("speech")  # it still lacks its model
     FILES["/speech"]=b"<html>"; setup.SPEECH_BUILDS={pc:("speech",6,"")}; setup.get("speech"); assert "damaged" in finished()["error"] and M.program("speech"); M.DOWNLOADS.clear()
+
+    # dubbing: two programs and two small models, each in its folder; only what is missing is fetched
+    def part(path,b): FILES[path]=b; return (URL+path,len(b),hashlib.sha256(b).hexdigest())
+    setup.DUB_BUILDS={}; assert "cannot dub" in refused(setup.get,"dub")
+    setup.DUB_BUILDS={pc:{"whisper":part("/w",packed("zip",{f"Release/{dub.TOOLS['whisper']}":"w","Release/whisper.dll":""})),"sherpa":part("/s",packed("tar",{f"x/bin/{dub.TOOLS['sherpa']}":b"s","x/lib/a.dll":b""}))}}
+    setup.DUB_PARTS={"segmentation":part("/g",packed("tar",{"g/model.onnx":b"g"})),"embedding":part("/e.onnx",b"voice")}
+    def dubs(n): setup.get("dub"); assert len(M.DOWNLOADS)==n,M.DOWNLOADS; got=[finished(i) for i in range(n)]; M.DOWNLOADS.clear(); return got
+    assert not M.program("dub") and all(d["status"]=="done" for d in dubs(4)) and M.program("dub") and not M.has("dub")  # its models are still missing
+    assert [dub.tool(t).read_bytes() for t in dub.TOOLS]==[b"w",b"s",b"g",b"voice"] and not list((config.DATA/"dub.new").iterdir()) and not dubs(0)
+    dub.tool("whisper").unlink(); setup.DUB_BUILDS[pc]["whisper"]=part("/w",packed("zip",{"other.exe":""})); assert "damaged" in dubs(1)[0]["error"] and not M.program("dub") and dub.tool("sherpa")
 
     app=TMP/"other/ComfyUI"
     for f in ("main.py","nodes.py","comfy/x.py","custom_nodes/x"): (app/f).parent.mkdir(parents=True,exist_ok=True); (app/f).write_text("")
