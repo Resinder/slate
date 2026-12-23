@@ -36,7 +36,7 @@ if __name__=="__main__":
     finally: e.stop()
     e.app=None; e.wake(); e.look(); assert e.state=="missing"
     I,O=config.COMFY_IN,config.COMFY_OUT; engines.tidy()  # makes the folders
-    ours=[I/"film_song_0a1b2c.wav",I/"film_0123456789abs1_0a1b2c.png",I/"sfx_0a1b2c3d.mp4",*(O/f"{n}_00012_.{x}" for n,x in (("slate_music","flac"),("slate_sfx","flac"),("slate_still","png"),("slate_talk","mp4"),("film_clip","mp4"))),O/"film_clip_00012__n.mp4"]
+    ours=[I/"film_song_0a1b2c.wav",I/"film_0123456789abs1_0a1b2c.png",*(O/f"{n}_00012_.{x}" for n,x in (("slate_music","flac"),("slate_sfx","flac"),("slate_still","png"),("slate_talk","mp4"),("film_clip","mp4"))),O/"film_clip_00012__n.mp4"]
     (O/"sub").mkdir(); theirs=[I/"film_noir.png",I/"mine.png",O/"ComfyUI_00001_.png",O/"slate_still.png",O/"sub"/"film_clip_00001_.mp4",TMP/"film_clip_00001_.mp4"]
     for f in ours+theirs: f.write_bytes(b"x"); os.utime(f,(1,1))
     new=O/"slate_still_00013_.png"; new.write_bytes(b"x"); engines.tidy(); assert new.exists() and not any(f.exists() for f in ours) and all(f.exists() for f in theirs)

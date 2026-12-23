@@ -221,6 +221,13 @@ def recording(s):
     """The user's own narration recording of this scene, or None."""
     n=s.get("narr"); return n if n and n.get("own") and (OUTDIR/n["wav"]).is_file() else None
 def clip_sound(t, s): return t.get("sound") if t and not s.get("mute") else None
+def heard(s): return s["sound"] or s["visual"]
+def sounds(ctx, s):
+    """Does the scene need sound effects? Not when the user's video brings its own sound, or when nobody says what is heard."""
+    return bool(heard(s)) and not clip_sound(take(ctx,s),s)
+def effect(ctx, s):
+    """The scene's sound effects, if they still fit: made from the same words, and long enough."""
+    x=s.get("sfx") or {}; return x if x.get("of")==heard(s) and x["sec"]>=(take(ctx,s) or {"sec":s["seconds"]})["sec"] and (OUTDIR/x["wav"]).is_file() else None
 def logo(ctx): return (ctx.get("logo") or {}).get("image")
 def voice_key(ctx): return ctx["settings"]["voice"] or (ctx.get("narrator") or {}).get("wav","")
 def members(ctx, s): return [c for i in s["cast"] for c in ctx["cast"] if c["id"]==i]
@@ -292,6 +299,7 @@ def signature(ctx):
     if st["music"] and len(ctx.get("tunes",[]))>1: more["tune"]=ctx["score"]["wav"]
     if text:=titles.key(st,logo(ctx)): more["text"]=text
     if st["match"] and len(ctx["scenes"])>1: more["match"]=[st["match_by"],*alike(ctx)]
+    if st["sfx"] and any(s["sound"] or (s.get("sfx") or {}).get("of") for s in ctx["scenes"]): more["heard"]=[[heard(s),(s.get("sfx") or {}).get("wav")] if sounds(ctx,s) else None for s in ctx["scenes"]]
     return [[scene(s) for s in ctx["scenes"]],
             [st["lang"],voice_key(ctx)] if nar else None, music_key(ctx) if st["music"] else None, st["sfx"], st["upscale"]]+([more] if more else [])
 def alike(ctx):
@@ -323,7 +331,7 @@ def estimate(ctx):
         if new and not s["image"] and not (i and s["continues"]): sec+=still+6*(st["qc_check"] and st["autofix"])
         if st["narrate"] and s["narration"] and not recording(s) and (s.get("narr") or {}).get("key")!=narr_key(ctx,s): sec+=11
         if st["qc_check"] and (new and s["visual"] or unchecked(ctx,s)): sec+=7
-        if st["sfx"] and (new or not clip_sound(t,s) and (s.get("sfx") or {}).get("clip")!=t["clip"]): sec+=12
+        if st["sfx"] and sounds(ctx,s) and not effect(ctx,s): sec+=2+8*(not any(sounds(ctx,x) and not effect(ctx,x) for x in ctx["scenes"][:i]))  # the first one loads the model
     if st["music"] and (ctx.get("score") or {}).get("tags")!=music_key(ctx): sec+=15
     return sec
 
@@ -336,7 +344,7 @@ def view(ctx, job=None):
     for i,s in enumerate(ctx["scenes"]):
         t=take(ctx,s); n=s.get("narr")
         scenes.append({**{k:v for k,v in s.items() if k not in ("narr","sfx","endkey","likeness","before")}, "recording":(recording(s) or {}).get("own"),
-            "line":n and {"wav":n["wav"],"sec":n["sec"],"fresh":bool(recording(s)) or n["key"]==narr_key(ctx,s)}, "talks":bool(mouth(ctx,s)) and not own_take(s), "still":not glides(s) and s["motion"] not in ("static","handheld"), "strangers":strangers(ctx,s),
+            "line":n and {"wav":n["wav"],"sec":n["sec"],"fresh":bool(recording(s)) or n["key"]==narr_key(ctx,s)}, "effect":{"wav":s["sfx"]["wav"],"fresh":bool(effect(ctx,s))} if (s.get("sfx") or {}).get("of") else None, "talks":bool(mouth(ctx,s)) and not own_take(s), "still":not glides(s) and s["motion"] not in ("static","handheld"), "strangers":strangers(ctx,s),
             "state":"new" if not t else "stale" if s["stale"] or outdated(ctx,s) else "ok",
             "broken":jumps(ctx,i), "lost":lost(ctx,i)})
     states=[s["state"] for s in scenes]; f=ctx.get("file"); f=f if f and (OUTDIR/f).is_file() else None
@@ -585,13 +593,14 @@ def check(j, ctx, i, fix, more=False):
 def render(j, ctx, what="film", sid=None, text=""):
     """film: render what is missing or edited, check, mix. take (new image) / animate (same image) / image: one scene.
     rest: this scene and those that continue its shot. stills: preview images. end: the picture a scene arrives at.
-    voice: record one scene's line. score: compose another version of the music. cast: draw a cast member anew, or all that have no
+    voice: record one scene's line. sound: other sound effects for one scene. score: compose another version of the music. cast: draw a cast member anew, or all that have no
     picture. retouch: change the picture of a scene or cast member as the text says."""
     scenes=ctx["scenes"]
-    if what in ("cast","retouch","end","voice","score"):
+    if what in ("cast","retouch","end","voice","sound","score"):
         j["eta"]=time.time()+15; s=next((s for s in scenes if s["id"]==sid),None); j["scene"]=s and sid
         if what=="score": compose(j,ctx,sum(length(take(ctx,x) or {"sec":x["seconds"]}) for x in scenes)+1+titles.card_sec(ctx["settings"]))
         elif what=="voice": narrations(j,ctx,[s])
+        elif what=="sound": effects(j,ctx,[s])
         elif what=="cast":
             for c in [member(ctx,sid)] if sid else [c for c in ctx["cast"] if not c["image"]]: c["own"]=False; portrait(j,ctx,c); sid and redrawn(ctx,c)
         elif what=="retouch":
@@ -627,6 +636,16 @@ def render(j, ctx, what="film", sid=None, text=""):
         for k in range(i,end): j["rest"]=scenes[k:end]; new_take(j,ctx,k); check(j,ctx,k,fix=False)
         if not ctx.get("file") or not all(take(ctx,x) for x in scenes): return  # no film yet to put it in
     mix(j,ctx)
+
+def effects(j, ctx, scenes):
+    """New sound effects for these scenes."""
+    for s in scenes: P.in_english(heard(s))  # all words first: the writer and ComfyUI do not fit into the memory together
+    for s in scenes:
+        P.check_stop(); j["scene"]=s["id"]; j["step"]="Making sound effects"; old=s.get("sfx")
+        src=P.g_sfx(heard(s),(take(ctx,s) or {"sec":s["seconds"]})["sec"]); dst=OUTDIR/f"{ctx['fid']}_{s['id']}_{uuid.uuid4().hex[:6]}_sfx{src.suffix}"; shutil.copy(src,dst)
+        s["sfx"]={"of":heard(s),"wav":dst.name,"sec":P.ff_dur(dst)}; save(ctx)
+        if old: discard(old["wav"])
+    j["scene"]=None
 
 def compose(j, ctx, dur):
     """Another version of the film's music, dur seconds long; it is the one in the film from now on."""
@@ -691,8 +710,8 @@ def join(ctx, takes, clips, gains, out):
 def tracks(ctx, takes, secs, voices, starts, dur, out):
     """The voice and the effects of the whole film, each as one wav or None. out: name -> file."""
     voice=P.build_track([x for (wav,_),d,(at,skip) in zip(voices,secs,starts) for x in ((None,at),(wav,d-at,skip))], dur, out("voice.wav"))
-    sounds=[clip_sound(t,s) or (s["sfx"]["wav"] if ctx["settings"]["sfx"] else None) for s,t in zip(ctx["scenes"],takes)]
-    return voice, P.build_track([(x and OUTDIR/x,d,ends(t)[0]) for x,d,t in zip(sounds,secs,takes)], dur, out("sfx.wav"))
+    wavs=[clip_sound(t,s) or (s["sfx"]["wav"] if ctx["settings"]["sfx"] and sounds(ctx,s) else None) for s,t in zip(ctx["scenes"],takes)]
+    return voice, P.build_track([(x and OUTDIR/x,d,ends(t)[0]) for x,d,t in zip(wavs,secs,takes)], dur, out("sfx.wav"))
 
 def mix(j, ctx):
     """Stitch the takes in the film and master narration, effects and music. Sound that still fits is reused."""
@@ -704,14 +723,7 @@ def mix(j, ctx):
     if lang!=st["lang"]: lines=translated(j,ctx,lines,lang); j["step"]="Joining the scenes"
     # shortcut: the captions of a line that a trim cuts off show all its words in the time that is left; cut them too when lines get word times
     said=[(round(sum(secs[:i])+at,3),min(sec-skip,d-at) if ends(t)!=[0,0] else sec,text) for i,((_,sec),d,(at,skip),text,t) in enumerate(zip(voices,secs,starts,lines,takes)) if sec and text]
-    if st["sfx"]:
-        for s,t in zip(ctx["scenes"],takes):
-            if clip_sound(t,s): continue  # the user's video brings its own
-            if (s.get("sfx") or {}).get("clip")!=t["clip"] or not (OUTDIR/s["sfx"]["wav"]).is_file():
-                j["scene"]=s["id"]; j["step"]="Making sound effects"
-                src=P.g_sfx(OUTDIR/t["clip"], s["visual"], t["sec"]); dst=OUTDIR/f"{fid}_{s['id']}_sfx{src.suffix}"; shutil.copy(src,dst)
-                s["sfx"]={"clip":t["clip"],"wav":dst.name}; save(ctx)
-        j["scene"]=None
+    if st["sfx"]: effects(j,ctx,[s for s in ctx["scenes"] if sounds(ctx,s) and not effect(ctx,s)])
     voice,sfx=tracks(ctx,takes,secs,voices,starts,dur,out)
     if st["music"]:
         m=ctx.get("score") or {}

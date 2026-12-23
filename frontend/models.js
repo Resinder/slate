@@ -11,7 +11,7 @@ const FITNOTE={slow:"It is larger than your card's memory, so part of it works f
 const tags=(c,fit=c.fit)=>`<div class="tags">${FIT[fit]?`<span class="${FIT[fit][0]}">${FIT[fit][1]}</span>`:""}${c.ads===false?`<span class="mid">Not for ads</span>`:""}</div>`;
 const TYPES={picture:"Picture model",lora:"Style add-on (LoRA)",video:"Video model",music:"Music model",part:"Part of a model"};
 const typeOf=c=>c.kind?TYPES[c.kind]:c.type==="LORA"?TYPES.lora:c.type==="text-to-image"||c.type==="Checkpoint"?/video/i.test(c.base)?TYPES.video:TYPES.picture:c.type==="image-to-video"?TYPES.video:cap(c.type.replaceAll("-"," "));
-const lacks=s=>s.missing||!s.program, PROGRAMS={effects:"nodes",speech:"speech"};  // PROGRAMS: what brings the program of a set
+const lacks=s=>s.missing||!s.program, PROGRAMS={speech:"speech"};  // PROGRAMS: what brings the program of a set
 const coming=s=>loads.some(d=>(d.status==="waiting"||d.status==="running")&&(s.id in PROGRAMS&&d.how===PROGRAMS[s.id]||s.files.some(f=>f.file===d.file)));  // is something this set lacks on its way?
 const active=()=>loads.some(d=>d.status==="waiting"||d.status==="running");
 // base models of the picture models on this computer: an add-on needs one of its own family

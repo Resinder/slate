@@ -85,7 +85,7 @@ def run_job(j, jid, p):
     if p["kind"]=="music":
         j["step"]="Remixing your music" if src else "Composing music"; args=[]
         if src: args=[P.own_sound(src,OUTDIR/f"{jid}_song.wav",p["musicseconds"],loop=True),p["change"]]
-        a=P.g_music(p["musicstyle"] or p["topic"], p["musicseconds"], *args, **p["song"]); dst=OUTDIR/f"{jid}{a.suffix}"; shutil.copy(a,dst)
+        a=P.g_music(p["musicstyle"] or p["topic"], p["musicseconds"], *args, ends=True, **p["song"]); dst=OUTDIR/f"{jid}{a.suffix}"; shutil.copy(a,dst)
     elif p["kind"]=="voice":
         j["step"]="Speaking"; a=P.g_voice(p["topic"],**p["speech"]); dst=OUTDIR/f"{jid}.wav"; os.replace(a,dst)
     elif p["kind"]=="image" and p["refs"]:
@@ -111,7 +111,7 @@ def run_job(j, jid, p):
             else: video=P.render_one_scene(bp,frames,start,w,h,f"{jid}_raw",lambda part:j.__setitem__("step","Animating"+(f", {part}" if part else "")),fps)
             if p["motion"]=="handheld": P.handheld(video)
         dur=P.ff_dur(video); tmp.append(video)
-        if p["sfx"]: j["step"]="Making sound effects"; sfx=P.g_sfx(video,p["topic"],dur)
+        if p["sfx"]: j["step"]="Making sound effects"; sfx=P.g_sfx(p["topic"],dur)
         if p["music"]: j["step"]="Composing music"; music=P.g_music(p["musicstyle"] or p["topic"],dur,**p["song"])
         j["step"]="Mixing the sound"; mixed=P.master_mix(video,voice,music,sfx,OUTDIR/f"{jid}_mixed.mp4"); tmp.append(mixed)
         dst=OUTDIR/f"{jid}.mp4"
@@ -139,6 +139,7 @@ def generate(kind:str=Form("video"),topic:str=Form(...),motion:str=Form("static"
     if fps not in FPS or motion not in MOTION_EN or beat not in ("2","3","4","6") or key not in ("",*KEYS): raise HTTPException(400,"unknown choice")
     said=speech(voice,instruct,speed,effect,seed,how); refs=[f for f in refs if f.filename][:4]
     if refs and not M.has("references"): raise HTTPException(400,"Drawing from pictures needs FLUX.2 klein. You can download it on the Models page.")
+    if sfx and kind=="video" and not M.has("effects"): raise HTTPException(400,"Sound effects need Stable Audio 3. You can download it on the Models page.")
     if lips and not M.has("lips"): raise HTTPException(400,"Lip sync needs LTX-2. You can download it on the Models page.")
     jid=uuid.uuid4().hex[:12]; w,h=P.resolve_fmt(fmt,cw,ch); src=None
     if file and file.filename:
@@ -288,20 +289,23 @@ def film_edit(fid:str, edit:dict=Body(...)):
 @app.post("/film/{fid}/render")
 def film_render(fid:str, what:str=Body("film"), scene:str=Body(""), text:str=Body("")):
     """what: film (everything missing or edited, then the mix), take / animate / image (one scene), rest (it and the scenes that continue its shot), stills (preview images);
-    end / voice / score / cast / retouch: see film.render. scene: also the id of a cast member, for cast and retouch."""
+    end / voice / sound / score / cast / retouch: see film.render. scene: also the id of a cast member, for cast and retouch."""
     with film.lock:
         idle(fid); ctx=get_film(fid)
-        if what not in ("film","stills","take","animate","image","rest","end","voice","score","cast","retouch"): raise HTTPException(400,"unknown render")
+        if what not in ("film","stills","take","animate","image","rest","end","voice","sound","score","cast","retouch"): raise HTTPException(400,"unknown render")
         if what in ("end","cast","retouch") and not M.has("references"): raise HTTPException(400,"This needs FLUX.2 klein. You can download it on the Models page.")
         someone=next((c for c in ctx["cast"] if c["id"]==scene),None) if what in ("cast","retouch") else None; one=next((s for s in ctx["scenes"] if s["id"]==scene),None)
         if what=="retouch" and not (text.strip() and ((someone or one or {}).get("image"))): raise HTTPException(400,"Say what should change, in a picture that exists.")
         if what=="voice" and not (one and one["narration"]): raise HTTPException(400,"There is no line to say yet.")
+        if what=="sound" and not (one and film.sounds(ctx,one)): raise HTTPException(400,"Say first what is heard in this scene.")
+        if (what=="sound" or ctx["settings"]["sfx"] and what in ("film","take","animate","rest")) and not M.has("effects"):  # said now, not after an hour of work
+            raise HTTPException(400,"Sound effects need Stable Audio 3. You can download it on the Models page, or turn the effects off under Finish.")
         if what=="end" and not (one and one["ending"]): raise HTTPException(400,"Describe first how the scene ends.")
         if what=="cast" and not (someone["look"] if someone else not scene and any(c["look"] for c in ctx["cast"])): raise HTTPException(400,"Describe first how they look.")
-        if what in ("voice","score","cast") or someone: todo=[]
+        if what in ("voice","sound","score","cast") or someone: todo=[]
         elif what in ("film","stills"): todo=ctx["scenes"]
         else: todo=[s for s in ctx["scenes"] if s["id"]==scene]
-        if not todo and not (what in ("voice","score","cast") or someone): raise HTTPException(400,"There is no scene to render.")
+        if not todo and not (what in ("voice","sound","score","cast") or someone): raise HTTPException(400,"There is no scene to render.")
         for i,s in enumerate(ctx["scenes"]):
             if s in todo and not (s["visual"] or s["own"] and what!="image" or what=="retouch" or what in ("film","stills") and (film.own_take(s) or film.take(ctx,s))): raise HTTPException(400,f"Scene {i+1} has no description yet.")
         film_job(ctx, lambda j: film.render(j,ctx,what,scene,text[:1000]), what=what, scene=scene or None)

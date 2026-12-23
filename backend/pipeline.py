@@ -2,6 +2,7 @@
 ffmpeg helpers, and the chunked frame-chained render. Pure orchestration; no HTTP layer.
 The picture graphs are in draw.py, starting the engines in engines.py, transport in server.py, planning in planner.py, verification in reviewer.py."""
 import base64, json, re, uuid, time, random, shutil, subprocess, threading, urllib.request, urllib.error
+import numpy as np
 from pathlib import Path
 from config import *
 import draw, engines, models, planner
@@ -94,19 +95,38 @@ def guess_tempo(tags):
     return 72 if re.search("slow|ambient|calm|sad|tender|dreamy|lullaby|gentle|quiet|melanchol",tags,re.I) else 126 if re.search("techno|house|dance|energetic|fast|upbeat|driving|action|punk|chase",tags,re.I) else 98
 def guess_key(tags): return "A minor" if re.search("sad|dark|tense|minor|melanchol|myster|noir|horror|epic|lonely|storm",tags,re.I) else "C major"
 
-def g_music(tags, seconds, song=None, change=0.5, tempo=0, key="", beat="4", lyrics="", language="en"):
+def pause(f):
+    """The longest time in seconds that a piece is almost silent. One at its end counts double: the film would end without music."""
+    raw=subprocess.run([FFMPEG,"-v","error","-i",str(f),"-ac","1","-ar","8000","-f","f32le","-"],capture_output=True).stdout
+    a=np.frombuffer(raw,np.float32); a=a[:len(a)//4000*4000].reshape(-1,4000)  # half seconds
+    if not len(a): return 0
+    db=20*np.log10(np.sqrt((a**2).mean(1))+1e-6); worst=run=0
+    for quiet in db<np.percentile(db,75)-15: run=run+0.5 if quiet else 0; worst=max(worst,run)
+    return max(worst,2*run)
+
+def g_music(tags, seconds, song=None, change=0.5, tempo=0, key="", beat="4", lyrics="", language="en", ends=False):
     """Music from a description. With song (a file as long as wanted), change says how far to move away from it (0-1).
-    tempo 0 and key "" are chosen from the description; nobody sings without lyrics."""
-    seed=random.randint(1,2**31)
+    tempo 0 and key "" are chosen from the description; nobody sings without lyrics. ends: a piece of its own, about as
+    long as wanted, that comes to its end; without it the music plays all the time, to fade out with a film."""
+    seed=random.randint(1,2**31); best=None
     if models.has("music"):
+        # The model ends a piece about 5 seconds early, up to 10, and leaves silence. So it gets more time, and what is too much is cut off.
+        # Recorded and planned seconds more than wanted; measured: under a film the music then played to the end in 28 of 28 pieces, before in 3 of 32.
+        more,plan=(0,0) if song else (5,5) if ends or lyrics.strip() else (15,30)
         g={"ck":N("CheckpointLoaderSimple",ckpt_name="ace_step_1.5_turbo_aio.safetensors"),
-           "te":N("TextEncodeAceStepAudio1.5",clip=["ck",1],tags=tags,lyrics=lyrics.strip() or "[Instrumental]",seed=seed,bpm=int(tempo) or guess_tempo(tags),duration=float(seconds),timesignature=str(beat),language=language,
+           "te":N("TextEncodeAceStepAudio1.5",clip=["ck",1],tags=tags,lyrics=lyrics.strip() or "[Instrumental]",seed=seed,bpm=int(tempo) or guess_tempo(tags),duration=float(seconds+plan),timesignature=str(beat),language=language,
                   keyscale=key or guess_key(tags),generate_audio_codes=not song,cfg_scale=2.0,temperature=0.85,top_p=0.9,top_k=0,min_p=0.0),
-           "zo":N("ConditioningZeroOut",conditioning=["te",0]),"la":N("EmptyAceStep1.5LatentAudio",seconds=float(seconds),batch_size=1),"ms":N("ModelSamplingAuraFlow",model=["ck",0],shift=3.0),
+           "zo":N("ConditioningZeroOut",conditioning=["te",0]),"la":N("EmptyAceStep1.5LatentAudio",seconds=float(seconds+more),batch_size=1),"ms":N("ModelSamplingAuraFlow",model=["ck",0],shift=3.0),
            "ks":N("KSampler",model=["ms",0],positive=["te",0],negative=["zo",0],latent_image=["la",0],seed=seed,steps=8,cfg=1.0,sampler_name="euler",scheduler="simple",denoise=1.0),
            "da":N("VAEDecodeAudio",samples=["ks",0],vae=["ck",2]),"sa":N("SaveAudio",audio=["da",0],filename_prefix="slate_music")}
         if song: g["lo"]=N("LoadAudio",audio=to_input(song,"song")); g["la"]=N("VAEEncodeAudio",audio=["lo",0],vae=["ck",2]); g["ks"]["inputs"]["denoise"]=float(change)
-        return comfy_run(g)
+        cut=["-af","areverse,silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.3,areverse"] if ends else ["-t",f"{seconds:.3f}"]
+        for n in range(3):  # one in five of the longer pieces has a pause that sounds like an error
+            g["te"]["inputs"]["seed"]=g["ks"]["inputs"]["seed"]=seed+n
+            a=comfy_run(g); out=a.with_name(a.stem+"_cut.flac"); ff("-i",a,*cut,out); gap=0 if ends or song else pause(out)
+            if not best or gap<best[0]: best=(gap,out)
+            if gap<=max(2,seconds/15): break
+        return best[1]
     # the older model, for who has not downloaded the new one: it knows tempo and key only as words
     tags=", ".join(x for x in (tags,f"{tempo} bpm" if tempo else "",key) if x)
     g={"ck":{"class_type":"CheckpointLoaderSimple","inputs":{"ckpt_name":"ace_step_v1_3.5b.safetensors"}},
@@ -122,25 +142,20 @@ def g_music(tags, seconds, song=None, change=0.5, tempo=0, key="", beat="4", lyr
         g["la"]={"class_type":"VAEEncodeAudio","inputs":{"audio":["lo",0],"vae":["ck",2]}}; g["ks"]["inputs"]["denoise"]=float(change)
     return comfy_run(g)
 
-SFX_MIN = 6.5  # seconds
-def g_sfx(video_path, prompt, seconds):
-    """Sound for a clip; for a short clip it is longer than the clip (the mix cuts it)."""
-    # Clips under 5.9 s make cuDNN ask for a 19 GB block in MMAudio's first convolution: minutes of swapping, or a frozen PC
-    # 512 px wide: MMAudio looks at 384 px anyway, and full-size frames of a long clip fill the RAM
-    short=seconds<SFX_MIN; seconds=max(seconds,SFX_MIN); seed=random.randint(1,2**31); seen=COMFY_IN/f"sfx_{uuid.uuid4().hex[:8]}.mp4"
-    ff(*(["-stream_loop",-1] if short else []),"-i",video_path,*(["-t",SFX_MIN+0.2] if short else []),"-an","-vf","fps=25,scale=512:-2","-pix_fmt","yuv420p","-crf","18",seen)
-    g={"file":N("LoadVideo",file=seen.name),"load":N("GetVideoComponents",video=["file",0]),
-       "mm":{"class_type":"MMAudioModelLoader","inputs":{"mmaudio_model":"mmaudio_large_44k_v2_fp16.safetensors","base_precision":"fp16"}},
-       "feat":{"class_type":"MMAudioFeatureUtilsLoader","inputs":{"vae_model":"mmaudio_vae_44k_fp16.safetensors","synchformer_model":"mmaudio_synchformer_fp16.safetensors","clip_model":"apple_DFN5B-CLIP-ViT-H-14-384_fp16.safetensors","mode":"44k","precision":"fp16"}},
-       "samp":{"class_type":"MMAudioSampler","inputs":{"mmaudio_model":["mm",0],"feature_utils":["feat",0],"duration":float(seconds),"steps":25,"cfg":4.5,"seed":seed,"prompt":prompt,"negative_prompt":"music, speech, voice","mask_away_clip":False,"force_offload":True,"images":["load",0]}},
-       "save":{"class_type":"SaveAudio","inputs":{"audio":["samp",0],"filename_prefix":"slate_sfx"}}}
-    try: return comfy_run(g)
-    finally: seen.unlink(missing_ok=True)
+SFX_MIN = 12  # seconds: shorter ones often miss what was asked for
+def g_sfx(words, seconds):
+    """The sounds that the words describe, at least as long as wanted; the mix cuts them. They do not follow the picture."""
+    if not models.has("effects"): raise RuntimeError("Sound effects need Stable Audio 3. Download it on the Models page, or turn the effects off.")
+    sec=max(SFX_MIN,int(seconds)+2); text=f"{in_english(words)}. Length: {sec} seconds"
+    return comfy_run({"ck":N("CheckpointLoaderSimple",ckpt_name="stable_audio_3_medium.safetensors"),"te":N("CLIPLoader",clip_name="t5gemma_b_b_ul2.safetensors",type="stable_audio"),
+        "p":N("CLIPTextEncode",clip=["te",0],text=text),"n":N("CLIPTextEncode",clip=["te",0],text=""),"la":N("EmptyLatentAudio",seconds=float(sec),batch_size=1),
+        "ks":N("KSampler",model=["ck",0],positive=["p",0],negative=["n",0],latent_image=["la",0],seed=random.randint(1,2**31),steps=8,cfg=1.0,sampler_name="lcm",scheduler="simple",denoise=1.0),
+        "d":N("VAEDecodeAudio",samples=["ks",0],vae=["ck",2]),"save":N("SaveAudio",audio=["d",0],filename_prefix="slate_sfx")})
 
 ENGLISH=re.compile(r"\b(?:a|the|and|with|voice|very|man|woman|boy|girl|male|female|old|young|child|teenager|elderly|calm|sad|angry|afraid|happy|warm|soft|deep|slow|fast|loud|quiet|tired|\w+(?:ing|ed|ly))\b",re.I)
 _english={}  # what was translated once
 def in_english(words):
-    """The speech engine follows descriptions in English and hardly any in other languages, so the writer translates those.
+    """The speech engine and the sound effects follow descriptions in English and hardly any in other languages, so the writer translates those.
     shortcut: words without accents count as English when one of ENGLISH is among them; a language detector if that misses too much."""
     if not words or words.isascii() and ENGLISH.search(words): return words
     if words not in _english:

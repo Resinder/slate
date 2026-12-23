@@ -38,15 +38,14 @@ the material to someone else. From that follows what matters most, in this order
 | Motion | Any length, continuous shots, camera moves, a chosen last picture, transitions, 24 to 60 pictures per second, takes, trimming | Newer video models (#46) |
 | Checking | Score per scene, automatic redo, keep the best take, the picture is checked before it is animated | Check the joins between scenes |
 | Voice | 12 languages, a voice made from a description and tried first, saved voices, characters with their own voice and moving lips, own recording or voice sample, how each line is said, a licence for commercial use | Several people in one scene who talk to each other |
-| Music and effects | Genre, tempo, key, time and lyrics, versions to compare, your own song, effects from the picture, volumes, ducking, loudness | A licence for commercial use for effects (#42), lower music under speech in an uploaded video (#55) |
+| Music and effects | Genre, tempo, key, time and lyrics, versions to compare, your own song, effects from a description that can be tried first, volumes, ducking, loudness | Lower music under speech in an uploaded video (#55) |
 | Publishing | 16:9, 9:16, 1:1, 21:9, 1080p and 4K, subtitles, end card and logo, export for platforms and for a video editor | Real AI upscale (#47) |
 | Running it | Survives restarts and failures, clear engine status, stop and continue, time estimate, a setup page that installs what is missing, no leftovers on the disk | Automatic tests (#50) |
 
 ## The most important findings
 
-**1. Sound effects are not licensed for ads (narration is, since December 2026).** The weights of MMAudio (effects) are
-CC-BY-NC: non-commercial. Slate has an ad mode, so this comes first. Until it is solved, a commercial film should go without
-them. Narration had the same problem with OmniVoice; VoxCPM2 took its place.
+**1. Everything can be used in ads (solved in December 2026, #42).** Slate has an ad mode, so this came first. MMAudio
+(effects) and OmniVoice (narration) had non-commercial weights; Stable Audio 3 and VoxCPM2 took their places.
 
 | Model | Used for | Licence | Commercial use |
 |---|---|---|---|
@@ -55,15 +54,19 @@ them. Narration had the same problem with OmniVoice; VoxCPM2 took its place.
 | FLUX.2 klein 4B | the cast, changing pictures | Apache-2.0 | yes |
 | ACE-Step 1.5 (or v1) | music | MIT (v1: Apache-2.0) | yes |
 | VoxCPM2 | narration and dialogue | Apache-2.0 | yes |
-| MMAudio | sound effects | CC-BY-NC-4.0 | **no** |
+| Stable Audio 3 medium | sound effects | Stability AI community licence | yes, below 1 million US dollars of revenue a year; read it first |
 | LTX-2 | moving lips | LTX-2 community licence | yes, below 10 million US dollars of revenue a year; read it first |
 
 Sources: the model cards. Not checked: RIFE, the writer and checker
 models, and other picture models you select. Flux dev, for example, is non-commercial. This is a reading of the licences, not legal advice.
 
 VoxCPM2 needs about 7 GB of VRAM while it speaks, 1 to 4 seconds per line on an RTX 5070 Ti, and copies a voice from up to 30
-seconds of sound. For effects there is MOSS-SoundEffect v2 (Apache-2.0), a 10.5 GB download. It works from text, not
-from the picture, so effects will follow the action less closely.
+seconds of sound.
+
+Stable Audio 3 works from words, not from the picture, so a step or a door is not heard at the exact moment it is seen. In
+return it hits what was asked for more often: on 7 clips, an audio tagger gave the expected sounds 0.52 (MMAudio 0.39) and
+unwanted music or speech 0.01 (0.17), in about 2 seconds per effect instead of 7 to 10. Whether effects fit the action in time was not
+measured, and 7 clips are few.
 
 **2. Checking the picture first saves the most time (built, #43).** A check takes 9 to 18 seconds; animating a scene takes
 minutes. Most failures (a wrong or missing subject) are already visible in the still. Check and redraw the still, and

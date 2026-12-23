@@ -41,7 +41,7 @@ docs/       roadmap, needs analysis and design docs
   The download list is kept in `data/downloads.json` and goes on after a restart. An entry with `how` is not a model:
   `GET[how]` gets it.
 - **setup.py**: the setup page. What is missing (`needs`: without it no film is made), and getting it through the same
-  list: ComfyUI's portable release for this graphics card, the MMAudio add-on in one tried version, the writer's model
+  list: ComfyUI's portable release for this graphics card, the writer's model
   through Ollama. Folders go to `data/settings.json`. Slate finds programs only when it starts, so `changed` makes
   `server.py` start it again, once no job and no such download runs.
 - **titles.py**: captions, opening title, logo and end card, drawn by libass in one last pass after enlarging, so the letters
@@ -98,12 +98,14 @@ memory.
   - `stills`: preview pictures only
   - `take`, `animate`, `image`: one scene with a new picture, with the same picture, or only a new picture
   - `rest`: one scene and those that continue its shot
-  - `voice`, `cast`, `end`, `score`: one spoken line, one cast picture, one last picture, or another version of the music
+  - `voice`, `sound`, `cast`, `end`, `score`: one spoken line, one scene's sound effects, one cast picture, one last picture, or another version of the music
   - `retouch`: change a picture with words; the rest of it stays
 - **Checking**: a new start picture is checked and redrawn before it is animated, then the clip is checked. A picture
   the user has already seen (previewed or uploaded) is never replaced.
 - **Continuous shots**: a take records which clip it follows. When that clip is replaced, the join is *broken* and the
   UI offers a repair.
+- **Sound effects**: made once from what is heard in a scene (`sound`, or its picture's description), so they do not follow the
+  action to the moment. A new take keeps them while the words are the same and they are long enough.
 - **Narration**: recorded once per text, language and voice. If no voice is chosen, later scenes copy the voice of the
   film's first recording.
 - **Uploads** (`POST /film/{id}/upload`): `use` says what the file is for.

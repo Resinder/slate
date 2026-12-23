@@ -213,6 +213,7 @@ function paintView(){
   put($("#screen"),media); put($("#cap"),note); paintTrim(s,s&&s.state!=="new"&&!(next(s)&&!old)&&t); if(y) $(".board")?.scrollTo(0,y);
 }
 const LINK=on=>`<svg width="22" height="14" viewBox="0 0 22 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="1" y="2" width="9" height="10" rx="5"/><rect x="12" y="2" width="9" height="10" rx="5"/>${on?`<path d="M7 7h8"/>`:""}</svg>`;
+const heard=s=>brings(s)?"Its own sound":s.sound||s.visual;
 function paintStrip(){
   const run=busy(), st=F.settings;
   put($("#strip"),`<button class="shot whole" data-act="pick" data-id="" data-k="whole" aria-current="${!sel}">${icon("scenes")}<b>Film</b><span class="dust small">${clock(planned())}</span></button>
@@ -221,7 +222,7 @@ function paintStrip(){
     const fx=s.enter&&!s.continues, link=i?`<button class="link${s.broken?" broken":""}${fx?" fx":""}" data-act="link" data-id="${s.id}" data-k="l${s.id}" aria-pressed="${s.continues}"${run?" disabled":""}
       title="${s.broken?"Scene "+i+" has changed since: this scene no longer starts where it ends. Make a new take to repair it.":s.continues?"One continuous shot with the previous scene. Click to cut instead.":s.enter?`Starts with: ${s.enter}. Click to continue the previous shot without a cut.`:"A cut. Click to continue the previous shot without a cut."}" aria-label="Scene ${i+1} continues scene ${i}">${fx?icon("cut"):LINK(s.continues)}</button>`:"";
     return `<div class="col" style="flex:${sec} 0 ${Math.max(128,Math.min(280,sec*28))}px">${link}<button class="shot ${s.state}${now?" busy":""}" data-act="pick" data-id="${s.id}" data-k="${s.id}" draggable="${!run}" aria-current="${s.id===sel}" aria-label="Scene ${i+1}: ${esc(s.visual.slice(0,80))}">
-      ${p?`<img src="${url(p)}" alt="">`:`<span class="txt">${esc(s.visual)||"Empty scene"}</span>`}<span class="no">${i+1}</span><span class="meta"><span>${clock(sec)}</span>${flag(s)}</span></button>${st.narrate?`<button class="say${words?" on":""}" data-act="words" data-id="${s.id}" data-k="w${s.id}" title="${esc(words)||"Add words to this scene"}" aria-label="Words of scene ${i+1}">${words?speaker(s)+esc(words):""}</button>`:""}</div>`;
+      ${p?`<img src="${url(p)}" alt="">`:`<span class="txt">${esc(s.visual)||"Empty scene"}</span>`}<span class="no">${i+1}</span><span class="meta"><span>${clock(sec)}</span>${flag(s)}</span></button>${st.narrate?`<button class="say${words?" on":""}" data-act="words" data-id="${s.id}" data-k="w${s.id}" title="${esc(words)||"Add words to this scene"}" aria-label="Words of scene ${i+1}">${words?speaker(s)+esc(words):""}</button>`:""}${st.sfx?`<button class="say fx" data-act="hears" data-id="${s.id}" data-k="h${s.id}" title="${esc(heard(s))}" aria-label="Sound effects of scene ${i+1}">${esc(heard(s))}</button>`:""}</div>`;
   }).join("")+`</div><button class="score${st.music?"":" off"}" data-act="panel" data-v="music" data-k="score">${icon("music")}${st.music?esc(F.song||st.musicstyle||"Music from the scenes' moods"):"No music"}</button></div>`
   +(run?"":`<button class="add" data-act="add" data-k="add">${icon("plus")}Scene</button>`));
 }
@@ -291,7 +292,7 @@ function change(fn){snap(); fn(); paint(); paintFields(); dirty();}
 
 // ---- rendering ----
 let stopping=false, goal="";
-const DONE={image:"The picture is ready.",stills:"The pictures are ready.",cast:"The pictures of the cast are ready.",end:"The last picture is ready.",retouch:"The picture is changed.",voice:"This is how it sounds.",score:"The new music is ready. Listen to it under Versions.",export:"Your export is ready."};
+const DONE={image:"The picture is ready.",stills:"The pictures are ready.",cast:"The pictures of the cast are ready.",end:"The last picture is ready.",retouch:"The picture is changed.",voice:"This is how it sounds.",sound:"This is how it sounds.",score:"The new music is ready. Listen to it under Versions.",export:"Your export is ready."};
 async function render(what,id="",text=""){
   try{await settle(); const v=await api(`/film/${F.fid}/render`,{what,scene:id,text}); past=[]; rewritten.clear(); stopping=false; goal=what; old=false; F=v; if(what==="film"||what==="stills"){sel=null; board=true;} paint(); paintFields(); poll();}
   catch(e){oops(e);}
@@ -305,10 +306,10 @@ function poll(){
       if(!busy()){
         goal||=was?.what||""; stopping||=was?.step==="Stopping";  // started or stopped in another window, or before a reload
         if(goal==="film"&&!v.error&&!stopping){board=false; paint();}
-        paintFields(); $("#info [aria-pressed=true]")?.scrollIntoView({block:"nearest",inline:"nearest"});
+        paintFields(); if(!DONE[goal]) $("#info [aria-pressed=true]")?.scrollIntoView({block:"nearest",inline:"nearest"});  // the new take
         const jump=F.scenes.findIndex(s=>s.broken)+1, done=DONE[goal]?DONE[goal]:goal==="film"||!goal?"Your film is ready.":F.file?"The new take is in the film.":"The new take is ready.";
         if(!v.error) stopping?toast("Stopped. Everything finished so far is kept."):goal==="export"?toast(done,"exports","Open"):jump?toast(`${done} Scene ${jump} no longer starts where scene ${jump-1} ends.`,"repair","Redo it"):toast(done);
-        const line=goal==="voice"&&!v.error&&!stopping&&F.scenes.find(s=>s.id===about)?.line; if(line&&playing!==line.wav) hear(line.wav);
+        const made={voice:"line",sound:"effect"}[goal], wav=made&&!v.error&&!stopping&&F.scenes.find(s=>s.id===about)?.[made]?.wav; if(wav&&playing!==wav) hear(wav);
         stopping=false; goal="";
       }
     }catch(e){if(e.status===404) return route();}
@@ -347,7 +348,7 @@ const acts=together(craftActs,panelActs,quickActs,libraryActs,trimActs,writerAct
   add:()=>{change(()=>{const c=blankScene({}); F.scenes.push(c); sel=c.id;}); $("#fields textarea").focus();},
   board:b=>{board=!!b.dataset.v; paint();}, panel:b=>{panel=b.dataset.v; sel?pick(null):(paintInfo(),paintFields());},
   fmt:b=>{const v=b.dataset.v; if(page==="films"){DRAFT.settings.fmt=v; paintBrief();} else{F.settings.fmt=v; dirty(); paintFields();} $(`.shapes [data-k="${v}"]`).focus();},
-  words:b=>{side="sound"; pick(b.dataset.id);},
+  words:b=>{side="sound"; pick(b.dataset.id);}, hears:b=>{side="sound"; pick(b.dataset.id); $("#fields [data-f=sound]")?.focus();},
   remove:async b=>{const {id,title}=b.dataset; if(!await ask("Delete for good?",`“${title}” and all its files will be deleted from your disk.`,"Delete")) return;
     try{const r=await api("/item/"+id,undefined,"DELETE"); if(!r.ok) toast("Some files are open in another program and could not be deleted.");}catch(e){oops(e);} page==="films"?paintShelf():paintLibrary();},
   settings,
@@ -358,9 +359,9 @@ const acts=together(craftActs,panelActs,quickActs,libraryActs,trimActs,writerAct
 });
 const newId=()=>[...crypto.getRandomValues(new Uint8Array(3))].map(b=>b.toString(16).padStart(2,"0")).join("");
 // everything the user says about a scene; its files and takes are the server's
-const WORDS={visual:"",motion:"static",narration:"",how:"",music_mood:"",shot:"",angle:"",lens:"",light:"",enter:"",blocking:"",ending:"",speaker:"",lips:false,cast:[]};
+const WORDS={visual:"",motion:"static",narration:"",how:"",music_mood:"",sound:"",shot:"",angle:"",lens:"",light:"",enter:"",blocking:"",ending:"",speaker:"",lips:false,cast:[]};
 const words=s=>Object.fromEntries(Object.keys(WORDS).map(k=>[k,k==="cast"?[...s.cast]:s[k]]));
-const blankScene=f=>({...words(WORDS),seconds:5,continues:false,...f,id:newId(),takes:[],take:null,stale:false,state:"new",broken:false,image:null,own:false,end:null,end_own:false,line:null});
+const blankScene=f=>({...words(WORDS),seconds:5,continues:false,...f,id:newId(),takes:[],take:null,stale:false,state:"new",broken:false,image:null,own:false,end:null,end_own:false,line:null,effect:null});
 function move(id,by){change(()=>{const i=F.scenes.findIndex(s=>s.id===id); F.scenes.splice(i+by,0,...F.scenes.splice(i,1));});}
 
 document.addEventListener("click",e=>{const b=e.target.closest("[data-act]"); if(b&&!b.disabled) acts[b.dataset.act](b);});

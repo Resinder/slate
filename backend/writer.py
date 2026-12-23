@@ -6,15 +6,16 @@ import planner
 from config import *
 
 TABLES = {"shot":SHOTS,"angle":ANGLES,"lens":LENSES,"light":LIGHTS,"motion":MOTION_EN}
-ENGLISH = ("visual","blocking","ending","how","music_mood")
-FIELDS = ("visual","cast","blocking",*TABLES,"ending","seconds","speaker","how","narration","music_mood")  # what the writer may change
+ENGLISH = ("visual","blocking","ending","how","music_mood","sound")
+FIELDS = ("visual","cast","blocking",*TABLES,"ending","seconds","speaker","how","narration","music_mood","sound")  # what the writer may change
 
 # ---------------- what the writer reads ----------------
 def shown(ctx, s, only=FIELDS):
-    """A scene in the writer's words: only what is filled in, and names instead of ids."""
+    """A scene in the writer's words: only what is filled in, and names instead of ids. An empty sound is shown: else the writer
+    takes "write what we hear" for done."""
     names={c["id"]:c["name"] for c in ctx["cast"] if c["name"]}
     s={**s,"cast":[names[i] for i in s["cast"] if i in names],"speaker":names.get(s["speaker"],"")}
-    return json.dumps({k:s[k] for k in only if s[k]},ensure_ascii=False)
+    return json.dumps({k:s[k] for k in only if s[k] or k=="sound"},ensure_ascii=False)
 def about(ctx):
     cast="; ".join(f"{c['name']} ({c['kind']}): {c['look']}" for c in ctx["cast"] if c["name"])
     return f"{'Brief for an ad' if ctx['mode']=='ad' else 'Synopsis'}: {ctx['synopsis']}\nVisual style: {ctx['style']}\nCast: {cast or 'nobody has a name'}\n"
@@ -24,8 +25,8 @@ def fields(ctx):
     return (f'{planner.SCENE},"lens":"one of: {planner._one(LENSES)}","seconds":"2 to 30","ending":"what has changed when the scene ends, under 15 words, mostly empty",'
             f'{planner._line(talk,"what the narrator says in this scene in "+language(ctx)+", telling the story instead of describing the picture",language(ctx))},"music_mood":"short English music style/mood"')
 def rules(ctx):
-    return ("Change nothing that the instruction does not ask for: a field that can stay as it is must NOT be in your answer. A field you do change gets its complete new text, in which everything that still holds is kept. "
-            f'"narration" is always in {language(ctx)}, every other field in English, also when the instruction is in another language. "visual", "light" and the time of day must agree with each other.\n')
+    return ("Change nothing that the instruction does not ask for: a field that can stay as it is must NOT be in your answer. A field you do change gets its complete new text, in which everything that still holds is kept. An empty field that the instruction is about gets filled in. "
+            f'"narration" is always in {language(ctx)}, every other field in English, also when the instruction is in another language. "visual", "light", "sound" and the time of day must agree with each other.\n')
 
 # ---------------- what the writer answers ----------------
 def understood(ctx, s, said):
@@ -109,7 +110,7 @@ def rewrite(ctx, wish, sid="", add=False):
     if not sid:
         lines="".join(f"{n}: {shown(ctx,s)}\n" for n,s in enumerate(old,1))
         return ask(f"{about(ctx)}The storyboard, scene by scene:\n{lines}Instruction for the whole script: {wish}\n{rules(ctx)}"
-            'Return a JSON object {"scenes":[...],"removed":[]} with ALL the scenes in the order of the film. A scene that stays as it is: {"scene":its number}. A scene that changes: its number and only the fields that change. '
+            'Return a JSON object {"plan":"in English: what the instruction asks for, which fields of which scenes that touches","scenes":[...],"removed":[]} with ALL the scenes in the order of the film. A scene that stays as it is: {"scene":its number}. A scene that changes: its number and only the fields that change. '
             'A new scene, only if the instruction needs one: "scene":"new" and all the fields. "removed" has the numbers of scenes that must go, only if the instruction asks for it. Go through every scene: change each one that the instruction touches, and no other.\n'
             f"The fields: {{{fields(ctx)}}}", lambda said: really(script(ctx,said)))
     if add:

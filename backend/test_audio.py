@@ -10,15 +10,18 @@ F, OUT = server.FFMPEG, server.OUTDIR
 def _mk(args, out):
     subprocess.run([F,"-y",*args,str(out)], capture_output=True); return out
 
-def test_short_sfx():
-    """MMAudio must never see a clip under 5.9 s: it freezes the PC."""
-    seen=[]; real=server.comfy_run
-    server.comfy_run=lambda g: seen.append((g["samp"]["inputs"]["duration"],server.ff_dur(server.COMFY_IN/g["file"]["inputs"]["file"])))
+def test_effects():
+    """Never shorter than wanted or than SFX_MIN, from the words in English, and refused at once without the model."""
+    seen=[]; real=server.comfy_run,server.models.has,server.planner.in_english
+    server.comfy_run=lambda g: seen.append((g["la"]["inputs"]["seconds"],g["p"]["inputs"]["text"])); server.models.has=lambda sid: True; server.planner.in_english=lambda x: "waves"
     try:
-        for sec in (1.5,5,8):
-            clip=_mk(["-f","lavfi","-i",f"testsrc=size=64x64:rate=32:duration={sec}","-pix_fmt","yuv420p"], OUT/"_t_short.mp4"); server.g_sfx(clip,"wind",server.ff_dur(clip)); clip.unlink()
-    finally: server.comfy_run=real
-    assert [d for d,_ in seen]==[6.5,6.5,8.0] and all(have>=d for d,have in seen) and not list(server.COMFY_IN.iterdir()), seen
+        server.g_sfx("wind over a field",1.5); server.g_sfx("dalgalar çarpıyor",14.2)
+        assert seen==[(12.0,"wind over a field. Length: 12 seconds"),(16.0,"waves. Length: 16 seconds")],seen
+        server.models.has=lambda sid: False
+        try: server.g_sfx("wind",3); raise AssertionError("not refused")
+        except RuntimeError as e: assert "Stable Audio 3" in str(e)
+    finally: server.comfy_run,server.models.has,server.planner.in_english=real
+    assert len(seen)==2
 
 def test_audio():
     vid=_mk(["-f","lavfi","-i","testsrc=size=320x240:rate=32:duration=6","-pix_fmt","yuv420p"], OUT/"_t_vid.mp4")
@@ -49,7 +52,7 @@ def test_audio():
     for n in (17,81,98,200,481):  # never shorter than asked for: a short clip cuts its narration off
         c=server.chunk_frames(n); got=sum(c)-len(c)+1
         assert n<=got<=n+4*len(c) and all(x%4==1 and x<=server.MAX_CLIP_FRAMES for x in c), (n,c)
-    test_voice_sample(); test_comfy_run(); test_probe(); test_short_sfx(); test_joining(); test_glide(); test_graphs()
+    test_voice_sample(); test_comfy_run(); test_probe(); test_effects(); test_joining(); test_glide(); test_graphs()
     print("audio self-check OK")
 
 def test_joining():
@@ -108,10 +111,20 @@ def test_graphs():
         try: server.talk("a.png",wav,"p",13,64,64,out); assert False
         except RuntimeError as e: assert "Split" in str(e)
         server.klein("p",["a.png","b.png"],832,480); assert seen[-1]["g"]["inputs"]["positive"]==["rp1",0]
+        server.comfy_run=lambda g: seen.append(g) or _mk(["-f","lavfi","-i","sine=d=7,apad=pad_dur=13"],OUT/"_t_tune.flac")
         for new in (True,False):
             server.models.has=lambda s: new
             server.g_music("sad piano",5,tempo=90,key="D minor",lyrics="la la"); t=seen[-1]["te"]["inputs"]
             assert t["lyrics"]=="la la" and (t["bpm"]==90 and t["keyscale"]=="D minor" if new else "90 bpm, D minor" in t["tags"])
+        server.models.has=lambda s: True
+        for want,how,plan,record,sec in ((10,{},40,25,10),(10,{"ends":True},15,15,7.3),(10,{"lyrics":"la la"},15,15,10),(10,{"song":wav},10,None,10)):  # the end of a piece is not silence
+            f=server.g_music("calm piano",want,**how); g=seen[-1]
+            assert g["te"]["inputs"]["duration"]==plan and g["la"]["inputs"].get("seconds")==record and abs(server.ff_dur(f)-sec)<0.1,(how,server.ff_dur(f))
+        # music with a long pause is composed again, and of three the best is taken
+        gaps=[]; server.comfy_run=lambda g: _mk(["-f","lavfi","-i",f"sine=d=20,volume=0:enable='between(t,3,{3+gaps.pop(0)})'"],OUT/f"_t_tune{len(gaps)}.flac")
+        for tries,left,name in (([1,9,9],2,"2"),([5,1,9],1,"1"),([6,4,5],0,"1")): gaps[:]=tries; f=server.g_music("calm piano",10); assert len(gaps)==left and f.name==f"_t_tune{name}_cut.flac",(f,gaps)
+        assert server.pause(_mk(["-f","lavfi","-i","sine=d=8,apad=pad_dur=2"],OUT/"_t_tune.flac"))==4  # silent at the end
+        for f in OUT.glob("_t_tune*"): f.unlink()
         assert server.guess_tempo("techno, 140 bpm")==140 and server.guess_tempo("calm piano")<80 and server.guess_key("dark tense")=="A minor"
     finally: server.comfy_run,server.to_input,server.release,server.models.has=real
     for f in ("_t_say.wav","_t_raw.mp4","_t_raw_n.mp4","_t_talk.mp4"): (OUT/f).unlink()

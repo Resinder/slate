@@ -1,5 +1,5 @@
-"""Slate Studio — setup: what this computer still needs to make films, and getting it. ComfyUI, its add-on for sound effects,
-the speech engine and the writer's model go through the download list of models.py, like the models. Also where programs and models are kept."""
+"""Slate Studio — setup: what this computer still needs to make films, and getting it. ComfyUI, the speech
+engine and the writer's model go through the download list of models.py, like the models. Also where programs and models are kept."""
 import json, os, platform, shutil, subprocess, tarfile, time, urllib.error, urllib.request, zipfile
 from pathlib import Path
 import config, engines, planner
@@ -9,7 +9,6 @@ import psutil
 
 HOME = HERE.parent  # ComfyUI comes here, where config.find_comfy looks
 RELEASE = "https://api.github.com/repos/Comfy-Org/ComfyUI/releases/latest"
-NODES = "https://codeload.github.com/kijai/ComfyUI-MMAudio/zip/8eaeb72edc3aaf2059b57f2d96a1f6f689f19ae2"  # one version that was tried, not whatever is newest
 LLAMA = "https://github.com/ggml-org/llama.cpp/releases/download/b13642/llama-b13642-bin-"  # one version that was tried, for every graphics card with Vulkan
 SPEECH_BUILDS = {  # (system, processor): file, bytes, SHA-256
     ("Windows","AMD64"):("win-vulkan-x64.zip",31e6,"bc28e0f0d391e16449a807cea6ff3ab49b036aaab85c621f5e629d81a30db3b8"),
@@ -20,8 +19,6 @@ UNPACKED = 9*M.GB  # what the portable ComfyUI takes, and some room
 changed = lambda: None  # server.py: start Slate again, so that it finds what is new
 
 # ---------------- what is there ----------------
-def nodes():
-    d=COMFY_APP and COMFY_APP/"custom_nodes"; return bool(d and d.is_dir() and any("mmaudio" in x.name.lower() and x.is_dir() for x in d.iterdir()))
 def writer():
     """Does the writer answer, and does it have the model Slate asks for?"""
     try:
@@ -78,8 +75,6 @@ def get(what):
         r,_=M.fetch_json(RELEASE); name=f"ComfyUI_windows_portable_{package()}.7z"; a=next((a for a in r["assets"] if a["name"]==name),None)
         if not a or not a["browser_download_url"].startswith("https://github.com/"): raise M.Problem("The newest ComfyUI has no download for this computer. Try again in a few hours.")
         M.add("ComfyUI",a["browser_download_url"],a["size"],(a.get("digest") or "").removeprefix("sha256:"),"",None,f"{r['tag_name']} for {name[25:-3].replace('_',' ')}","comfyui")
-    elif what=="nodes":
-        if not nodes(): M.add("Sound effects add-on",NODES,0,"","",None,"ComfyUI-MMAudio","nodes")
     elif what=="speech":
         file,size,sha=SPEECH_BUILDS.get((platform.system(),platform.machine()),("",0,""))
         if not file: raise M.Problem("There is no speech engine for this kind of computer yet. You can record the narration yourself.")
@@ -111,17 +106,6 @@ def unpack_comfy(part, d):
     save(comfyui="",models=SETTINGS.get("models") or (str(ours) if ours.is_dir() and any(f!=part for f in ours.rglob("*") if f.is_file()) else ""))
     changed()
 
-def unpack_nodes(part, d):
-    if not COMFY_APP: raise M.Problem("It goes into ComfyUI. Install that first, then try again.")
-    d["step"]="Installing what it needs"; folder=COMFY_APP/"custom_nodes"; new=folder/"slate.new"; shutil.rmtree(new,ignore_errors=True)
-    try:
-        with zipfile.ZipFile(part) as z: z.extractall(new)
-    except zipfile.BadZipFile: part.unlink(); raise M.Problem("The file arrived damaged and was deleted. Try again.")
-    code=next(new.iterdir()); ENGINE.mkdir(parents=True,exist_ok=True); log=ENGINE/"setup.log"
-    with log.open("wb") as out: r=subprocess.run([engines.comfy_python(),"-s","-m","pip","install","-r",code/"requirements.txt"],stdin=subprocess.DEVNULL,stdout=out,stderr=subprocess.STDOUT)
-    if r.returncode: shutil.rmtree(new,ignore_errors=True); raise M.Problem(f"The add-on could not be installed. See {log}.")
-    move(code,folder/"comfyui-mmaudio"); shutil.rmtree(new,ignore_errors=True); changed()
-
 def unpack_speech(part, d):
     d["step"]="Unpacking"; new=DATA/"speech.new"; shutil.rmtree(new,ignore_errors=True)
     try:
@@ -148,5 +132,5 @@ def pull(d):
     except urllib.error.URLError: raise M.Problem("Ollama is not running. Open it from the Start menu, then try again.")
     raise M.Problem("Ollama stopped in the middle. Try again: it goes on from there.")
 
-M.GET.update(comfyui=lambda d: M.transfer(d,unpack_comfy), nodes=lambda d: M.transfer(d,unpack_nodes), speech=lambda d: M.transfer(d,unpack_speech), writer=pull)
-M.WITH.update(effects=(nodes,lambda: get("nodes")), speech=(lambda: SPEECH.is_file(),lambda: get("speech")))
+M.GET.update(comfyui=lambda d: M.transfer(d,unpack_comfy), speech=lambda d: M.transfer(d,unpack_speech), writer=pull)
+M.WITH.update(speech=(lambda: SPEECH.is_file(),lambda: get("speech")))

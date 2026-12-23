@@ -281,7 +281,9 @@ def keep(): store("downloads.json",[d for d in DOWNLOADS.values() if d["status"]
 def resume():
     """Go on with what was not finished when Slate ended."""
     with lock:
-        for d in stored("downloads.json"): DOWNLOADS[d["id"]]={**d,"step":"","stop":False,"status":"waiting" if d["status"]=="running" else d["status"]}
+        for d in stored("downloads.json"):
+            if d["how"] and d["how"] not in GET: continue  # something an older Slate needed
+            DOWNLOADS[d["id"]]={**d,"step":"","stop":False,"status":"waiting" if d["status"]=="running" else d["status"]}
         if DOWNLOADS: begin()
 
 def safe_name(name):

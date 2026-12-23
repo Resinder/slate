@@ -48,9 +48,10 @@ Feature design docs live beside this file in `docs/`.
 - Self-checks on every pull request (#50)
 - Slate runs ComfyUI itself, SwarmUI is not needed any more; programs and models are found instead of having fixed paths (#60, #1)
 - One launcher, `start-slate.bat` (#7), which also brings Python
-- A setup page that shows what is missing and gets it: ComfyUI, its add-on, the models and the writer's model (#2)
+- A setup page that shows what is missing and gets it: ComfyUI, the models and the writer's model (#2)
 - Voices that may be used in ads: VoxCPM2 in a small engine Slate downloads and runs itself, VoiceStudio is not needed any more (#42, first part; #60)
 - Voices in your own words and your own language, three to choose from, and how each line is said: whispering, afraid, tired but relieved
+- Sound effects that may be used in ads: Stable Audio 3, from what is heard in each scene, with a try-out per scene (#42)
 - Ask the writer to change a scene, add one or go through the whole script (#45)
 - Presets: the look, format, voice, music style, text and quality settings of a film, for new films or the open one (#32)
 - A storyboard from up to 8 of your own pictures, one scene for each (#54, the pictures part)
@@ -58,10 +59,7 @@ Feature design docs live beside this file in `docs/`.
 ## Prioritized backlog
 The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
 
-**P1 — trust and quality (next)**
-- #42 Sound effects that may be used commercially (needed for ads)
-
-**P2 — creative control**
+**P2 — creative control (next)**
 - #53 Restyle an uploaded video with AI
 - #54 Write a storyboard from uploaded videos (pictures are done)
 - #55 Lower the music under speech in an uploaded video

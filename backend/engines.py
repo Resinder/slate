@@ -18,19 +18,18 @@ def comfy_python():
     return next((p for p in there if p.is_file()),Path(sys.executable))
 
 def comfy_command():
-    """Slate's own ComfyUI: with its own port and folders, and of the add-ons only MMAudio. So it neither disturbs a ComfyUI
-    the user has open, nor breaks on an add-on they installed."""
-    nodes=COMFY_APP/"custom_nodes"; mm=[d.name for d in nodes.glob("*") if "mmaudio" in d.name.lower() and d.is_dir()] if nodes.is_dir() else []
+    """Slate's own ComfyUI: with its own port and folders, and without add-ons. So it neither disturbs a ComfyUI the user has
+    open, nor breaks on an add-on they installed."""
     (ENGINE/"user").mkdir(parents=True,exist_ok=True)
     return [comfy_python(),"-s","main.py","--port",COMFY_PORT,"--disable-auto-launch","--input-directory",COMFY_IN,"--output-directory",COMFY_OUT,"--temp-directory",ENGINE,
         "--user-directory",ENGINE/"user","--database-url",f"sqlite:///{(ENGINE/'comfy.db').as_posix()}","--disable-metadata","--fast","fp16_accumulation","cublas_ops",
-        *(["--models-directory",MODELS] if SETTINGS.get("models") else []),"--disable-all-custom-nodes",*(["--whitelist-custom-nodes",*mm] if mm else [])]
+        *(["--models-directory",MODELS] if SETTINGS.get("models") else []),"--disable-all-custom-nodes"]
 
 def speech_command():
     return [SPEECH,"-m",SPEECH_FILES[0],"-mm",SPEECH_FILES[1],"--host","127.0.0.1","--port",VOICE.rsplit(":",1)[1],"-np",1,"-c",4096,"--no-webui"]
 
 # the names Slate gives to what it sends to ComfyUI (pipeline.py), and those ComfyUI makes from Slate's prefixes
-OURS = re.compile(r"film_.+_[0-9a-f]{6}(\.\w+)?|sfx_[0-9a-f]{8}\.mp4|(slate_(music|sfx|still|talk)|film_clip)_\d{5,}_(_n)?\.\w+")
+OURS = re.compile(r"film_.+_[0-9a-f]{6}(\.\w+)?|(slate_(music|sfx|still|talk)|film_clip)_\d{5,}_(_n)?\.\w+")
 def tidy(age=86400):
     """What went to ComfyUI and came back is copied where it belongs; the rest can go. Only files with Slate's own names, and only
     in these two folders. age: seconds; at the start a day, in case another Slate is at work, and 0 when a job has ended."""

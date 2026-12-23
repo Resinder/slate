@@ -28,14 +28,14 @@ def fake_engines():
         CALLS.append(kind); f=OUT/f"voice_{next(n)}.wav" if kind=="voice" else TMP/f"{kind}{next(n)}.wav"
         P.ff("-f","lavfi","-i",f"sine=frequency={300+next(n)}:duration={sec}",f); return f
     P.release=lambda engine: None; reviewer.unload=lambda: None  # the real engines may be running
-    models.has=lambda sid: sid in HAVE; P.klein=klein; P.talk=talk
+    models.has=lambda sid: sid in HAVE or sid=="effects"; P.klein=klein; P.talk=talk
     P.first_frame=image; P.comfy_i2v=clip; P.image_models=lambda lora="":["m"]
     def say(text,like=None,plain=None,**more):
         ASKED.append((text,more)); LIKE.append(like and like.name); f=tone("voice",len(text)/15)
         if plain: shutil.copy(f,plain)
         return f
     P.g_voice=say
-    P.g_music=lambda tags,sec,song=None,change=None,**more: ASKED.append((tags,more)) or MUSIC.append((song and round(P.ff_dur(song)),change)) or tone("music",sec); P.g_sfx=lambda v,p,sec: tone("sfx",sec)
+    P.g_music=lambda tags,sec,song=None,change=None,**more: ASKED.append((tags,more)) or MUSIC.append((song and round(P.ff_dur(song)),change)) or tone("music",sec); P.g_sfx=lambda words,sec: ASKED.append((words,sec)) or tone("sfx",sec+1)
     reviewer.verify_scene=lambda *a: {"match":SCORES.pop(0) if SCORES else 90,"depicts":"x","issues":"none"}
     plan={"title":"Robot","style":"ink","scenes":[{"visual":"a robot","seconds":2,"narration":"Hello there."},
         {"visual":"it walks","seconds":2,"narration":"","continues":True},{"visual":"a flower","seconds":2,"narration":""}]}
@@ -87,9 +87,17 @@ def test_film():
 
     # regenerate one scene: new image, new clip, and it reaches the film; the other scenes and the music are left alone
     old=v["file"]; a,b,c=v["scenes"]; v=run(v,"take",c["id"])
-    assert CALLS.count("image")==1 and len(clips())==1 and "music" not in CALLS and CALLS.count("sfx")==1, CALLS
+    assert CALLS.count("image")==1 and len(clips())==1 and "music" not in CALLS and "sfx" not in CALLS, CALLS  # the same words sound the same
     assert v["file"]!=old and v["scenes"][2]["take"]==1 and v["scenes"][2]["image"]!=c["image"] and v["status"]=="done", v
     v=run(v,"animate",c["id"]); assert "image" not in CALLS and v["scenes"][2]["take"]==2, CALLS
+
+    # sound effects: made again when what is heard changes, or when asked for; refused before the work when the model is missing
+    s=v["scenes"]; old=s[2]["effect"]; assert old["fresh"] and (OUT/old["wav"]).is_file(), s[2]
+    s[2]["sound"]="wind in a pipe"; v=edit(v,scenes=s); assert v["status"]=="changed" and states(v)==["ok"]*3 and not v["scenes"][2]["effect"]["fresh"] and v["estimate"]>0, v
+    v=run(v); new=v["scenes"][2]["effect"]; assert CALLS==["sfx"] and ASKED[0][0]=="wind in a pipe" and new["fresh"] and new["wav"]!=old["wav"] and not (OUT/old["wav"]).exists() and v["status"]=="done", (CALLS,v)
+    v=run(v,"sound",c["id"]); assert CALLS==["sfx"] and v["scenes"][2]["effect"]["wav"]!=new["wav"] and not (OUT/new["wav"]).exists() and v["status"]=="changed", (CALLS,v)
+    has=models.has; models.has=lambda sid: sid in HAVE; api("POST",f"/film/{fid}/render",{"what":"film"},400); api("POST",f"/film/{fid}/render",{"what":"sound","scene":c["id"]},400); models.has=has
+    v=run(v); assert not CALLS and v["status"]=="done", CALLS
     v=run(v,"take",a["id"]); assert [s["broken"] for s in v["scenes"]]==[False,True,False], v   # scene 2 continued the old take
     # picking another take
     s=v["scenes"]; s[0]["take"]=0; v=edit(v,scenes=s); assert v["status"]=="changed" and not v["scenes"][1]["broken"], v

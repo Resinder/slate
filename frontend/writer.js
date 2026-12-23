@@ -2,7 +2,7 @@
 // The writer works on the open film: changes one scene, adds one, or goes through the whole script. The server says what would be
 // different; it goes into the film here like an edit by hand, so it is saved, undone and rendered again like one.
 const PARTS={visual:"the picture",cast:"who is in it",blocking:"where everyone is",shot:"the shot",angle:"the angle",lens:"the lens",light:"the light",motion:"the camera movement",ending:"how it ends",seconds:"the length",
-  speaker:"who speaks",how:"how it is said",narration:"the words",music_mood:"the music"};
+  speaker:"who speaks",how:"how it is said",narration:"the words",music_mood:"the music",sound:"the sounds"};
 let thinking=null;                   // {fid, text} while the writer works: one thing at a time
 let rewritten=new Set();             // scenes the writer changed last, marked until the next time
 const unchanged=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
@@ -41,6 +41,7 @@ async function askWriter(text,wish,id="",add=false){
     :"The writer "+list.format([m.touched.size&&`changed ${many(m.touched.size)}`,m.fresh.length&&`added ${many(m.fresh.length)}`,m.gone&&`took out ${many(m.gone)}`,m.moved&&"changed the order"].filter(Boolean))+".","undo","Undo");
 }
 const writerActs={
+  describesounds:()=>askWriter("The writer is listening to the scenes…",'Fill in "sound" in every scene where it is empty: what we hear there. Change nothing else.'),
   rewrite:async()=>{const id=sel, n=F.scenes.indexOf(scene())+1, wish=await askText(`What should change in scene ${n}?`,"Write it in any language. The writer changes only what has to change. For example: make it night, a shorter line, more tension.","Change it"); if(wish) askWriter(`The writer is changing scene ${n}…`,wish,id);},
   between:async()=>{const id=sel, n=F.scenes.indexOf(scene())+1, wish=await askText(`Add a scene after scene ${n}`,"What should happen in it? Leave this empty and the writer decides.","Write it",true); if(wish!==null) askWriter("The writer is writing a scene…",wish,id,true);},
   script:async()=>{const wish=await askText("What should change in the whole script?","Scenes that already fit stay as they are, with their takes. For example: make it funnier, or: Ada should not speak.","Change it"); if(wish) askWriter("The writer is going through the script…",wish);},
