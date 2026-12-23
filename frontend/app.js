@@ -358,7 +358,7 @@ const words=s=>Object.fromEntries(Object.keys(WORDS).map(k=>[k,structuredClone(s
 const blankScene=f=>({...words(WORDS),seconds:5,continues:false,...f,id:newId(),takes:[],take:null,stale:false,state:"new",broken:false,image:null,own:false,end:null,end_own:false,line:null,effect:null});
 
 document.addEventListener("click",e=>{const b=e.target.closest("[data-act]"); if(b&&!b.disabled) acts[b.dataset.act](b,e);});
-document.addEventListener("submit",e=>{if(e.target.method==="dialog") return; e.preventDefault(); ({brief:()=>newFilm(false),quick:quickGo,dubform:dubGo,find:()=>find(),keys:saveKeys,places:savePlaces,entry:saveEntry})[e.target.id](e.target);});
+document.addEventListener("submit",e=>{if(e.target.method==="dialog") return; e.preventDefault(); ({brief:()=>newFilm(false),quick:quickGo,dubform:dubGo,find:()=>find(),keys:saveKeys,places:savePlaces,entry:saveEntry,helpform:askSlate})[e.target.id](e.target);});
 document.addEventListener("input",e=>{
   if(e.target.dataset.trim) return trimmed(+e.target.dataset.trim,+e.target.value);
   const el=e.target, d=el.dataset, v=el.type==="checkbox"?el.checked:el.type==="number"||el.type==="range"||el.type==="radio"||d.d==="fps"?+el.value:el.value;
@@ -443,7 +443,7 @@ async function route(){
   const h=location.hash, m=h.match(/^#\/film\/([0-9a-f]{12})$/), [,make,id]=h.match(/^#\/make\/(\w+)(?:\/([0-9a-f]{12}))?$/)||[], room=ROOMS.find(r=>r.id===make);
   if(h==="#/quick") return location.replace("#/make/video");  // its old address
   if(m) await filmPage(m[1]); else if(room) room.page?await room.page(id):room.mode?filmsPage(room.mode):roomPage(room,id); else if(h==="#/work") workPage(); else if(h==="#/library") libraryPage(); else if(h==="#/models") modelsPage(); else if(h==="#/setup") setupPage(); else homePage();
-  banner();
+  banner(); guideArrive();
 }
 window.addEventListener("hashchange",()=>{$("#dialog").close(); route();});  // Back leaves the page, so its dialog goes too
 window.addEventListener("load",()=>{route(); reconnect(); health(); watch();});  // models.js is there by then

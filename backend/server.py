@@ -778,7 +778,7 @@ def help_ask(question:str=Body(...), page:str=Body("")):
     """An answer from the help: a job when the writer can write one, else at once the parts that fit, and why (busy, writer)."""
     question=question.strip()[:500]
     if not question: raise HTTPException(400,"Write your question first.")
-    fits=lambda why: {"parts":help.matching(question,page),"why":why}
+    fits=lambda why: {"parts":help.matching(question),"why":why}
     if M.busy(): return fits("busy")  # a render keeps the graphics card and its models
     w=setup.writer()
     if not (w["running"] and w["has"]): return fits("writer")

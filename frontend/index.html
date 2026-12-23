@@ -14,6 +14,15 @@
   <div id="slot"></div>
   <button class="lights" data-act="settings" title="Engines and models">Engines</button>
 </header>
+<button id="helpme" data-act="helpme" title="Help" aria-label="Help" aria-controls="guide" aria-expanded="false">?</button>
+<aside id="guide" aria-labelledby="guidename" tabindex="-1" hidden>
+  <div class="shead"><h2 id="guidename">Help</h2><button type="button" class="icon quiet" data-act="helpme" aria-label="Close the help">✕</button></div>
+  <div id="guidestep" aria-live="polite"></div>
+  <form id="helpform"><label for="question">Ask Slate, in your language</label><div><input type="text" id="question" name="question" maxlength="500" autocomplete="off" placeholder="How do I put my logo in a film?"><button>Ask</button></div></form>
+  <div id="guidereply" aria-live="polite"></div>
+  <label class="check"><input type="checkbox" id="guideauto" data-act="helpauto"><span>Show guides by themselves<small>Once on every page. This button always opens them.</small></span></label>
+</aside>
+<div id="spot" aria-hidden="true" hidden></div>
 <div id="banner" role="status" aria-live="polite" hidden></div>
 <main id="app"></main>
 <div id="toast" popover="manual" role="status" aria-live="polite" hidden></div>
@@ -42,4 +51,5 @@
 <script src="/static/models.js"></script>
 <script src="/static/setup.js"></script>
 <script src="/static/connect.js"></script>
+<script src="/static/help.js"></script>
 </body></html>

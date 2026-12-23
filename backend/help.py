@@ -16,18 +16,19 @@ def parts():
         out.append({"id":pid,"title":title.strip(),"to":to,"text":_NOTE.sub("",body).replace("**","").strip(),"steps":steps})
     return out
 
-def _words(s): return {w[:5] for w in re.findall(r"\w{2,}",s.lower())}  # five letters: "render", "rendering" and "rendered" are one word
+_EMPTY = set("how what where when why which who do does did can could should would will may is are am was be been has have had it its this that these those there the an and or but if not no yes in on at to of for from with by as my me we you your they them put get want need something anything some any please".split())  # they ask, and name nothing
+def _words(s): return {w[:5] for w in re.findall(r"\w{2,}",s.lower()) if w not in _EMPTY}  # five letters: "render", "rendering" and "rendered" are one word
 
-def matching(question, page="", n=3):
-    """The parts with the rare words of the question, best first; without any, the part about the page the user is on."""
+def matching(question, n=3):
+    """The parts with the rare words of the question, best first; [] when no word fits."""
     # shortcut: finds only English words, because the help is English; translate it when questions without the writer matter
     ps=parts(); told=[_words(p["title"]+" "+p["text"]) for p in ps]; score=[0]*len(ps)
     for w in _words(question):
         hits=[i for i,t in enumerate(told) if w in t]
-        if len(hits)>len(ps)/3: continue  # "how", "the", "film": they say nothing about which part
+        if len(hits)>len(ps)/3: continue  # "film", "video": they say nothing about which part
         for i in hits: score[i]+=math.log(len(ps)/len(hits))*(3 if w in _words(ps[i]["title"]) else 1)
     best=sorted((i for i in range(len(ps)) if score[i]),key=lambda i:-score[i])[:n]
-    return [ps[i]["id"] for i in best] or [p["id"] for p in ps if p["id"]==page]
+    return [ps[i]["id"] for i in best]
 
 def answer(question, page=""):
     """-> {answer, known, id}; None when the writer gives nothing that can be used. Raises OSError when it does not answer."""
