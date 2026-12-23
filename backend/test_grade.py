@@ -1,7 +1,7 @@
 """Self-check for matching colours: takes that are nearly alike come closer, takes that are meant to differ stay. Run: python backend/test_grade.py"""
-import pathlib, shutil, sys, tempfile
+import pathlib, shutil, sys
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-import numpy as np
+import numpy as np, scratch
 import grade, pipeline as P
 
 def by(looks, lights=None, joined=None, strength=1, secs=None):
@@ -19,7 +19,7 @@ def test_gains():
 
 def test_clips():
     """On real files: nearer afterwards, the same for the whole take, and not a frame longer or shorter."""
-    tmp=pathlib.Path(tempfile.mkdtemp()); grey=lambda y,u,name: P.ff("-f","lavfi","-i",f"nullsrc=s=64x64:d=2:r=24,geq=lum='{y}+X/2':cb={u}:cr=128","-pix_fmt","yuv420p",tmp/name) and tmp/name
+    tmp=scratch.folder(); grey=lambda y,u,name: P.ff("-f","lavfi","-i",f"nullsrc=s=64x64:d=2:r=24,geq=lum='{y}+X/2':cb={u}:cr=128","-pix_fmt","yuv420p",tmp/name) and tmp/name
     try:
         clips=[grey(90,128,"a.mp4"),grey(110,122,"b.mp4")]; looks=[grade.measure(c,0,2) for c in clips]; gains=grade.gains(looks,[2,2],["",""],[False,False],1)
         plain=P.ff_dur(P.concat_clips(clips,tmp/"plain.mp4",24,cuts=[(0,0.5),(0.25,0)])); f=P.concat_clips(clips,tmp/"even.mp4",24,cuts=[(0,0.5),(0.25,0)],gains=gains)

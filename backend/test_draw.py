@@ -1,8 +1,8 @@
 """Self-check for draw.py: which models can draw, what they still need, and graphs whose links all lead somewhere. No engine needed."""
-import os, sys, tempfile
+import os, sys
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import config; TMP=Path(tempfile.mkdtemp()); config.MODELS=TMP/"models"; config.DATA=TMP/"data"
+import config, scratch; TMP=scratch.folder(); config.MODELS=TMP/"models"; config.DATA=TMP/"data"
 import draw, models
 
 # tensors that tell the families apart, with the shapes of the real files

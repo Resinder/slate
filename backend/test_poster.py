@@ -106,4 +106,4 @@ def many(path, files, fail=None, **fields):
 
 if __name__=="__main__":
     for t in (test_logo_on_ground,test_design,test_order): t(); print("ok:",t.__name__,flush=True)
-    P.STOP.set(); os._exit(0)
+    P.STOP.set(); shutil.rmtree(TMP,ignore_errors=True); os._exit(0)

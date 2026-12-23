@@ -1,9 +1,9 @@
 """Self-check for film projects through the HTTP API, with fake engines and real ffmpeg clips. Run: python test_film.py"""
-import sys, os, json, shutil, socket, subprocess, tempfile, threading, time, urllib.request, urllib.error
+import sys, os, json, shutil, socket, subprocess, threading, time, urllib.request, urllib.error
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import config
-TMP=Path(tempfile.mkdtemp()); config.OUTDIR=TMP/"out"; config.COMFY_IN=TMP/"in"; config.COMFY_OUT=TMP/"back"; config.OUTDIR.mkdir(); config.COMFY_IN.mkdir()  # before the imports below copy them
+import config, scratch
+TMP=scratch.folder(); config.OUTDIR=TMP/"out"; config.COMFY_IN=TMP/"in"; config.COMFY_OUT=TMP/"back"; config.OUTDIR.mkdir(); config.COMFY_IN.mkdir()  # before the imports below copy them
 import cv2, numpy as np, engines, faces, film, models, pipeline as P, planner, reviewer, server, uvicorn
 with socket.socket() as free: free.bind(("127.0.0.1",0)); PORT=free.getsockname()[1]  # several copies may be tested at once
 OUT=config.OUTDIR; CALLS=[]; SCORES=[]; LIKE=[]; MUSIC=[]; ASKED=[]; HAVE=set(); HOLD=threading.Event(); HOLD.set()
@@ -147,7 +147,8 @@ def test_film():
     good=P.comfy_i2v
     def broken(*a): raise RuntimeError("out of memory")
     P.comfy_i2v=broken; api("POST",f"/film/{fid}/render",{"what":"film"}); v=wait(fid,ok=False); P.comfy_i2v=good
-    assert "out of memory" in v["error"] and (OUT/v["file"]).is_file(), v
+    assert "out of memory" in v["error"] and v["failed"]=={"what":"film","scene":None} and (OUT/v["file"]).is_file(), v
+    assert edit(v,title="x")["error"] and not api("POST",f"/film/{fid}",{"error":None})["error"] and not api("GET",f"/film/{fid}")["error"]  # it stays until it is closed
     v=run(v); assert v["status"]=="done" and not v["error"], v
 
     # the user's own picture is a scene's start image, also when the scene is regenerated

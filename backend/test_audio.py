@@ -1,8 +1,8 @@
 """Self-check for pipeline.py: sound, joining, moves and what the engines are asked for. Needs only ffmpeg. Run: python test_audio.py"""
-import sys, os, re, shutil, subprocess, tempfile
+import sys, os, re, shutil, subprocess
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import config; config.OUTDIR=Path(tempfile.mkdtemp())  # before pipeline copies it: never the user's films
+import config, scratch; config.OUTDIR=scratch.folder()  # before pipeline copies it: never the user's films
 config.COMFY_IN,config.MODELS=config.OUTDIR/"in",config.OUTDIR/"models"; config.COMFY_IN.mkdir(); (config.MODELS/"frame_interpolation").mkdir(parents=True)
 import pipeline as server
 F, OUT = server.FFMPEG, server.OUTDIR
