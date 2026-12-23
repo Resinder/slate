@@ -368,7 +368,7 @@ const words=s=>Object.fromEntries(Object.keys(WORDS).map(k=>[k,structuredClone(s
 const blankScene=f=>({...words(WORDS),seconds:5,continues:false,...f,id:newId(),takes:[],take:null,stale:false,state:"new",broken:false,image:null,own:false,end:null,end_own:false,line:null,effect:null});
 
 document.addEventListener("click",e=>{const b=e.target.closest("[data-act]"); if(b&&!b.disabled) acts[b.dataset.act](b,e);});
-document.addEventListener("submit",e=>{if(e.target.method==="dialog") return; e.preventDefault(); ({brief:()=>newFilm(false),quick:quickGo,dubform:dubGo,find:()=>find(),keys:saveKeys,places:savePlaces,entry:saveEntry,helpform:askSlate})[e.target.id](e.target);});
+document.addEventListener("submit",e=>{if(e.target.method==="dialog") return; e.preventDefault(); ({brief:()=>newFilm(false),quick:quickGo,dubform:dubGo,find:()=>find(),keys:saveKeys,unlock:saveKeys,places:savePlaces,entry:saveEntry,helpform:askSlate})[e.target.id](e.target);});
 document.addEventListener("input",e=>{
   if(e.target.dataset.trim) return trimmed(+e.target.dataset.trim,+e.target.value);
   const el=e.target, d=el.dataset, v=el.type==="checkbox"?el.checked:el.type==="number"||el.type==="range"||el.type==="radio"||d.d==="fps"?+el.value:el.value;

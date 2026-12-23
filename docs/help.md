@@ -168,8 +168,9 @@ Models are the files that draw, film, speak and compose. They stay on your disk 
 
 1. **Get what suits your computer.** This button downloads the models that fit your graphics card. <!-- #rig -->
 2. **See what is there.** Installed shows the models you have. Find more searches Civitai and Hugging Face for picture models and styles. <!-- .tabs -->
+3. **Files that need an account.** Civitai gives most files only to people with a free account. Make a key there and paste it here once: everything that waits for it starts. <!-- #unlock -->
 
-Each model says whether it fits your graphics card. “Not for ads” means that its licence does not allow ads or other paid work. A download goes on after a restart.
+Each model says whether it fits your graphics card. “Not for ads” means that its licence does not allow ads or other paid work. A download goes on after a restart. When a download fails because it needs an account, this page shows how to get the free key and where to paste it.
 
 ## Setup
 <!-- setup #/setup -->
