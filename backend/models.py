@@ -215,7 +215,7 @@ def installed():
 def delete(path):
     """Delete a model the user added. Not Slate's own models, and not parts: other models may need those."""
     item=next((i for i in installed()["items"] if i["path"]==path),None)
-    if not item or item["mine"] or item["kind"]=="part": raise Problem("Slate cannot delete this file.")
+    if not item or item["mine"] or item["kind"]=="part": raise Problem("Slate Studio cannot delete this file.")
     if busy(): raise Problem("A render is running and may need this model. Try again when it is finished.")
     try: (MODELS/path).unlink()
     except OSError: raise Problem("The file is in use. Stop the engines (the lights at the top right), then try again.")

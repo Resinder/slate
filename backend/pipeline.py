@@ -254,7 +254,7 @@ def own_sound(src, out, sec=None, loop=False):
 def own_voice(src, out):
     """A sample to copy a voice from: the first minute. ValueError when there is too little to hear in it."""
     own_sound(src,out,60); sec=ff_dur(out)
-    bad="Slate needs at least two seconds of the voice." if sec<2 else "This recording is almost silent. Check the microphone, or choose a louder one." \
+    bad="Slate Studio needs at least two seconds of the voice." if sec<2 else "This recording is almost silent. Check the microphone, or choose a louder one." \
         if float(re.search(r"max_volume: (-?[\d.]+)",ff("-i",out,"-af","volumedetect","-f","null","-"))[1])<-35 else ""
     if bad: out.unlink(); raise ValueError(bad)
     return out
@@ -335,7 +335,7 @@ def talk(start, wav, prompt, sec, w, h, out, fps=32):
 def smooth(g, images, times):
     """Add to a graph what draws the pictures between its frames: times as many of them -> the link to take instead."""
     if times==1: return images
-    if not (MODELS/"frame_interpolation"/SMOOTH).is_file(): raise RuntimeError("Smooth motion needs one more file (70 MB), which belongs to Slate's video model. Download it on the Models page.")
+    if not (MODELS/"frame_interpolation"/SMOOTH).is_file(): raise RuntimeError("Smooth motion needs one more file (70 MB), which belongs to Slate Studio's video model. Download it on the Models page.")
     g|={"fm":N("FrameInterpolationModelLoader",model_name=SMOOTH),"fi":N("FrameInterpolate",interp_model=["fm",0],images=images,multiplier=times)}
     return ["fi",0]
 

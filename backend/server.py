@@ -157,7 +157,7 @@ def generate(kind:str=Form("video"),topic:str=Form(...),motion:str=Form("static"
         try: got,sound=P.probe(src)
         except RuntimeError: got=sound=None
         if not (sound if kind=="music" else got=="image" or kind=="video" and got=="video"):
-            src.unlink(); raise HTTPException(400,f"This file is not {'music' if kind=='music' else 'a picture' if kind=='image' else 'a picture or video'} Slate can read.")
+            src.unlink(); raise HTTPException(400,f"This file is not {'music' if kind=='music' else 'a picture' if kind=='image' else 'a picture or video'} Slate Studio can read.")
         if restyle and got!="video": src.unlink(); raise HTTPException(400,"Choose a video to change, not a picture.")
     elif restyle: raise HTTPException(400,"Choose the video that should be changed.")
     p=dict(kind=kind,topic=topic,restyle=restyle and topic.rstrip(" .")+(f". Give the whole video this look: {LOOKS[look]}" if look in LOOKS else ""),motion=motion,seconds=max(1,min(60,seconds)),imgmodel=imgmodel,lora=lora,sfx=sfx,music=music,musicstyle=musicstyle,
@@ -170,7 +170,7 @@ def generate(kind:str=Form("video"),topic:str=Form(...),motion:str=Form("static"
         except RuntimeError: ok=False
         if not ok:
             for x in OUTDIR.glob(f"{jid}_*"): x.unlink(missing_ok=True)
-            raise HTTPException(400,"One of these files is not a picture Slate can read.")
+            raise HTTPException(400,"One of these files is not a picture Slate Studio can read.")
     def clean():
         for f in OUTDIR.glob(f"{jid}_*"): f.unlink(missing_ok=True)  # the upload and what was made from it, also after a stop
     return start_job(jid, lambda j: run_job(j,jid,p), done=clean)
@@ -269,7 +269,7 @@ def film_pictures(refs:list[UploadFile]=File(...), synopsis:str=Form(""), mode:s
             if P.probe(raw)[0]=="video": sec=P.ff_dur(raw); pics.append((raw,sec,[P.frame_at(raw,sec*k,raw.with_name(f"{raw.name}{i}.png")) for i,k in enumerate((.1,.5,.9))]))
             else: pics.append((None,0,[OUTDIR/film.prepare({"fid":fid},"end",raw,file.filename)["image"]])); raw.unlink()  # end: pictures only
         except (ValueError,RuntimeError) as e: print("pictures:",e)
-        if len(pics)<n: clean(); raise HTTPException(400,f"Slate cannot read file {n}. Save it as JPG, PNG or MP4 and try again.")
+        if len(pics)<n: clean(); raise HTTPException(400,f"Slate Studio cannot read file {n}. Save it as JPG, PNG or MP4 and try again.")
     def work(j):
         P.release("comfy"); seen=[]
         try:
@@ -359,7 +359,7 @@ def film_upload(fid:str, file:UploadFile=File(...), use:str=Form("picture"), sce
     idle(fid); ctx=get_film(fid); raw=receive(file,fid)
     try: new=film.prepare(ctx,use,raw,file.filename)
     except ValueError as e: raise HTTPException(400,str(e))
-    except RuntimeError as e: print("upload:",e); raise HTTPException(400,"Slate cannot read this file. Save it as JPG, PNG, MP4, MP3 or WAV and try again.")
+    except RuntimeError as e: print("upload:",e); raise HTTPException(400,"Slate Studio cannot read this file. Save it as JPG, PNG, MP4, MP3 or WAV and try again.")
     finally: raw.unlink(missing_ok=True)
     with film.lock:
         idle(fid); ctx=get_film(fid)
@@ -429,7 +429,7 @@ def library_put(id:str=Form(""), kind:str=Form("person"), name:str=Form(""), loo
         elif "voice" in without: new.update(voice="",sample=False)
         return library.show(from_library(library.put,id,kind=kind,name=name.strip()[:60],look=look.strip()[:1000],speed=max(0.5,min(1.5,speed)),**new))
     except ValueError as e: raise HTTPException(400,str(e))
-    except RuntimeError as e: print("library:",e); raise HTTPException(400,"Slate cannot read this file. Save it as JPG, PNG, MP3 or WAV and try again.")
+    except RuntimeError as e: print("library:",e); raise HTTPException(400,"Slate Studio cannot read this file. Save it as JPG, PNG, MP3 or WAV and try again.")
     finally:
         for f in OUTDIR.glob(f"{tag}*"): f.unlink(missing_ok=True)
 
@@ -567,7 +567,7 @@ def no_job(what):
 def update():
     """Update ComfyUI. A job like any other, so nothing renders in the meantime."""
     no_job("Update")
-    if not engines.updater(): raise HTTPException(400,"Slate can only update the portable version of ComfyUI. Update yours the way you installed it.")
+    if not engines.updater(): raise HTTPException(400,"Slate Studio can only update the portable version of ComfyUI. Update yours the way you installed it.")
     def work(j): j["step"]="Updating ComfyUI"; engines.update()
     return start_job(uuid.uuid4().hex[:12],work)
 @app.post("/engines/{what}")

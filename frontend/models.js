@@ -18,7 +18,7 @@ const active=()=>loads.some(d=>d.status==="waiting"||d.status==="running");
 const bases=()=>new Set(I?.bases);
 
 function modelsPage(){
-  page="models"; document.title="Models · Slate";
+  page="models"; document.title="Models · Slate Studio";
   app.innerHTML=`<div class="page"><div class="mhead"><h1>Models</h1><div class="seg tabs" role="group" aria-label="Models"><button data-act="tab" data-v="mine">Installed</button><button data-act="tab" data-v="find">Find more</button></div></div><p id="pc" class="dust"></p><div id="loads" aria-live="polite"></div>
     <div id="mbody"></div></div>`;
   paintTab(); loadMine(); watchLoads();
@@ -27,7 +27,7 @@ async function loadMine(){
   clearTimeout(scanTimer);
   try{I=await api("/models/installed");}catch(e){return oops(e);}
   if(page!=="models") return;
-  const h=I.hardware; put($("#pc"),`${h.vram?`${esc(h.gpu)}, ${Math.round(h.vram/2**30)} GB, with ${Math.round(h.ram/2**30)} GB of system memory. `:"Slate could not tell which graphics card this is, so it cannot say what fits. "}${gb(h.free)} free on the disk.`);
+  const h=I.hardware; put($("#pc"),`${h.vram?`${esc(h.gpu)}, ${Math.round(h.vram/2**30)} GB, with ${Math.round(h.ram/2**30)} GB of system memory. `:"Slate Studio could not tell which graphics card this is, so it cannot say what fits. "}${gb(h.free)} free on the disk.`);
   if(Z.tab==="mine") paintMine();
   if(I.scanning) scanTimer=setTimeout(loadMine,4000);
 }
@@ -50,7 +50,7 @@ function paintMine(){
     +`<div class="chain">${I.sets.map((s,n)=>`<article class="tile"><button class="open" data-act="model" data-from="set" data-n="${n}">${icon(KIND[s.id])}<h3>${esc(s.name)}</h3><p class="dust small">${esc(s.job)}</p>${lacks(s)?"":tags(s)}</button>${lacks(s)?`<div class="btnrow"><button class="primary" data-act="getset" data-id="${s.id}"${coming(s)?" disabled":""}>${coming(s)?"Downloading…":s.missing?"Download "+gb(s.missing):"Get its program"}</button></div>`:""}</article>`).join("")}</div>`
     +own("picture","Your picture models","Choose one in a film's settings, or let Auto decide",works)+own("lora","Your style add-ons","Choose one in a film's settings",works)
     +own("lora","Add-ons without a model","None of your picture models works with these",i=>!works(i))
-    +own("picture","Other picture models","Slate does not know how to draw with these",i=>!works(i))+own("video","Other video models","Slate does not use these yet")+own("music","Other music models","Slate does not use these yet")
+    +own("picture","Other picture models","Slate Studio does not know how to draw with these",i=>!works(i))+own("video","Other video models","Slate Studio does not use these yet")+own("music","Other music models","Slate Studio does not use these yet")
     +(parts.length?`<details style="margin-top:42px"><summary>${parts.length} other file${parts.length===1?"":"s"}, for example text encoders and VAEs</summary><table class="parts">${parts.map(([i])=>`<tr><td>${esc(i.path)}</td><td>${gb(i.size)}</td></tr>`).join("")}</table></details>`:"")
     +`<p class="dust small" style="margin-top:26px">You can also copy model files into ${esc(I.folder)} yourself. <button class="quiet" data-act="rescan">Look for new files</button></p>`);
 }
@@ -77,7 +77,7 @@ async function find(more){
 }
 function paintFound(){
   const has=bases(), line=c=>{const missing=c.type==="LORA"&&c.base&&I&&!has.has(c.base); return `${esc(c.base||"by "+c.by)}${missing?". You have no picture model for it yet":""}`;};
-  put($("#found"),(Z.kind==="video"?`<p class="note small">Slate animates with Wan 2.2, which is among your installed models. You can download other video models here for ComfyUI; Slate does not use them yet.</p>`:"")
+  put($("#found"),(Z.kind==="video"?`<p class="note small">Slate Studio animates with Wan 2.2, which is among your installed models. You can download other video models here for ComfyUI; Slate Studio does not use them yet.</p>`:"")
     +(Z.items?.length?`<h2 class="sr">Results</h2><div class="grid">${Z.items.map((c,n)=>tile(c,"found",n,line(c))).join("")}</div>`:"")
     +(Z.error?`<div class="fail" role="alert">${esc(Z.error)}</div>`:"")
     +(Z.loading?`<p class="dust" style="margin-top:18px">Searching…</p>`:!Z.items?.length&&!Z.error?`<p class="dust">Nothing found${Z.next?" on this page":""}. Try another word or base model.</p>`:"")
@@ -92,12 +92,12 @@ function paintModel(){
   const facts=[typeOf(set?{...c,kind:c.id==="picture"?"picture":c.id==="video"?"video":c.id==="music"?"music":""}:c)||c.job,base,c.by&&"by "+c.by,c.downloads?c.downloads.toLocaleString("en")+" downloads":""].filter(Boolean).map(esc).join(", ");
   d.innerHTML=(images.length?`<div class="shots">${images.map(u=>`<img src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer">`).join("")}</div>`:"")
     +`<h2>${esc(c.name||c.file)}</h2><p class="dust">${facts}</p>${c.about?`<p class="about">${esc(c.about)}</p>`:own&&!c.site?`<p class="about dust">Neither Civitai nor the file itself says what this is.</p>`:""}`
-    +(words.length?`<label>Words that switch it on. Slate adds the first one itself.</label><div class="words">${words.slice(0,8).map(w=>`<code>${esc(w)}</code>`).join("")}</div>`:"")
+    +(words.length?`<label>Words that switch it on. Slate Studio adds the first one itself.</label><div class="words">${words.slice(0,8).map(w=>`<code>${esc(w)}</code>`).join("")}</div>`:"")
     +(c.site||c.ads===false?`<p class="note ${c.ads===false?"warn":""}">${c.ads?"The maker allows you to use and sell what you make with it.":c.ads===false?"The licence does not allow ads or other paid work.":"Read the licence before you use it for ads or other paid work."}${c.licence?` Licence: ${esc(c.licence)}.`:""}</p>`:"")
     +(own||set?`${FITNOTE[c.fit]?`<p class="note small">${FITNOTE[c.fit]}</p>`:""}${(set?c.files:[{path:c.path,size:c.size,here:true}]).map(f=>`<div class="file"><b>${esc(f.path)}</b><span class="dust small">${gb(f.size)}${f.here?"":", missing"}</span></div>`).join("")}`
       :(c.versions?.length>1?field("Version",`<select data-z="version">${c.versions.map((x,n)=>opt(n,x.name+(x.base&&x.base!==c.versions[0].base?` (${x.base})`:""),card.v)).join("")}</select>`):"")
       +(card.error?`<p class="err">${esc(card.error)}</p>`:!files?`<p class="dust">Asking which files there are…</p>`:files.length?files.map((f,n)=>{const s=state(f); return `<div class="file"><div><b>${esc(f.name)}</b><div class="tags">${`<span class="dust">${gb(f.size)}${f.note?", "+esc(f.note):""}</span>`}${FIT[f.fit]?`<span class="${FIT[f.fit][0]}" title="${FITNOTE[f.fit]||""}">${FIT[f.fit][1]}</span>`:""}</div></div><button data-act="get" data-n="${n}"${s?" disabled":f.fit==="fits"&&n===files.findIndex(x=>x.fit==="fits")?` class="primary"`:""}>${s||"Download"}</button></div>`;}).join("")
-        :`<p class="dust">There is no single file here that Slate can use.</p>`))
+        :`<p class="dust">There is no single file here that Slate Studio can use.</p>`))
     +`<form method="dialog" class="end">${own?`<button type="button" class="quiet" data-act="delmodel" data-path="${esc(c.path)}" data-title="${esc(c.name||c.file)}" data-size="${gb(c.size)}">Delete</button>`:""}${c.url?`<a class="btn" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">Open on ${c.site==="civitai"?"Civitai":"Hugging Face"}</a>`:""}${set&&lacks(c)?`<button type="button" class="primary" data-act="getset" data-id="${c.id}">${c.missing?"Download "+gb(c.missing):"Get its program"}</button>`:""}<button>Close</button></form>`;
 }
 async function openModel(from,n){

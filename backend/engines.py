@@ -100,8 +100,8 @@ class Engine:
 SPEECH_FILES = [MODELS/folder/name for s in MODEL_SETS if s["id"]=="speech" for _,name,folder,_ in s["files"]]
 ALL = {"comfy":Engine("ComfyUI",COMFY_APP,COMFY+"/system_stats",comfy_command,COMFY_APP),
        "voice":Engine("Speech",SPEECH,VOICE+"/health",speech_command,SPEECH.parent,SPEECH_FILES,300)}
-MISSING = {"comfy":"Slate needs ComfyUI for pictures, video, music and effects, and did not find it on this computer.",
-           "voice":"Slate has no voice yet. Get it on the Setup page."}
+MISSING = {"comfy":"Slate Studio needs ComfyUI for pictures, video, music and effects, and did not find it on this computer.",
+           "voice":"Slate Studio has no voice yet. Get it on the Setup page."}
 watching = threading.Event()
 
 def start():

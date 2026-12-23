@@ -19,7 +19,7 @@ async function loadKept(){
   M.voices=kept.filter(speaksUp).map(e=>({id:"lib:"+e.id,name:e.name}));
 }
 async function libraryPage(){
-  page="library"; document.title="Library · Slate";
+  page="library"; document.title="Library · Slate Studio";
   app.innerHTML=`<div class="page"><div class="mhead"><h1>Library</h1><button type="button" class="primary" data-act="entry">${icon("plus")}Add</button></div>
     <p class="dust lead">Faces, places, products and voices you use again. Put them in any film, and they look and sound the same.</p><div id="kept"></div></div>`;
   try{await loadKept();}catch(e){return oops(e);}
@@ -44,7 +44,7 @@ const leaving=e=>{if(E.touched&&!confirm("Close without saving?")) e.preventDefa
 function paintEntry(){
   const d=$("#dialog"), person=E.kind==="person", photo=E.photo?.url||E.image, sound=E.recording?.url||E.sample?.wav, a=document.activeElement, focus=d.contains(a)&&a.dataset.k, at=d.scrollTop, off=E.working?" disabled":"";
   const picture=E.kind==="voice"?"":`<div class="entrypic"><span class="pic">${photo?`<img src="${esc(url(photo))}" alt="${esc(E.name)}">`:icon(SORTS[E.kind][1])}</span><div>${drop("photo",photo?"Another photo":person?"Add a photo":"Add a picture","image/*")}`
-    +(person?E.face===false&&!E.photo?`<p class="note warn small">Slate cannot find a face in this photo. Take one where the face is large and turned to the camera.</p>`:`<p class="dust small">One face, large, turned to the camera, in soft light. Slate draws this person from it in every scene.</p>`:"")
+    +(person?E.face===false&&!E.photo?`<p class="note warn small">Slate Studio cannot find a face in this photo. Take one where the face is large and turned to the camera.</p>`:`<p class="dust small">One face, large, turned to the camera, in soft light. Slate Studio draws this person from it in every scene.</p>`:"")
     +(photo?`<button type="button" class="quiet" data-act="unphoto">Remove the photo</button>`:"")+`</div></div>`;
   const recorder=taking?`<div class="taking"><p class="read">${esc(E.read)}</p><div class="btnrow"><button type="button" class="stop" data-act="stoprec" data-k="rec">Stop</button><meter id="level" min="0" max="1" aria-label="Loudness"></meter><output id="taken">0:00</output></div></div>`
     :`<div class="tools"><button type="button" data-act="startrec" data-k="rec">${icon("voice")}${sound?"Record again":"Record now"}</button><button type="button" data-act="pickvoice">${icon("upload")}Use a recording</button><input type="file" name="recording" accept="${ACCEPT.voice}" aria-label="A recording" hidden></div>
@@ -77,7 +77,7 @@ const saveEntry=()=>working("save",async mine=>{const fresh=!mine.id, heard=mine
 // ---- recording a voice ----
 async function take(){
   if(taking||E.working) return; if(E.sample||E.recording){E.read=E.read||READ[E.lang]||"";}
-  let stream; try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false}});}catch(e){return toast(e.name==="NotFoundError"?"No microphone was found.":"Slate may not use the microphone. Allow it in the address bar of your browser.");}
+  let stream; try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false}});}catch(e){return toast(e.name==="NotFoundError"?"No microphone was found.":"Slate Studio may not use the microphone. Allow it in the address bar of your browser.");}
   if(!E||taking) return stream.getTracks().forEach(t=>t.stop());  // closed while the browser asked
   if(playing) hear(playing);
   const mine=E, parts=[], rec=new MediaRecorder(stream), ctx=new AudioContext(), ear=ctx.createAnalyser(), wave=new Float32Array(ear.fftSize), t0=performance.now(); ctx.createMediaStreamSource(stream).connect(ear);
