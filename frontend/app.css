@@ -283,7 +283,7 @@ dialog.logos{width:min(94vw,640px);max-height:90vh;overflow-y:auto} dialog.logos
 details{border-top:1px solid var(--line);padding:14px 0} summary{cursor:pointer;margin-bottom:12px;font-weight:500}
 
 /* ---- dubbing ---- */
-#dubform{background:var(--s1);border-radius:20px;padding:18px} #dubform h1{font-size:26px;margin-bottom:16px} #dubform .submit{width:100%;min-height:46px} #dubform .note{margin-top:14px}
+#dublist .shelf{margin-top:0} #dubform{background:var(--s1);border-radius:20px;padding:18px} #dubform h1{font-size:26px;margin-bottom:16px} #dubform .submit{width:100%;min-height:46px} #dubform .note{margin-top:14px}
 .dubside{display:grid;gap:16px} .dubside h1{font-size:26px;margin:8px 0 2px;overflow-wrap:anywhere} .dubside .quiet{margin-left:-14px} .dubside video{width:100%;max-height:46vh;background:#000;border-radius:var(--R)} #dubnow{display:grid;gap:10px} #dubtabs:empty{display:none}
 #dubmore h2{font-size:18px;margin-bottom:10px} #dubmore>input{margin-bottom:8px} #dubmore details:first-of-type{margin-top:14px}
 #dublines ol{list-style:none;padding:0} #dublines li{padding:0 0 18px;margin-bottom:18px;border-bottom:1px solid var(--line)} #dublines .pair button{padding:4px 12px;font-size:13px;min-height:36px}

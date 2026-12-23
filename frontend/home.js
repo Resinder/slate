@@ -9,7 +9,7 @@ const ROOMS=[
   {id:"logo",name:"Logo",pic:"logo",kind:"logo",line:"A mark and a name that stay sharp at any size",door:"logos"},
   {id:"music",name:"Music",pic:"music",kind:"music",line:"A song or a score, with or without singing"},
   {id:"voice",name:"Voice",pic:"voice",kind:"voice",line:"A text, spoken by any voice, also by your own"},
-  {id:"dub",name:"Dubbing",pic:"globe",kind:"dub",page:id=>id?dubPage(id):dubsPage(),line:"Your video in another language, in the same voices"},
+  {id:"dub",name:"Dubbing",pic:"globe",kind:"dub",page:id=>id?dubPage(id):dubsPage(),line:"Your video in another language, same voices"},
 ];
 const MENU=[["Make",ROOMS.map(r=>["#/make/"+r.id,r.name,r.pic])],["Keep",[["#/work","Your work","work"],["#/library","Library","story"]]],["Studio",[["#/models","Models","object"],["#/setup","Setup","mix"]]]];
 const roomOf=kind=>ROOMS.find(r=>r.kind===kind);
