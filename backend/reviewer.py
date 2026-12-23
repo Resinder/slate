@@ -1,12 +1,12 @@
-"""Slate QC: üretilen sahne karesinin niyete (görsel + anlatım bağlamı) uyduğunu VLM ile doğrular.
-Yerel Ollama vision (gemma4:12b) varsayılan; SLATE_VLM_* ile değiştirilebilir. Sadece stdlib."""
+"""Scene check: does a frame of the finished clip show what the scene describes? A vision model answers.
+Local Ollama by default, changeable with SLATE_VLM_*. Standard library only."""
 import os, re, json, base64, urllib.request
 
 VLM_BASE  = os.getenv("SLATE_VLM_BASE", "http://127.0.0.1:11434")  # Ollama native API
 VLM_MODEL = os.getenv("SLATE_VLM_MODEL", "gemma4:12b")
 
 def _parse_verdict(content):
-    """VLM metninden kararı çıkar+normalize et. {match 0-100, depicts, issues}."""
+    """The verdict in the model's answer: {match 0-100, depicts, issues}."""
     d=json.loads(re.search(r'\{.*\}', content, re.S).group(0))
     return {"match":max(0,min(100,int(float(d.get("match",0) or 0)))),
             "depicts":str(d.get("depicts","")).strip()[:200],
@@ -28,7 +28,7 @@ def unload():
     except Exception as e: print("unload:", repr(e)[:200])
 
 def verify_scene(frame_path, intended_visual, narration="", more=False):
-    """Kare niyete uyuyor mu? {match 0-100, depicts, issues} veya None (VLM erişilemezse).
+    """Does the frame show what was meant? {match 0-100, depicts, issues}, or None when the model cannot be reached.
     more: another picture follows, so the model stays loaded for it."""
     try:
         img=base64.b64encode(open(frame_path,"rb").read()).decode()
