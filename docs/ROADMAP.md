@@ -59,12 +59,12 @@ Feature design docs live beside this file in `docs/`.
 - A storyboard from up to 8 of your own pictures and videos, one scene for each (#54)
 - Lower music while somebody speaks in an uploaded video (#55)
 - Exact position, pose, gaze and action of the people in a scene, at its beginning and its end (#76)
+- An API for n8n, Make, scripts and other apps, also from other computers with a key — see [api.md](api.md) (#77)
 
 ## Prioritized backlog
 The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
 
 **P1 — a studio for everything (next)**
-- #77 An API for other programs: pictures, videos, music, speech and films as jobs, with keys and callbacks
 - #78 Translate a video into another language, with the sounds behind the voices kept
 - #80 Graphics: logos and lettering, cut-outs, SVG, posters, a brand kit
 - #79 3D objects from a picture or words

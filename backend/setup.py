@@ -1,6 +1,7 @@
 """Slate Studio — setup: what this computer still needs to make films, and getting it. ComfyUI, the speech
-engine and the writer's model go through the download list of models.py, like the models. Also where programs and models are kept."""
-import json, os, platform, shutil, subprocess, tarfile, time, urllib.error, urllib.request, zipfile
+engine and the writer's model go through the download list of models.py, like the models. Also where programs and models are kept,
+and who may use the API from another computer."""
+import hashlib, hmac, json, os, platform, secrets, shutil, socket, subprocess, tarfile, time, urllib.error, urllib.request, uuid, zipfile
 from pathlib import Path
 import config, engines, planner
 import models as M
@@ -55,6 +56,21 @@ def set_folders(folders):
         try: to=Path(folders["models"]); to.mkdir(parents=True,exist_ok=True); test=to/"slate_test.tmp"; test.write_bytes(b""); test.unlink()
         except OSError: raise M.Problem("Slate Studio cannot write in this folder. Choose another one.")
     save(**folders); changed()
+
+# ---------------- other computers and the API ----------------
+def api_status():
+    """The keys without their hashes, and the addresses of this computer in its networks."""
+    up={n for n,s in psutil.net_if_stats().items() if s.isup}; ips=[a.address for n,all in psutil.net_if_addrs().items() if n in up for a in all if a.family==socket.AF_INET]
+    return {"on":bool(SETTINGS.get("api_open")),"keys":[{k:x[k] for k in ("id","name","at")} for x in SETTINGS.get("api_keys",[])],"addresses":[i for i in ips if not i.startswith(("127.","169.254."))]}
+def digest(key): return hashlib.sha256(key.encode()).hexdigest()  # enough without salt: a key is 32 random bytes, not a password
+def new_key(name):
+    key="slate_"+secrets.token_urlsafe(32)
+    with M.lock: save(api_keys=[*SETTINGS.get("api_keys",[]),{"id":uuid.uuid4().hex[:12],"name":name.strip()[:60],"hash":digest(key),"at":time.time()}])
+    return key
+def remove_key(id):
+    with M.lock: save(api_keys=[x for x in SETTINGS.get("api_keys",[]) if x["id"]!=id])
+def key_fits(key):
+    is_it=digest(key); return any([hmac.compare_digest(x["hash"],is_it) for x in SETTINGS.get("api_keys",[])])  # a list: all are compared, whichever fits
 
 # ---------------- getting what is missing ----------------
 def package():
