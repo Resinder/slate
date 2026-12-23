@@ -68,7 +68,7 @@ body{--menu:212px;padding-left:var(--menu)} body.infilm{--menu:0px}
 .lights{background:none;border-color:transparent;color:var(--dust);font-size:13px;gap:14px}
 .lights span{display:flex;align-items:center;gap:7px}
 .lamp{width:7px;height:7px;border-radius:50%;background:var(--line2)} .lamp.on{background:var(--ok)} .lamp.off{background:var(--tally)} .lamp.wait{background:var(--yellow)} .lamp.rest{background:none;box-shadow:inset 0 0 0 1.5px var(--ok)}
-.engines ul{list-style:none;padding:0;margin:18px 0} .engines li{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:baseline;padding:12px 0;border-top:1px solid var(--line)} .engines pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}
+dialog.engines{width:min(92vw,640px)} .engines ul{list-style:none;padding:0;margin:18px 0} .engines li{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:baseline;padding:12px 0;border-top:1px solid var(--line)} .engines pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}
 #banner{background:var(--s2);border-left:3px solid var(--yellow);border-radius:var(--r);padding:10px 16px;margin:12px 18px;flex:none} .infilm #banner{margin-top:0}
 #slot{display:none}
 .infilm .lights span{font-size:0;gap:0} .infilm .brand{font-size:0;gap:0} .infilm .lights{gap:6px;padding:0 6px}
@@ -373,7 +373,7 @@ dialog.onstage{width:min(96vw,1180px);max-height:94vh;padding:0;overflow:hidden}
 
 /* ---- toast, dialog ---- */
 #toast{position:fixed;inset:auto auto 26px 50%;margin:0;border:0;transform:translateX(-50%);background:var(--chalk);color:var(--ink);border-radius:12px;padding:11px 18px;display:flex;gap:14px;align-items:center;max-width:min(92vw,640px);box-shadow:0 12px 40px #000a;overflow-wrap:anywhere;font-weight:500;animation:pop .2s}
-.infilm #toast{inset:72px auto auto 50%}  /* the timeline is at the bottom of a film */
+@media (min-width:901px){.infilm #toast{inset:72px auto auto 50%}}  /* the timeline is at the bottom of a film */
 @keyframes pop{from{opacity:0;transform:translate(-50%,10px)}}
 #toast button{background:var(--ink);color:var(--chalk);border:0;min-height:32px;padding:2px 12px}
 dialog{background:var(--s1);color:var(--chalk);border:1px solid var(--line2);border-radius:20px;padding:24px;width:min(92vw,560px);box-shadow:0 30px 100px #000c}

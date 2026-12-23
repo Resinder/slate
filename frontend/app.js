@@ -80,6 +80,8 @@ async function reconnect(){
   try{
     if(!O){O=await api("/options"); route();}
     else if(page==="film"&&pending) flush().catch(oops);
+    // a page that was opened while Slate did not answer is still empty
+    else if((page==="home"||page==="work")&&!work.length) paintWork(); else if(page==="library"&&!$("#kept").innerHTML) libraryPage(); else if(page==="models"&&!I) loadMine(); else if(page==="lost"||page==="dub"&&!dub) route();
     if(page==="setup") loadSetup(true);
     M=await api("/models");  // slow while the engines start, so nothing waits for it
   }catch{return;}
