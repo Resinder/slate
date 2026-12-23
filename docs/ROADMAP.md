@@ -35,6 +35,7 @@ Feature design docs live beside this file in `docs/`.
 - Voice designer: describe a voice, listen, keep it
 - Trim the start and the end of a take without rendering it again (#30)
 - Match colours between scenes (#44)
+- Clean up intermediate files, and show what the films take on the disk (#49)
 - Music: genre, tempo, key, time, lyrics, versions to compare (ACE-Step 1.5); sound mix
 - Change a picture with words
 - Camera moves that really move the camera (#62)
@@ -71,7 +72,6 @@ The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
 
 **P3 — distribution and upkeep**
 - #38 Lower peak memory
-- #49 Clean up intermediate files
 
 ## Notes
 - The recurring "it broke" was the memory reaper of the development tool killing services, not the pipeline. Start

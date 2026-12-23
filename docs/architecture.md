@@ -14,6 +14,8 @@ docs/       roadmap, needs analysis and design docs
 - **engines.py**: finds, starts, watches and stops ComfyUI and the speech engine. ComfyUI runs on Slate's own port with its own
   folders in `data/engine/`, without the user's add-ons. The speech engine is llama.cpp's `llama-server` with VoxCPM2: it starts
   with the first line somebody says, and is stopped when ComfyUI needs the memory or after five quiet minutes. `ready(id)` waits for an engine and starts it when a job needs it.
+  `tidy()` removes what Slate sent to ComfyUI and got back when a job ends, and what a crash left behind at the start: only files
+  with the names Slate gives (`OURS`; a new file name or `filename_prefix` belongs there too).
   An engine that ends three times in a row stays off, and the page shows its last words. Nothing starts before `start()`,
   so tests and scripts can import everything.
 - **draw.py**: ComfyUI graphs for pictures from words. Knows which family a model file belongs to, which text encoders and

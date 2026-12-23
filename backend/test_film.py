@@ -3,8 +3,8 @@ import sys, os, json, shutil, subprocess, tempfile, threading, time, urllib.requ
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config
-TMP=Path(tempfile.mkdtemp()); config.OUTDIR=TMP/"out"; config.COMFY_IN=TMP/"in"; config.OUTDIR.mkdir(); config.COMFY_IN.mkdir()  # before the imports below copy them
-import faces, film, models, pipeline as P, planner, reviewer, server, uvicorn
+TMP=Path(tempfile.mkdtemp()); config.OUTDIR=TMP/"out"; config.COMFY_IN=TMP/"in"; config.COMFY_OUT=TMP/"back"; config.OUTDIR.mkdir(); config.COMFY_IN.mkdir()  # before the imports below copy them
+import engines, faces, film, models, pipeline as P, planner, reviewer, server, uvicorn
 PORT=7863; OUT=config.OUTDIR; CALLS=[]; SCORES=[]; LIKE=[]; MUSIC=[]; ASKED=[]; HAVE=set(); HOLD=threading.Event(); HOLD.set()
 
 def fake_engines():
@@ -301,6 +301,19 @@ def test_trim():
     t={"lead":0.3,"sec":4,"trim":[0.2,0]}; assert film.placed(t,2,3.8,False)==(0.1,0) and film.placed({**t,"trim":[1,0]},2,3,False)==(0,0.7)
     assert api("DELETE",f"/item/{fid}")["ok"]
 
+def test_leftovers():
+    """When a job ends, what it left in ComfyUI's folders goes, whether it worked or not. And the size of what is kept."""
+    fid=api("POST","/film",{"blank":True})["fid"]; made=config.COMFY_OUT/"slate_still_00001_.png"; real=P.g_voice
+    def ended(voice):
+        engines.tidy(); made.write_bytes(b"x"); P.g_voice=voice; engines.watching.set(); jid=api("POST","/voice/try",{"text":"Hello"})["job_id"]
+        while (j:=api("GET",f"/status/{jid}"))["status"]=="running" or j["active"]: time.sleep(0.05)
+        engines.watching.clear(); P.g_voice=real; return j["status"]
+    def fails(*a,**k): raise RuntimeError("no voice")
+    assert ended(real)=="done" and not made.exists() and ended(fails)=="error" and not made.exists()
+    a=api("GET","/disk"); (OUT/f"{fid}_x.mp4").write_bytes(b"x"*5000); (OUT/"try_x.wav").write_bytes(b"x"*300); b=api("GET","/disk")
+    assert b["films"]-a["films"]==5000 and b["other"]-a["other"]==300 and b["count"]==len(api("GET","/films")["items"]) and b["free"]>0, (a,b)
+    (OUT/"try_x.wav").unlink(); assert api("DELETE",f"/item/{fid}")["ok"]
+
 def test_match():
     """Colours are matched in new films, and films from before stay as they were."""
     v=api("POST","/film",{"blank":True,"settings":{"fmt":"Custom","cw":64,"ch":64,"music":False,"narrate":False}}); fid=v["fid"]; up=f"/film/{fid}/upload"; assert v["settings"]["match"]
@@ -341,4 +354,4 @@ def test_migrate():
     assert [len(x["takes"]) for x in v["scenes"]]==[1,2,0] and b["take"]==1 and not b["broken"] and c["state"]=="new", v
 
 if __name__ == "__main__":
-    test_film(); test_uploads(); test_direction(); test_trim(); test_match(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")
+    test_film(); test_uploads(); test_direction(); test_trim(); test_match(); test_leftovers(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")

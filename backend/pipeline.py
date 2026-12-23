@@ -59,7 +59,7 @@ def image_models(lora=""):
 
 # ---- ComfyUI ----
 def comfy_run(graph, timeout=1200):
-    """Run a graph and return the file it saved, which stays in COMFY_OUT for a day."""
+    """Run a graph and return the file it saved, which stays in COMFY_OUT until the job ends."""
     check_stop(); release("voice"); engines.ready("comfy",check_stop); pid = jpost(COMFY+"/prompt", {"prompt":graph})["prompt_id"]
     t0 = time.time(); lost = 0
     while time.time()-t0 < timeout:
