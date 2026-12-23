@@ -29,7 +29,11 @@ def fake_engines():
     P.release=lambda engine: None; reviewer.unload=lambda: None  # the real engines may be running
     models.has=lambda sid: sid in HAVE; P.klein=klein; P.talk=talk
     P.first_frame=image; P.comfy_i2v=clip; P.image_models=lambda lora="":["m"]
-    P.g_voice=lambda text,lang="en",profile="",like=None,**more: ASKED.append((text,more)) or LIKE.append(like and (like[1] or like[0].name)) or tone("voice",len(text)/15)
+    def say(text,like=None,plain=None,**more):
+        ASKED.append((text,more)); LIKE.append(like and like.name); f=tone("voice",len(text)/15)
+        if plain: shutil.copy(f,plain)
+        return f
+    P.g_voice=say
     P.g_music=lambda tags,sec,song=None,change=None,**more: ASKED.append((tags,more)) or MUSIC.append((song and round(P.ff_dur(song)),change)) or tone("music",sec); P.g_sfx=lambda v,p,sec: tone("sfx",sec)
     reviewer.verify_scene=lambda *a: {"match":SCORES.pop(0) if SCORES else 90,"depicts":"x","issues":"none"}
     plan={"title":"Robot","style":"ink","scenes":[{"visual":"a robot","seconds":2,"narration":"Hello there."},
@@ -90,7 +94,7 @@ def test_film():
     s=v["scenes"]; s[0]["take"]=0; v=edit(v,scenes=s); assert v["status"]=="changed" and not v["scenes"][1]["broken"], v
     v=run(v); assert v["status"]=="done" and not clips(), CALLS
     # without a chosen voice, later narration copies the voice of the first one
-    s=v["scenes"]; s[2]["narration"]="Good night."; LIKE.clear(); v=run(edit(v,scenes=s)); assert LIKE==["Hello there."], LIKE
+    s=v["scenes"]; s[2]["narration"]="Good night."; LIKE.clear(); v=run(edit(v,scenes=s)); assert LIKE==[s[0]["line"]["wav"]], LIKE
     # repairing a shot redoes the scenes that continue it, and no others
     s=v["scenes"]; s[0]["take"]=1; v=run(edit(v,scenes=s),"rest",v["scenes"][1]["id"]); assert len(clips())==1 and not any(x["broken"] for x in v["scenes"]), v
     s=v["scenes"]; s[2]["continues"]=True; v=run(edit(v,scenes=s),"rest",a["id"]); assert len(clips())==3 and not any(x["broken"] for x in v["scenes"]), v
@@ -208,17 +212,26 @@ def test_direction():
     s=v["scenes"]; s[0]["keep"]=True; v=edit(v,scenes=s); assert states(v)==["ok","ok"], v
     s=v["scenes"]; s[0]["narration"]="What is this?"; v=edit(v,scenes=s); assert states(v)==["ok","ok"], v
     s=v["scenes"]; s[0]["lips"]=False; v=edit(v,scenes=s); assert states(v)==["stale","ok"], v
-    s=v["scenes"]; s[0]["lips"]=True; s[0]["narration"]="Look at that!"; v=run(edit(v,scenes=s),"voice",a["id"]); assert CALLS==["voice"] and LIKE[-1]=="What is this?" and v["scenes"][0]["line"]["fresh"], (CALLS,LIKE)
+    s=v["scenes"]; s[0]["lips"]=True; s[0]["narration"]="Look at that!"; v=run(edit(v,scenes=s),"voice",a["id"]); assert CALLS==["voice"] and LIKE[-1]==a["line"]["wav"] and v["scenes"][0]["line"]["fresh"], (CALLS,LIKE)
     v=run(v); assert len(CALLS)>1 and "klein" not in CALLS and v["status"]=="done" and len(v["scenes"][0]["takes"])==2, CALLS
     # a voice that was tried out, for her: only her line is said again, in that voice
     def heard(**e):
         j=api("POST","/voice/try",{"text":"Hello there",**e})["job_id"]
         while (x:=api("GET",f"/status/{j}"))["status"]=="running": time.sleep(0.02)
         return x["result"]
-    api("POST","/voice/try",{"text":"x","instruct":"a robber"},fail=400); f=heard(instruct="male, elderly",effect=next(iter(config.VOICE_EFFECTS)))
+    api("POST","/voice/try",{"text":"x","effect":"evil"},fail=400); f=heard(instruct="an old sailor",how="tired",effect=next(iter(config.VOICE_EFFECTS)))
     api("POST",f"/film/{fid}/voice",{"file":"..\\x.wav"},fail=404); api("POST",f"/film/{fid}/voice",{"file":f,"member":"ffffff"},fail=404)
-    v=api("POST",f"/film/{fid}/voice",{"file":f,"member":mara["id"],"text":"Hello there"}); assert states(v)==["stale","ok"] and v["cast"][0]["sample"]["name"], v
-    LIKE.clear(); v=run(v); assert LIKE==["Hello there"] and v["status"]=="done", LIKE
+    v=api("POST",f"/film/{fid}/voice",{"file":f,"member":mara["id"]}); assert states(v)==["stale","ok"] and v["cast"][0]["sample"]["name"], v
+    LIKE.clear(); v=run(v); assert LIKE==[film.load(fid)["cast"][0]["sample"]["wav"]] and v["status"]=="done", LIKE
+    # how a line is said: only that line is said again, and the next ones copy a normal one instead of the whisper
+    s=v["scenes"]; s[1]["how"]="whispering"; v=edit(v,scenes=s); assert states(v)==["ok","ok"] and [x["line"]["fresh"] for x in v["scenes"]]==[True,False], v
+    v=run(v,"voice",b["id"]); assert ASKED==[("Nobody.",{"how":"whispering"})] and v["scenes"][1]["line"]["fresh"], ASKED
+    ctx=film.load(fid); who=film.narr_key(ctx,ctx["scenes"][1])[1:3]; clear=lambda x,**more: {"wav":f"{x}.wav","key":["x",*who,more]}
+    ctx["scenes"]=[{"narr":clear("a",how="whispering")},{"narr":{**clear("b"),"plain":"b.plain.wav"}}]; [(OUT/x).write_bytes(b"") for x in ("a.wav","b.plain.wav")]
+    key=clear("c")["key"]; assert film.first_said(ctx,key)["wav"]=="b.plain.wav"; (OUT/"b.plain.wav").unlink(); assert film.first_said(ctx,key)["wav"]=="a.wav"; (OUT/"a.wav").unlink(); assert not film.first_said(ctx,key)
+    # an effect stays out of the voice that is copied, and goes with its recording
+    v=run(edit(v,settings={"voice_effect":"telephone"})); n=film.load(fid)["scenes"][1]["narr"]; assert (OUT/n["plain"]).is_file() and v["status"]=="done", n
+    v=edit(v,settings={"voice_effect":"raw"}); assert v["settings"]["voice_effect"]==""; s=v["scenes"]; s[1]["how"]=""; v=run(edit(v,scenes=s)); assert not (OUT/n["plain"]).exists() and v["status"]=="done", v
 
     # frame rate: every scene is made again; going back brings the film back
     v=edit(v,settings={"fps":60}); assert states(v)==["stale"]*2; v=edit(v,settings={"fps":24}); assert v["status"]=="done"
@@ -271,10 +284,10 @@ def test_quick():
         while r and ((j:=api("GET",f"/status/{r['job_id']}"))["status"]=="running" or list(OUT.glob(f"{r['job_id']}_*"))): time.sleep(0.05)
         return r and (j["error"] or j["result"])
     HOW={"instruct":"female, low pitch","speed":0.8,"effect_preset":"","seed":0}
-    out=quick(None,kind="voice",instruct="female, low pitch",speed=0.8); assert out.endswith(".wav") and ASKED==[("a dog",HOW)], (out,ASKED)
+    out=quick(None,kind="voice",instruct="female, low pitch",speed=0.8,how=" sad "); assert out.endswith(".wav") and ASKED==[("a dog",{**HOW,"how":"sad"})], (out,ASKED)
     out=quick(photo,kind="video",voicetext="Hello you.",lips=True,seconds=2,fps=60,shot="Close-up"); assert CALLS[1][0]=="talk" and "60 fps" in probe(out) and " Audio:" in probe(out), (out,CALLS)
     look,words=next(iter(config.LOOKS.items())); out=quick(None,kind="image",refs=[photo,photo],look=look); assert CALLS==["klein"] and len(ASKED[0][1])==2 and ASKED[0][0].startswith(words) and out.endswith(".png"), (out,CALLS,ASKED)
-    quick(None,400,kind="image",refs=[b"nothing"]); quick(None,400,kind="video",fps=7); quick(None,400,kind="voice",instruct="evil"); assert not list(OUT.glob("*_upload")); HAVE.clear()
+    quick(None,400,kind="image",refs=[b"nothing"]); quick(None,400,kind="video",fps=7); quick(None,400,kind="voice",effect="evil"); assert not list(OUT.glob("*_upload")); HAVE.clear()
 
 def test_migrate():
     """A manifest from before film projects, with a scene that was redone but never reached the film."""

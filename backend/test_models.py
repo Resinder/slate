@@ -100,7 +100,7 @@ def main():
         nap(0.05)
     i=M.installed(); mine={x["file"]:x for x in i["items"]}
     assert mine["mine.safetensors"]["name"]=="My model" and mine["mine.safetensors"]["kind"]=="picture" and mine["lora.safetensors"]["kind"]=="lora" and not i["scanning"]
-    assert all(s["missing"]==s["size"] for s in i["sets"]) and [s["ads"] for s in i["sets"]]==[True]*6+[False]
+    assert all(s["missing"]==s["size"] for s in i["sets"]) and [s["ads"] for s in i["sets"]]==[True]*7+[False]
     # delete: only what the user added
     (config.MODELS/"vae").mkdir(); (config.MODELS/"vae/part.safetensors").write_bytes(b"\0"*2_000_000)
     for path in ("vae/part.safetensors","../models.json","checkpoints/none.safetensors"):

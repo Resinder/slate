@@ -25,6 +25,7 @@ SCENE=('"visual":"what the camera sees in THIS scene, English, present tense. Be
 def _line(dialogue, narration, lang):
     if not dialogue: return f'"narration":"{narration}"'
     return ('"speaker":"the name from the cast of the one person who speaks in this scene, seen from the front in a medium shot or close-up; empty when a narrator tells it",'
+            '"how":"how it is said, 1-4 English words such as whispering, angry, relieved and warm; empty when it is said normally",'
             f'"narration":"what the speaker says in this scene in {lang}, 5-14 spoken words that move the story on or answer the line before, without quotation marks or name; or the narrator\'s line when there is no speaker"')
 
 def _llm_chat(messages, timeout=300, as_json=False):
@@ -45,7 +46,7 @@ def normalize_scene(s):
         "lens":pick("lens",LENSES),"light":pick("light",LIGHTS),"enter":pick("enter",TRANSITIONS),"blocking":str(s.get("blocking") or "").strip()[:500],"ending":str(s.get("ending") or "").strip()[:1000],
         "cast":list(dict.fromkeys(str(c) for c in s.get("cast") or [] if isinstance(c,str)))[:8],"speaker":str(s.get("speaker") or ""),"lips":s.get("lips") is not False,
         "seconds":max(2,min(30,int(float(s.get("seconds") or 5)))),
-        "narration":str(s.get("narration","")).strip(),"music_mood":str(s.get("music_mood","")).strip(),
+        "narration":str(s.get("narration","")).strip(),"how":str(s.get("how") or "").strip()[:120],"music_mood":str(s.get("music_mood","")).strip(),
         "continues":str(s.get("continues","")).lower()=="true"}
 
 KINDS = ("person","place","object")

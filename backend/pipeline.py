@@ -1,20 +1,21 @@
-"""Slate Studio — media engine: ComfyUI and VoiceStudio calls, generators (pictures/video/music/SFX/voice),
+"""Slate Studio — media engine: what ComfyUI and the speech engine are asked for, generators (pictures/video/music/SFX/voice),
 ffmpeg helpers, and the chunked frame-chained render. Pure orchestration; no HTTP layer.
 The picture graphs are in draw.py, starting the engines in engines.py, transport in server.py, planning in planner.py, verification in reviewer.py."""
-import json, re, uuid, time, random, shutil, subprocess, threading, urllib.request, urllib.error
+import base64, json, re, uuid, time, random, shutil, subprocess, threading, urllib.request, urllib.error
 from pathlib import Path
 from config import *
 import draw, engines, models
 from draw import N
 
 # ---- HTTP helpers ----
-def jpost(url, obj, timeout=1800):
+def post(url, obj, timeout=1800):
     try:
-        r=urllib.request.urlopen(urllib.request.Request(url, data=json.dumps(obj).encode(),
+        return urllib.request.urlopen(urllib.request.Request(url, data=json.dumps(obj).encode(),
             headers={"Content-Type":"application/json"}), timeout=timeout).read()
     except urllib.error.HTTPError as e:  # the engine's own explanation is in the body
         raise RuntimeError(f"engine error {e.code}: {e.read().decode('utf-8','replace')[:300]}")
-    return json.loads(r) if r else {}
+def jpost(url, obj, timeout=1800):
+    r=post(url,obj,timeout); return json.loads(r) if r else {}
 def jget(url, timeout=60):
     return json.loads(urllib.request.urlopen(url, timeout=timeout).read())
 
@@ -26,10 +27,12 @@ def check_stop():
 
 def release(engine):
     """Take an engine's models out of memory: the next step uses another engine, and 16 GB does not hold both."""
-    url,body={"comfy":(COMFY+"/free",{"unload_models":True,"free_memory":True}),"voice":(VOICE+"/model/unload/tts",{})}[engine]
+    if engine=="voice":
+        if engines.ALL["voice"].state!="stopped": engines.ALL["voice"].stop()  # it is back within seconds
+        return
     try:
-        jpost(url, body, timeout=30)
-        for _ in range(20 if engine=="comfy" else 0):  # ComfyUI only notes the wish and frees a moment later
+        jpost(COMFY+"/free", {"unload_models":True,"free_memory":True}, timeout=30)
+        for _ in range(20):  # ComfyUI only notes the wish and frees a moment later
             if jget(COMFY+"/system_stats", 10)["devices"][0]["torch_vram_total"]<1e9: break
             time.sleep(0.5)
     except Exception as e: print("release:", engine, repr(e)[:200])  # slower without it, not broken
@@ -57,7 +60,7 @@ def image_models(lora=""):
 # ---- ComfyUI ----
 def comfy_run(graph, timeout=1200):
     """Run a graph and return the file it saved, which stays in COMFY_OUT for a day."""
-    check_stop(); engines.ready("comfy",check_stop); pid = jpost(COMFY+"/prompt", {"prompt":graph})["prompt_id"]
+    check_stop(); release("voice"); engines.ready("comfy",check_stop); pid = jpost(COMFY+"/prompt", {"prompt":graph})["prompt_id"]
     t0 = time.time(); lost = 0
     while time.time()-t0 < timeout:
         if STOP.is_set():
@@ -134,21 +137,41 @@ def g_sfx(video_path, prompt, seconds):
     try: return comfy_run(g)
     finally: seen.unlink(missing_ok=True)
 
-def g_voice(text, lang="en", profile="", like=None, **more):
-    """Narration wav. profile: a VoiceStudio voice profile id. Without one the engine invents a voice on every call,
-    so like=(wav, its text) makes it speak with the voice of an earlier recording.
-    more: instruct (a designed voice, in the words of VOICE_DESIGN), speed, effect_preset, seed."""
-    bnd="----lite"+uuid.uuid4().hex
-    body="".join(f"--{bnd}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n"
-                 for k,v in [("text",text),("language",lang),("engine","omnivoice")]+([("profile_id",profile)] if profile else [])
-                 +([("ref_text",like[1])] if like and like[1] and ff_dur(like[0])<=15 else [])+[(k,v) for k,v in more.items() if v]).encode("utf-8")  # it refuses the text of a longer sample
-    if like: body+=f'--{bnd}\r\nContent-Disposition: form-data; name="ref_audio"; filename="voice.wav"\r\nContent-Type: audio/wav\r\n\r\n'.encode()+Path(like[0]).read_bytes()+b"\r\n"
-    body+=f"--{bnd}--\r\n".encode()
-    out=OUTDIR/f"voice_{uuid.uuid4().hex}.wav"; check_stop(); engines.ready("voice",check_stop)
-    with urllib.request.urlopen(urllib.request.Request(VOICE+"/generate",data=body,
-         headers={"Content-Type":f"multipart/form-data; boundary={bnd}"}),timeout=300) as r:
-        out.write_bytes(r.read())
+def g_voice(text, like=None, instruct="", how="", speed=0, effect_preset="", seed=0, plain=None):
+    """A wav of somebody saying the text, in the language it is written in. like: a recording whose voice is copied; without
+    one, instruct describes the voice. how: the way it is said (whispering, afraid). effect_preset: one of VOICE_EFFECTS;
+    plain: a file for the recording without it, to copy the voice from."""
+    text=" ".join(re.sub(r"^\s*[(（]([^)）]*)[)）]",r"\1 ",text).split()); seed=seed or random.randrange(1,2**31)  # what stands in brackets at the start is not said, it is a direction
+    said=", ".join(x for x in (re.sub("[()（）]"," ",y).strip() for y in (instruct,how)) if x); said=f"({said})" if said else ""
+    parts=[""]
+    for s in re.split(r"(?<=[.!?…。！？])\s*(?=\S)",text):  # the engine loses its way in long texts
+        if parts[-1] and len(parts[-1])+len(s)>=300: parts.append(s)
+        else: parts[-1]=f"{parts[-1]} {s}".strip()
+    check_stop()
+    if engines.ALL["voice"].state!="ready": release("comfy")
+    files=[]; tag=uuid.uuid4().hex; out=OUTDIR/f"voice_{tag}.wav"
+    try:
+        for i,part in enumerate(parts):
+            files.append(OUTDIR/f"voice_{tag}_{i}.wav"); _say(said+part,len(part),like or (files[0] if i else None),seed,files[-1])
+        n=len(files); chain="".join(f"[{i}:a]{'apad=pad_dur=0.3' if i<n-1 else 'anull'}[a{i}];" for i in range(n))+"".join(f"[a{i}]" for i in range(n))+f"concat=n={n}:v=0:a=1"
+        if speed and speed!=1: chain+=f",atempo={speed}"
+        src=[x for f in files for x in ("-i",f)]; effect=VOICE_EFFECTS.get(effect_preset)
+        def save(chain, to):
+            loud=float(re.findall(r"I:\s+(\S+) LUFS",ff(*src,"-filter_complex",chain+",ebur128[a]","-map","[a]","-f","null","-"))[-1])  # some voices come out much quieter than others
+            ff(*src,"-filter_complex",chain+f",volume={max(-12,min(20,-18-loud)):.1f}dB,alimiter=limit=0.9:level=false[a]","-map","[a]","-ar","48000","-ac","1",to)
+        save(chain+(","+effect if effect else ""),out)
+        if plain: save(chain,plain)
+    finally:
+        for f in files: f.unlink(missing_ok=True)
     return out
+def _say(said, letters, like, seed, out):
+    """One request. Now and then the engine repeats itself or stops early: then another try with the next seed; the best one stays."""
+    body={"input":said,**({"speaker_ref_b64":base64.b64encode(Path(like).read_bytes()).decode()} if like else {})}; tries=[]
+    for n in range(3):
+        check_stop(); engines.ready("voice",check_stop); out.write_bytes(post(VOICE+"/tts",{**body,"seed":seed+n},300)); sec=ff_dur(out)
+        tries.append((abs(sec-letters/14),n,out.read_bytes()))
+        if letters/30<=sec<=letters/3+2: break
+    out.write_bytes(min(tries)[2])
 
 # ---- ffmpeg helpers ----
 def ff(*args):

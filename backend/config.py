@@ -1,5 +1,5 @@
 """Slate Studio — configuration: service URLs, paths, model names and lookup tables. Nothing here is about one computer:
-the programs are looked for, and data/settings.json ({"comfyui","voicestudio","models"}: folders) says where when that fails."""
+the programs are looked for, and data/settings.json ({"comfyui","models"}: folders) says where when that fails."""
 import json, os, sys
 from pathlib import Path
 import imageio_ffmpeg
@@ -23,14 +23,11 @@ def find_comfy():
     """Where the user says it is, else beside Slate, beside the Python that runs Slate, or in the home folder."""
     if SETTINGS.get("comfyui"): return comfy_in(SETTINGS["comfyui"])
     return next(filter(None,map(comfy_in,(HERE.parent,HERE.parent.parent,Path(sys.executable).parent.parent,Path.home()))),None)
-def voice_in(folder): return next((f for f in (Path(folder),Path(folder)/"VoiceStudio.exe") if f.is_file()),None)
-def find_voice():
-    if SETTINGS.get("voicestudio"): return voice_in(SETTINGS["voicestudio"])
-    return next(filter(None,map(voice_in,(HERE.parent.parent/"VoiceStudio",*(Path(os.environ[k])/x/"VoiceStudio" for k,x in (("LOCALAPPDATA","Programs"),("PROGRAMFILES","")) if k in os.environ)))),None)
-COMFY_APP, VOICE_APP = find_comfy(), find_voice()
+COMFY_APP = find_comfy()
 COMFY_PORT = 17860                              # Slate's own: a ComfyUI that the user runs keeps its port, folders and add-ons
 COMFY = f"http://127.0.0.1:{COMFY_PORT}"        # pictures, video, music, effects
-VOICE = "http://127.0.0.1:3900"                 # VoiceStudio: speech
+VOICE = "http://127.0.0.1:17861"                # speech: llama.cpp's server, which setup.py gets
+SPEECH = DATA/"speech"/("llama-server.exe" if os.name=="nt" else "llama-server")
 ENGINE = DATA / "engine"; COMFY_IN, COMFY_OUT = ENGINE/"input", ENGINE/"output"  # what goes to ComfyUI and comes from it; engines.py empties them
 MODELS = Path(SETTINGS["models"]) if SETTINGS.get("models") else COMFY_APP/"models" if COMFY_APP else DATA/"models"  # one folder per kind: checkpoints, loras, vae, ...
 
@@ -86,6 +83,9 @@ MODEL_SETS = [  # what Slate itself works with. about: the repository that descr
         (_LTX,"ltx-2-19b-distilled-lora-384.safetensors","loras",7674558424),
         (f"{_LTX}-19b-LoRA-Camera-Control-Static","ltx-2-19b-lora-camera-control-static.safetensors","loras",2214978664),
         ("Comfy-Org/ltx-2","split_files/text_encoders/gemma_3_12B_it_fp4_mixed.safetensors","text_encoders",9447702218)]},
+    {"id":"speech","name":"VoxCPM2","job":"Speaks the narration and the dialogue, in a voice you describe or record","about":"openbmb/VoxCPM2","ads":True,"licence":"Apache 2.0","files":[  # in the order engines.py names them
+        ("ggml-org/VoxCPM2-GGUF","VoxCPM2-Q8_0.gguf","speech",1565764064),
+        ("ggml-org/VoxCPM2-GGUF","mmproj-VoxCPM2-BF16.gguf","speech",2007741504)]},
     {"id":"music","name":"ACE-Step 1.5","job":"Composes the music, with tempo, key and sung words","about":"ACE-Step/Ace-Step1.5","files":[
         (_ACE,"checkpoints/ace_step_1.5_turbo_aio.safetensors","checkpoints",10025478736)]},
     {"id":"effects","name":"MMAudio","job":"Makes the sound effects","about":"hkchengrex/MMAudio","ads":False,"files":[  # the code is MIT, the weights are not for commercial use
@@ -160,8 +160,15 @@ LOOKS = {  # they only fill in the film's look, which the user can go on writing
     "Comic book":"comic book art, bold ink lines, halftone dots", "Pixel art":"detailed 16-bit pixel art"}
 TRANSITIONS = {"dissolve":"fade", "through black":"fadeblack", "through white":"fadewhite", "blur":"hblur", "smooth":"smoothleft", "wipe":"wipeleft", "slide":"slideleft", "push up":"slideup", "circle":"circleopen", "zoom":"zoomin", "pixels":"pixelize"}  # -> ffmpeg's xfade; none is a cut
 VOICE_DESIGN = {"gender":["female","male"], "age":["child","teenager","young adult","middle-aged","elderly"], "pitch":["very low pitch","low pitch","moderate pitch","high pitch","very high pitch"], "style":["whisper"],
-    "accent":[f"{a} accent" for a in ("american","british","australian","canadian","indian","chinese","japanese","korean","portuguese","russian")]}  # the words VoiceStudio knows
-VOICE_EFFECTS = ["broadcast","cinematic","podcast","warm","bright","raw"]
+    "accent":[f"{a} accent" for a in ("american","british","australian","canadian","indian","chinese","japanese","korean","portuguese","russian")]}  # suggestions: the voice model reads any description
+VOICE_EFFECTS = {  # what the recording goes through -> ffmpeg's filters
+    "broadcast":"highpass=f=80,equalizer=f=180:t=q:w=1:g=3,equalizer=f=4000:t=q:w=1:g=3,acompressor=threshold=0.1:ratio=4:attack=5:release=80",
+    "cinematic":"equalizer=f=110:t=q:w=0.9:g=5,equalizer=f=3000:t=q:w=1:g=-1.5,acompressor=threshold=0.1:ratio=3,aecho=0.9:0.9:40|75:0.12|0.07",
+    "podcast":"highpass=f=90,equalizer=f=250:t=q:w=1:g=-2,equalizer=f=3500:t=q:w=1:g=2,acompressor=threshold=0.08:ratio=3",
+    "warm":"equalizer=f=220:t=q:w=0.8:g=4,lowpass=f=9000", "bright":"equalizer=f=200:t=q:w=1:g=-2,equalizer=f=5000:t=q:w=0.8:g=4",
+    "telephone":"highpass=f=400,highpass=f=400,lowpass=f=3200,lowpass=f=3200,acompressor=threshold=0.05:ratio=6",
+    "old radio":"highpass=f=250,lowpass=f=4000,equalizer=f=1500:t=q:w=1:g=5,acrusher=bits=8:mode=log:mix=0.4",
+    "large room":"aecho=0.8:0.8:45|90|160|260:0.35|0.25|0.18|0.1", "through a wall":"lowpass=f=500,lowpass=f=700"}
 KEYS = [f"{n} {m}" for m in ("major","minor") for n in ("C","D","E","F","G","A","B","Bb","Eb","F#")]
 LANG_NAMES = {"en":"English","tr":"Turkish","es":"Spanish","de":"German","fr":"French",
     "it":"Italian","pt":"Portuguese","ru":"Russian","ja":"Japanese","zh":"Chinese","ar":"Arabic","hi":"Hindi"}

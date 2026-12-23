@@ -27,7 +27,7 @@ def entries():
     return sorted(out,key=lambda e:-e["at"])
 
 def put(eid="", image=None, sample=None, **more):
-    """Create an entry (without eid), or change one. image: a file; sample: {wav: a file, name, sec, text}. Both are copied; False removes."""
+    """Create an entry (without eid), or change one. image: a file; sample: {wav: a file, name, sec}. Both are copied; False removes."""
     if more.get("kind","person") not in KINDS: raise ValueError("unknown kind")
     with lock:
         e=get(eid) if eid else {**film.new_member(uuid.uuid4().hex[:12]),"face":None}
@@ -51,30 +51,29 @@ def show(e):
     at=lambda name: f"/library/{e['id']}/{name}"
     return {**e,"image":e["image"] and at(e["image"]),"sample":e["sample"] and {**e["sample"],"wav":at(e["sample"]["wav"])}}
 
-def voices(): return [{"id":"lib:"+e["id"],"name":e["name"]} for e in entries() if e["sample"] or e["voice"]]
+def voices(): return [{"id":"lib:"+e["id"],"name":e["name"]} for e in entries() if e["sample"]]
 
 def speaks(voice):
-    """A voice id of the UI, as g_voice takes it: lib:<entry>, or a profile of the voice engine."""
-    if not voice.startswith("lib:"): return {"profile":voice}
-    e=get(voice[4:]); s=e["sample"]
-    return {"like":(folder(e["id"])/s["wav"],s.get("text",""))} if s else {"profile":e["voice"]}
+    """A voice id of the UI, lib:<entry>, as g_voice takes it. Anything else is Slate's own voice."""
+    if not voice.startswith("lib:"): return {}
+    e=get(voice[4:]); return {"like":folder(e["id"])/e["sample"]["wav"]} if e["sample"] else {}
 
 def from_film(ctx, cid="", name=""):
     """Keep a cast member, or without cid the narrator's voice, for other films. Done again, it updates the same entry."""
     if cid: c=film.member(ctx,cid); link=c
     else:
-        voice=ctx["settings"]["voice"]; link=None if voice else ctx.get("narrator")
-        c={**film.new_member(kind="voice",name=name),"voice":voice,"sample":link,"saved":(link or {}).get("saved")}
-    voice=c["voice"]; sample=None if voice else c["sample"]
-    if c["kind"] in ("person","voice") and not (voice or sample) and (n:=film.first_said(ctx,film.narr_key(ctx,{"narration":"","speaker":cid}))):
-        sample={"wav":n["wav"],"name":f"From “{ctx['title']}”","text":n["key"][0],"sec":n["sec"]}  # nobody chose this voice, but it is the one people heard
-    if c["kind"]=="voice" and not (voice or sample): raise ValueError("The narrator has not said anything yet.")
+        link=None if ctx["settings"]["voice"] else ctx.get("narrator")
+        c={**film.new_member(kind="voice",name=name),"sample":link,"saved":(link or {}).get("saved")}
+    sample=None if c["voice"] else c["sample"]
+    if c["kind"] in ("person","voice") and not sample and (n:=film.first_said(ctx,film.narr_key(ctx,{"narration":"","speaker":cid}))):
+        sample={"wav":n["wav"],"name":f"From “{ctx['title']}”","sec":n["sec"]}  # nobody chose this voice, but it is the one people heard
+    if c["kind"]=="voice" and not sample: raise ValueError("The narrator has not said anything yet.")
     with lock:
         try: eid=get(c.get("saved") or "")["id"]
         except KeyError: eid=""
         img=c["image"] and film.OUTDIR/c["image"]
         if sample: sample={**{k:v for k,v in sample.items() if k!="saved"},"wav":film.OUTDIR/sample["wav"]}
-        e=put(eid, img if img and img.is_file() else False, sample or False, voice=voice, name=(name.strip() or c["name"] or "Someone")[:60], **{k:c[k] for k in ("kind","look","speed","own")})
+        e=put(eid, img if img and img.is_file() else False, sample or False, name=(name.strip() or c["name"] or "Someone")[:60], **{k:c[k] for k in ("kind","look","speed","own")})
     if link: link["saved"]=e["id"]
     return e
 
@@ -82,16 +81,13 @@ def to_film(ctx, eid, cid="", voice=False):
     """Put an entry in a film: as a new cast member, in the place of one (cid; the name in the film stays), or only its voice (without cid the narrator's)."""
     with lock:
         e=get(eid); s=e["sample"]; voice=voice or e["kind"]=="voice"
-        if voice and not (s or e["voice"]): raise ValueError("There is no voice in this entry.")
+        if voice and not s: raise ValueError("There is no voice in this entry.")
         if not (cid or voice) and len(ctx["cast"])>=film.CAST_MAX: raise ValueError("There are too many people and things in this film already.")
         c=film.member(ctx,cid) if cid else None
         if s: s={**s,"name":e["name"],"wav":film.keep_picture(ctx,"voice",folder(eid)/s["wav"])}
         if voice:
-            if s: film.attach(ctx,"voice",cid,s if c else {**s,"saved":eid})
-            elif c: c.update(voice=e["voice"],sample=None)
-            else: ctx["settings"]["voice"]=e["voice"]
-            return
+            film.attach(ctx,"voice",cid,s if c else {**s,"saved":eid}); return
         if not c: c=film.new_member(name=e["name"]); ctx["cast"].append(c)
         c.update({k:e[k] for k in ("kind","look","own")},name=c["name"] or e["name"],image=e["image"] and film.keep_picture(ctx,c["id"],folder(eid)/e["image"]),saved=eid)
-        if s or e["voice"]: c.update(sample=s,voice=e["voice"],speed=e["speed"])
+        if s: c.update(sample=s,voice="",speed=e["speed"])
         film.redrawn(ctx,c)

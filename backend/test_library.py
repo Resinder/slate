@@ -22,7 +22,7 @@ def items(): return api("GET","/library")["items"]
 def files(e): return list((config.DATA/"library"/e["id"]).iterdir())
 
 def test_library():
-    config.DATA=TMP/"data"; fake_engines(); P.jget=lambda *a,**k: [{"id":"p1","name":"Studio voice"}]; nobody="0"*12
+    config.DATA=TMP/"data"; fake_engines(); nobody="0"*12
     photo=media("p.png","-f","lavfi","-i","testsrc=s=300x200","-frames:v","1"); voice=media("v.wav","-f","lavfi","-i","sine=d=4")
     short=media("s.wav","-f","lavfi","-i","sine=d=1"); silent=media("n.wav","-f","lavfi","-i","anullsrc","-t","4")
     threading.Thread(target=lambda: uvicorn.run(server.app,host="127.0.0.1",port=PORT,log_level="error"),daemon=True).start()
@@ -34,14 +34,14 @@ def test_library():
     form({"name":" "},400); form({"name":"x","kind":"evil"},400); form({"name":"x"},400,photo=("a.png",b"nothing")); form({"name":"x"},400,photo=("a.wav",voice))
     form({"name":"x"},400,recording=("s.wav",short)); form({"name":"x"},400,recording=("n.wav",silent)); form({"name":"x","id":"../../etc"},404)
     assert items()==[] and not list(OUT.glob("lib_*"))
-    a=form({"name":"Ayşe","look":"a woman, 30s","said":"These are the words."},photo=("a.png",photo),recording=("me.wav",voice)); lib="lib:"+a["id"]
-    assert a["own"] and a["sample"]["text"]=="These are the words." and len(files(a))==3 and fetch(a["image"])[:4]==b"\x89PNG" and fetch(a["sample"]["wav"])[:4]==b"RIFF", a
+    a=form({"name":"Ayşe","look":"a woman, 30s"},photo=("a.png",photo),recording=("me.wav",voice)); lib="lib:"+a["id"]
+    assert a["own"] and len(files(a))==3 and fetch(a["image"])[:4]==b"\x89PNG" and fetch(a["sample"]["wav"])[:4]==b"RIFF", a
     fetch(f"/library/{a['id']}/..%5C..%5C..%5Cp.png",404); fetch(f"/library/{nobody}/x",404); fetch("/library/nope/x",404)
     b=form({"id":a["id"],"name":"Ayşe","look":"a woman, 40s","speed":1.2}); assert b["image"]==a["image"] and b["sample"]==a["sample"] and b["speed"]==1.2 and items()==[b], b
-    assert server.voices()==[{"id":lib,"name":"Ayşe"},{"id":"p1","name":"Studio voice"}]
+    assert library.voices()==[{"id":lib,"name":"Ayşe"}]
 
     # it speaks wherever a voice can be chosen
-    LIKE.clear(); job(api("POST","/voice/try",{"text":"Hello","voice":lib})); assert LIKE==["These are the words."], LIKE
+    LIKE.clear(); job(api("POST","/voice/try",{"text":"Hello","voice":lib})); assert LIKE==[a["sample"]["wav"].split("/")[-1]], LIKE
     api("POST","/voice/try",{"text":"Hello","voice":"lib:"+nobody},fail=404)
     v=api("POST","/film",{"synopsis":"x","settings":{"fmt":"Custom","cw":64,"ch":64,"voice":lib}}); fid=v["fid"]
     assert v["narrator"]=="Ayşe" and v["settings"]["voice"]=="" and (OUT/film.load(fid)["narrator"]["wav"]).is_file(), v
@@ -62,7 +62,7 @@ def test_library():
     # nobody chose Tom's voice: it is the one the film heard first
     v=edit(v,cast=v["cast"]+[{"kind":"person","name":"Tom","look":"a man"}]); tom=v["cast"][-1]["id"]; s=v["scenes"]
     s[1].update(narration="I am Tom.",cast=[tom],speaker=tom); v=run(edit(v,scenes=s),"voice",s[1]["id"])
-    keep(member=tom); t=items()[0]; assert t["name"]=="Tom" and t["sample"]["text"]=="I am Tom.", t
+    keep(member=tom); t=items()[0]; assert t["name"]=="Tom" and t["sample"]["sec"]==v["scenes"][1]["line"]["sec"], t
 
     # only a voice: from the narrator (again: the same entry), to a member, and to the narrator
     keep(name="My voice"); w=items()[0]; assert (w["kind"],w["name"],w["sample"]["name"])==("voice","My voice","Ayşe") and "saved" not in w["sample"], w

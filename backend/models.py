@@ -183,9 +183,11 @@ def kind(rel, info):
     if top not in MAIN: return "part"
     if "ace_step" in n: return "music"
     return "video" if re.search(r"Wan|LTX|Video|SVD",base) or base not in BASES and re.search(r"wan2|wan_|ltx|hunyuan.?video|svd",n) else "picture"
+WITH = {}  # model set that needs a program of its own -> (is that here, get it); setup.py fills it in
+def program(sid): return sid not in WITH or WITH[sid][0]()
 def has(sid):
-    """Is a whole model set of Slate's installed?"""
-    return all((MODELS/folder/Path(p).name).is_file() for s in MODEL_SETS if s["id"]==sid for _,p,folder,_ in s["files"])
+    """Is a whole model set of Slate's installed, with the program that runs it?"""
+    return program(sid) and all((MODELS/folder/Path(p).name).is_file() for s in MODEL_SETS if s["id"]==sid for _,p,folder,_ in s["files"])
 def unknown(have, mine, info): return [r for r in have if r not in info and r not in mine and r.endswith(".safetensors") and r.split("/")[0] in (*MAIN,"loras")]
 
 def installed():
@@ -199,7 +201,7 @@ def installed():
         for f in files: f["here"]=(MODELS/f["path"]).is_file()
         mine|={f["path"] for f in files}; card=info.get("set:"+s["id"],{})
         sets.append({**card,"id":s["id"],"name":s["name"],"job":s["job"],"ads":s.get("ads",card.get("ads")),"licence":s.get("licence",card.get("licence")),"files":files,
-            "size":sum(f["size"] for f in files),"missing":sum(f["size"] for f in files if not f["here"]),
+            "size":sum(f["size"] for f in files),"missing":sum(f["size"] for f in files if not f["here"]),"program":program(s["id"]),
             "fit":fit(max(f["size"] for f in files if not f["path"].startswith("text_encoders/")),hw)})  # text encoders work before the model and leave
     items=[]
     for rel,size in have.items():
@@ -300,6 +302,7 @@ def download(site, id, file=""):
         s=next((s for s in MODEL_SETS if s["id"]==id),None)
         if not s: raise Problem("Unknown model.")
         fetch(s["name"],s["files"])
+        if not program(id): WITH[id][1]()
     elif site=="civitai":
         if not str(id).isdigit(): raise Problem("Unknown model.")
         v,_=fetch_json(f"{CIVITAI}/api/v1/model-versions/{id}")
