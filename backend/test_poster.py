@@ -1,0 +1,107 @@
+"""Self-check for posters: the logo on any ground, colours, layout in every size, and the order and the editor through the HTTP API with the fake engines of test_film.py. Run: python test_poster.py"""
+import sys, os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from test_film import *
+import io, zipfile
+import cv2, numpy as np
+import planner, poster
+from test_library import fetch
+from test_logo import at, done, picture
+
+def cup(clear=False, side=900):
+    """What a model would draw: a red cup on pale blue; clear: cut out."""
+    p=np.full((side,side,3),(230,220,205),np.uint8); m=np.zeros((side,side),np.uint8)
+    for x,c in ((p,(40,40,200)),(m,255)): cv2.ellipse(x,(side//2,side//2),(side//5,side//4),0,0,360,c,-1,cv2.LINE_AA)
+    return np.dstack([p,m]) if clear else p
+cv=lambda p: cv2.imencode(".png",p)[1].tobytes()
+WORDS={"head":"Güne taze başla","text":"Her sabah yediden itibaren.","call":"Sipariş ver","small":"Kadıköy"}
+
+def test_logo_on_ground():
+    plain=np.full((300,500,3),255,np.uint8); cv2.circle(plain,(250,150),100,(20,20,20),-1); cv2.circle(plain,(250,150),50,(255,255,255),-1)
+    m=poster.cleared(plain); assert abs(m.shape[1]-201)<4 and at(m,.02,.02)[3]==0 and at(m,.1,.5)[3]==255 and at(m,.5,.5)[3]==255,("the ground goes, the hole stays white",m.shape)
+    photo=np.random.default_rng(1).integers(0,255,(200,300,3),np.uint8); assert poster.cleared(photo)[...,3].min()==255
+    one=np.zeros((100,300,4),np.uint8); one[20:80,20:280]=(20,20,20,255); put=poster.mark(one); assert at(put("#ffffff"),.5,.5)==[20,20,20,255] and at(put("#101012"),.5,.5)==[255,255,255,255]
+    on=poster.mark(m)("#0c0c0c"); assert on.shape[0]>m.shape[0] and at(on,.5,.04)[:3]==[255,255,255],"black and white: a plate, its drawing would be gone in one colour"
+    try: poster.cleared(np.zeros((50,50,4),np.uint8)); assert 0
+    except RuntimeError as e: assert "empty" in str(e)
+
+def test_design():
+    pic,cut=cup(),cup(True); sets=poster.palettes(cut); assert len(sets)==5 and all(poster.contrast(p["ink"],p["ground"])>=4.4 for p in sets)
+    sign=np.zeros((80,80,4),np.uint8); sign[:]=(30,160,20,255); h=lambda c: int(np.argmax(poster.bgr(c))); assert h(poster.palettes(cut,sign)[0]["accent"])==1 and h(poster.palettes(cut)[0]["accent"])==2,"the colour of the logo leads"
+    for style in poster.STYLES:
+        d={**poster.bound({**WORDS,"style":style,**sets[0]}),"mark":poster.mark(sign)}; empty={**d,**dict.fromkeys(poster.TEXTS,""),"mark":None}
+        for size in poster.SIZES:
+            w,h_=poster.SIZES[size][1:3]; a=poster.draw(d,size,pic,cut,.25); assert a.shape==(round(h_*.25),round(w*.25),3),(style,size,a.shape)
+            b=poster.draw(empty,size,pic,cut,.25); assert np.abs(a.astype(int)-b).max()>60,(style,size)
+    d=poster.bound({**WORDS,**sets[0]}); left,right=(poster.draw({**d,"at":[x,.5],"zoom":2,"mark":None},"wide",pic,cut,.2) for x in (.3,.7)); assert np.abs(left.astype(int)-right).mean()>3
+    assert poster.pdf(poster.draw({**d,"mark":None},"print",pic,cut,.1),595.28,841.89).startswith(b"%PDF")
+    for bad in ({"style":"round"},{"font":"Comic"},{"side":"left"},{"ink":"red"},{"zoom":"big"},{"at":[1]},{"head":"Жук","font":"Fashion"}):
+        try: poster.bound({**d,**bad})
+        except ValueError: continue
+        raise AssertionError(bad)
+
+def test_order():
+    fake_engines(); HAVE.update(("references","cutout")); asked=[]
+    P.klein=lambda prompt,refs,w,h: CALLS.append("klein") or ASKED.append((prompt,len(refs))) or picture("new.png",cv(cup()))
+    P.picture=lambda prompt,*a,**k: CALLS.append("picture") or ASKED.append((prompt,0)) or picture("new.png",cv(cup()))
+    def cutout(src,out): CALLS.append("cutout"); out.write_bytes(cv(cup(True))); return out
+    P.cutout=cutout; planner.poster=lambda brief: asked.append(brief) or {**WORDS,"picture":"a red cup"}
+    threading.Thread(target=lambda: uvicorn.run(server.app,host="127.0.0.1",port=PORT,log_level="error"),daemon=True).start()
+    for _ in range(50):
+        try: assert len(api("GET","/options")["poster_sizes"])==6; break
+        except OSError: time.sleep(.2)
+    def order(fail=None,file=None,sign=None,**f): return many("/poster",{k:v for k,v in (("file",file),("logo",sign)) if v},fail,**f)
+    order(400); order(400,topic="x",style="round"); order(400,head="Жук",font="Fashion"); order(400,topic="x",file=b"nothing"); order(400,topic="x",sign=b"nothing"); assert not list(OUT.glob("*_*")),"nothing of a refused order stays"
+
+    # from a few words: the writer's words, a new picture, its cut-out
+    id,j=done(order(topic="a small coffee house")); assert j["status"]=="done",j
+    assert asked==["a small coffee house"] and "a red cup" in ASKED[-1][0] and sorted(f.name for f in OUT.glob(id+"*"))==[id+x for x in (".cut.png",".json",".picture.png",".png")],sorted(OUT.glob(id+"*"))
+    g=api("GET","/gallery")["items"]; assert len(g)==1 and g[0]["kind"]=="poster" and g[0]["title"]==WORDS["head"] and g[0]["file"]==id+".png",g
+    v=api("GET","/poster/"+id); assert v["head"]==WORDS["head"] and v["has"]==["picture","cut"] and abs(v["focus"][0]-.5)<.01 and len(v["palettes"])==5 and v["ground"]==v["palettes"][0]["ground"],v
+
+    # changed: the picture in the gallery follows, and what is refused changes nothing
+    before=fetch(f"/outputs/{id}.png"); w=api("POST","/poster/"+id,{"head":"Yeni\nbir gün","style":"cut","zoom":1.4,"at":[.4,.6],"evil":1}); assert w["style"]=="cut" and w["head"]=="Yeni\nbir gün" and "evil" not in w and w["at"]==[.4,.6],w
+    after=fetch(f"/outputs/{id}.png"); assert after!=before and api("GET","/gallery")["items"][0]["title"]=="Yeni bir gün"
+    for bad in ({"style":"round"},{"zoom":"big"},{"at":5},{"head":"Жук","font":"Fashion"},{"ground":None}): api("POST","/poster/"+id,bad,400)
+    assert fetch(f"/outputs/{id}.png")==after
+
+    # its files
+    look=lambda b: cv2.imdecode(np.frombuffer(b,np.uint8),-1).shape; assert look(fetch(f"/poster/{id}/story.png"))==(1920,1080,3) and look(fetch(f"/poster/{id}/wide.jpg?w=480"))==(270,480,3) and fetch(f"/poster/{id}/print.pdf")[:5]==b"%PDF-"
+    z=zipfile.ZipFile(io.BytesIO(fetch(f"/poster/{id}.zip"))); assert len(z.namelist())==7 and not z.testzip(), z.namelist()
+    for no in (f"/poster/{id}/round.png",f"/poster/{id}/story.pdf",f"/poster/{id}/story.gif","/poster/"+"0"*12,"/poster/x.zip"): fetch(no,404)
+
+    # a logo, another picture, the user's own one
+    sign=np.full((80,220,3),255,np.uint8); sign[20:60,20:200]=(30,160,20)
+    n=many(f"/poster/{id}/logo",{"file":cv(sign)}); assert n["has"]==["picture","cut","logo"] and n["logo"] is True and n["head"]=="Yeni\nbir gün",n
+    many(f"/poster/{id}/logo",{"file":b"no"},400)
+    r,j=done(many(f"/poster/{id}/picture",{},picture="a blue cup")); assert r==id and j["status"]=="done" and "a blue cup" in ASKED[-1][0] and api("GET","/poster/"+id)["at"] is None,j
+    k=CALLS.count("klein"); done(many(f"/poster/{id}/picture",{"file":cv(cup())})); assert CALLS.count("klein")==k,"used as it is"
+    done(many(f"/poster/{id}/picture",{"file":cv(cup())},keep="false")); assert CALLS.count("klein")==k+1 and ASKED[-1][1]==1,ASKED[-1]
+    many(f"/poster/{id}/picture",{},400); assert not list(OUT.glob(id+"_*"))
+
+    # own words need no writer, the words style no picture, and what fails leaves nothing
+    a,j=done(order(head="Sale",style="words",sign=cv(cup()))); v=api("GET","/poster/"+a); assert len(asked)==1 and v["has"]==["logo"] and v["text"]=="",(j,v)
+    b,j=done(order(head="Sale",file=cv(cup()),style="split")); assert j["status"]=="done" and len(asked)==1,j
+    old=planner.poster; planner.poster=lambda b: {**old(b),"head":"Кофе утром"}; c,j=done(order(topic="кофе",font="Fashion")); assert j["status"]=="done" and api("GET","/poster/"+c)["font"]!="Fashion","a lettering that has the letters"
+    def fails(b): raise RuntimeError("The writer did not answer.")
+    planner.poster=fails; c,j=done(order(topic="x")); assert j["status"]=="error" and not list(OUT.glob(c+"*")); planner.poster=old
+    HAVE.discard("cutout"); c,j=done(order(topic="x")); assert api("GET","/poster/"+c)["has"]==["picture"]; HAVE.add("cutout")
+
+    # through the public API: every size
+    r=api("POST","/api/v1/jobs",{"kind":"poster","prompt":"a coffee house","font":"Classic"}); s=api("GET",f"/api/v1/jobs/{r['id']}?wait=30"); assert s["status"]=="done" and s["kind"]=="poster" and len(s["files"])==7 and s["files"][-1]["type"]=="document",s
+    assert look(fetch(f"/api/v1/files/{r['id']}.wide.png"))==(1080,1920,3) and fetch(f"/api/v1/files/{r['id']}.print.pdf")[:4]==b"%PDF" and look(fetch(f"/api/v1/files/{r['id']}"))==(1350,1080,3)
+    api("POST","/api/v1/jobs",{"kind":"poster","prompt":"x","style":"round"},400); api("POST","/api/v1/jobs",{"kind":"poster"},400); fetch(f"/api/v1/files/{r['id']}.picture.png",404)
+    api("DELETE","/item/"+id); assert not list(OUT.glob(id+"*"))
+
+def many(path, files, fail=None, **fields):
+    """A form with several files, each in its own field."""
+    b="xx"; line=b"\r\n"; part=lambda head,v: f"--{b}\r\nContent-Disposition: form-data; {head}\r\n\r\n".encode()+v+line
+    body=b"".join(part(f'name="{k}"',str(v).encode()) for k,v in fields.items())+b"".join(part(f'name="{k}"; filename="mine"',v) for k,v in files.items())+f"--{b}--\r\n".encode()
+    q=urllib.request.Request(f"http://127.0.0.1:{PORT}{path}",body,{"Content-Type":"multipart/form-data; boundary="+b})
+    try: r=json.loads(urllib.request.urlopen(q,timeout=60).read())
+    except urllib.error.HTTPError as e: assert e.code==fail,(path,e.code,e.read()[:300]); return
+    assert not fail,(path,fields,r); return r
+
+if __name__=="__main__":
+    for t in (test_logo_on_ground,test_design,test_order): t(); print("ok:",t.__name__,flush=True)
+    P.STOP.set(); os._exit(0)

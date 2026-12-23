@@ -16,7 +16,7 @@ STYLES = {"photo":"Full picture", "cut":"Cut out", "split":"Half and half", "fra
 SIDES = {"":"By itself", "start":"Top or left", "end":"Bottom or right"}  # where the words stand
 TEXTS = {"head":160, "text":400, "call":40, "small":160}  # the words, and how many letters each may have
 COLOURS = ("ground","ink","accent")
-DEFAULTS = {**dict.fromkeys(TEXTS,""),"style":"photo","font":"Heavy","upper":False,"side":"","at":None,"zoom":1.0,"ground":"#101012","ink":"#f6f2ea","accent":"#ffcb3d"}
+DEFAULTS = {**dict.fromkeys(TEXTS,""),"style":"photo","font":"Heavy","upper":False,"side":"","at":None,"zoom":1.0,"logo":True,"ground":"#101012","ink":"#f6f2ea","accent":"#ffcb3d"}
 QUIET = {"Elegant","Geometric","Soft","Classic","Typewriter"}  # letterings that can also be read when they are small; the others go with Modern
 
 # ---------------- colours ----------------
@@ -34,20 +34,41 @@ def readable(c, ground, least=3.0):
     for t in np.linspace(0,1,11):
         if contrast(got:=mixed(c,on(ground),t),ground)>=least: return got
     return on(ground)
-def palettes(img=None, own=()):
-    """Sets of ground, ink and accent that go with a picture and with the colours of a logo -> [{ground,ink,accent}], the best first."""
-    main="#33475b"; vivid="#ffcb3d"
-    if img is not None:
-        p=cv2.resize(img[...,:3],(64,64),interpolation=cv2.INTER_AREA).reshape(-1,3)
-        if img.shape[2]==4: seen=cv2.resize(img[...,3],(64,64),interpolation=cv2.INTER_AREA).ravel()>200; p=p[seen] if seen.sum()>50 else p
-        n=min(6,len(np.unique(p,axis=0))); cv2.setRNGSeed(7); _,which,mid=cv2.kmeans(np.float32(p),n,None,(3,20,1.0),3,cv2.KMEANS_PP_CENTERS)
-        share=np.bincount(which.ravel(),minlength=n)/len(p); strong=(mid.max(1)-mid.min(1))/255; main=code(mid[int(share.argmax())]); best=int((strong*np.sqrt(share)).argmax())
-        if strong[best]>.12: vivid=code(mid[best])
-    brand=next((c for c in own if .08<cv2.cvtColor((bgr(c)/255).reshape(1,1,3),cv2.COLOR_BGR2HLS)[0,0,1]<.92),None)
-    lead=brand or vivid; bold=tone(lead,.42,1.15); deep=tone(main,.09,.7); pale=tone(lead,.93,.6); out=[]
+def strongest(img):
+    """The colour a picture has most of, and the one that strikes the eye or None. A clear ground does not count."""
+    p=cv2.resize(img[...,:3],(64,64),interpolation=cv2.INTER_AREA).reshape(-1,3)
+    if img.shape[2]==4: seen=cv2.resize(img[...,3],(64,64),interpolation=cv2.INTER_AREA).ravel()>200; p=p[seen] if seen.sum()>50 else p
+    n=min(6,len(np.unique(p,axis=0))); cv2.setRNGSeed(7); _,which,mid=cv2.kmeans(np.float32(p),n,None,(3,20,1.0),3,cv2.KMEANS_PP_CENTERS)
+    share=np.bincount(which.ravel(),minlength=n)/len(p); strong=(mid.max(1)-mid.min(1))/255; best=int((strong*np.sqrt(share)).argmax()); return code(mid[int(share.argmax())]),code(mid[best]) if strong[best]>.12 else None
+def palettes(img=None, sign=None):
+    """Sets of ground, ink and accent that go with a picture and with a logo -> [{ground,ink,accent}], the best first."""
+    main,vivid=strongest(img) if img is not None else ("#33475b",None); brand=strongest(sign)[1] if sign is not None else None
+    lead=brand or vivid or "#ffcb3d"; bold=tone(lead,.42,1.15); deep=tone(main,.09,.7); pale=tone(lead,.93,.6); out=[]
     for g,a in ((deep,tone(lead,.62,1.2)),(pale,tone(lead,.4,1.1)),(bold,tone(lead,.93,1) if on(bold)=="#ffffff" else tone(lead,.13,1)),("#f4f1ea",tone(lead,.45,1.1)),("#0d0d0e","#ffcb3d")):
         out.append({"ground":g,"ink":readable(mixed(on(g),g,.06),g,4.5),"accent":readable(a,g,2.2)})
     return [out[1],out[0],*out[2:]] if brand else out
+
+# ---------------- the logo ----------------
+def cleared(img, side=1000):
+    """The user's logo as it is put on a design: without the plain ground it came on, cropped, not larger than it can be drawn."""
+    if img.shape[2]==3: img=np.dstack([img,np.full(img.shape[:2],255,np.uint8)])
+    if img[...,3].min()>250:
+        p=img[...,:3].copy(); H,W=p.shape[:2]; edge=np.concatenate([p[0],p[-1],p[:,0],p[:,-1]]).astype(int); plain=np.median(edge,0)
+        if (np.abs(edge-plain).max(1)<14).mean()>.95:  # else it is a picture up to its edge, and stays one
+            p=np.pad(p,((1,1),(1,1),(0,0)),mode="edge"); seen=np.zeros((H+4,W+4),np.uint8); p[[0,-1]]=plain; p[:,[0,-1]]=plain
+            cv2.floodFill(p,seen,(0,0),0,(16,)*3,(16,)*3,4|(255<<8)|cv2.FLOODFILL_MASK_ONLY|cv2.FLOODFILL_FIXED_RANGE); img=img.copy(); img[...,3]=255-cv2.GaussianBlur(seen[2:-2,2:-2],(3,3),0)
+    x,y,w,h=cv2.boundingRect(np.uint8(img[...,3]>24))
+    if not w: raise RuntimeError("This logo is empty.")
+    img=img[y:y+h,x:x+w]; k=side/max(w,h); return cv2.resize(img,None,fx=k,fy=k,interpolation=cv2.INTER_AREA) if k<1 else img
+def mark(img):
+    """A logo -> what draws it for a ground: as it is where it can be seen; else in one colour, or on a plate when that would fill in its drawing."""
+    seen=img[img[...,3]>200][:,:3]; seen=seen[::max(1,len(seen)//4000)] if len(seen) else np.zeros((1,3),np.uint8); v=seen/255; light=np.where(v<=.04045,v/12.92,((v+.055)/1.055)**2.4)@[.0722,.7152,.2126]
+    def put(ground):
+        g=shine(ground); lost=((np.maximum(light,g)+.05)/(np.minimum(light,g)+.05)<1.7).mean()
+        if lost<.12: return img
+        if light.std()<.12: return np.dstack([np.full((*img.shape[:2],3),bgr(on(ground)),np.uint8),img[...,3]])
+        plate=max(("#ffffff","#101012"),key=lambda c: ((np.maximum(light,shine(c))+.05)/(np.minimum(light,shine(c))+.05)>1.7).mean()); h,w=img.shape[:2]; m=round(.16*min(w,h)); out=logo.drawn([([pill(w+2*m,h+2*m,m)],plate)],w+2*m,h+2*m,1); over(out[...,:3],img,m,m); return out
+    return put
 
 # ---------------- words ----------------
 def split(words, wide, most):
@@ -185,8 +206,8 @@ def bound(d):
     d={**DEFAULTS,**{k:v for k,v in d.items() if k in DEFAULTS}}
     if d["style"] not in STYLES or d["font"] not in LETTERING or d["side"] not in SIDES: raise ValueError("unknown choice")
     if not all(re.fullmatch("#[0-9a-fA-F]{6}",str(d[k])) for k in COLOURS): raise ValueError("a colour is #rrggbb")
-    for k,n in TEXTS.items(): d[k]="\n".join(" ".join(l.split()) for l in str(d[k])[:n].strip().splitlines()); d[k].strip() and [logo.letters(l,f) for l in d[k].splitlines() for f in {d["font"] if k=="head" else "Modern"}]  # what a lettering lacks shows now
-    d["zoom"]=max(.4,min(3,float(d["zoom"]))); d["upper"]=bool(d["upper"]); d["at"]=d["at"] and [max(0,min(1,float(v))) for v in d["at"]][:2]
+    for k,n in TEXTS.items(): d[k]="\n".join(" ".join(l.split()) for l in str(d[k])[:n].strip().splitlines()); d[k].strip() and [logo.letters(l,f) for l in d[k].splitlines() for f in {d["font"] if k=="head" or d["font"] in QUIET else "Modern"}]  # what a lettering lacks shows now
+    d["zoom"]=max(.4,min(3,float(d["zoom"]))); d["upper"],d["logo"]=bool(d["upper"]),bool(d["logo"]); d["at"]=d["at"] and [max(0,min(1,float(v))) for v in d["at"]][:2]
     if d["at"] and len(d["at"])<2: raise ValueError("a place is two numbers")
     return d
 

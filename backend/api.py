@@ -100,6 +100,16 @@ class Logo(BaseModel):
     start:str=Field("",description="Id of a picture: a sketch to draw cleanly, or with keep a finished mark to trace."); keep:bool=False
     callback:str=""
 
+class Poster(BaseModel):
+    """A poster or social picture: one design in every size, as PNG, and the print size also as PDF."""
+    model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
+    kind:Literal["poster"]
+    prompt:str=Field("",description="What it is for. The writer makes the words of it, unless you give your own.")
+    head:str=Field("",max_length=160); text:str=Field("",max_length=400); call:str=Field("",max_length=40,description="The button."); small:str=Field("",max_length=160)
+    picture:str=Field("",description="What the picture shows, in words. Without it the writer thinks of one."); style:str=Field("photo",description="One of poster_styles in /options."); font:str=Field("Heavy",description="One of lettering in /options.")
+    start:str=Field("",description="Id of your own picture."); keep:bool=Field(True,description="false: do not use your picture as it is, but put what it shows into a new one."); logo:str=Field("",description="Id of a picture of your logo.")
+    callback:str=""
+
 class Film(BaseModel):
     """A whole film from a few words: storyboard, pictures, voice, music and mix in one job."""
     model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
@@ -121,7 +131,7 @@ class Dub(BaseModel):
 
 def choose(**values):
     """Refuse a word that is not in the vocabulary: the pages only offer what there is, so server.py goes on without it."""
-    known={"fmt":FORMATS,"upscale":("None",*film.LARGE),"look":LOOKS,"shot":SHOTS,"angle":ANGLES,"lens":LENSES,"light":LIGHTS,"motion":MOTION_EN,"lang":LANG_NAMES,"lyrics_lang":LANG_NAMES,"font":srv.titles.LETTERING,"mark":srv.logo.MARKS}
+    known={"fmt":FORMATS,"upscale":("None",*film.LARGE),"look":LOOKS,"shot":SHOTS,"angle":ANGLES,"lens":LENSES,"light":LIGHTS,"motion":MOTION_EN,"lang":LANG_NAMES,"lyrics_lang":LANG_NAMES,"font":srv.titles.LETTERING,"mark":srv.logo.MARKS,"style":srv.poster.STYLES}
     if values.get("imgmodel","auto")!="auto": known["imgmodel"]=srv.draw.usable()
     if values.get("lora"): known["lora"]=[l["id"] for l in P.loras()]
     if values.get("voice"): known["voice"]=[v["id"] for v in library.voices()]
@@ -155,6 +165,15 @@ def make_logo(c):
     finally:
         if f: f.file.close()
 
+def make_poster(c):
+    choose(font=c.font,style=c.style); files={}
+    try:
+        for k,i in (("file",c.start),("logo",c.logo)):
+            if i: files[k]=UploadFile(upload(i).open("rb"),filename=i)
+        return srv.poster_new(topic=c.prompt,file=files.get("file"),logo=files.get("logo"),**c.model_dump(exclude={"kind","prompt","start","logo","callback"}))["job_id"]
+    finally:
+        for f in files.values(): f.file.close()
+
 def make_film(c):
     """Write the storyboard and render it. What can be refused is refused now, not after the writer has worked for minutes."""
     if unknown:=set(c.settings)-set(film.DEFAULTS): raise HTTPException(400,f"settings: there is no “{sorted(unknown)[0]}”. {ROOT}/options lists them under defaults.")
@@ -183,7 +202,7 @@ def make_dub(c):
 # ================= JOBS =================
 def made(jid):
     """The finished file of a quick creation, or None."""
-    return next((f for f in OUTDIR.glob(jid+".*") if f.suffix[1:] in srv.KINDS),None)
+    return next((f for f in OUTDIR.glob(jid+".*") if f.stem==jid and f.suffix[1:] in srv.KINDS),None)
 
 def show(jid, base):
     """What a job is and what came out of it: from memory while it is there, and after a restart from what is on the disk."""
@@ -200,8 +219,9 @@ def show(jid, base):
         state="failed" if error else "done"
     files=[f] if f and state in ("done","failed") else []
     if kind=="logo" and files and (line:=f.with_suffix(".svg")).is_file(): files.append(line)
+    if kind=="poster" and files: files=[f.with_name(n) for n in (*(f"{jid}.{k}.png" for k in srv.poster.SIZES),f"{jid}.print.pdf")]  # laid out when they are fetched
     return {"id":jid,"kind":kind,"status":state,"step":j["step"] if state in ("queued","running") else None,"error":error,
-            "files":[{"url":f"{base}{ROOT}/files/{f.name}","type":srv.KINDS.get(f.suffix[1:],"image"),"name":f.name} for f in files]}
+            "files":[{"url":f"{base}{ROOT}/files/{f.name}","type":"document" if f.suffix==".pdf" else srv.KINDS.get(f.suffix[1:],"image"),"name":f.name} for f in files]}
 def base_of(request): return str(request.base_url).rstrip("/")
 
 @router.post("/files",status_code=201)
@@ -216,6 +236,8 @@ def files_add(file:UploadFile=File(...)):
 @router.get("/files/{name}")
 def files_get(name:str):
     """Download a result: a name from a job's files, or the id of the job."""
+    if m:=re.fullmatch(r"([0-9a-f]{12})\.(\w+)\.(png|pdf)",name):
+        got=srv.poster_file(*m.groups()); got.headers["Content-Disposition"]=f'attachment; filename="{name}"'; return got
     if re.fullmatch("[0-9a-f]{12}",name): ctx=film.load(name); f=ctx and ctx.get("file") or not ctx and (m:=made(name)) and m.name
     else: f=re.fullmatch(r"[0-9a-f]{12}(_film[0-9a-f]{8})?\.(\w+)",name) and name.rsplit(".")[-1] in (*srv.KINDS,"svg") and name  # results only: not what a film is made of, and not its manifest
     f=f and srv.inside(OUTDIR,f)
@@ -223,11 +245,11 @@ def files_get(name:str):
     return FileResponse(f,filename=f.name)
 
 @router.post("/jobs",status_code=202)
-def jobs_add(request:Request, job:Annotated[Clip|Logo|Film|Dub,Body(discriminator="kind")]):
+def jobs_add(request:Request, job:Annotated[Clip|Logo|Poster|Film|Dub,Body(discriminator="kind")]):
     """Make something. The answer comes at once; ask for the job with ?wait=60, or give a callback, to hear when it is ready."""
     far=is_far(request.scope); base=base_of(request)
     if job.callback: may_call(job.callback,far)
-    jid={"film":make_film,"logo":make_logo,"dub":make_dub}.get(job.kind,make_clip)(job)
+    jid={"film":make_film,"logo":make_logo,"poster":make_poster,"dub":make_dub}.get(job.kind,make_clip)(job)
     if job.callback: threading.Thread(target=call_back,args=(job.callback,jid,base,far),daemon=True).start()
     return {"id":jid,"status":"queued","url":f"{base}{ROOT}/jobs/{jid}"}
 
