@@ -3,6 +3,20 @@
 Written 2026-12-22, updated 2026-12-23. What someone needs to get from an idea to a published film or ad, what Slate covers,
 and what is worth building next. Priorities live in [ROADMAP.md](ROADMAP.md).
 
+## Five studios in one
+
+Slate Studio began with films and ads. It is meant to do the work of a film studio, an ad agency, a voice-over and music studio
+and a graphics studio, and to be used by other programs as well:
+
+| Studio | Covered | Next |
+|---|---|---|
+| Film and ads | See the table below | Pages that follow the job (#81) |
+| Voice-over | Voices designed or copied, how a line is said, moving lips | A video in another language, with the sounds behind the voice kept (#78) |
+| Music | Songs and scores in versions, sound effects | |
+| Graphics | Pictures from words or from your own, with people and products that stay the same | Logos and lettering as SVG, cut-outs, posters, a brand kit (#80) |
+| 3D | | Objects from a picture or words, as GLB (#79) |
+| Other programs | | A documented API with keys and callbacks (#77) |
+
 ## Where Slate stands
 
 Two open-source projects are close to Slate: **PotionUI** (a multi-user studio with a timeline and a library) and
@@ -33,7 +47,7 @@ the material to someone else. From that follows what matters most, in this order
 | Stage | Covered | Missing |
 |---|---|---|
 | Idea → storyboard | AI writer for films and ads, blank storyboard, edit, reorder, undo, scenes and script rewritten on request, saved presets, a storyboard from your own pictures and videos | |
-| Look | Ready looks or your own words, a cast that keeps its face, shot, angle, lens and light, positions, own picture or video per scene, changing a picture with words, matching colours between scenes, changing a video with words or with somebody from the cast | Exact pose, place and gaze of a person |
+| Look | Ready looks or your own words, a cast that keeps its face, shot, angle, lens and light, exact pose, place and gaze of up to four people at the beginning and the end, own picture or video per scene, changing a picture with words, matching colours between scenes, changing a video with words or with somebody from the cast | A pose taken from a photo, a movement taken from a video |
 | Models | Search and download from Civitai and Hugging Face, advice for this computer, style add-ons | Newer video and music models in the pipeline (#46) |
 | Motion | Any length, continuous shots, camera moves, a chosen last picture, transitions, 24 to 60 pictures per second, takes, trimming | Newer video models (#46) |
 | Checking | Score per scene, automatic redo, keep the best take, the picture is checked before it is animated | Check the joins between scenes |

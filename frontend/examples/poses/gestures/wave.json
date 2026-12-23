@@ -1,0 +1,7 @@
+{
+ "name": "wave",
+ "words": "waves with the raised right hand",
+ "rarm": [-0.8, -0.05, 0.25],
+ "rfore": [-0.1, 1, 0.2],
+ "tags": ["hello", "goodbye"]
+}

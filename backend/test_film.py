@@ -276,6 +276,19 @@ def test_direction():
     v=send(f"/film/{fid}/upload",pic,use="end",scene=b["id"]); assert v["scenes"][1]["end_own"] and states(v)==["ok","stale"]
     s=v["scenes"]; s[1]["end_own"]=False; s[1]["ending"]=""; v=edit(v,scenes=s); assert v["scenes"][1]["end"] is None; v=run(v); assert v["status"]=="done"
 
+    # a stage: the picture model gets the mannequins first, then who they are; the end pose gets its own picture; nothing of it stays on the disk
+    s=v["scenes"]; s[1]["stage"]=[{"id":"a","who":mara["id"],"pose":"sit","gaze":"camera"}]; s[1]["blocking"]="Mara stands"; v=edit(v,scenes=s); assert mara["id"] in v["scenes"][1]["cast"] and states(v)==["ok","stale"] and not v["scenes"][1]["image"], v
+    v=run(v,"image",b["id"]); text,refs=ASKED[0]; assert text.startswith("Replace the blue figure in image 1 with Mara, the person from image 2. ") and "Mara sits" in text and "Mara stands" not in text and "Attic is the place from image 3. " in text, text
+    assert refs[0].endswith("_stage.png") and refs[1:]==[c["image"] for c in v["cast"]] and not list(OUT.glob("*_stage.png")), refs
+    s=v["scenes"]; s[1]["stage_end"]=[{"id":"a","who":mara["id"],"pose":"kneel"}]; v=run(edit(v,scenes=s)); assert any(len(x[1])==3 and x[1][0].endswith("_stage.png") and x[1][1].startswith("film_") for x in ASKED) and any("in the end: Mara kneels" in x[0] for x in ASKED), ASKED
+    s=v["scenes"]; s[1]["stage"].append({"id":"b","pose":"stand","x":1}); s[1]["stage_end"].append({"id":"b","pose":"stand","x":1}); v=run(edit(v,scenes=s)); alone=[x for x in ASKED if isinstance(x[1],list) and x[0].startswith(("Remove all people","Put "))]
+    assert v["status"]=="done" and [len(x[1]) for x in alone]==[1,3] and alone[1][0].startswith("Put Mara, the person from image 3, into image 2") and alone[1][1][2]==v["cast"][0]["image"] and v["scenes"][1]["end"] and not list(OUT.glob("*_stage.png")), (v,ASKED)
+    was=v["scenes"][1]["end"]; v=run(v,"end",v["scenes"][1]["id"]); assert v["scenes"][1]["end"] not in (None,was)  # placed people are an end too, without words
+    c=film.load(fid); one=c["scenes"][1]; ASKED.clear(); P.render_one_scene(film.prompt(c,one),113,P.to_input(OUT/one["image"],"film_two"),64,64,"two",end="last.png",before=film.prompt(c,one,before=True)).unlink()
+    assert ["in the end: Mara kneels" in x[0] for x in ASKED]==[False,True] and [x[1] for x in ASKED]==[None,"last.png"], ASKED  # two pieces: they kneel once, in the last one
+    seen=api("POST","/stage",{"scene":v["scenes"][1],"w":480,"h":832}); assert seen["start"]["image"].startswith("data:image/jpeg") and set(seen)=={"stage","stage_end","start","end"} and api("POST","/stage",{"scene":{}})=={"stage":[],"stage_end":[]}
+    s=v["scenes"]; s[1].update(stage=[],stage_end=[],blocking="",cast=[attic["id"]]); v=edit(v,scenes=s); assert v["scenes"][1]["end"] is None; v=run(v); assert v["status"]=="done"
+
     # how scenes join, how loud the parts are and how the film ends need a new mix only
     n=P.ff_dur(OUT/v["file"]); s=v["scenes"]; s[1]["enter"]=next(iter(config.TRANSITIONS)); v=edit(v,scenes=s,settings={"fade":True,"vol_music":0}); assert v["scenes"][1]["enter"] and v["status"]=="changed" and states(v)==["ok"]*2
     v=run(v); assert not CALLS and v["status"]=="done" and abs(P.ff_dur(OUT/v["file"])-n)<0.1, (CALLS,n)

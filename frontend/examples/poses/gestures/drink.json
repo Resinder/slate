@@ -1,0 +1,7 @@
+{
+ "name": "drink",
+ "words": "lifts a cup to the mouth",
+ "rarm": [0.16, -0.61, 0.78],
+ "rfore": [0.32, 0.93, -0.15],
+ "tags": ["coffee", "eat"]
+}

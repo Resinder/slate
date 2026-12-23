@@ -1,0 +1,9 @@
+{
+ "name": "cheer",
+ "words": "cheers with both arms up",
+ "larm": [0.55, 1, 0],
+ "lfore": [0.2, 1, 0.05],
+ "rarm": [-0.55, 1, 0],
+ "rfore": [-0.2, 1, 0.05],
+ "tags": ["win", "joy"]
+}

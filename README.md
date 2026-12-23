@@ -16,6 +16,8 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
 - **Image** — single still, choice of model, with your own people and products in it.
 - **Direction** — look, shot, angle, lens, light, camera move and transition, each chosen from an example. A cast of
   people, places and things keeps its look in every scene.
+- **Position and pose** — put up to four people and things on a stage: where they stand, how they sit, kneel, run or point, and where they
+  look, at the beginning and the end of a scene. The camera of the scene looks at the same stage, so angle and pose always agree.
 - **Speech** — describe a voice, listen, keep it. Characters speak with their own voice, and their lips follow the words.
 - **Music** — genre, tempo, key, time and lyrics (ACE-Step 1.5), standalone or as the score of a film.
 - **Film and ad** — a synopsis or brief becomes a storyboard you can edit, then one narrated film with music. Tell the
@@ -73,10 +75,10 @@ enter the folder at the bottom of the setup page.
 ## Project layout
 
 ```
-backend/    Python: server.py (API), film.py (film projects), pipeline.py (media
+backend/    Python: server.py (API), film.py (film projects), stage.py (positions and poses), pipeline.py (media
             engine), draw.py (pictures), engines.py (starts ComfyUI and the speech engine), planner.py, writer.py (changes a storyboard), reviewer.py (QC), models.py (Models page), setup.py (setup page), library.py, presets.py, titles.py
             (captions, title, logo, end card), grade.py (matching colours), export.py (platforms, video editors), config.py, tests
-frontend/   index.html, app.js, trim.js, panels.js, craft.js, quick.js, library.js, writer.js, presets.js, pictures.js, export.js, models.js, setup.js, icons.js, app.css, examples/ (no build step)
+frontend/   index.html, app.js, trim.js, panels.js, craft.js, quick.js, library.js, writer.js, presets.js, pictures.js, export.js, stage.js, models.js, setup.js, icons.js, app.css, examples/ (no build step)
 docs/       design docs & roadmap
 ```
 

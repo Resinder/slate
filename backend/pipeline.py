@@ -480,15 +480,16 @@ def frame_at(mp4, t, out_png):
     ff("-ss",f"{max(0,t):.2f}","-i",mp4,"-frames:v","1",out_png)
     return out_png
 
-def render_one_scene(prompt, frames, start, w, h, name, status=lambda s:None, fps=32, end=None):
+def render_one_scene(prompt, frames, start, w, h, name, status=lambda s:None, fps=32, end=None, before=None):
     """Animate from the start image (a file in ComfyUI input, like end, the picture to arrive at) for any length: chunked, each
-    chunk continues from the previous one's last frame. frames: at base_rate(fps). Returns the clip OUTDIR/name.mp4."""
+    chunk continues from the previous one's last frame. before: the words for all chunks but the last, so that what happens in the end happens once. frames: at base_rate(fps). Returns the clip OUTDIR/name.mp4."""
     lens=chunk_frames(frames); chunks=[]
     for ci,f in enumerate(lens):
         status(f"part {ci+1} of {len(lens)}" if len(lens)>1 else "")
         if ci: start=last_frame_to_input(chunks[-1], f"{name}c{ci}")
         loc=OUTDIR/f"{name}_c{ci}.mp4"
-        shutil.copy(comfy_i2v(start, prompt+", cinematic, smooth motion, highly detailed", f, w, h, fps, end if ci==len(lens)-1 else None), loc); chunks.append(loc)
+        last=ci==len(lens)-1
+        shutil.copy(comfy_i2v(start, (prompt if last else before or prompt)+", cinematic, smooth motion, highly detailed", f, w, h, fps, end if last else None), loc); chunks.append(loc)
     clip=OUTDIR/f"{name}.mp4"; concat_clips(chunks, clip, fps)
     for c in chunks: c.unlink(missing_ok=True)
     return clip

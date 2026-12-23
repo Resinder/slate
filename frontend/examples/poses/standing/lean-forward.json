@@ -1,0 +1,11 @@
+{
+ "name": "lean forward",
+ "words": "leans forward with the upper body",
+ "spine": [0, 1, 0.6],
+ "nod": [0, 0.2, 0.3],
+ "larm": [0.1, -1, 0.25],
+ "lfore": [-0.05, -1, 0.5],
+ "rarm": [-0.1, -1, 0.25],
+ "rfore": [0.05, -1, 0.5],
+ "tags": ["look closely", "inspect"]
+}

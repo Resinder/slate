@@ -1,0 +1,9 @@
+{
+ "name": "hold with both hands",
+ "words": "holds something in front of the chest with both hands",
+ "larm": [0.12, -1, 0.25],
+ "lfore": [-0.42, 0.18, 1],
+ "rarm": [-0.12, -1, 0.25],
+ "rfore": [0.42, 0.18, 1],
+ "tags": ["product", "gift", "tray"]
+}

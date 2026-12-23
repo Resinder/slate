@@ -1,0 +1,15 @@
+{
+ "name": "at a desk",
+ "words": "sits at a desk with both hands on it",
+ "seat": true,
+ "spine": [0, 1, 0.12],
+ "lthigh": [0.15, -0.05, 1],
+ "lshin": [0, -1, 0.05],
+ "rthigh": [-0.15, -0.05, 1],
+ "rshin": [0, -1, 0.05],
+ "larm": [0.12, -0.9, 0.5],
+ "lfore": [-0.18, 0.06, 1],
+ "rarm": [-0.12, -0.9, 0.5],
+ "rfore": [0.18, 0.06, 1],
+ "tags": ["work", "computer", "eat"]
+}

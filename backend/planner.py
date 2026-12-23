@@ -1,7 +1,7 @@
 """Writes the storyboard: synopsis -> scenes.
-Any OpenAI-compatible chat API works (local Ollama by default, others through SLATE_LLM_*).
-Standard library only, because it runs in ComfyUI's embedded Python."""
+Any OpenAI-compatible chat API works (local Ollama by default, others through SLATE_LLM_*)."""
 import os, re, json, uuid, urllib.request
+import stage
 from config import MOTION_EN, SHOTS, ANGLES, LENSES, LIGHTS, TRANSITIONS, LANG_NAMES
 
 SAME = "the language of the text above"  # instead of the name of a language
@@ -48,6 +48,7 @@ def normalize_scene(s):
         "cast":list(dict.fromkeys(str(c) for c in s.get("cast") or [] if isinstance(c,str)))[:8],"speaker":str(s.get("speaker") or ""),"lips":s.get("lips") is not False,
         "seconds":max(2,min(30,int(float(s.get("seconds") or 5)))),
         "narration":str(s.get("narration","")).strip(),"how":str(s.get("how") or "").strip()[:120],"music_mood":str(s.get("music_mood","")).strip(),"sound":str(s.get("sound") or "").strip()[:500],
+        "stage":stage.checked(s.get("stage")),"stage_end":stage.checked(s.get("stage_end")),
         "continues":str(s.get("continues","")).lower()=="true"}
 
 KINDS = ("person","place","object")

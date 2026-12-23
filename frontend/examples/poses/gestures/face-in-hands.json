@@ -1,0 +1,11 @@
+{
+ "name": "face in hands",
+ "words": "hides the face in both hands",
+ "spine": [0, 1, 0.16],
+ "nod": [0, 0.1, 0.35],
+ "larm": [-0.06, -0.38, 0.92],
+ "lfore": [-0.33, 0.93, -0.14],
+ "rarm": [0.06, -0.38, 0.92],
+ "rfore": [0.33, 0.93, -0.14],
+ "tags": ["grief", "shame"]
+}

@@ -1,0 +1,9 @@
+{
+ "name": "hands on hips",
+ "words": "stands with both hands on the hips",
+ "larm": [1, -0.8, -0.25],
+ "lfore": [-1, -0.55, 0.35],
+ "rarm": [-1, -0.8, -0.25],
+ "rfore": [1, -0.55, 0.35],
+ "tags": ["proud", "boss"]
+}

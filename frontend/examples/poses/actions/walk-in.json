@@ -1,0 +1,9 @@
+{
+ "name": "walk in",
+ "words": "comes nearer",
+ "from": "walk",
+ "to": "stand",
+ "path": [0, 1.6, 0],
+ "view": 0,
+ "tags": []
+}

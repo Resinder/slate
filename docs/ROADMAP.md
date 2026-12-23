@@ -58,11 +58,19 @@ Feature design docs live beside this file in `docs/`.
 - Presets: the look, format, voice, music style, text and quality settings of a film, for new films or the open one (#32)
 - A storyboard from up to 8 of your own pictures and videos, one scene for each (#54)
 - Lower music while somebody speaks in an uploaded video (#55)
+- Exact position, pose, gaze and action of the people in a scene, at its beginning and its end (#76)
 
 ## Prioritized backlog
 The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
 
-**P2 — creative control (next)**
+**P1 — a studio for everything (next)**
+- #77 An API for other programs: pictures, videos, music, speech and films as jobs, with keys and callbacks
+- #78 Translate a video into another language, with the sounds behind the voices kept
+- #80 Graphics: logos and lettering, cut-outs, SVG, posters, a brand kit
+- #79 3D objects from a picture or words
+- #81 Pages that follow the job
+
+**P2 — creative control**
 - #46 Compare newer video models with Wan 2.2
 
 **P3 — distribution and upkeep**

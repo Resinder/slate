@@ -2,8 +2,8 @@
 
 ## Layout
 ```
-backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, library.py, presets.py, models.py, setup.py, server.py, fonts/, test_*.py
-frontend/   index.html, app.js, trim.js, panels.js, craft.js, quick.js, library.js, writer.js, presets.js, pictures.js, export.js, models.js, setup.js, icons.js, app.css, fonts/, examples/
+backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, library.py, presets.py, models.py, setup.py, server.py, fonts/, test_*.py
+frontend/   index.html, app.js, trim.js, panels.js, craft.js, quick.js, library.js, writer.js, presets.js, pictures.js, export.js, stage.js, models.js, setup.js, icons.js, app.css, fonts/, examples/
             (plain JavaScript, no build step)
 docs/       roadmap, needs analysis and design docs
 ```
@@ -34,6 +34,7 @@ docs/       roadmap, needs analysis and design docs
 - **reviewer.py**: scores a frame against its description (`verify_scene`) and decides about retries (`improve`). `describe` puts a picture into words.
   Ollama vision model, changeable with `SLATE_VLM_*`.
 - **film.py**: film projects, see below.
+- **stage.py**: where the people of a scene are, in metres, and the camera that sees them, see [The stage](#the-stage).
 - **faces.py**: finds faces, measures how much they look like the cast (`who`), makes face close-ups as extra references and
   redraws small faces (`likest`). YuNet and SFace through OpenCV, on the processor; off when they are not installed.
 - **models.py**: the Models page. Finds what is installed, searches Civitai and Hugging Face, downloads (resumable, checked)
@@ -125,6 +126,43 @@ memory.
   - `cast`, `end`: your own picture of a cast member, or of how a scene ends.
 - `migrate` reads films made before this format.
 
+## The stage
+Seven folders of `examples/` say how a scene is filmed: cameras, angles, shots, lenses, lights, looks and transitions. The eighth,
+`poses/`, says what the people in it do: `standing`, `sitting`, `ground`, `moving`, `gestures`, `things` (a table, a car) and `actions`.
+A pose is one JSON file and the picture `python backend/stage.py` draws of it:
+
+```json
+{"name": "kneel", "words": "kneels on one knee", "lthigh": [0.12, -0.1, 1], "lshin": [0, -1, 0], "spine": [0, 1, 0.1], "tags": ["propose", "fix"]}
+```
+
+A limb is a direction as the person feels it: to their left, up, ahead. What a file leaves out hangs down or stands straight, and the bone lengths are in `stage.py`
+(`BONES`, for 1.75 m, scaled with `tall`), so no pose can stretch an arm, and one file serves every camera and every height. Things have `thing` (width and depth, as shares of the
+height) instead; an action has `from` and `to` (two poses) and `path` (metres to their left, metres ahead, degrees turned). A new file in the folder is a new pose; `test_stage.py` checks it.
+
+A scene keeps only this, for up to four people or things, at its beginning (`stage`) and its end (`stage_end`):
+`{"id", "who", "pose", "x", "z", "turn", "gaze", "tall"}`. `gaze` is a direction, the camera, or the `id` of somebody else.
+
+**One camera, so nothing contradicts.** Shot, angle, lens and camera move are never put beside a pose as words that may disagree with it:
+
+1. `camera()` makes one camera from them: the shot says how much of a person fits, the angle where it stands, the lens how wide it sees,
+   the move where it is at the end (an orbit has gone around, a dolly is nearer).
+2. `setting()` puts the bodies in front of that camera, and `picture()` draws them as plain coloured mannequins. A low angle therefore *has*
+   a low horizon and large hands. There is no flat skeleton that shows the pose from another side.
+3. `words()` describes what this camera sees, from the same numbers: left and right are those of the picture, "from behind" is said
+   when the camera is behind them, and who is outside the picture is not mentioned (`visible`).
+4. `film.prompt` leaves out what is now decided: the words in "Where everyone is", and angles that say from which side (`stage.ROUND`).
+
+FLUX.2 klein gets the mannequins as image 1 and the pictures of the cast after it, and replaces one by the other. ControlNet models for
+Z-Image follow a pose more exactly, but do not know the cast's faces, and klein left the lines of a skeleton in the picture.
+
+**The end.** Wan gets the first and the last picture and films the way between them. With one person the last picture is drawn like the first. With several, klein mixed them up, so
+`film.one_by_one` lets it empty the place first, draws everybody who moves alone in it, matches the colours, and puts every part of the picture together from the drawing
+of the nearest person; who stays comes from the first picture. A clip in several pieces is told about the end only in its last one,
+else it happens twice.
+
+Limits: after an orbit the end is told in words only, because the picture model cannot draw a place from its other side. Single limbs cannot be
+moved, only whole poses chosen.
+
 ## Frontend
 - `app.js`: the pages `#/` and `#/film/<id>`, saving, undo, the timeline.
 - `trim.js`: the two handles under the player.
@@ -134,6 +172,7 @@ memory.
 - `presets.js`: saving a film's settings, and using them in a new film or, as an edit that can be undone, in the open one.
 - `pictures.js`: the pictures in the brief of a new film (`POST /film/pictures`, a job: look at each, write, save the film).
 - `export.js`: the Export dialog.
+- `stage.js`: placing people: what the camera sees, a plan from above to drag them on, and the poses. The server draws and calculates (`POST /stage`).
 - `quick.js`: `#/quick`. `library.js`: `#/library`, recording a voice, and saving to and adding from the library.
   `models.js`: `#/models`. `setup.js`: `#/setup`, where a new user begins.
 - `examples/`: one picture or clip for each word of the vocabulary, made with Slate itself. `test_server.py` fails if a

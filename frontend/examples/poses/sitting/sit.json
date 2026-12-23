@@ -1,0 +1,14 @@
+{
+ "name": "sit",
+ "words": "sits upright with the hands on the thighs",
+ "seat": true,
+ "lthigh": [0.18, -0.05, 1],
+ "lshin": [0, -1, 0.05],
+ "rthigh": [-0.18, -0.05, 1],
+ "rshin": [0, -1, 0.05],
+ "larm": [0.15, -1, 0.25],
+ "lfore": [-0.1, -0.35, 1],
+ "rarm": [-0.15, -1, 0.25],
+ "rfore": [0.1, -0.35, 1],
+ "tags": ["chair", "interview"]
+}

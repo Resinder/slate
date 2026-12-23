@@ -1,0 +1,9 @@
+{
+ "name": "reach out",
+ "words": "reaches out with one open hand",
+ "rarm": [-0.1, -0.35, 1],
+ "rfore": [0.08, 0.05, 1],
+ "spine": [0, 1, 0.14],
+ "lthigh": [0.08, -1, 0.15],
+ "tags": ["give", "help"]
+}

@@ -1,0 +1,7 @@
+{
+ "name": "point sideways",
+ "words": "points to the side with the outstretched right arm",
+ "rarm": [-1, 0.12, 0.2],
+ "rfore": [-1, 0.12, 0.15],
+ "tags": ["this way", "present"]
+}

@@ -1,0 +1,9 @@
+{
+ "name": "reach up",
+ "words": "reaches up with the right arm",
+ "rarm": [-0.2, 1, 0.15],
+ "rfore": [0, 1, 0.1],
+ "spine": [0.04, 1, 0],
+ "nod": [0, 0.3, -0.1],
+ "tags": ["shelf", "light"]
+}

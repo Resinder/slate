@@ -1,0 +1,7 @@
+{
+ "name": "hold up",
+ "words": "holds something up beside the face with the right hand",
+ "rarm": [-0.4, -0.65, 0.6],
+ "rfore": [-0.05, 1, 0.45],
+ "tags": ["product", "advert"]
+}

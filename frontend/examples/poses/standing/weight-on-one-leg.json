@@ -1,0 +1,11 @@
+{
+ "name": "weight on one leg",
+ "words": "stands relaxed with the weight on one leg",
+ "lthigh": [0.18, -1, 0.12],
+ "lshin": [0.02, -1, -0.12],
+ "rthigh": [-0.02, -1, 0],
+ "spine": [-0.05, 1, 0],
+ "lfore": [0.05, -1, 0.3],
+ "twist": 8,
+ "tags": ["casual", "fashion"]
+}
