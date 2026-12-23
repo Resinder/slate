@@ -22,7 +22,7 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
   writer what should be different ("make it night", "funnier") and it changes one scene, adds one, or changes the script. Every
   scene is checked against its description, and weak ones are redone. Regenerate one scene, trim it, keep every take, undo,
   and continue after a restart. Save a film's settings as a preset and start the next one from it. Or start from up to 8 of
-  your own pictures: Slate looks at them and writes one scene for each, with or without a synopsis.
+  your own pictures and videos: Slate looks at them and writes one scene for each, with or without a synopsis.
 - **Text** — captions in several styles and languages (also as an SRT file), an opening title, your logo and an end card.
 - **Export** — the film in the shape of TikTok, Reels, Shorts, Instagram, a square or YouTube, with faces kept in view; or a
   zip for DaVinci Resolve and Premiere Pro with the clips, the sound tracks, the subtitles and a timeline.

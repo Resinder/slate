@@ -137,10 +137,12 @@ const sides={
 const effectsOn=hint=>can("effects")||F.settings.sfx?check(`data-s="sfx"`,F.settings.sfx,"Sound effects",hint)+(can("effects")?"":needs("The effects","Stable Audio 3")):needs("Sound effects","Stable Audio 3");
 const brings=s=>s.state!=="new"&&!!current(s)?.sound&&!s.mute;
 // what is heard in a scene besides voices and music; a video with its own sound needs none
-const noises=s=>brings(s)?"":`<h3>Effects</h3>`+effectsOn("Rain, steps, a door: in every scene of the film.")
+const noises=s=>(s.state!=="new"&&current(s)?.sound?`<h3>The sound of your video</h3>`+check(`data-f="mute"`,s.mute,"Mute it","The scene can get sound effects instead.")
+    +(s.mute?"":check(`data-f="speech"`,s.speech,"Somebody speaks in it","The music goes down for them, as it does for the narrator.")):"")
+  +(brings(s)?"":`<h3>Effects</h3>`+effectsOn("Rain, steps, a door: in every scene of the film.")
   +(!F.settings.sfx?"":field("What we hear",`<textarea data-f="sound" maxlength="500" placeholder="Empty: Slate goes by what we see. For example: rain on a tin roof, close, and far thunder">${esc(s.sound)}</textarea>`)
     +(can("effects")?`<div class="btnrow line">${s.effect?.fresh?listen(s.effect.wav,"Listen to the effects"):""}<button type="button" data-act="noise"${s.sound||s.visual?"":" disabled"}>${icon("sound")}${s.effect?.fresh?"Another version":"Hear it"}</button></div>`:"")
-    +(F.scenes.some(x=>!x.sound&&!brings(x))?`<p class="note small">Described sounds fit better than those guessed from the picture.</p><button type="button" class="wide" data-act="describesounds">${icon("spark")}Let the writer describe all scenes</button>`:""));
+    +(F.scenes.some(x=>!x.sound&&!brings(x))?`<p class="note small">Described sounds fit better than those guessed from the picture.</p><button type="button" class="wide" data-act="describesounds">${icon("spark")}Let the writer describe all scenes</button>`:"")));
 const mood=s=>F.settings.music&&!F.song?field("Mood of the music here",`<input type="text" data-f="music_mood" value="${esc(s.music_mood)}" placeholder="for example: hopeful piano">`):"";
 function paintFields(){
   if(page!=="film"||!F) return; const s=scene(), el=$("#fields"); el.disabled=busy();

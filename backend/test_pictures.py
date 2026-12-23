@@ -9,10 +9,12 @@ def test_pictures():
     for _ in range(50):
         try: assert api("GET","/films")["items"]==[]; break
         except OSError: time.sleep(0.2)
-    def look(pic,kind,more): looked.append((Path(pic).name,kind,more)); return f"picture {len(looked)}"
+    def look(pic,kind,more):
+        if isinstance(pic,list): assert all(p.is_file() for p in pic); pic=pic[0]
+        looked.append((Path(pic).name,kind,more)); return f"picture {len(looked)}"
     reviewer.describe=look
     def write(kind):
-        def plan(text,n,lang,*more,seen): asked.append((kind,text,n,lang,seen)); return planner._parse_plan(talk({"title":"Mine","lang":"tr","style":"ink","scenes":[{"visual":f"{w}, moving","narration":"Hello.","seconds":2,"continues":True} for w in seen]}),seen)
+        def plan(text,n,lang,*more,seen): asked.append((kind,text,n,lang,seen)); return planner._parse_plan(talk({"title":"Mine","lang":"tr","style":"ink","scenes":[{"visual":f"{w}, moving","narration":"Hello.","seconds":2,"continues":True} for w,_ in seen]}),seen)
         return plan
     planner.plan_film=write("film"); planner.plan_ad=write("ad")
     pic=lambda color,size="64x48": media("p.png","-f","lavfi","-i",f"color={color}:s={size}","-frames:v","1"); red,blue=pic("red"),pic("blue"); movie=media("m.mp4","-f","lavfi","-i","testsrc=s=64x64:d=1")
@@ -26,7 +28,7 @@ def test_pictures():
 
     # without a synopsis: one scene for each picture, in their order, and the pictures are the first pictures
     s=end(send("/film/pictures",None,refs=[red,blue,red],settings=small)); assert s["status"]=="done", s
-    v=api("GET","/film/"+s["result"]); sc=v["scenes"]; assert v["title"]=="Mine" and v["settings"]["lang"]=="en" and v["settings"]["cw"]==64 and asked==[("film","",3,"English",["picture 1","picture 2","picture 3"])], (v["settings"],asked)
+    v=api("GET","/film/"+s["result"]); sc=v["scenes"]; assert v["title"]=="Mine" and v["settings"]["lang"]=="en" and v["settings"]["cw"]==64 and asked==[("film","",3,"English",[("picture 1",0),("picture 2",0),("picture 3",0)])], (v["settings"],asked)
     assert [x["visual"] for x in sc]==["picture 1, moving","picture 2, moving","picture 3, moving"] and all(x["own"] and not x["continues"] and x["state"]=="new" for x in sc), sc
     assert [x["image"] for x in sc]==[n for n,_,_ in looked] and all(k=="scene" and more for _,k,more in looked) and unloaded==[1]
     assert [is_red(x["image"]) for x in sc]==[True,False,True]
@@ -35,14 +37,20 @@ def test_pictures():
 
     # an ad, with words, a language, a look and what to do
     asked.clear(); looked.clear(); s=end(send("/film/pictures",None,refs=[blue],synopsis=" A lamp ",mode="ad",cta="Buy it",style="oil",settings=talk({"lang":"de"})))
-    v=api("GET","/film/"+s["result"]); assert asked==[("ad","A lamp",1,"German",["picture 1"])] and (v["style"],v["settings"]["lang"],v["settings"]["card_text"],v["synopsis"])==("oil","de","Buy it","A lamp"), v
+    v=api("GET","/film/"+s["result"]); assert asked==[("ad","A lamp",1,"German",[("picture 1",0)])] and (v["style"],v["settings"]["lang"],v["settings"]["card_text"],v["synopsis"])==("oil","de","Buy it","A lamp"), v
     api("DELETE","/item/"+v["fid"])
 
+    # a video is its scene as it is, between pictures
+    asked.clear(); looked.clear(); s=end(send("/film/pictures",None,refs=[red,movie],settings=small)); assert s["status"]=="done", s
+    v=api("GET","/film/"+s["result"]); a,b=v["scenes"]; assert asked[0][4]==[("picture 1",0),("picture 2",1.0)] and (a["state"],b["state"])==("new","ok") and b["visual"]=="picture 2" and b["takes"][0]["source"] and b["takes"][0]["size"]==[64,64], v
+    v=run(v); assert v["status"]=="done" and len(clips())==1, CALLS
+    api("DELETE","/item/"+v["fid"]); assert not list(OUT.glob("*")), list(OUT.glob("*"))
+
     # what is refused leaves nothing behind
-    send("/film/pictures",None,400,refs=[red]*9); send("/film/pictures",None,400,refs=[red,movie]); send("/film/pictures",None,400,refs=[red,b"text"]); send("/film/pictures",None,400,refs=[red],settings="[1]"); send("/film/pictures",None,422,synopsis="x")
+    send("/film/pictures",None,400,refs=[red]*9); send("/film/pictures",None,400,refs=[movie,b"text"]); send("/film/pictures",None,400,refs=[red,b"text"]); send("/film/pictures",None,400,refs=[red],settings="[1]"); send("/film/pictures",None,422,synopsis="x")
     assert not list(OUT.glob("*")), list(OUT.glob("*"))
     def gone(*a): raise ConnectionRefusedError("x")
-    reviewer.describe=gone; s=end(send("/film/pictures",None,refs=[red])); assert s["status"]=="error" and "Ollama" in s["error"] and len(unloaded)==3, s
+    reviewer.describe=gone; s=end(send("/film/pictures",None,refs=[red])); assert s["status"]=="error" and "Ollama" in s["error"] and len(unloaded)==4, s
     reviewer.describe=look; planner.plan_film=lambda *a,**k: None; s=end(send("/film/pictures",None,refs=[red])); assert s["status"]=="error" and s["error"].startswith("The writer (Ollama)"), s
     def stopped(*a): P.STOP.set(); return "x"
     reviewer.describe=stopped; s=end(send("/film/pictures",None,refs=[red,blue])); assert s["status"]=="cancelled", s

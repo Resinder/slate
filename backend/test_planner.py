@@ -34,12 +34,14 @@ hope this helps!'''
     assert (sc[0]["shot"],sc[0]["angle"],sc[0]["light"]) == ("wide","",""), sc[0]
     lang=lambda x: planner.normalize_plan({"lang":x,"scenes":[{"visual":"The sea."}]})["lang"]; assert [lang(x) for x in ("tr","Turkish ","Klingon","",None)]==["tr","tr","","",""]
     # one scene for each of the user's pictures, in their order; the picture decides how it looks
-    seen=["a red door","a girl","a cat"]; answer=lambda n: __import__("json").dumps({"scenes":[{"visual":f"scene {i}" if i!=1 else "","shot":"wide","angle":"low","light":"neon","continues":True} for i in range(n)]})
+    seen=[("a red door",0),("a girl",0),("a cat",0)]; answer=lambda n: __import__("json").dumps({"scenes":[{"visual":f"scene {i}" if i!=1 else "","shot":"wide","angle":"low","light":"neon","continues":True} for i in range(n)]})
     def plan_of(*answers):
         left=list(answers); planner._llm_chat=lambda *a,**k: left.pop(0); p=planner._plan("s","u",seen); return p and [s["visual"] for s in p["scenes"]], p, left
     got,p,left=plan_of(answer(3),"unused"); assert got==["scene 0","a girl","scene 2"] and left==["unused"], got
     assert all((s["shot"],s["angle"],s["light"],s["continues"])==("","","",False) for s in p["scenes"]), p
     assert plan_of(answer(4),answer(3))[0]==got and plan_of("no",answer(2))[0]==["scene 0","a girl","a cat"] and plan_of(answer(2),answer(5))[0]==got and plan_of("no","no")[0] is None
+    seen[1]=("a dog runs",6.4); got,p,_=plan_of(answer(3)); assert got==["scene 0","a dog runs","scene 2"] and p["scenes"][1]["seconds"]==6 and p["scenes"][0]["seconds"]==5, p  # a video is what it is
+    assert "2. FINISHED VIDEO, 6 seconds, room for at most 14 spoken words: a dog runs\n" in planner._pictures(seen); seen[1]=("a girl",0); assert "FINISHED" not in planner._pictures(seen)
     for write in (planner.plan_film, planner.plan_ad):  # both ways of asking can be put together
         for dialogue in (False, True):
             asked = []; planner._plan = lambda s,u,seen=(): asked.append(u); write("A tale", 3, "Turkish", dialogue=dialogue)
