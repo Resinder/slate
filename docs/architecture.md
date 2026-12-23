@@ -2,8 +2,8 @@
 
 ## Layout
 ```
-backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, library.py, presets.py, models.py, setup.py, server.py, fonts/, test_*.py
-frontend/   index.html, app.js, trim.js, panels.js, craft.js, quick.js, library.js, writer.js, presets.js, pictures.js, export.js, stage.js, models.js, setup.js, icons.js, app.css, fonts/, examples/
+backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, library.py, presets.py, models.py, setup.py, api.py, server.py, fonts/, test_*.py
+frontend/   index.html, app.js, trim.js, panels.js, craft.js, quick.js, library.js, writer.js, presets.js, pictures.js, export.js, stage.js, models.js, setup.js, connect.js, icons.js, app.css, fonts/, examples/
             (plain JavaScript, no build step)
 docs/       roadmap, needs analysis and design docs
 ```
@@ -61,6 +61,11 @@ docs/       roadmap, needs analysis and design docs
   wherever a voice can be chosen, except in a film's manifest.
 - **presets.py**: the look and settings of a film under a name, all in `data/presets.json`. What belongs to one film is left out
   (`MINE`; also its synopsis, scenes, cast, uploaded song and logo). A narrator's voice is kept as an entry of the library.
+- **api.py**: the public API under `/api/v1` ([api.md](api.md)), and `Gate`, the first middleware, which decides who gets in. The API
+  makes nothing itself: it calls the functions of `server.py`, which hands itself over as `api.srv`. A job is described from `JOBS`, and
+  after a restart from the files in `outputs/`. By default the server listens on 127.0.0.1 and `Gate` only checks the Host. With `api_open`
+  in `data/settings.json` it listens on the network, and whatever is not plainly this computer (another peer address, another Host, a
+  forwarding header) gets only `/api/v1` with a valid key; the rest is refused before the body is read. `setup.py` keeps the keys as hashes.
 - **server.py**: HTTP only. Jobs, one GPU lock, endpoints, and a middleware that refuses cross-site requests.
 
 ## Film projects
@@ -174,7 +179,7 @@ moved, only whole poses chosen.
 - `export.js`: the Export dialog.
 - `stage.js`: placing people: what the camera sees, a plan from above to drag them on, and the poses. The server draws and calculates (`POST /stage`).
 - `quick.js`: `#/quick`. `library.js`: `#/library`, recording a voice, and saving to and adding from the library.
-  `models.js`: `#/models`. `setup.js`: `#/setup`, where a new user begins.
+  `models.js`: `#/models`. `setup.js`: `#/setup`, where a new user begins. `connect.js`: its section about the API, other computers and keys.
 - `examples/`: one picture or clip for each word of the vocabulary, made with Slate itself. `test_server.py` fails if a
   word has none.
 

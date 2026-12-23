@@ -7,7 +7,7 @@ let adding=false, sought=false;      // adding: the button was pressed; sought: 
 
 function setupPage(){
   page="setup"; document.title="Setup · Slate Studio";
-  app.innerHTML=`<div class="page"><div class="mhead"><h1>Setup</h1></div><p id="pc" class="dust">Looking at what this computer has…</p><div id="loads" aria-live="polite"></div><div id="sheet"></div><div id="where"></div></div>`;
+  app.innerHTML=`<div class="page"><div class="mhead"><h1>Setup</h1></div><p id="pc" class="dust">Looking at what this computer has…</p><div id="loads" aria-live="polite"></div><div id="sheet"></div><div id="where"></div><div id="connect"></div></div>`;
   loadSetup(true); watchLoads();
 }
 async function loadSetup(all){
@@ -15,7 +15,7 @@ async function loadSetup(all){
   try{const [s,i]=await Promise.all([api("/setup"),all||!I?api("/models/installed"):I]); S=s; I=i;}catch{if(page==="setup") setupTimer=setTimeout(loadSetup,3000,all); return;}
   if(page!=="setup") return;
   wanted??=new Set(I.sets.filter(s=>s.fit!=="large"&&s.ads!==false).map(s=>s.id));
-  paintSetup(); if(all&&!$("#where").contains(document.activeElement)) paintPlaces();
+  paintSetup(); if(all&&!$("#where").contains(document.activeElement)) paintPlaces(); if(all) loadConnect();
   if(S.found&&!sought){sought=true; toast("Slate Studio found a program that you installed, and starts again to use it."); H=await api("/setup/restart",{}).catch(()=>H); health();}
   setupTimer=setTimeout(loadSetup,5000);  // the user installs Ollama in the meantime
 }

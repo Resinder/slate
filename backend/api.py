@@ -1,0 +1,259 @@
+"""Slate Studio — the public API under /api/v1, for n8n, Make, scripts and other apps (docs/api.md), and the gate that
+decides who gets in. The work is done by the functions of server.py; `srv` is that module."""
+import asyncio, ipaddress, json, os, re, socket, threading, time, urllib.request, uuid
+from typing import Annotated, Literal
+from urllib.parse import urlsplit
+import film, library, setup
+import models as M
+import pipeline as P
+from config import *
+from fastapi import APIRouter, Body, File, HTTPException, Query, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
+from fastapi.exception_handlers import http_exception_handler, request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.openapi.docs import get_swagger_ui_html
+from fastapi.openapi.utils import get_openapi
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
+from starlette.datastructures import Headers
+
+srv = None  # set by server.py, which runs as __main__: importing it here would load it a second time
+ROOT = "/api/v1"; router = APIRouter(prefix=ROOT)
+DAY = 86400; MAX_FILE = 2*2**30; MAX_JSON = 2**20  # bytes
+PAUSES = (5,30,120)  # seconds between the tries of a callback
+
+# ================= ERRORS =================
+CODES = {400:"bad_request",403:"forbidden",404:"not_found",405:"method_not_allowed",409:"conflict",413:"too_large",422:"invalid",500:"internal",502:"no_answer"}
+def problem(status, message): return JSONResponse({"error":{"code":CODES.get(status,"error"),"message":str(message)}},status_code=status)
+
+async def failed(request, e):
+    """Every error of the app comes here: under ROOT it gets the API's shape, elsewhere the one it always had."""
+    ours=request.scope["path"].startswith(ROOT+"/")
+    if isinstance(e,RequestValidationError):
+        return problem(422,"; ".join(f"{'.'.join(map(str,x['loc'][1:]))}: {x['msg']}" for x in e.errors())) if ours else await request_validation_exception_handler(request,e)
+    if hasattr(e,"status_code"): return problem(e.status_code,e.detail) if ours else await http_exception_handler(request,e)
+    return problem(500,"Something went wrong in Slate Studio. Its window says what.") if ours else PlainTextResponse("Internal Server Error",500)
+
+# ================= WHO GETS IN =================
+def here(scope):
+    """Does the connection come from this computer?"""
+    try: ip=ipaddress.ip_address(scope["client"][0])
+    except (TypeError,ValueError): return False
+    return (getattr(ip,"ipv4_mapped",None) or ip).is_loopback
+
+def is_far(scope):
+    """Another computer, or something that asks in the name of one: another Host (a web page after DNS rebinding, or a container), or a proxy that runs here."""
+    h=Headers(scope=scope); hosts=h.getlist("host")
+    return not here(scope) or len(hosts)!=1 or hosts[0].split(":")[0] not in ("127.0.0.1","localhost") or any(k in h for k in ("forwarded","x-forwarded-for","x-real-ip"))
+
+class Gate:
+    """In front of everything else. This computer gets in as it always did. Others get in only when that is switched on, only
+    to the API, and only with a key. SETTINGS is read each time: switching it off counts at once, also before the restart."""
+    def __init__(self, app): self.app=app; self.near=TrustedHostMiddleware(app,allowed_hosts=["127.0.0.1","localhost"])  # blocks DNS rebinding
+    async def __call__(self, scope, receive, send):
+        if scope["type"]=="lifespan": return await self.app(scope,receive,send)
+        path=scope["path"]; app=self.near
+        if not here(scope) or SETTINGS.get("api_open") and is_far(scope):
+            # letters as they are: nothing encoded and no "..", so no path can mean something else further on
+            clean=re.fullmatch(ROOT+r"(/[\w-][\w.-]*)+",path,re.A) and scope.get("raw_path",path.encode())==path.encode()
+            kind,_,key=Headers(scope=scope).get("authorization","").partition(" ")
+            if not (SETTINGS.get("api_open") and scope["type"]=="http" and clean and kind.lower()=="bearer" and setup.key_fits(key)):
+                return await problem(403,"From another computer only /api/v1 answers, with a key: Authorization: Bearer <key>. Slate Studio makes keys on its Setup page.")(scope,receive,send)
+            app=self.app
+        if not path.startswith(ROOT+"/"): return await app(scope,receive,send)
+        most=MAX_FILE if path==ROOT+"/files" else MAX_JSON; got=0; large=problem(413,f"At most {most//2**20} MB.")
+        if int(Headers(scope=scope).get("content-length") or 0)>most: return await large(scope,receive,send)
+        async def counted():  # a chunked body does not say how long it is
+            nonlocal got; m=await receive(); got+=len(m.get("body",b""))
+            if got>most: raise RuntimeError("too large")
+            return m
+        async def told(m):
+            if got<=most: await send(m)  # else it is FastAPI's word for a body that broke off
+        await app(scope,counted,told)
+        if got>most: await large(scope,receive,send)
+
+# ================= WHAT CAN BE ASKED FOR =================
+class Clip(BaseModel):
+    """One picture, video, piece of music or spoken text. The fields are those of server.generate, which says what they do."""
+    model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
+    kind:Literal["image","video","music","voice"]
+    prompt:str=Field(min_length=1,description="What it shows or sounds like. For voice: the words that are spoken.")
+    start:str=Field("",description="Id of a file to start from: a picture or video, for music a song.")
+    refs:list[str]=Field([],max_length=4,description="Ids of pictures: image 1, image 2, ... in the prompt.")
+    seconds:float|None=Field(None,gt=0,description="Video: 1 to 60, or 5. Music: 5 to 240, or 30.")
+    fmt:str="Square 1:1 (640²)"; cw:int=Field(0,ge=0,le=4096); ch:int=Field(0,ge=0,le=4096); fps:int=24; upscale:str="None"; detail:bool=False
+    look:str=""; shot:str=""; angle:str=""; lens:str=""; light:str=""; motion:str="static"; imgmodel:str="auto"; lora:str=""
+    change:float=Field(0.5,description="How far a redrawn picture or remixed song may go, 0 to 1."); restyle:bool=Field(False,description="Change the video in start as the prompt says.")
+    voicetext:str=Field("",description="What is said in a video."); lips:bool=False; voice:str=""; instruct:str=Field("",description="A voice in words, when no voice is chosen."); how:str=""; speed:float=1; effect:str=""; seed:int=0
+    sfx:bool=False; music:bool=False; musicstyle:str=""; tempo:int=0; key:str=""; beat:str="4"; lyrics:str=""; lyrics_lang:str="en"
+    callback:str=""
+
+class Film(BaseModel):
+    """A whole film from a few words: storyboard, pictures, voice, music and mix in one job."""
+    model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
+    kind:Literal["film"]
+    prompt:str=Field(min_length=1,validation_alias=AliasChoices("prompt","synopsis"),description="What the film is about. May also be called synopsis.")
+    scenes:int=Field(4,ge=1,le=MAX_SCENES); mode:Literal["film","ad"]="film"; cta:str=Field("",description="For an ad: what the viewer should do.")
+    style:str=""; settings:dict=Field({},description="See defaults in /options.")
+    callback:str=""
+
+def choose(**values):
+    """Refuse a word that is not in the vocabulary: the pages only offer what there is, so server.py goes on without it."""
+    known={"fmt":FORMATS,"upscale":("None",*film.LARGE),"look":LOOKS,"shot":SHOTS,"angle":ANGLES,"lens":LENSES,"light":LIGHTS,"motion":MOTION_EN,"lang":LANG_NAMES,"lyrics_lang":LANG_NAMES}
+    if values.get("imgmodel","auto")!="auto": known["imgmodel"]=srv.draw.usable()
+    if values.get("lora"): known["lora"]=[l["id"] for l in P.loras()]
+    if values.get("voice"): known["voice"]=[v["id"] for v in library.voices()]
+    for k,v in values.items():
+        if v and k in known and v not in known[k] and (k,v)!=("fmt","Custom"): raise HTTPException(400,f"{k}: there is no “{v}”. {ROOT}/options lists what there is.")
+
+def upload(fid):
+    """An uploaded file by its id. Used again, it stays for another day."""
+    f=next(OUTDIR.glob(f"api_{fid}_*"),None) if re.fullmatch("[0-9a-f]{12}",fid) else None
+    if not f: raise HTTPException(404,f"There is no uploaded file “{fid}”. Uploads are kept for a day.")
+    os.utime(f); return f
+def sweep():
+    for f in OUTDIR.glob("api_*"):
+        try:
+            if time.time()-f.stat().st_mtime>DAY: f.unlink()
+        except OSError: pass  # being read, or gone already
+
+def make_clip(c):
+    choose(**c.model_dump()); files=[]
+    if c.refs and not (c.kind=="image" or c.kind=="video" and c.restyle): raise HTTPException(400,"refs go with an image, or with a video that is changed (restyle).")
+    try:
+        for i in filter(None,(c.start,*c.refs)): files.append(UploadFile(upload(i).open("rb"),filename=i))
+        said=c.model_dump(exclude={"prompt","start","refs","seconds","callback"})
+        return srv.generate(topic=c.prompt,file=files[0] if c.start else None,refs=files[bool(c.start):],seconds=c.seconds or 5,musicseconds=c.seconds or 30,**said)["job_id"]
+    finally:
+        for f in files: f.file.close()
+
+def make_film(c):
+    """Write the storyboard and render it. What can be refused is refused now, not after the writer has worked for minutes."""
+    if unknown:=set(c.settings)-set(film.DEFAULTS): raise HTTPException(400,f"settings: there is no “{sorted(unknown)[0]}”. {ROOT}/options lists them under defaults.")
+    try: choose(**c.settings); dry=film.create(c.prompt,c.mode,c.cta,c.settings,{"scenes":[{}]})
+    except (ValueError,TypeError) as e: raise HTTPException(400,f"bad settings: {e}")
+    if dry["settings"]["sfx"] and not M.has("effects"): raise HTTPException(400,"Sound effects need Stable Audio 3. You can download it on the Models page.")
+    if film.finer(dry) and not M.has("detail"): raise HTTPException(400,srv.NO_DETAIL)
+    fid=uuid.uuid4().hex[:12]
+    def work(j):
+        j["step"]="Writing the storyboard"; P.release("comfy")
+        try: ctx=srv.new_film(c.prompt,c.mode,c.cta,c.scenes,c.settings,c.style,fid=fid)
+        except HTTPException as e: raise RuntimeError(e.detail)
+        finally: srv.reviewer.unload()
+        P.check_stop(); film.save(ctx); film.render(j,ctx)
+    def failed(msg):
+        with film.lock:
+            if ctx:=film.load(fid): ctx["error"]=msg; film.save(ctx)
+    return srv.start_job(fid,work,failed,kind="film",what="film")["job_id"]
+
+# ================= JOBS =================
+def made(jid):
+    """The finished file of a quick creation, or None."""
+    return next((f for f in OUTDIR.glob(jid+".*") if f.suffix[1:] in srv.KINDS),None)
+def kind_of(f):
+    try: return json.loads(f.with_suffix(".json").read_text(encoding="utf-8"))["kind"]
+    except (OSError,ValueError,KeyError): t=srv.KINDS[f.suffix[1:]]; return "music" if t=="audio" else t  # made before the kind was kept
+
+def show(jid, base):
+    """What a job is and what came out of it: from memory while it is there, and after a restart from what is on the disk."""
+    if not re.fullmatch("[0-9a-f]{12}",jid): raise HTTPException(404,"There is no such job.")
+    j=dict(srv.JOBS.get(jid) or {}); ctx=film.load(jid)  # the job first: one that ends in between must not show the film from before its last step
+    if ctx: kind="film"; f=OUTDIR/ctx["file"] if ctx.get("file") else None; error=ctx.get("error")
+    else: f=made(jid); kind=j.get("kind") or (kind_of(f) if f else None); error=j.get("error")
+    if not kind: raise HTTPException(404,"There is no such job.")
+    state=j.get("status","done")
+    if state=="running": state="running" if j["active"] else "queued"; error=None
+    elif state!="cancelled":
+        if f and not f.is_file(): f=None
+        if not error and not f: error="It was not finished: Slate Studio was stopped, or the result was deleted."
+        state="failed" if error else "done"
+    files=[f] if f and state in ("done","failed") else []
+    return {"id":jid,"kind":kind,"status":state,"step":j["step"] if state in ("queued","running") else None,"error":error,
+            "files":[{"url":f"{base}{ROOT}/files/{f.name}","type":srv.KINDS[f.suffix[1:]],"name":f.name} for f in files]}
+def base_of(request): return str(request.base_url).rstrip("/")
+
+@router.post("/files",status_code=201)
+def files_add(file:UploadFile=File(...)):
+    """Send a picture, video or sound that jobs can use by its id."""
+    sweep(); fid=uuid.uuid4().hex[:12]; f=srv.receive(file,f"api_{fid}")
+    try: kind,_=P.probe(f)
+    except RuntimeError: kind=None
+    if not kind: f.unlink(); raise HTTPException(400,"Slate Studio cannot read this file. Save it as JPG, PNG, MP4, MP3 or WAV and try again.")
+    return {"id":fid,"kind":kind,**({} if kind=="image" else {"seconds":round(P.ff_dur(f),2)})}
+
+@router.get("/files/{name}")
+def files_get(name:str):
+    """Download a result: a name from a job's files, or the id of the job."""
+    if re.fullmatch("[0-9a-f]{12}",name): ctx=film.load(name); f=ctx and ctx.get("file") or not ctx and (m:=made(name)) and m.name
+    else: f=re.fullmatch(r"[0-9a-f]{12}(_film[0-9a-f]{8})?\.(\w+)",name) and name.rsplit(".")[-1] in srv.KINDS and name  # results only: not what a film is made of, and not its manifest
+    f=f and srv.inside(OUTDIR,f)
+    if not f: raise HTTPException(404,"There is no such file.")
+    return FileResponse(f,filename=f.name)
+
+@router.post("/jobs",status_code=202)
+def jobs_add(request:Request, job:Annotated[Clip|Film,Body(discriminator="kind")]):
+    """Make something. The answer comes at once; ask for the job with ?wait=60, or give a callback, to hear when it is ready."""
+    far=is_far(request.scope); base=base_of(request)
+    if job.callback: may_call(job.callback,far)
+    jid=make_film(job) if job.kind=="film" else make_clip(job)
+    if job.callback: threading.Thread(target=call_back,args=(job.callback,jid,base,far),daemon=True).start()
+    return {"id":jid,"status":"queued","url":f"{base}{ROOT}/jobs/{jid}"}
+
+@router.get("/jobs")
+def jobs_all(request:Request, limit:int=Query(20,ge=1,le=200)):
+    """Jobs and finished work, the newest first."""
+    at={i["id"]:(OUTDIR/i["file"]).stat().st_mtime for i in srv.gallery()["items"]}|{c["fid"]:film.manifest(c["fid"]).stat().st_mtime for c in film.all_films() if c and c.get("file")}
+    at|={i:j["at"] for i,j in list(srv.JOBS.items()) if j.get("kind")}
+    out=[]
+    for jid in sorted(at,key=at.get,reverse=True):
+        if len(out)==limit: break
+        try: out.append(show(jid,base_of(request)))
+        except HTTPException: pass  # deleted a moment ago
+    return {"jobs":out}
+
+@router.get("/jobs/{id}")
+async def jobs_get(request:Request, id:str, wait:float=Query(0,ge=0,le=60,description="Seconds to wait for the end of the job.")):
+    end=time.monotonic()+wait
+    while srv.running(id) and time.monotonic()<end: await asyncio.sleep(.2)
+    return await run_in_threadpool(show,id,base_of(request))
+
+@router.delete("/jobs/{id}")
+def jobs_stop(request:Request, id:str):
+    """Stop a job. What is finished of a film stays."""
+    show(id,""); srv.cancel(id); return show(id,base_of(request))
+
+@router.get("/options")
+def options():
+    """Every value that a job may have, and which models are missing."""
+    return {**srv.options(),**srv.models(),"missing":[{k:s[k] for k in ("id","name","job")} for s in MODEL_SETS if not M.has(s["id"])]}
+
+@router.get("/openapi.json",include_in_schema=False)
+def openapi(): return get_openapi(title="Slate Studio API",version="1",routes=router.routes)
+@router.get("/docs",include_in_schema=False)
+def docs(): return get_swagger_ui_html(openapi_url=ROOT+"/openapi.json",title="Slate Studio API")
+
+# ================= CALLBACKS =================
+def may_call(url, far):
+    """Who sits at another computer may not make Slate call services of this one: they trust it, Slate itself does too."""
+    try: u=urlsplit(url); port=u.port or (443 if u.scheme=="https" else 80)
+    except ValueError: u=None
+    if not u or u.scheme not in ("http","https") or not u.hostname: raise HTTPException(400,"callback: give a whole address that starts with http:// or https://.")
+    if not far: return
+    # shortcut: the name is looked up again for the call itself, connect to the address checked here when keys go to people you do not trust
+    try: found=[ipaddress.ip_address(a[4][0].split("%")[0]) for a in socket.getaddrinfo(u.hostname,port,type=socket.SOCK_STREAM)]
+    except (OSError,UnicodeError): raise HTTPException(400,"callback: this address does not exist.")
+    if any((ip:=getattr(a,"ipv4_mapped",None) or a).is_loopback or ip.is_link_local or ip.is_unspecified for a in found): raise HTTPException(400,"callback: from another computer it cannot go to localhost. Use the network address of the computer that should hear of it.")
+
+class Straight(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*args): return None  # it could lead to where may_call refuses to go
+def call_back(url, jid, base, far):
+    """Tell another tool that the job has ended. shortcut: a callback is lost when Slate stops before it, keep them on the disk when that matters."""
+    while srv.running(jid): time.sleep(.2)
+    for pause in (*PAUSES,None):
+        try:
+            may_call(url,far); ask=urllib.request.Request(url,json.dumps(show(jid,base)).encode(),{"Content-Type":"application/json","User-Agent":"slate-studio"})
+            with urllib.request.build_opener(Straight).open(ask,timeout=15): return
+        except Exception as e: print("callback:",jid,repr(e)[:200])
+        if pause is None: return
+        time.sleep(pause)

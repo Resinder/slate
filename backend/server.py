@@ -3,7 +3,7 @@ Film projects in film.py, media engine in pipeline.py, planning in planner.py, v
 import base64, sys, os, json, re, shutil, subprocess, uuid, threading, time, traceback, urllib.error, webbrowser
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I/embedded python: script dir not on sys.path
 from pathlib import Path
-import draw, engines, export, film, library, planner, presets, reviewer, setup, stage, titles, writer
+import api, draw, engines, export, film, library, planner, presets, reviewer, setup, stage, titles, writer
 import models as M
 import pipeline as P
 from config import *
@@ -11,7 +11,8 @@ import psutil
 from fastapi import FastAPI, Form, Body, File, UploadFile, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, Response
 from fastapi.staticfiles import StaticFiles
-from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.exceptions import RequestValidationError
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 app = FastAPI(); JOBS = {}
 
@@ -20,11 +21,11 @@ async def same_origin_only(request, call_next):
     # any web page can POST a form to 127.0.0.1; only our own page may start renders or updates
     origin=request.headers.get("origin")
     if request.method!="GET" and origin and origin.split("://",1)[-1]!=request.headers.get("host"):
-        return JSONResponse({"error":"cross-site request refused"},status_code=403)
+        return api.problem(403,"cross-site request refused") if request.scope["path"].startswith(api.ROOT+"/") else JSONResponse({"error":"cross-site request refused"},status_code=403)
     r=await call_next(request)
     if request.url.path.startswith("/static/"): r.headers["Cache-Control"]="no-cache"  # an update must reach the browser
     return r
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1","localhost"])  # blocks DNS rebinding
+app.add_middleware(api.Gate)  # the last one added is the first that sees a request
 app.mount("/static", StaticFiles(directory=FRONTEND))
 
 # ================= JOBS (one at a time: there is one GPU) =================
@@ -40,7 +41,7 @@ def watch_memory(j, every=1):
         time.sleep(every)
 
 def start_job(jid, fn, failed=lambda msg:None, done=lambda:None, **extra):
-    j=JOBS[jid]={"status":"running","step":"Waiting for the current job to finish","result":None,"error":None,"active":False,"cancel":False,**extra}
+    j=JOBS[jid]={"status":"running","step":"Waiting for the current job to finish","result":None,"error":None,"active":False,"cancel":False,"at":time.time(),**extra}
     def work():
         with GPU:
             P.STOP.clear(); j["active"]=True; threading.Thread(target=watch_memory,args=(j,),daemon=True).start()
@@ -123,7 +124,7 @@ def run_job(j, jid, p):
         if short and not (p["detail"] and short==P.LARGE): j["step"]=f"Upscaling to {p['upscale']}"; P.upscale_video(mixed,dst,short)
         else: shutil.copy(mixed,dst)
         for f in tmp: f.unlink(missing_ok=True)
-    (OUTDIR/f"{jid}.json").write_text(json.dumps({"title":p["topic"][:200]}),encoding="utf-8")
+    (OUTDIR/f"{jid}.json").write_text(json.dumps({"title":p["topic"][:200],"kind":p["kind"]}),encoding="utf-8")
     return dst.name
 
 def speech(voice, instruct, speed, effect, seed, how):
@@ -173,7 +174,7 @@ def generate(kind:str=Form("video"),topic:str=Form(...),motion:str=Form("static"
             raise HTTPException(400,"One of these files is not a picture Slate Studio can read.")
     def clean():
         for f in OUTDIR.glob(f"{jid}_*"): f.unlink(missing_ok=True)  # the upload and what was made from it, also after a stop
-    return start_job(jid, lambda j: run_job(j,jid,p), done=clean)
+    return start_job(jid, lambda j: run_job(j,jid,p), done=clean, kind=kind)
 
 # ================= OUTPUT FILES =================
 KINDS = {"mp4":"video","webm":"video","wav":"audio","flac":"audio","mp3":"audio","png":"image","jpg":"image","jpeg":"image","webp":"image"}
@@ -222,7 +223,7 @@ def idle(fid):
 def film_job(ctx, work, **extra):
     """Start a job of this film; if it fails, the film says why."""
     def failed(msg): c=film.load(ctx["fid"]); c["error"]=msg; film.save(c)
-    ctx["error"]=None; film.save(ctx); start_job(ctx["fid"], work, failed, **extra)
+    ctx["error"]=None; film.save(ctx); start_job(ctx["fid"], work, failed, kind="film", **extra)
 
 @app.get("/films")
 def films(): return {"items":[film.card(c, running(c["fid"])) for c in film.all_films() if c]}
@@ -570,6 +571,17 @@ def setup_get(what:str=Body(...,embed=True)): ask_site(setup.get,what); return M
 def setup_folders(folders:dict=Body(...)): ask_site(setup.set_folders,folders); return health()
 @app.post("/setup/restart")
 def setup_restart(): restart(); return health()
+@app.get("/setup/api")
+def setup_api(): return setup.api_status()
+@app.post("/setup/api")
+def setup_api_open(on:bool=Body(...,embed=True)): setup.save(api_open=on); restart(); return setup.api_status()  # the gate follows at once, the address with the restart
+@app.post("/setup/api/keys")
+def setup_api_key(name:str=Body(...,embed=True)):
+    """Make a key. This is the only time it is shown."""
+    if not name.strip(): raise HTTPException(400,"Give the key a name, for example the tool that will use it.")
+    return {"key":setup.new_key(name),**setup.api_status()}
+@app.delete("/setup/api/keys/{id}")
+def setup_api_key_remove(id:str): setup.remove_key(id); return setup.api_status()
 
 def no_job(what):
     if M.busy(): raise HTTPException(409,f"A render is running. {what} when it is done.")
@@ -604,10 +616,18 @@ def disk():
         except OSError: pass  # removed a moment ago
     return {"films":size[True],"count":len(films),"other":size[False],"free":setup.disk(OUTDIR)}
 
+# ================= PUBLIC API =================
+api.srv=sys.modules[__name__]; app.include_router(api.router)
+for e in (StarletteHTTPException,RequestValidationError,Exception): app.add_exception_handler(e,api.failed)
+
 if __name__=="__main__":
     import uvicorn; engines.start(); M.resume()
     if "--open" in sys.argv: threading.Timer(2,webbrowser.open,("http://127.0.0.1:7860",)).start()
-    SERVER=uvicorn.Server(uvicorn.Config(app,host="127.0.0.1",port=7860,timeout_graceful_shutdown=5))
+    # proxy_headers: uvicorn would believe a local program that says for whom it asks
+    SERVER=uvicorn.Server(uvicorn.Config(app,host="0.0.0.0" if SETTINGS.get("api_open") else "127.0.0.1",port=7860,proxy_headers=False,timeout_graceful_shutdown=5))
+    def sweeping():
+        while True: api.sweep(); time.sleep(3600)
+    threading.Thread(target=sweeping,daemon=True).start()
     try: SERVER.run()
     finally: engines.end()
     # shortcut: this process waits for the new one and keeps its memory (about 100 MB); it only happens during the setup
