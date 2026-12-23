@@ -32,6 +32,7 @@ hope this helps!'''
     assert (robot["name"],robot["look"],robot["kind"],pier["kind"]) == ("Robot","small, rusty","person","place"), plan["cast"]
     assert [s["cast"] for s in sc] == [[],[robot["id"]],[robot["id"],pier["id"]]] and [s["speaker"] for s in sc] == ["","",robot["id"]], sc
     assert (sc[0]["shot"],sc[0]["angle"],sc[0]["light"]) == ("wide","",""), sc[0]
+    lang=lambda x: planner.normalize_plan({"lang":x,"scenes":[{"visual":"The sea."}]})["lang"]; assert [lang(x) for x in ("tr","Turkish ","Klingon","",None)]==["tr","tr","","",""]
     for write in (planner.plan_film, planner.plan_ad):  # both ways of asking can be put together
         for dialogue in (False, True):
             asked = []; planner._plan = lambda s,u: asked.append(u); write("A tale", 3, "Turkish", dialogue=dialogue)

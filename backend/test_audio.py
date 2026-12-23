@@ -127,28 +127,38 @@ def test_comfy_run():
     finally: server.jpost,server.jget=real
 
 def test_voice_sample():
-    """The narrator sample must reach VoiceStudio as a form file; its text only when the sample is short enough."""
-    import http.server, threading
-    from email.parser import BytesParser
-    got=[]
+    """What the speech engine is asked for, and what is done with its answer."""
+    import base64, http.server, json, threading
+    got=[]; lengths=[]
     class H(http.server.BaseHTTPRequestHandler):
         def do_POST(self):
-            body=self.rfile.read(int(self.headers["Content-Length"]))
-            m=BytesParser().parsebytes(b"Content-Type: "+self.headers["Content-Type"].encode()+b"\r\n\r\n"+body)
-            got.append({p.get_param("name",header="content-disposition"):p.get_payload(decode=True) for p in m.get_payload()})
-            self.send_response(200); self.end_headers(); self.wfile.write(b"wav")
+            got.append(json.loads(self.rfile.read(int(self.headers["Content-Length"])))); sec=lengths.pop(0) if lengths else len(got[-1]["input"])/14
+            self.send_response(200); self.end_headers(); self.wfile.write(_mk(["-f","lavfi","-i",f"sine=f=400:d={sec}:r=48000","-af","volume=0.3"],OUT/"_t_said.wav").read_bytes())
         def log_message(self,*a): pass
     s=http.server.HTTPServer(("127.0.0.1",0),H); threading.Thread(target=s.serve_forever,daemon=True).start()
-    server.VOICE=f"http://127.0.0.1:{s.server_port}"; files=[]
-    for sec in (2,16):
-        w=_mk(["-f","lavfi","-i",f"sine=duration={sec}"], OUT/f"_t_ref{sec}.wav"); files+=[w,server.g_voice("Günaydın",like=(w,"Merhaba"),lang="tr")]
-        assert len(got[-1]["ref_audio"])==w.stat().st_size and got[-1]["text"].decode()=="Günaydın", got[-1].keys()
-        assert ("ref_text" in got[-1])==(sec==2), sec
-    files.append(server.g_voice("Hi",like=(OUT/"_t_ref2.wav",""))); assert "ref_audio" in got[-1] and "ref_text" not in got[-1], got[-1].keys()  # the user's own sample
-    files.append(server.g_voice("Hi",instruct="male, elderly",speed=1.2,effect_preset="")); assert got[-1]["instruct"]==b"male, elderly" and got[-1]["speed"]==b"1.2" and "effect_preset" not in got[-1]
-    files.append(server.g_voice("Hi",profile="p1")); assert set(got[-1])=={"text","language","engine","profile_id"}, got[-1]
-    for f in files: f.unlink()
-    s.shutdown()
+    real=server.release,server.VOICE; server.release=lambda e: None; server.VOICE=f"http://127.0.0.1:{s.server_port}"; files=[]
+    def say(*a,**k): got.clear(); files.append(server.g_voice(*a,**k)); return server.ff_dur(files[-1])
+    def loud(f): return float(re.findall(r"I:\s+(\S+) LUFS",server.ff("-i",f,"-af","ebur128","-f","null","-"))[-1])
+    ref=_mk(["-f","lavfi","-i","sine=duration=2"],OUT/"_t_ref.wav"); line="Good morning to all of you, my friends."
+    say("Günaydın",like=ref,how="whispering"); assert got[0]["input"]=="(whispering)Günaydın" and base64.b64decode(got[0]["speaker_ref_b64"])==ref.read_bytes() and len(got)==1
+    normal=say(line,instruct="male, elderly",how="slow",seed=7); assert got==[{"input":"(male, elderly, slow)"+line,"seed":7}],got
+    assert abs(loud(files[-1])+18)<1.5,loud(files[-1])  # every line is about as loud
+    say("(laughs) Hello there."); assert got[0]["input"]=="laughs Hello there."  # the user's own brackets do not turn into directions
+    fast=say(line,instruct="male, elderly",how="slow",speed=1.5); assert abs(normal/fast-1.5)<0.1,(normal,fast)
+    lengths[:]=[40,0.2,3]; assert abs(say(line,seed=1)-3)<0.3 and [g["seed"] for g in got]==[1,2,3]  # it rambled, then said nothing
+    lengths[:]=[40,30,50]; assert abs(say(line)-30)<0.3 and len(got)==3  # never right: the best one
+    text=" ".join(f"This is sentence number {i} of a rather long story." for i in range(20)); say(text)
+    assert len(got)>2 and " ".join(g["input"] for g in got)==text and all(len(g["input"])<=300 for g in got) and ["speaker_ref_b64" in g for g in got]==[False]+[True]*(len(got)-1)  # one voice all the way
+    plain=say(line)
+    for e in server.VOICE_EFFECTS: assert abs(say(line,effect_preset=e)-plain)<1,e  # ffmpeg knows each of them
+    clean=OUT/"_t_plain.wav"; say(line,effect_preset="telephone",plain=clean); assert clean.is_file() and clean.read_bytes()!=files[-1].read_bytes(); clean.unlink()
+    say(line,instruct="a tall (very) man (",how="(sad)"); assert got[0]["input"]=="(a tall  very  man, sad)"+line,got
+    asked=[]; real_writer=server.planner.in_english; server.planner.in_english=lambda x: asked.append(x) or {"küçük bir kız":"a little (girl)"}.get(x)
+    for _ in range(2): say(line,instruct="küçük bir kız",how="whispering"); assert got[0]["input"]=="(a little  girl, whispering)"+line,got
+    say(line,how="neseli"); assert got[0]["input"]=="(neseli)"+line and asked==["küçük bir kız","neseli"]; server.planner.in_english=real_writer  # no answer: the user's own words
+    say(line,effect_preset="raw")  # an effect of an old film
+    for f in (*files,ref,OUT/"_t_said.wav"): f.unlink()
+    assert not list(OUT.glob("voice_*")); s.shutdown(); server.release,server.VOICE=real
 
 def test_probe():
     """What a user's file is does not depend on its name: a song with a cover is not a video."""

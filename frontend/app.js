@@ -49,13 +49,13 @@ function askText(title,text,yes){ // -> what was typed, or "" when cancelled
 // ================= engines =================
 let H, met=false, seen="", again=false, healthTimer=0;  // H is null when Slate does not answer; met: it has answered once; again: it said that it starts again
 // what the server says about an engine: {name, state, error}. A stopped one is started by the first job that needs it.
-const light=e=>`<i class="lamp ${{ready:"on",starting:"wait",stopped:""}[e?.state]??"off"}"></i>`;
+const light=e=>`<i class="lamp ${{ready:"on",starting:"wait",stopped:"",resting:"rest"}[e?.state]??"off"}"></i>`;
 async function health(){
   clearTimeout(healthTimer);
   let h=null; try{h=await (await fetch("/health",{signal:AbortSignal.timeout(12000)})).json();}catch{}
   if(h&&!met){met=true; if(h.needs.length&&!location.hash) location.hash="#/setup";}  // the first thing a new user needs
   H=h; if(h) again=h.restarting;
-  const lamp=(e,name)=>`<span>${light(e)}${name}</span>`, now=h&&!h.restarting?`${h.engine.state} ${h.voice.state}`:"";
+  const lamp=(e,name)=>`<span>${light(e)}${name}</span>`, now=h&&!h.restarting?`${h.engine.state} ${h.voice.state==="missing"}`:"";
   put($("#lights"),lamp(h?.engine,"Picture")+lamp(h?.voice,"Voice")+lamp(h?.writer,"Writer")); if(enginesOpen()) paintEngines();
   const msg=banner();
   if(h&&(now!==seen||!O)) reconnect();
@@ -64,12 +64,12 @@ async function health(){
 }
 function banner(){
   if(H===undefined) return ""; const h=H, set=`<a class="btn" href="#/setup">Open the setup</a>`, here=page==="setup";
-  const trouble=(k,name,wait)=>{const {state,error}=h[k]; if(state==="missing") return here?"":`<b>The ${name} is missing.</b> ${esc(error)} ${set}`; return state==="ready"||state==="stopped"?"":state==="starting"?`<b>The ${name} is starting.</b> ${wait}`
+  const trouble=(k,name,wait)=>{const {state,error}=h[k]; if(state==="missing") return here?"":`<b>The ${name} is missing.</b> ${esc(error)} ${set}`; return state!=="starting"&&state!=="failed"?"":state==="starting"?wait&&`<b>The ${name} is starting.</b> ${wait}`
     :`<b>The ${name} does not start.</b> <button class="quiet" data-act="settings">Show details</button>`;};
   const msg=again?"<b>Slate starts again</b> to use what is new. If a render is running, it finishes first."
     :!h?"<b>Slate has stopped.</b> Start Slate Studio from your desktop. This page reconnects by itself and then saves what you typed."
     :h.needs.length?here?"":`<b>Slate is not ready to make films yet.</b> Something it needs is missing. ${set}`
-    :trouble("engine","picture engine","You can write and edit in the meantime.")||trouble("voice","voice engine","Films with narration wait for it.")
+    :trouble("engine","picture engine","You can write and edit in the meantime.")||trouble("voice","voice engine","")
     ||(here?"":h.writer.state!=="ready"?"<b>The writer (Ollama) is not running.</b> You can still start with a blank storyboard; pictures will not be checked.":h.writer.error?`<b>The writer has no model yet.</b> ${esc(h.writer.error)} ${set}`:"");
   put($("#banner"),msg); $("#banner").hidden=!msg; return msg;
 }
@@ -104,7 +104,7 @@ const field=(label,ctl)=>{const id="f"+(++uid);return `<div class="field"><label
 const check=(attrs,on,label,hint="")=>`<label class="check"><input type="checkbox" ${attrs}${on?" checked":""}><span>${label}${hint?`<small>${hint}</small>`:""}</span></label>`;
 
 // ================= films page =================
-const DRAFT={mode:"film",synopsis:"",cta:"",scenes:4,look:"",settings:{}};
+const DRAFT={mode:"film",synopsis:"",cta:"",scenes:4,look:"",settings:{lang:""}};
 const EXAMPLES={film:["A small robot in an abandoned city finds a flower and protects it through the winter.","A lighthouse keeper discovers that the light is keeping something asleep.","Two rival street musicians have to share one umbrella."],
   ad:["EcoBrew, a reusable cup that keeps coffee hot for six hours. For commuters.","A neighbourhood bakery that opens at 5 a.m. Warm, honest, a little funny.","Trail shoes made from recycled fishing nets."]};
 let writing=false;
@@ -120,7 +120,7 @@ function paintBrief(){
     <div class="composer"><textarea id="synopsis" aria-label="${ad?"Product or brief":"Synopsis"}" data-d="synopsis" placeholder="${ad?"The product, who it is for, and the feeling it should leave.":"A few sentences are enough. Slate writes the scenes, and you change what you like before anything is rendered."}">${esc(DRAFT.synopsis)}</textarea>
       ${ad?`<input type="text" aria-label="Call to action" data-d="cta" placeholder="Call to action, for example: Order yours today" value="${esc(DRAFT.cta)}">`:""}
       <div class="setup">${choice("look",DRAFT.look)}${shapes(s.fmt)}</div>
-      <div class="bar">${pill("Scenes","scenes",`<input type="number" min="1" max="${O.max_scenes}" value="${DRAFT.scenes}" data-d="scenes">`)}${pill("Language","globe",`<select data-d="lang">${langs(s.lang)}</select>`)}${pill("Voice","voice",`<select data-d="voice">${voices(s.voice)}</select>`)}${pill("Pictures per second","motion",`<select data-d="fps">${O.fps.map(f=>opt(f.fps,f.fps+" fps",s.fps)).join("")}</select>`)}<label class="pill toggle" title="The writer gives lines to the people in the film"><input type="checkbox" data-d="dialogue"${s.dialogue?" checked":""}>${icon("lips")}People talk</label>
+      <div class="bar">${pill("Scenes","scenes",`<input type="number" min="1" max="${O.max_scenes}" value="${DRAFT.scenes}" data-d="scenes">`)}${pill("Language","globe",`<select data-d="lang">${opt("","As you write",s.lang)}${langs(s.lang)}</select>`)}${pill("Voice","voice",`<select data-d="voice">${voices(s.voice)}</select>`)}${pill("Pictures per second","motion",`<select data-d="fps">${O.fps.map(f=>opt(f.fps,f.fps+" fps",s.fps)).join("")}</select>`)}<label class="pill toggle" title="The writer gives lines to the people in the film"><input type="checkbox" data-d="dialogue"${s.dialogue?" checked":""}>${icon("lips")}People talk</label>
         <span class="gap"></span><button type="button" class="quiet" data-act="blank"${off}>Start blank</button><button class="primary"${off}>${icon("spark")}${writing?"Writing the storyboard…":"Write storyboard"}</button></div></div>
     ${writing?`<p class="examples dust small">The writer loads first, so this can take a minute.</p>`:DRAFT.synopsis?"":`<div class="examples">${EXAMPLES[DRAFT.mode].map(e=>`<button type="button" data-act="example">${icon("spark")}<span>${esc(e)}</span></button>`).join("")}</div>`}`;
 }
@@ -313,10 +313,10 @@ function poll(){
 const enginesOpen=()=>$("#dialog").open&&$("#dialog").className==="engines";
 function settings(){const d=$("#dialog"); d.className="engines"; d.onclose=()=>{d.className="";}; d.innerHTML=""; d._html=null; paintEngines(); d.showModal(); health();}
 function paintEngines(){
-  const SAY={ready:"Ready",starting:"Starting",stopped:"Stopped",missing:"Not found",failed:"Does not start"}, up=e=>e&&["ready","starting"].includes(e.state);
+  const SAY={ready:"Ready",starting:"Starting",stopped:"Stopped",resting:"Rests until it is needed",missing:"Not found",failed:"Does not start"}, up=e=>e&&["ready","starting"].includes(e.state);
   const row=(e,name,what)=>`<li>${light(e)}<div><b>${esc(e?.name||name)}</b> <span class="dust">${what}</span>${e?.error?`<pre class="err small">${esc(e.error)}</pre>`:""}</div><span class="small">${SAY[e?.state]||"Unknown"}</span></li>`;
-  put($("#dialog"),`<h2>Engines</h2><p class="dust">The programs that do the work. Slate starts them itself. Stop them when you need the memory for something else; the next render starts what it needs.</p>
-    <ul>${row(H?.engine,"ComfyUI","pictures, video, music and effects")}${row(H?.voice,"VoiceStudio","speech")}${row(H?.writer,"Ollama","storyboards and picture checks")}</ul>
+  put($("#dialog"),`<h2>Engines</h2><p class="dust">The programs that do the work. Slate starts them itself, the voice only while somebody speaks. Stop them when you need the memory for something else; the next render starts what it needs.</p>
+    <ul>${row(H?.engine,"ComfyUI","pictures, video, music and effects")}${row(H?.voice,"Speech","narration and dialogue")}${row(H?.writer,"Ollama","storyboards and picture checks")}</ul>
     ${H&&H.writer.state!=="ready"?`<p class="note small">Slate does not start Ollama. Open it from your Start menu, or install it from <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer">ollama.com</a>.</p>`:""}
     <form method="dialog" class="end"><a class="btn quiet" href="#/setup">Setup and folders</a><button type="button" data-act="update"${H?"":" disabled"}>Update ComfyUI</button>${up(H?.engine)||up(H?.voice)?`<button type="button" data-act="engines" data-v="stop">Stop engines</button>`:`<button type="button" data-act="engines" data-v="start"${H?"":" disabled"}>Start engines</button>`}<button class="primary">Close</button></form>`);
 }
@@ -364,7 +364,7 @@ document.addEventListener("input",e=>{
   else if(d.q) Q[d.q]=v;
   else if(d.g){F[d.g]=v; dirty();}
   else if(d.l) typedEntry(d.l,v);
-  else if(d.v==="say") voxText=v;
+  else if(d.v==="say") voxText=v; else if(d.v==="own") VOX.own=v;
   else if(d.c){const c=F.cast.find(c=>c.id===member); c[d.c]=v; dirty(); if(d.c==="name"){$(".member.open .row b").textContent=nameless(c); paintStrip();}}
   else if(d.f){scene()[d.f]=v; paintStrip(); paintView(); dirty(); if(d.f==="continues"){paintFields(); $("[data-f=continues]").focus();}}
   else if(d.s==="remix"||d.s==="lora_weight"){F.settings[d.s]=+v; dirty(); paintFields(); $(`[data-s=${d.s}]`).focus();}

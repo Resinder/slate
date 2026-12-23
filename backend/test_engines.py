@@ -25,11 +25,17 @@ if __name__=="__main__":
         e.look(); assert e.state=="failed" and "no room left" in e.error,(e.state,e.error)
         e.look(); assert e.state=="failed" and not e.alive()  # no endless restarts
         engines.ALL["comfy"]=e; engines.watching.set(); code[0]=GOOD
-        import threading; done=threading.Event(); threading.Thread(target=lambda: [e.look() or time.sleep(0.1) for _ in iter(done.is_set,True)],daemon=True).start()
-        engines.ready("comfy"); assert engines.states()["comfy"]["state"]=="ready"; done.set()  # a job starts it again
+        engines.ready("comfy"); assert engines.states()["comfy"]["state"]=="ready"; e.stop()  # a job starts it again
+
+        # speech: only with a job, and it gives its memory back when nobody needs it any more
+        v=engines.ALL["voice"]=e; e.idle,e.files=2,[TMP/"model"]; engines.wake(); assert not e.want and engines.states()["voice"]["state"]=="missing"
+        try: engines.ready("voice"); raise AssertionError("ready without a model")
+        except RuntimeError as x: assert "Setup" in str(x)
+        (TMP/"model").write_bytes(b"x"); e.stop(); assert engines.states()["voice"]["state"]=="resting"
+        engines.ready("voice"); e.look(); assert e.state=="ready"; e.used-=3; e.look(); assert not e.alive() and engines.states()["voice"]["state"]=="resting"
     finally: e.stop()
     e.app=None; e.wake(); e.look(); assert e.state=="missing"
     old,new=config.COMFY_IN/"old.png",config.COMFY_IN/"new.png"; config.COMFY_IN.mkdir()
     for f in (old,new): f.write_bytes(b"x")
     os.utime(old,(1,1)); engines.tidy(); assert new.exists() and not old.exists()
-    print("ok: start, crash, give up, stop, wake for a job, tidy")
+    print("ok: start, crash, give up, stop, wake for a job, rest, tidy")

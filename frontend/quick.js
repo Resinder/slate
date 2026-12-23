@@ -11,8 +11,10 @@ function quickPage(){
 const drop=(name,text,accept,more="")=>`<div class="dropzone">${icon("upload")}<span>${text}</span><input type="file" name="${name}" aria-label="${text}" accept="${accept}"${more}></div>`;
 const songFields=d=>`<div class="pair">${field("Tempo (BPM)",`<input type="number" name="tempo" data-auto="1" min="40" max="220" placeholder="Automatic">`)}${field("Time",`<select name="beat">${beats("4")}</select>`)}</div>${field("Key: major sounds bright, minor sad",`<select name="key">${keys("")}</select>`)}`
   +field("Lyrics",`<textarea name="lyrics" placeholder="Leave empty for music without singing."></textarea>`)+field("They sing in",`<select name="lyrics_lang">${langs(d.lang)}</select>`);
-const speechFields=d=>`<div class="pair">${field("Language",`<select name="lang">${langs(d.lang)}</select>`)}${field("Saved voice",`<select name="voice">${voices("")}</select>`)}</div>
+const speechFields=d=>`${can("speech")?"":needs("Speech","VoxCPM2")}${field("Voice from your library",`<select name="voice">${voices("")}</select>`)}
   <div class="pair">${["gender","age","pitch","style"].map(k=>field({gender:"Voice",age:"Age",pitch:"Tone",style:"Manner"}[k],`<select name="v_${k}">${opt("",k==="style"?"Normal":"Any","")}${O.voice_design[k].map(w=>opt(w,plain(w),"")).join("")}</select>`)).join("")}</div>
+  ${field("Or describe the voice in your own words",`<input type="text" name="v_own" maxlength="200" placeholder="a tired old sailor, hoarse, close to the microphone">`)}
+  ${field("How it is said",`<input type="text" name="how" maxlength="120" placeholder="Normally. For example: whispering, afraid">`)}
   ${field("Accent, for English",`<select name="v_accent">${opt("","Any","")}${O.voice_design.accent.map(w=>opt(w,plain(w),"")).join("")}</select>`)}
   <div class="pair">${field("Sound of the recording",`<select name="effect">${opt("","Clean","")}${O.voice_effects.map(e=>opt(e,cap(e),"")).join("")}</select>`)}${slide(`name="speed"`,"Pace",1,.5,1.5,.05,"×")}</div>`;
 function paintQuick(){
@@ -42,7 +44,7 @@ async function quickGo(form){
   const refs=fd.getAll("refs").filter(f=>f.size); fd.delete("refs"); if(refs.length>4) return toast("Choose up to four pictures."); refs.forEach(f=>fd.append("refs",f));
   if(size){const [w,h]=size.split("x"); fd.set("fmt","Custom"); fd.set("cw",w); fd.set("ch",h);}
   if(Q.kind==="video"||Q.kind==="image") for(const k in CHOICES) if(Q[k]&&k!=="enter") fd.set(k,Q[k]);
-  fd.set("instruct",instruct(Object.fromEntries(["gender","age","pitch","accent","style"].map(k=>[k,fd.get("v_"+k)])))); if(!fd.get("tempo")) fd.delete("tempo");
+  fd.set("instruct",instruct(Object.fromEntries(["gender","age","pitch","accent","style","own"].map(k=>[k,fd.get("v_"+k)||""])))); if(!fd.get("tempo")) fd.delete("tempo");
   if(fd.get("lips")&&!(fd.get("file")&&fd.get("voicetext").trim())) return toast("A talking picture needs a picture and something to say.");
   const b=form.querySelector(".submit"); b.disabled=true;  // a large file takes a while to arrive
   try{follow((await api("/generate",fd)).job_id);}catch(e){oops(e);} b.disabled=false;

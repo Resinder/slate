@@ -127,7 +127,8 @@ def edit(ctx, e):
         if k in e: ctx[k]=str(e[k]).strip()[:4000]
     for k,v in (e.get("settings") or {}).items():
         if k in DEFAULTS: st[k]=type(DEFAULTS[k])(v)
-    if st["fps"] not in FPS or st["key"] not in ("",*KEYS) or st["beat"] not in ("2","3","4","6") or st["voice_effect"] not in ("",*VOICE_EFFECTS): raise ValueError("unknown choice")
+    if st["fps"] not in FPS or st["key"] not in ("",*KEYS) or st["beat"] not in ("2","3","4","6"): raise ValueError("unknown choice")
+    if st["voice_effect"] not in VOICE_EFFECTS: st["voice_effect"]=""
     titles.bound(st)
     for k,lo,hi in (("vol_voice",0,200),("vol_music",0,200),("vol_sfx",0,200),("speed",0.5,1.5)): st[k]=max(lo,min(hi,st[k]))
     st["tempo"]=st["tempo"] and max(40,min(220,st["tempo"])); st["lyrics"]=st["lyrics"][:4000]
@@ -230,7 +231,7 @@ def glides(s):
 def spoken(ctx, s):
     """The words for a clip in which somebody speaks: only the people. Somebody alone goes without a name: a "Lighthouse Keeper" made the camera look for a lighthouse."""
     who=speaker(ctx,s); all_=people(ctx,s); look=who["look"].rstrip(" ."); names=[c["name"]+(f": {c['look'].rstrip(' .')}" if c["look"] else "") for c in all_]
-    return (f"{len(all_)} people stay together in the picture. {'. '.join(names)}. {who['name']} speaks" if len(all_)>1 else f"{look}. This person speaks" if look else "The person speaks")+(
+    return (f"{len(all_)} people stay together in the picture. {'. '.join(names)}. {who['name']} speaks" if len(all_)>1 else f"{look}. This person speaks" if look else "The person speaks")+(f" ({s['how']})" if s.get("how") else "")+(
         ", the lips clearly forming "+("the words: "+json.dumps(s["narration"],ensure_ascii=False) if s["narration"] else "every word"))+(f". In the end: {s['ending'].rstrip(' .,')}" if s["ending"].strip(" .,") else "")
 def music_prompt(ctx):
     return ctx["settings"]["musicstyle"] or ", ".join(dict.fromkeys(s["music_mood"] for s in ctx["scenes"] if s["music_mood"])) or ctx["synopsis"] or "cinematic"
@@ -258,13 +259,14 @@ def signature(ctx):
 def cost(ctx, s): w,h=frame_size(ctx); return 15+s["seconds"]*12 if mouth(ctx,s) else s["seconds"]*base_rate(ctx["settings"]["fps"])*w*h/1e6*RATE
 def to_render(ctx, s): return s["stale"] or not take(ctx,s) and not own_take(s) or outdated(ctx,s)
 def voice_of(ctx, s):
-    """Who says the scene's line: (saved voice id, sample to copy, what stands for this voice, engine options)."""
-    st=ctx["settings"]; c=speaker(ctx,s); more={k:v for k,v in (("speed",round(st["speed"]*(c["speed"] if c else 1),2)),("effect_preset",st["voice_effect"])) if v not in (1,"")}
-    if not c: return st["voice"], ctx.get("narrator"), voice_key(ctx), more
-    return c["voice"], c["sample"], c["voice"] or (c["sample"] or {}).get("wav") or "cast:"+c["id"], more
-def narr_key(ctx, s): _,_,voice,more=voice_of(ctx,s); return [s["narration"],ctx["settings"]["lang"],voice]+([more] if more else [])
+    """Who says the scene's line: (sample to copy, what stands for this voice, engine options). "voice" of a film or a cast member
+    is a voice of an engine from before: it has no sample, so it goes on like its first recording in the film."""
+    st=ctx["settings"]; c=speaker(ctx,s); more={k:v for k,v in (("speed",round(st["speed"]*(c["speed"] if c else 1),2)),("effect_preset",st["voice_effect"]),("how",s.get("how"))) if v not in (1,"",None)}
+    if not c: return None if st["voice"] else ctx.get("narrator"), voice_key(ctx), more
+    return None if c["voice"] else c["sample"], c["voice"] or (c["sample"] or {}).get("wav") or "cast:"+c["id"], more
+def narr_key(ctx, s): _,voice,more=voice_of(ctx,s); return [s["narration"],ctx["settings"]["lang"],voice]+([more] if more else [])
 def first_voice(look):
-    """A fitting voice for a character nobody chose one for, in the words of VOICE_DESIGN."""
+    """A fitting voice for a character nobody chose one for."""
     has=lambda words: re.search(rf"\b({words})\b",look,re.I)
     sex="female" if has("woman|girl|lady|female|mother|grandmother|queen|princess|actress|she|her") else "male" if has("man|boy|gentleman|male|father|grandfather|king|prince|actor|he|his|bearded") else ""
     age="child" if has("child|boy|girl|kid|toddler") else "teenager" if has("teenager|teenage|teen") else "elderly" if has("old (?:man|woman|lady|gentleman)|elderly|grandmother|grandfather|wrinkled|(?:6|7|8|9)0s") else ""
@@ -373,23 +375,27 @@ def _retry(fn, n=2):
             print("retrying after:", repr(e)[:300]); time.sleep(2)
 
 def first_said(ctx, key):
-    """The film's first recording in the voice and language of this narr_key, or None."""
-    return next((x for x in (y.get("narr") for y in ctx["scenes"]) if x and not x.get("own") and x["key"][1:3]==key[1:3] and (OUTDIR/x["wav"]).is_file()),None)
+    """The film's first recording in the voice and language of this narr_key, or None. A normal one if there is one: a copy of a whisper whispers."""
+    said=[{**x,"wav":x.get("plain") or x["wav"]} for x in (y.get("narr") for y in ctx["scenes"]) if x and not x.get("own") and x["key"][1:3]==key[1:3]]
+    return min((x for x in said if (OUTDIR/x["wav"]).is_file()),key=lambda x: "how" in (x["key"][3:] or [{}])[0],default=None)
 
 def narration(j, ctx, s):
     """(wav, seconds) of a scene's narration, made once per text, language and voice; (None, 0) if it has none."""
     st=ctx["settings"]; n=recording(s)
     if not st["narrate"] or not (n or s["narration"]): return None,0
     if n: return OUTDIR/n["wav"], n["sec"]
-    key=narr_key(ctx,s); n=s.get("narr"); voice,sample,_,more=voice_of(ctx,s)
+    key=narr_key(ctx,s); n=s.get("narr"); sample,_,more=voice_of(ctx,s)
     if not n or n["key"]!=key or not (OUTDIR/n["wav"]).is_file():
         P.check_stop(); j["step"]="Recording narration"
-        # no voice chosen: speak like the sample, or keep the voice of the film's first recording of this person
-        like=None if voice else (OUTDIR/sample["wav"],sample.get("text","")) if sample else (x:=first_said(ctx,key)) and (OUTDIR/x["wav"],x["key"][0])
-        if speaker(ctx,s) and not (voice or like) and (new:=first_voice(speaker(ctx,s)["look"])): more={**more,"instruct":new}
-        wav=OUTDIR/f"{ctx['fid']}_{s['id']}_{uuid.uuid4().hex[:6]}_voice.wav"; os.replace(_retry(lambda: P.g_voice(s["narration"],st["lang"],voice,like,**more)), wav)
-        old=n; n=s["narr"]={"key":key,"wav":wav.name,"sec":P.ff_dur(wav)}; save(ctx)
-        if old and not old.get("own"): discard(old["wav"])
+        # speak like the sample, or keep the voice of the film's first recording of this person
+        like=(x:=sample or first_said(ctx,key)) and OUTDIR/x["wav"]
+        if speaker(ctx,s) and not like and (new:=first_voice(speaker(ctx,s)["look"])): more={**more,"instruct":new}
+        wav=OUTDIR/f"{ctx['fid']}_{s['id']}_{uuid.uuid4().hex[:6]}_voice.wav"; plain={}
+        if "effect_preset" in more: plain={"plain":wav.with_suffix(".plain.wav")}
+        os.replace(_retry(lambda: P.g_voice(s["narration"],like,**more,**plain)), wav)
+        old=n; n=s["narr"]={"key":key,"wav":wav.name,"sec":P.ff_dur(wav),**{k:f.name for k,f in plain.items()}}; save(ctx)
+        if old and not old.get("own"):
+            for k in ("wav","plain"): old.get(k) and discard(old[k])
     return OUTDIR/n["wav"], n["sec"]
 
 def discard(name):

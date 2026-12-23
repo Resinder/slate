@@ -1,10 +1,10 @@
 """Self-check for setup.py and the download list it uses. A small local server plays GitHub and Ollama: python test_setup.py"""
-import hashlib, io, json, os, sys, tarfile, tempfile, threading, time, zipfile
+import hashlib, io, json, os, platform, sys, tarfile, tempfile, threading, time, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent)); import config
 TMP=Path(tempfile.mkdtemp()); HOME=TMP/"slate"; HOME.mkdir()
-config.HERE=HOME/"backend"; config.DATA=HOME/"data"; config.ENGINE=config.DATA/"engine"; config.MODELS=config.DATA/"models"; config.COMFY_APP=config.VOICE_APP=None; config.SETTINGS.clear()
+config.HERE=HOME/"backend"; config.DATA=HOME/"data"; config.ENGINE=config.DATA/"engine"; config.MODELS=config.DATA/"models"; config.COMFY_APP=None; config.SPEECH=config.DATA/"speech/llama-server.exe"; config.SETTINGS.clear()
 import engines, planner, setup
 import models as M
 
@@ -18,7 +18,8 @@ def packed(kind, files):
             for n,x in files.items(): i=tarfile.TarInfo(n); i.size=len(x); t.addfile(i,io.BytesIO(x))
     return b.getvalue()
 COMFY=packed("tar",{"ComfyUI_windows_portable/ComfyUI/main.py":b"","ComfyUI_windows_portable/ComfyUI/comfy/x.py":b"","ComfyUI_windows_portable/ComfyUI/nodes.py":b"","ComfyUI_windows_portable/python_embeded/python.exe":b""})
-FILES={"/comfy":COMFY,"/nodes":packed("zip",{"ComfyUI-MMAudio-1/requirements.txt":"","ComfyUI-MMAudio-1/nodes.py":""})}
+TALKS=[packed("zip",{"llama-server.exe":"","ggml.dll":""}),packed("tar",{"build/llama-server.exe":b"2","build/ggml.so":b""})]
+FILES={"/comfy":COMFY,"/speech":TALKS[0],"/nodes":packed("zip",{"ComfyUI-MMAudio-1/requirements.txt":"","ComfyUI-MMAudio-1/nodes.py":""})}
 have=[]; pulls=[]  # Ollama's models, and what was asked of it
 class Site(BaseHTTPRequestHandler):
     def log_message(self,*a): pass
@@ -30,7 +31,7 @@ class Site(BaseHTTPRequestHandler):
         for x in ({"status":"pulling manifest"},{"digest":"a","total":10,"completed":4},{"digest":"b","total":5},{"digest":"a","total":10,"completed":10},*([{"error":"no such model"}] if len(pulls)==1 else [{"status":"success"}])): self.wfile.write(json.dumps(x).encode()+b"\n")
         if len(pulls)>1: have.append(name)
 web=ThreadingHTTPServer(("127.0.0.1",0),Site); threading.Thread(target=web.serve_forever,daemon=True).start(); URL=f"http://127.0.0.1:{web.server_port}"
-setup.RELEASE=URL+"/release"; setup.NODES=URL+"/nodes"; setup.OLLAMA=URL; planner.LLM_BASE=URL+"/v1"; setup.package=lambda: "nvidia"; setup.UNPACKED=0
+setup.RELEASE=URL+"/release"; setup.NODES=URL+"/nodes"; setup.OLLAMA=URL; planner.LLM_BASE=URL+"/v1"; setup.package=lambda: "nvidia"; setup.UNPACKED=0; setup.LLAMA=URL+"/"
 ask=M.ask; M.ask=lambda url,*a,**k: ask(url.replace("https://github.com",URL),*a,**k)
 
 def finished(n=0):
@@ -68,6 +69,16 @@ def main():
         M.DOWNLOADS.clear(); setup.get("comfyui"); assert "already a folder" in finished()["error"]; M.DOWNLOADS.clear()  # never over something that is there
     else: assert "only install ComfyUI on Windows" in refused(setup.get,"comfyui")
 
+    # the voice: its model brings the program along; a newer one takes the place of the old one
+    pc=(platform.system(),platform.machine()); setup.SPEECH_BUILDS={}; assert "no speech engine" in refused(setup.get,"speech")
+    M.fetch=lambda name,files: None
+    for n,b in enumerate(TALKS):
+        FILES["/speech"]=b; setup.SPEECH_BUILDS={pc:("speech",len(b),hashlib.sha256(b).hexdigest())}
+        assert M.program("speech")==bool(n); M.download("set","speech") if not n else setup.get("speech"); d=finished(); assert d["status"]=="done",d
+        assert M.program("speech") and config.SPEECH.read_bytes()==(b"2" if n else b"") and not (config.DATA/"speech.new").exists(); M.DOWNLOADS.clear()
+    assert not M.has("speech") and not next(s for s in M.installed()["sets"] if s["id"]=="effects")["program"]  # the voice still lacks its model, the effects their add-on
+    FILES["/speech"]=b"<html>"; setup.SPEECH_BUILDS={pc:("speech",6,"")}; setup.get("speech"); assert "damaged" in finished()["error"] and M.program("speech"); M.DOWNLOADS.clear()
+
     # the add-on, into a ComfyUI
     app=TMP/"other/ComfyUI"
     for f in ("main.py","nodes.py","comfy/x.py","custom_nodes/x"): (app/f).parent.mkdir(parents=True,exist_ok=True); (app/f).write_text("")
@@ -83,5 +94,5 @@ def main():
     # Slate starts again: the list waits, is kept, and goes on
     M.hold=True; setup.COMFY_APP=None; setup.get("nodes"); time.sleep(0.2); assert M.downloads()["items"][0]["status"]=="waiting"
     M.DOWNLOADS.clear(); M.hold=False; M.resume(); assert "Install that first" in finished()["error"]
-    print("ok: what is missing, ComfyUI, add-on, writer, folders, the list after a restart")
+    print("ok: what is missing, ComfyUI, add-on, speech engine, writer, folders, the list after a restart")
 main()

@@ -27,7 +27,8 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
 - **Your own files** — upload pictures, videos, music, a recorded narration or a voice sample. Pictures are animated,
   videos become scenes, music can be reworked by AI, and the narrator can speak with the sampled voice.
 - **Sound effects** — video-conditioned SFX (MMAudio).
-- **Narration** — text-to-speech with voice cloning (VoiceStudio / OmniVoice).
+- **Voices** — describe a voice in your own words or copy one from a recording, say how each line is spoken, and give every
+  character their own (VoxCPM2).
 - Final mux of video + SFX + music + narration via ffmpeg.
 
 ## Architecture
@@ -37,11 +38,11 @@ Browser UI (frontend/)
         │
    server.py  (FastAPI, :7860)  ── orchestrates everything
         ├── ComfyUI (:17860) ────────── Z-Image, FLUX.2 klein, Wan 2.2, LTX-2, ACE-Step, MMAudio
-        ├── VoiceStudio (:3900) ─────── speech (OmniVoice)
+        ├── llama.cpp (:17861) ──────── speech (VoxCPM2), only while somebody speaks
         └── Ollama (:11434) ─────────── storyboards and picture checks
 ```
 
-Slate starts ComfyUI and VoiceStudio itself, watches them and starts them again after a crash. Its ComfyUI has its own
+Slate starts ComfyUI and the speech engine itself, watches them and starts them again after a crash. Its ComfyUI has its own
 port and folders, so one that you use yourself is not disturbed. See [docs/architecture.md](docs/architecture.md) for the
 whole picture.
 
@@ -56,8 +57,8 @@ At the first start Slate opens its **setup page**. It shows what is missing and 
 | | What for | Who installs it |
 |---|---|---|
 | [ComfyUI](https://github.com/Comfy-Org/ComfyUI) and the models | pictures, video, music, effects | Slate |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) and its model | speech | Slate |
 | [Ollama](https://ollama.com/download) | storyboards and picture checks | you; Slate gets its model |
-| [VoiceStudio](https://github.com/debpalash/VoiceStudio) | speech | you, and only if you want speech |
 
 Programs that are there already are found and used. If Slate does not find one, or the models should go to another disk,
 enter the folder at the bottom of the setup page.
@@ -66,7 +67,7 @@ enter the folder at the bottom of the setup page.
 
 ```
 backend/    Python: server.py (API), film.py (film projects), pipeline.py (media
-            engine), draw.py (pictures), engines.py (starts ComfyUI and VoiceStudio), planner.py, reviewer.py (QC), models.py (Models page), setup.py (setup page), library.py, titles.py
+            engine), draw.py (pictures), engines.py (starts ComfyUI and the speech engine), planner.py, reviewer.py (QC), models.py (Models page), setup.py (setup page), library.py, titles.py
             (captions, title, logo, end card), config.py, tests
 frontend/   index.html, app.js, panels.js, craft.js, quick.js, library.js, models.js, setup.js, icons.js, app.css, examples/ (no build step)
 docs/       design docs & roadmap
@@ -94,6 +95,6 @@ See [docs/ROADMAP.md](docs/ROADMAP.md), and [docs/needs-analysis.md](docs/needs-
 ## License
 
 Slate's code is MIT, see [LICENSE](LICENSE). The font Instrument Sans is under the SIL Open Font License
-([OFL.txt](frontend/fonts/OFL.txt)). The models have their own licences. **OmniVoice (narration) and MMAudio
-(sound effects) are non-commercial**: leave both off in a film for commercial use. Details are in the
+([OFL.txt](frontend/fonts/OFL.txt)). The models have their own licences. **MMAudio (sound effects) is
+non-commercial**: leave the effects off in a film for commercial use. Details are in the
 [needs analysis](docs/needs-analysis.md).

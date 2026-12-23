@@ -37,16 +37,16 @@ the material to someone else. From that follows what matters most, in this order
 | Models | Search and download from Civitai and Hugging Face, advice for this computer, style add-ons | Newer video and music models in the pipeline (#46) |
 | Motion | Any length, continuous shots, camera moves, a chosen last picture, transitions, 24 to 60 pictures per second, takes | Newer video models (#46), trimming (#30) |
 | Checking | Score per scene, automatic redo, keep the best take, the picture is checked before it is animated | Check the joins between scenes |
-| Voice | 12 languages, a voice made from a description and tried first, saved voices, characters with their own voice and moving lips, own recording or voice sample | A licence for commercial use (#42), saving a cloned voice for other films (#37) |
+| Voice | 12 languages, a voice made from a description and tried first, saved voices, characters with their own voice and moving lips, own recording or voice sample, how each line is said, a licence for commercial use | Several people in one scene who talk to each other |
 | Music and effects | Genre, tempo, key, time and lyrics, versions to compare, your own song, effects from the picture, volumes, ducking, loudness | A licence for commercial use for effects (#42), lower music under speech in an uploaded video (#55) |
 | Publishing | 16:9, 9:16, 1:1, 21:9, 1080p and 4K | Real AI upscale (#47), subtitles (#35), end card and logo (#36), export for a video editor (#48) |
-| Running it | Survives restarts and failures, clear engine status, stop and continue, time estimate, a setup page that installs what is missing | Fewer engines (#60), disk cleanup (#49), automatic tests (#50) |
+| Running it | Survives restarts and failures, clear engine status, stop and continue, time estimate, a setup page that installs what is missing | Disk cleanup (#49), automatic tests (#50) |
 
 ## The most important findings
 
-**1. Narration and sound effects are not licensed for ads.** The weights of OmniVoice (narration) and MMAudio
-(effects) are both CC-BY-NC: non-commercial. Slate has an ad mode, so this comes first. Until it is solved, a
-commercial film should use neither.
+**1. Sound effects are not licensed for ads (narration is, since December 2026).** The weights of MMAudio (effects) are
+CC-BY-NC: non-commercial. Slate has an ad mode, so this comes first. Until it is solved, a commercial film should go without
+them. Narration had the same problem with OmniVoice; VoxCPM2 took its place.
 
 | Model | Used for | Licence | Commercial use |
 |---|---|---|---|
@@ -54,15 +54,15 @@ commercial film should use neither.
 | Z-Image Turbo | pictures | Apache-2.0 | yes |
 | FLUX.2 klein 4B | the cast, changing pictures | Apache-2.0 | yes |
 | ACE-Step 1.5 (or v1) | music | MIT (v1: Apache-2.0) | yes |
-| OmniVoice | narration | CC-BY-NC, plus tokenizer terms | **no** |
+| VoxCPM2 | narration and dialogue | Apache-2.0 | yes |
 | MMAudio | sound effects | CC-BY-NC-4.0 | **no** |
 | LTX-2 | moving lips | LTX-2 community licence | yes, below 10 million US dollars of revenue a year; read it first |
 
-Sources: the model cards, and VoiceStudio's `model_licenses.json`. Not checked: RIFE, the writer and checker
+Sources: the model cards. Not checked: RIFE, the writer and checker
 models, and other picture models you select. Flux dev, for example, is non-commercial. This is a reading of the licences, not legal advice.
 
-VoiceStudio already has engines for Apache-2.0 replacements. For speech, VoxCPM2 covers all 12 of Slate's languages
-and needs about 8 GB of VRAM. For effects there is MOSS-SoundEffect v2, a 10.5 GB download. It works from text, not
+VoxCPM2 needs about 7 GB of VRAM while it speaks, 1 to 4 seconds per line on an RTX 5070 Ti, and copies a voice from up to 30
+seconds of sound. For effects there is MOSS-SoundEffect v2 (Apache-2.0), a 10.5 GB download. It works from text, not
 from the picture, so effects will follow the action less closely.
 
 **2. Checking the picture first saves the most time (built, #43).** A check takes 9 to 18 seconds; animating a scene takes
@@ -77,8 +77,8 @@ picture on an RTX 5070 Ti. The video step did not change.
 it makes sound together with the picture. MiniMax H3 accepts reference pictures and sound, but according to Video Producer's README its
 licence excludes the EU, the UK, the US and South Korea. Compare one fixed storyboard on time, memory and check score.
 
-**5. Two of the three engines can go.** (SwarmUI is gone since December 2026.) SwarmUI only passes work on to ComfyUI, and of VoiceStudio only the speech model
-is used. ComfyUI is worth keeping. The reasons and the steps are in #60 and in [architecture.md](architecture.md).
+**5. Two of the three engines could go, and are gone (December 2026).** SwarmUI only passed work on to ComfyUI, and of
+VoiceStudio only the speech model was used. ComfyUI is worth keeping. The reasons and the steps are in #60 and in [architecture.md](architecture.md).
 
 ## Not planned
 

@@ -1,5 +1,6 @@
 """Slate Studio — engines: finds, starts, watches and stops the programs that do the work: ComfyUI (pictures, video, music,
-effects) and VoiceStudio (speech). server.py calls start(); until then, as in the tests, nothing here starts or stops anything."""
+effects) and llama.cpp's server (speech), which only runs while it is needed. server.py calls start(); until then, as in the
+tests, nothing here starts or stops anything."""
 import os, re, subprocess, sys, threading, time, urllib.request
 from pathlib import Path
 from config import *
@@ -25,6 +26,9 @@ def comfy_command():
         "--user-directory",ENGINE/"user","--database-url",f"sqlite:///{(ENGINE/'comfy.db').as_posix()}","--disable-metadata","--fast","fp16_accumulation","cublas_ops",
         *(["--models-directory",MODELS] if SETTINGS.get("models") else []),"--disable-all-custom-nodes",*(["--whitelist-custom-nodes",*mm] if mm else [])]
 
+def speech_command():
+    return [SPEECH,"-m",SPEECH_FILES[0],"-mm",SPEECH_FILES[1],"--host","127.0.0.1","--port",VOICE.rsplit(":",1)[1],"-np",1,"-c",4096,"--no-webui"]
+
 def tidy():
     """What went to ComfyUI and came back is copied where it belongs; the rest can go. Not today's: a job may be waiting for this very start."""
     for d in (COMFY_IN,COMFY_OUT):
@@ -39,9 +43,11 @@ def children(p):
     except psutil.Error: return []
 
 class Engine:
-    def __init__(self, name, app, url, command, home):
-        self.name,self.app,self.url,self.command,self.home=name,app,url,command,home
+    def __init__(self, name, app, url, command, home, files=(), idle=0):
+        """files: what it cannot start without. idle: seconds after its last job until it is stopped; such an engine starts with a job, not with Slate."""
+        self.name,self.app,self.url,self.command,self.home,self.files,self.idle=name,app,url,command,home,files,idle; self.used=0
         self.proc=None; self.want=False; self.state="stopped"; self.error=""; self.began=self.seen=0; self.falls=0; self.lock=threading.RLock(); self.log=ENGINE/f"{name}.log"
+    def there(self): return bool(self.app) and all(f.exists() for f in (self.app,*self.files))
     def alive(self): return bool(self.proc) and self.proc.poll() is None
     def launch(self):
         # it shares the server's console window: closing that ends both. A window of its own opens minimized (7)
@@ -56,8 +62,9 @@ class Engine:
             if up:
                 self.state,self.error,self.seen="ready","",now
                 if now-self.began>120: self.falls=0
+                if self.idle and now-self.used>self.idle: self.stop()
             elif not self.want: self.state="stopped"
-            elif not self.app: self.state="missing"
+            elif not self.there(): self.state="missing"
             elif self.state=="failed" or self.alive() or not self.proc and now-self.seen<30: pass  # it is starting, or too busy to answer
             elif self.proc and now-self.began<20*self.falls: self.state="starting"  # it ended soon after its start: not at once again
             else:
@@ -88,14 +95,15 @@ class Engine:
         port=int(self.url.split(":")[2].split("/")[0])
         return [psutil.Process(c.pid) for c in psutil.net_connections("tcp") if c.pid and c.status==psutil.CONN_LISTEN and c.laddr.port==port]
 
+SPEECH_FILES = [MODELS/folder/name for s in MODEL_SETS if s["id"]=="speech" for _,name,folder,_ in s["files"]]
 ALL = {"comfy":Engine("ComfyUI",COMFY_APP,COMFY+"/system_stats",comfy_command,COMFY_APP),
-       "voice":Engine("VoiceStudio",VOICE_APP,VOICE+"/.well-known/voicestudio-speech",lambda: [VOICE_APP],VOICE_APP and VOICE_APP.parent)}
+       "voice":Engine("Speech",SPEECH,VOICE+"/health",speech_command,SPEECH.parent,SPEECH_FILES,300)}
 MISSING = {"comfy":"Slate needs ComfyUI for pictures, video, music and effects, and did not find it on this computer.",
-           "voice":"Slate needs VoiceStudio for speech, and did not find it on this computer."}
+           "voice":"Slate has no voice yet. Get it on the Setup page."}
 watching = threading.Event()
 
 def start():
-    """Start both, and keep them running until they are stopped."""
+    """Start ComfyUI, and keep what is started running until it is stopped."""
     def watch(e):
         while True:
             try: e.look()
@@ -104,7 +112,8 @@ def start():
     wake(); watching.set()
     for e in ALL.values(): threading.Thread(target=watch,args=(e,),daemon=True).start()
 def wake():
-    for e in ALL.values(): e.wake()
+    for e in ALL.values():
+        if not e.idle: e.wake()
 def stop():
     """Free their memory. The next job starts what it needs."""
     for e in ALL.values(): e.stop()
@@ -115,21 +124,22 @@ def end():
 
 def ready(id, check=lambda: None):
     """Wait until an engine answers; start it when it is stopped. Raises when that does not work out. check: may raise to stop waiting."""
-    e=ALL[id]
+    e=ALL[id]; e.used=time.time()
     if not watching.is_set() or answers(e.url): return
     e.wake(); until=time.time()+WAIT
     while time.time()<until:
-        check()
+        check(); e.used=time.time(); e.look()
         if e.state=="ready": return
         if e.state=="missing": raise RuntimeError(MISSING[id])
         if e.state=="failed": raise RuntimeError(f"{e.name} does not start. Its last words: {e.error or 'none'}")
-        time.sleep(1)
+        time.sleep(0.5)
     raise RuntimeError(f"{e.name} did not answer within {WAIT//60} minutes. Stop the engines (the lights at the top right) and start them again. If that does not help, look in {e.log}.")
 
 def states():
-    """{engine: {name, state, error}}. state: ready, starting, stopped, missing or failed."""
+    """{engine: {name, state, error}}. state: ready, starting, stopped, resting (it starts with the next job), missing or failed."""
+    def state(e): return e.state if not e.idle or e.state!="stopped" else "resting" if e.there() else "missing"
     if not watching.is_set(): return {id:{"name":e.name,"state":"ready" if answers(e.url) else "stopped","error":""} for id,e in ALL.items()}
-    return {id:{"name":e.name,"state":e.state,"error":MISSING[id] if e.state=="missing" else e.error} for id,e in ALL.items()}
+    return {id:{"name":e.name,"state":(now:=state(e)),"error":MISSING[id] if now=="missing" else e.error} for id,e in ALL.items()}
 
 def updater():
     """ComfyUI's own program to update itself, which only its portable version has."""

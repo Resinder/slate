@@ -1,5 +1,5 @@
 """Slate Studio — HTTP layer: FastAPI app, the job queue and endpoints.
-Film projects in film.py, media engine in pipeline.py, planning in planner.py, verification in reviewer.py, starting ComfyUI and VoiceStudio in engines.py, config in config.py."""
+Film projects in film.py, media engine in pipeline.py, planning in planner.py, verification in reviewer.py, starting the engines in engines.py, config in config.py."""
 import sys, os, json, re, shutil, subprocess, uuid, threading, time, traceback, urllib.error, webbrowser
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I/embedded python: script dir not on sys.path
 from pathlib import Path
@@ -84,7 +84,7 @@ def run_job(j, jid, p):
         if src: args=[P.own_sound(src,OUTDIR/f"{jid}_song.wav",p["musicseconds"],loop=True),p["change"]]
         a=P.g_music(p["musicstyle"] or p["topic"], p["musicseconds"], *args, **p["song"]); dst=OUTDIR/f"{jid}{a.suffix}"; shutil.copy(a,dst)
     elif p["kind"]=="voice":
-        j["step"]="Speaking"; a=P.g_voice(p["topic"],p["lang"],**p["speech"]); dst=OUTDIR/f"{jid}.wav"; os.replace(a,dst); P.release("voice")
+        j["step"]="Speaking"; a=P.g_voice(p["topic"],**p["speech"]); dst=OUTDIR/f"{jid}.wav"; os.replace(a,dst)
     elif p["kind"]=="image" and p["refs"]:
         j["step"]="Drawing from your pictures"; a=P.klein(p["scene"],[P.own_photo(f,f.with_suffix(".png")) for f in p["refs"]],p["w"],p["h"]); dst=OUTDIR/f"{jid}{a.suffix}"; shutil.copy(a,dst)
     elif p["kind"]=="image":
@@ -94,7 +94,7 @@ def run_job(j, jid, p):
         w,h,fps=p["w"],p["h"],p["fps"]; rate=base_rate(fps); frames=int(p["seconds"]*rate)+1; bp=MOTION_EN[p["motion"]]+" "+p["scene"]
         voice=sfx=music=None; tmp=[]; clip=src and P.probe(src)[0]=="video"
         if p["voicetext"].strip():
-            j["step"]="Recording narration"; voice=P.g_voice(p["voicetext"],p["lang"],**p["speech"]); P.release("voice"); tmp.append(voice)
+            j["step"]="Recording narration"; voice=P.g_voice(p["voicetext"],**p["speech"]); tmp.append(voice)
             frames=max(frames, int((P.ff_dur(voice)+0.5)*rate)+2)  # the picture must cover the narration
         if clip:  # the user's video is kept; it gets the sound asked for
             j["step"]="Fitting your video"; video=P.own_clip(src,w,h,OUTDIR/f"{jid}_raw.mp4",P.ff_dur(voice)+0.5 if voice else 0,fps)
@@ -118,24 +118,23 @@ def run_job(j, jid, p):
     (OUTDIR/f"{jid}.json").write_text(json.dumps({"title":p["topic"][:200]}),encoding="utf-8")
     return dst.name
 
-def speech(voice, instruct, speed, effect, seed):
-    """The voice settings of a request, as g_voice takes them. instruct: a designed voice, in the words of VOICE_DESIGN."""
-    words={w for group in VOICE_DESIGN.values() for w in group}
-    if any(w not in words for w in filter(None,instruct.split(", "))) or effect not in ("",*VOICE_EFFECTS): raise HTTPException(400,"unknown voice")
+def speech(voice, instruct, speed, effect, seed, how):
+    """The voice settings of a request, as g_voice takes them. instruct: a description of a voice; a chosen voice needs none. how: the way it speaks."""
+    if effect not in ("",*VOICE_EFFECTS): raise HTTPException(400,"unknown effect")
     try: who=library.speaks(voice)
     except KeyError: raise HTTPException(404,"This voice is not in your library any more.")
-    return {**who,"instruct":"" if voice else instruct,"speed":0 if speed==1 else max(0.5,min(1.5,speed)),"effect_preset":effect,"seed":seed}
+    return {**who,"instruct":"" if voice else instruct.strip()[:300],"speed":0 if speed==1 else max(0.5,min(1.5,speed)),"effect_preset":effect,"seed":seed,**({"how":how} if (how:=how.strip()[:120]) else {})}
 
 @app.post("/generate")
 def generate(kind:str=Form("video"),topic:str=Form(...),motion:str=Form("static"),seconds:float=Form(5),imgmodel:str=Form("auto"),lora:str=Form(""),
-    sfx:bool=Form(False),music:bool=Form(False),musicstyle:str=Form(""),voicetext:str=Form(""),lang:str=Form("en"),voice:str=Form(""),
+    sfx:bool=Form(False),music:bool=Form(False),musicstyle:str=Form(""),voicetext:str=Form(""),voice:str=Form(""),
     musicseconds:float=Form(30),fmt:str=Form("Square 1:1 (640²)"),cw:int=Form(0),ch:int=Form(0),upscale:str=Form("None"),
     file:UploadFile=File(None),change:float=Form(0.5),refs:list[UploadFile]=File([]),look:str=Form(""),shot:str=Form(""),angle:str=Form(""),lens:str=Form(""),light:str=Form(""),fps:int=Form(24),lips:bool=Form(False),
-    tempo:int=Form(0),key:str=Form(""),beat:str=Form("4"),lyrics:str=Form(""),lyrics_lang:str=Form("en"),instruct:str=Form(""),speed:float=Form(1.0),effect:str=Form(""),seed:int=Form(0)):
+    tempo:int=Form(0),key:str=Form(""),beat:str=Form("4"),lyrics:str=Form(""),lyrics_lang:str=Form("en"),instruct:str=Form(""),how:str=Form(""),speed:float=Form(1.0),effect:str=Form(""),seed:int=Form(0)):
     """file: the user's own picture (image, video), video (video) or song (music) to start from; change: how far a redraw or remix may go.
     refs: pictures to draw a new one from, called image 1, image 2, ... in the topic. kind voice: the topic is spoken."""
     if fps not in FPS or motion not in MOTION_EN or beat not in ("2","3","4","6") or key not in ("",*KEYS): raise HTTPException(400,"unknown choice")
-    said=speech(voice,instruct,speed,effect,seed); refs=[f for f in refs if f.filename][:4]
+    said=speech(voice,instruct,speed,effect,seed,how); refs=[f for f in refs if f.filename][:4]
     if refs and not M.has("references"): raise HTTPException(400,"Drawing from pictures needs FLUX.2 klein. You can download it on the Models page.")
     if lips and not M.has("lips"): raise HTTPException(400,"Lip sync needs LTX-2. You can download it on the Models page.")
     jid=uuid.uuid4().hex[:12]; w,h=P.resolve_fmt(fmt,cw,ch); src=None
@@ -146,7 +145,7 @@ def generate(kind:str=Form("video"),topic:str=Form(...),motion:str=Form("static"
         if not (sound if kind=="music" else got=="image" or kind=="video" and got=="video"):
             src.unlink(); raise HTTPException(400,f"This file is not {'music' if kind=='music' else 'a picture' if kind=='image' else 'a picture or video'} Slate can read.")
     p=dict(kind=kind,topic=topic,motion=motion,seconds=max(1,min(60,seconds)),imgmodel=imgmodel,lora=lora,sfx=sfx,music=music,musicstyle=musicstyle,
-        voicetext=voicetext,lang=lang,musicseconds=max(5,min(240,musicseconds)),w=w,h=h,upscale=upscale,src=src,change=max(0.05,min(1,change)),
+        voicetext=voicetext,musicseconds=max(5,min(240,musicseconds)),w=w,h=h,upscale=upscale,src=src,change=max(0.05,min(1,change)),
         fps=fps,lips=lips,scene=", ".join(x for x in (LOOKS.get(look),SHOTS.get(shot),ANGLES.get(angle),topic.rstrip(" ,"),LIGHTS.get(light),LENSES.get(lens)) if x),refs=[receive(f,jid) for f in refs] if kind=="image" else [],
         song={k:v for k,v in (("tempo",tempo and max(40,min(220,tempo))),("key",key),("beat",beat if beat!="4" else ""),("lyrics",lyrics.strip()[:4000]),("language",lyrics_lang if lyrics.strip() else "")) if v},
         speech=said)
@@ -210,13 +209,15 @@ def films(): return {"items":[film.card(c, running(c["fid"])) for c in film.all_
 @app.post("/film")
 def film_create(synopsis:str=Body(""), mode:str=Body("film"), cta:str=Body(""), scenes:int=Body(4), settings:dict=Body({}), blank:bool=Body(False)):
     """Start a film project: the AI writes the storyboard from the synopsis, or it starts with one empty scene."""
+    lang=settings.get("lang")
     if blank: plan={"scenes":[{}]}
     else:
         if not synopsis.strip(): raise HTTPException(400,"Describe the film first.")
-        ln=LANG_NAMES.get(settings.get("lang"),"English"); n=max(1,min(MAX_SCENES,scenes))
+        ln=LANG_NAMES.get(lang,planner.SAME); n=max(1,min(MAX_SCENES,scenes))
         talk=settings.get("dialogue") is True; plan=planner.plan_ad(synopsis,n,ln,cta,talk) if mode=="ad" else planner.plan_film(synopsis,n,ln,talk)
         if not plan: raise HTTPException(502,"The writer (Ollama) did not answer with a storyboard. Check that Ollama is running, or start with a blank storyboard.")
-    voice=str(settings.get("voice") or ""); ours=voice.startswith("lib:")
+    if lang not in LANG_NAMES: lang=plan.get("lang") or "en"
+    settings={"lyrics_lang":lang,**settings,"lang":lang}; voice=str(settings.get("voice") or ""); ours=voice.startswith("lib:")
     try: ctx=film.create(synopsis.strip(), mode, cta, {**settings,"voice":""} if ours else settings, plan)
     except (ValueError,TypeError) as e: raise HTTPException(400,f"bad settings: {e}")
     if ours: from_library(library.to_film,ctx,voice[4:],voice=True)
@@ -286,26 +287,26 @@ def film_text(fid:str, part:str):
 def film_subtitles(fid:str): return Response(titles.srt(get_film(fid).get("said") or []),media_type="application/x-subrip")
 
 @app.post("/film/{fid}/voice")
-def film_voice(fid:str, file:str=Body(...), member:str=Body(""), text:str=Body("")):
+def film_voice(fid:str, file:str=Body(...), member:str=Body("")):
     """Give the narrator, or a cast member, a voice that was tried out (see /voice/try)."""
     src=OUTDIR/file
     if not re.fullmatch(r"try_[0-9a-f]{12}\.wav",file) or not src.is_file(): raise HTTPException(404,"This voice is not there any more. Try it out once more.")
     with film.lock:
         idle(fid); ctx=get_film(fid); dst=OUTDIR/f"{fid}_{uuid.uuid4().hex[:6]}_voice.wav"; shutil.copy(src,dst)
-        try: film.attach(ctx,"voice",member,{"wav":dst.name,"name":"Designed voice","text":text[:1000],"sec":P.ff_dur(dst)})
+        try: film.attach(ctx,"voice",member,{"wav":dst.name,"name":"Designed voice","sec":P.ff_dur(dst)})
         except KeyError: dst.unlink(); raise HTTPException(404,"This cast member does not exist any more.")
         film.save(ctx)
     return show(ctx)
 
 @app.post("/voice/try")
-def voice_try(text:str=Body(...), lang:str=Body("en"), voice:str=Body(""), instruct:str=Body(""), speed:float=Body(1.0), effect:str=Body(""), seed:int=Body(0)):
+def voice_try(text:str=Body(...), voice:str=Body(""), instruct:str=Body(""), how:str=Body(""), speed:float=Body(1.0), effect:str=Body(""), seed:int=Body(0)):
     """Say something in a voice, to hear it before it is used."""
     if not text.strip(): raise HTTPException(400,"Write something to say.")
-    said=speech(voice,instruct,speed,effect,seed); jid=uuid.uuid4().hex[:12]
+    said=speech(voice,instruct,speed,effect,seed,how); jid=uuid.uuid4().hex[:12]
     def work(j):
         j["step"]="Speaking"; old=sorted(OUTDIR.glob("try_*.wav"),key=lambda p:p.stat().st_mtime)[:-9]
-        out=P.g_voice(text[:500],lang,**said)
-        dst=OUTDIR/f"try_{jid}.wav"; os.replace(out,dst); P.release("voice")
+        out=P.g_voice(text[:500],**said)
+        dst=OUTDIR/f"try_{jid}.wav"; os.replace(out,dst)
         for f in old: film.discard(f.name)
         return dst.name
     return start_job(jid,work)
@@ -321,8 +322,8 @@ def library_all(): return {"items":[library.show(e) for e in library.entries()]}
 
 @app.post("/library")
 def library_put(id:str=Form(""), kind:str=Form("person"), name:str=Form(""), look:str=Form(""), speed:float=Form(1.0), photo:UploadFile=File(None),
-    recording:UploadFile=File(None), said:str=Form(""), without:list[str]=Form([])):
-    """Create or change an entry. said: the words of the recording, when they are known. without: photo and/or voice, to remove them."""
+    recording:UploadFile=File(None), without:list[str]=Form([])):
+    """Create or change an entry. without: photo and/or voice, to remove them."""
     if not name.strip(): raise HTTPException(400,"Give it a name.")
     tag=f"lib_{uuid.uuid4().hex[:12]}"; new={}
     try:
@@ -334,7 +335,7 @@ def library_put(id:str=Form(""), kind:str=Form("person"), name:str=Form(""), loo
         if recording and recording.filename:
             raw=receive(recording,tag)
             if not P.probe(raw)[1]: raise ValueError("There is no sound in this file.")
-            wav=P.own_voice(raw,OUTDIR/f"{tag}.wav"); new.update(voice="",sample={"wav":wav,"name":recording.filename[:120],"sec":P.ff_dur(wav),"text":said.strip()[:1000]})
+            wav=P.own_voice(raw,OUTDIR/f"{tag}.wav"); new.update(voice="",sample={"wav":wav,"name":recording.filename[:120],"sec":P.ff_dur(wav)})
         elif "voice" in without: new.update(voice="",sample=False)
         return library.show(from_library(library.put,id,kind=kind,name=name.strip()[:60],look=look.strip()[:1000],speed=max(0.5,min(1.5,speed)),**new))
     except ValueError as e: raise HTTPException(400,str(e))
@@ -381,20 +382,16 @@ def describe(file:str=Body(...), kind:str=Body("person")):
 @app.get("/", response_class=HTMLResponse)
 def index(): return INDEX_HTML.read_text(encoding="utf-8")
 
-def voices():
-    ours=library.voices()
-    try: return ours+[{"id":v["id"],"name":v["name"]} for v in P.jget(VOICE+"/profiles",timeout=5)]
-    except Exception: return ours  # voice engine not up (yet): the default voice still works
 
 @app.get("/options")
 def options():
     return {"cameras":list(MOTION_EN),"shots":list(SHOTS),"angles":list(ANGLES),"lenses":list(LENSES),"lights":list(LIGHTS),"looks":LOOKS,"transitions":list(TRANSITIONS),
-            "fps":[{"fps":k,"about":v} for k,v in FPS_ABOUT.items()],"voice_design":VOICE_DESIGN,"voice_effects":VOICE_EFFECTS,"keys":KEYS,"kinds":planner.KINDS,"formats":[{"name":k,"w":w,"h":h} for k,(w,h) in FORMATS.items()],
+            "fps":[{"fps":k,"about":v} for k,v in FPS_ABOUT.items()],"voice_design":VOICE_DESIGN,"voice_effects":list(VOICE_EFFECTS),"keys":KEYS,"kinds":planner.KINDS,"formats":[{"name":k,"w":w,"h":h} for k,(w,h) in FORMATS.items()],
             "upscales":["None","1080p","4K"],"captions":{k:v["about"] for k,v in titles.CAPTIONS.items()},"places":titles.PLACES,"corners":titles.CORNERS[1:],"lettering":list(titles.LETTERING),"langs":LANG_NAMES,"defaults":film.DEFAULTS,"max_scenes":MAX_SCENES}
 
 @app.get("/models")
-def models():  # asks VoiceStudio: slow while it starts
-    return {"image_models":draw.usable(),"loras":P.loras(),"voices":voices(),"can":{k:M.has(k) for k in ("references","faces","lips","music","effects")}}
+def models():
+    return {"image_models":draw.usable(),"loras":P.loras(),"voices":library.voices(),"can":{k:M.has(k) for k in ("references","faces","lips","speech","music","effects")}}
 
 def more_parts(path):
     """Download the text encoders and the VAE that a picture model (its path in MODELS) still needs."""

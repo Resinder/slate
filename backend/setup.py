@@ -1,6 +1,6 @@
-"""Slate Studio — setup: what this computer still needs to make films, and getting it. ComfyUI, its add-on for sound effects
-and the writer's model go through the download list of models.py, like the models. Also where programs and models are kept."""
-import json, os, platform, shutil, subprocess, time, urllib.error, urllib.request, zipfile
+"""Slate Studio — setup: what this computer still needs to make films, and getting it. ComfyUI, its add-on for sound effects,
+the speech engine and the writer's model go through the download list of models.py, like the models. Also where programs and models are kept."""
+import json, os, platform, shutil, subprocess, tarfile, time, urllib.error, urllib.request, zipfile
 from pathlib import Path
 import config, engines, planner
 import models as M
@@ -10,6 +10,11 @@ import psutil
 HOME = HERE.parent  # ComfyUI comes here, where config.find_comfy looks
 RELEASE = "https://api.github.com/repos/Comfy-Org/ComfyUI/releases/latest"
 NODES = "https://codeload.github.com/kijai/ComfyUI-MMAudio/zip/8eaeb72edc3aaf2059b57f2d96a1f6f689f19ae2"  # one version that was tried, not whatever is newest
+LLAMA = "https://github.com/ggml-org/llama.cpp/releases/download/b13642/llama-b13642-bin-"  # one version that was tried, for every graphics card with Vulkan
+SPEECH_BUILDS = {  # (system, processor): file, bytes, SHA-256
+    ("Windows","AMD64"):("win-vulkan-x64.zip",31e6,"bc28e0f0d391e16449a807cea6ff3ab49b036aaab85c621f5e629d81a30db3b8"),
+    ("Windows","ARM64"):("win-vulkan-arm64.zip",20e6,"561f0c28623f736c405e1cbb3bd2ee2d87a55532c8a3cdb24515713319bdf48d"),
+    ("Linux","x86_64"):("ubuntu-vulkan-x64.tar.gz",29e6,"67486149d89cde5212721e86f3fb8fa10a6f9355162f908f5e93db69fb76d1bc")}
 OLLAMA = planner.LLM_BASE.removesuffix("/v1")
 UNPACKED = 9*M.GB  # what the portable ComfyUI takes, and some room
 changed = lambda: None  # server.py: start Slate again, so that it finds what is new
@@ -36,20 +41,19 @@ def disk(folder):
 def disks():
     return [{"path":p.mountpoint,"free":disk(p.mountpoint)} for p in psutil.disk_partitions() if p.fstype and "cdrom" not in p.opts and "ro" not in p.opts.split(",")]
 def status():
-    return {"windows":os.name=="nt","home":str(HOME),"comfyui":str(COMFY_APP or ""),"voicestudio":str(VOICE_APP or ""),"models":str(MODELS),"nodes":nodes(),"writer":{**writer(),"ollama":OLLAMA.endswith(":11434")},
-        "found":bool(not COMFY_APP and config.find_comfy() or not VOICE_APP and config.find_voice()),  # installed since Slate started
-        "own":{k:SETTINGS.get(k,"") for k in ("comfyui","voicestudio","models")},"free":disk(MODELS),"disks":disks()}
+    return {"windows":os.name=="nt","home":str(HOME),"comfyui":str(COMFY_APP or ""),"models":str(MODELS),"writer":{**writer(),"ollama":OLLAMA.endswith(":11434")},
+        "found":bool(not COMFY_APP and config.find_comfy()),  # installed since Slate started
+        "own":{k:SETTINGS.get(k,"") for k in ("comfyui","models")},"free":disk(MODELS),"disks":disks()}
 
 # ---------------- where things are ----------------
 def save(**values):
     SETTINGS.update(values); M.store("settings.json",{k:v for k,v in SETTINGS.items() if v})
 def set_folders(folders):
     """The user says where the programs are and where the models go; an empty folder lets Slate look for itself again."""
-    folders={k:str(v).strip().strip('"') for k,v in folders.items() if k in ("comfyui","voicestudio","models")}
+    folders={k:str(v).strip().strip('"') for k,v in folders.items() if k in ("comfyui","models")}
     if any(d["status"]=="running" for d in M.DOWNLOADS.values()): raise M.Problem("Something is being downloaded. Stop it, or wait until it is there, and then change the folder.")
     if any(f and not Path(f).is_absolute() for f in folders.values()): raise M.Problem("Give the whole path, for example D:\\AI\\models." if os.name=="nt" else "Give the whole path, for example /home/you/models.")
     if folders.get("comfyui") and not comfy_in(folders["comfyui"]): raise M.Problem("There is no ComfyUI in this folder. It is the folder that holds main.py, or the one above it.")
-    if folders.get("voicestudio") and not voice_in(folders["voicestudio"]): raise M.Problem("There is no VoiceStudio.exe in this folder.")
     if folders.get("models"):
         try: to=Path(folders["models"]); to.mkdir(parents=True,exist_ok=True); test=to/"slate_test.tmp"; test.write_bytes(b""); test.unlink()
         except OSError: raise M.Problem("Slate cannot write in this folder. Choose another one.")
@@ -76,6 +80,10 @@ def get(what):
         M.add("ComfyUI",a["browser_download_url"],a["size"],(a.get("digest") or "").removeprefix("sha256:"),"",None,f"{r['tag_name']} for {name[25:-3].replace('_',' ')}","comfyui")
     elif what=="nodes":
         if not nodes(): M.add("Sound effects add-on",NODES,0,"","",None,"ComfyUI-MMAudio","nodes")
+    elif what=="speech":
+        file,size,sha=SPEECH_BUILDS.get((platform.system(),platform.machine()),("",0,""))
+        if not file: raise M.Problem("There is no speech engine for this kind of computer yet. You can record the narration yourself.")
+        M.add("Speech engine",LLAMA+file,int(size),sha,"",None,"llama.cpp","speech")
     elif what=="writer":
         if not writer()["running"]: raise M.Problem("Ollama is not running. Install it, or open it from the Start menu, and try again.")
         M.add("The writer",f"{OLLAMA}/api/pull#{planner.LLM_MODEL}",0,"","",None,planner.LLM_MODEL,"writer")
@@ -114,6 +122,17 @@ def unpack_nodes(part, d):
     if r.returncode: shutil.rmtree(new,ignore_errors=True); raise M.Problem(f"The add-on could not be installed. See {log}.")
     move(code,folder/"comfyui-mmaudio"); shutil.rmtree(new,ignore_errors=True); changed()
 
+def unpack_speech(part, d):
+    d["step"]="Unpacking"; new=DATA/"speech.new"; shutil.rmtree(new,ignore_errors=True)
+    try:
+        if zipfile.is_zipfile(part):
+            with zipfile.ZipFile(part) as z: z.extractall(new)
+        else:
+            with tarfile.open(part) as t: t.extractall(new,filter="data")
+        found=next(new.rglob(SPEECH.name)).parent
+    except (zipfile.BadZipFile,tarfile.TarError,StopIteration): part.unlink(); shutil.rmtree(new,ignore_errors=True); raise M.Problem("The file arrived damaged and was deleted. Try again.")
+    engines.ALL["voice"].stop(); shutil.rmtree(SPEECH.parent,ignore_errors=True); move(found,SPEECH.parent); shutil.rmtree(new,ignore_errors=True)
+
 def pull(d):
     """Ollama downloads its model itself, and goes on from where it was stopped."""
     parts={}; ask=urllib.request.Request(OLLAMA+"/api/pull",json.dumps({"model":d["file"]}).encode(),{"Content-Type":"application/json"})
@@ -129,4 +148,5 @@ def pull(d):
     except urllib.error.URLError: raise M.Problem("Ollama is not running. Open it from the Start menu, then try again.")
     raise M.Problem("Ollama stopped in the middle. Try again: it goes on from there.")
 
-M.GET.update(comfyui=lambda d: M.transfer(d,unpack_comfy), nodes=lambda d: M.transfer(d,unpack_nodes), writer=pull)
+M.GET.update(comfyui=lambda d: M.transfer(d,unpack_comfy), nodes=lambda d: M.transfer(d,unpack_nodes), speech=lambda d: M.transfer(d,unpack_speech), writer=pull)
+M.WITH.update(effects=(nodes,lambda: get("nodes")), speech=(lambda: SPEECH.is_file(),lambda: get("speech")))

@@ -17,17 +17,15 @@ async function loadSetup(all){
   wanted??=new Set(I.sets.filter(s=>s.fit!=="large"&&s.ads!==false).map(s=>s.id));
   paintSetup(); if(all&&!$("#where").contains(document.activeElement)) paintPlaces();
   if(S.found&&!sought){sought=true; toast("Slate found a program that you installed, and starts again to use it."); H=await api("/setup/restart",{}).catch(()=>H); health();}
-  setupTimer=setTimeout(loadSetup,5000);  // the user installs Ollama or VoiceStudio in the meantime
+  setupTimer=setTimeout(loadSetup,5000);  // the user installs Ollama in the meantime
 }
-const lacks=s=>s.missing||s.id==="effects"&&!S.nodes;
 const onWay=how=>loads.some(d=>d.how===how&&(d.status==="waiting"||d.status==="running"));
 // what the button gets: [what to ask the server for, bytes]
 function toGet(){
   const w=S.writer, sets=I.sets.filter(s=>wanted.has(s.id)&&lacks(s)), files=new Map(sets.flatMap(s=>s.files).filter(f=>!f.here).map(f=>[f.path,f.size])), list=[];
   if(!S.comfyui&&S.windows&&!onWay("comfyui")) list.push(["/setup/get",{what:"comfyui"},2.1e9]);
-  for(const s of sets) if(s.missing&&!coming(s)) list.push(["/models/download",{site:"set",id:s.id,file:""},s.files.reduce((a,f)=>{const n=files.get(f.path)||0; files.delete(f.path); return a+n;},0)]);  // sets share files
+  for(const s of sets) if(!coming(s)) list.push(["/models/download",{site:"set",id:s.id,file:""},s.files.reduce((a,f)=>{const n=files.get(f.path)||0; files.delete(f.path); return a+n;},0)]);  // sets share files
   if(w.running&&!w.has&&w.ollama&&!onWay("writer")) list.push(["/setup/get",{what:"writer"},w.model==="gemma4:12b"?8e9:0]);
-  if(wanted.has("effects")&&!S.nodes&&!onWay("nodes")) list.push(["/setup/get",{what:"nodes"},0]);
   return list;
 }
 function paintSetup(){
@@ -40,12 +38,10 @@ function paintSetup(){
     +row(1,!!S.comfyui,"Picture engine","ComfyUI runs the models for pictures, video, music and effects.",S.comfyui?esc(S.comfyui):S.windows?"Slate installs it in its own folder.":"Install it as its site describes, then enter its folder below.",onWay("comfyui")?way:S.windows?"Needed":link("https://docs.comfy.org/installation/manual_install","How to install"))
     +row(2,!need.length,"Models","No film is made without the first two. The others add what they say.","",need.length?"Needed":"",`<div class="sets">${sets.map(s=>{
       const text=`<span>${esc(s.job)}<small>${esc(s.name)}</small></span>${tags(s,s.fit==="fits"?"":s.fit)}<span class="size small">${gb(s.missing||s.size)}</span>`;
-      return !lacks(s)?`<div class="row"><span class="got">${icon("check")}</span>${text}</div>`:coming(s)||s.id==="effects"&&onWay("nodes")?`<div class="row"><span class="got">${icon("download")}</span>${text}</div>`
+      return !lacks(s)?`<div class="row"><span class="got">${icon("check")}</span>${text}</div>`:coming(s)?`<div class="row"><span class="got">${icon("download")}</span>${text}</div>`
         :`<label class="check"><input type="checkbox" data-act="want" data-id="${s.id}" data-k="want${s.id}"${wanted.has(s.id)?" checked":""}>${text}</label>`;}).join("")}</div>`)
     +row(3,w.has,"Writer","Ollama writes storyboards and compares the pictures with your script.",w.has?esc(w.model):w.running?w.ollama?`Ollama is running. Its model ${esc(w.model)} is missing.`:`The service you chose does not offer the model ${esc(w.model)}.`:"Install it and leave this page open: Slate notices. If it is installed, open it from the Start menu.",
       w.running?onWay("writer")?way:"Recommended":link("https://ollama.com/download","Get Ollama"))
-    +row(4,!!S.voicestudio,"Voice","VoiceStudio speaks the narration and the dialogue, also with a copy of your own voice. Its voices are not for ads.",S.voicestudio?esc(S.voicestudio):S.windows?"Install it and leave this page open: Slate notices. Without it, films have no narration, or your own recordings.":"It is only made for Windows. You can record the narration yourself.",
-      S.windows?link("https://github.com/debpalash/VoiceStudio/releases/latest","Get VoiceStudio"):"")
     +`</ol><div class="total">${list.length?`<div><b>${gb(sum)} to download</b><p class="dust small">Models go to ${esc(S.models)}, where ${gb(S.free)} are free.</p>${here+5e9>S.free?`<p class="err small">That is not enough space. Untick something, or choose another folder below.</p>`:""}</div><button class="primary" data-act="getall" data-k="getall"${adding||here+5e9>S.free?" disabled":""}>${icon("download")}${adding?"Adding to the list…":"Download"}</button>`
       :`<div><b>${active()?"Everything else is on its way":H?.needs.length?"Something is still missing":"You can make films"}</b><p class="dust small">${active()?"You can write a storyboard in the meantime.":H?.needs.length?"See the steps above.":"Whatever you left out can be added here at any time."}</p></div><a class="btn${H?.needs.length?"":" primary"}" href="#/">Go to your films</a>`}</div>`);
 }
@@ -53,7 +49,7 @@ function paintPlaces(){
   const place=(k,name,at)=>field(name,`<input type="text" name="${k}" spellcheck="false" value="${esc(S.own[k])}" placeholder="${esc(at||"Not found")}">`);
   $("#where").innerHTML=`<details><summary>Folders</summary><p class="dust small" style="max-width:70ch;margin-bottom:14px">Leave a field empty and Slate finds the folder itself. A new model folder starts empty: files are not moved, but you can move them yourself. Slate starts again when you save.</p>
     <form id="places">${place("models","Models",S.models)}<div class="drives" role="group" aria-label="Put the models on another disk">${S.disks.map(d=>`<button type="button" data-act="drive" data-v="${esc(d.path+(S.windows?"Slate models":d.path.endsWith("/")?"slate-models":"/slate-models"))}">${esc(d.path)} ${gb(d.free)} free</button>`).join("")}</div>
-    <div class="pair">${place("comfyui","ComfyUI",S.comfyui)}${S.windows?place("voicestudio","VoiceStudio",S.voicestudio):""}</div><button>Save folders</button></form></details>`;
+    ${place("comfyui","ComfyUI",S.comfyui)}<button>Save folders</button></form></details>`;
 }
 async function savePlaces(form){
   const all=Object.fromEntries(new FormData(form)), changed=Object.fromEntries(Object.entries(all).filter(([k,v])=>v.trim()!==S.own[k])); if(!Object.keys(changed).length) return toast("No folder has changed.");
@@ -63,6 +59,6 @@ Object.assign(acts,together(acts,{
   want:b=>{b.checked?wanted.add(b.dataset.id):wanted.delete(b.dataset.id); paintSetup();},
   getall:async()=>{const list=toGet(); adding=true; paintSetup();
     for(const [to,body] of list) try{got(await api(to,body));}catch(e){oops(e);}
-    adding=false; paintSetup();},
+    adding=false; paintSetup(); $("#loads")?.scrollIntoView({block:"center"});},  // the button is far below the progress
   drive:b=>{$("#places [name=models]").value=b.dataset.v;},
 }));
