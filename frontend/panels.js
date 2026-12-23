@@ -143,7 +143,7 @@ const noises=s=>brings(s)?"":`<h3>Effects</h3>`+effectsOn("Rain, steps, a door: 
     +(F.scenes.some(x=>!x.sound&&!brings(x))?`<p class="note small">Described sounds fit better than those guessed from the picture.</p><button type="button" class="wide" data-act="describesounds">${icon("spark")}Let the writer describe all scenes</button>`:""));
 const mood=s=>F.settings.music&&!F.song?field("Mood of the music here",`<input type="text" data-f="music_mood" value="${esc(s.music_mood)}" placeholder="for example: hopeful piano">`):"";
 function paintFields(){
-  if(page!=="film") return; const s=scene(), el=$("#fields"); el.disabled=busy();
+  if(page!=="film"||!F) return; const s=scene(), el=$("#fields"); el.disabled=busy();
   el.innerHTML=s?sides[side](s):filmPanels[panel](); samples();
 }
 const someone=b=>F.cast.find(c=>c.id===b.dataset.id);

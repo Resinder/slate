@@ -62,7 +62,6 @@ The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
 **P2 — creative control (next)**
 - #53 Restyle an uploaded video with AI
 - #54 Write a storyboard from uploaded videos (pictures are done)
-- #55 Lower the music under speech in an uploaded video
 - #46 Compare newer video models with Wan 2.2
 
 **P2 — publishing**
