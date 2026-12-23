@@ -19,10 +19,10 @@ const WHY={
     "macro":"Tiny things, very large","fisheye":"Round and playful","anamorphic":"Wide cinema with light streaks","tilt-shift":"The world as a miniature"},
   motion:{"static":"The camera stands; the scene moves","dolly in":"Moves closer: more tension","dolly out":"Moves back: shows where we are","slow zoom":"Closer, hardly noticed","zoom out":"The view opens up","crash zoom":"Sudden and funny, or a shock",
     "pan left":"Turns to the left","pan right":"Turns to the right","whip pan":"Very fast turn, blurred","tilt up":"Looks up","tilt down":"Looks down","truck left":"Slides to the left","truck right":"Slides to the right",
-    "crane up":"Rises above the scene","crane down":"Comes down to the scene","orbit":"Circles around the subject","bullet time":"Time stands still while we circle","tracking":"Goes along with the subject","leading":"Goes ahead of the subject",
-    "fpv":"Fast flight, like a drone race","aerial":"Seen from high above","handheld":"Slightly shaky, like a documentary","rack focus":"Sharpness moves from near to far"},
+    "crane up":"Rises above the scene","crane down":"Comes down to the scene","orbit":"Circles around the subject","tracking":"Goes along with the subject","leading":"Goes ahead of the subject",
+    "aerial":"Seen from high above","handheld":"Slightly shaky, like a documentary"},
 };
-const NAMES={static:"Still camera",fpv:"FPV drone",dutch:"Tilted","from behind":"From behind"};
+const NAMES={static:"Still camera",dutch:"Tilted","from behind":"From behind"};
 const nameOf=(k,v)=>v?NAMES[v]||cap(v):CHOICES[k].none||"";
 const slug=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
 const calm=matchMedia("(prefers-reduced-motion:reduce)");

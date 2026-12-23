@@ -35,6 +35,7 @@ Feature design docs live beside this file in `docs/`.
 - Voice designer: describe a voice, listen, keep it
 - Music: genre, tempo, key, time, lyrics, versions to compare (ACE-Step 1.5); sound mix
 - Change a picture with words
+- Camera moves that really move the camera (#62)
 - 24 (default), 25, 30 and 60 pictures per second
 
 ## Prioritized backlog
@@ -42,7 +43,6 @@ The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
 
 **P1 — trust and quality (next)**
 - #42 Narration and sound effects that may be used commercially (needed for ads)
-- #62 Camera moves that really move the camera: most of the 23 are too weak today
 - #60 One engine instead of three: drop SwarmUI, make VoiceStudio optional
 - #44 Match colours between scenes
 

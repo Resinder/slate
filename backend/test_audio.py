@@ -63,6 +63,7 @@ def test_joining():
     def colour(t): server.frame_at(f,t,OUT/"_t.ppm"); return list((OUT/"_t.ppm").read_bytes()[-3:])
     assert colour(0.9)[0]>200 and colour(2.2)[1]>200 and colour(3.3)[2]>200 and max(colour(4.42))<60,"each scene in its place, black at the end"
     f=server.concat_clips(clips[:1],OUT/"_t_all.mp4",24,fade=True); assert abs(server.ff_dur(f)-1)<0.08
+    server.handheld(f); assert abs(server.ff_dur(f)-1)<0.08 and " 64x64" in server.ff("-i",f,"-f","null","-") and not list(OUT.glob("*_h.mp4"))
     for x in clips+[f,OUT/"_t.ppm"]: x.unlink()
     assert server.FPS.keys()>=server.FPS_ABOUT.keys() and [server.base_rate(n) for n in (24,25,30,60)]==[16,25*2/3,15,15]
 

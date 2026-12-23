@@ -87,18 +87,29 @@ FPS = {24:(3,2), 25:(3,2), 30:(2,1), 60:(4,1), 32:(2,1)}
 FPS_ABOUT = {24:"Cinema: films, series and most ads", 25:"European television", 30:"Phones, social media, screen recordings", 60:"Very smooth: sport, games, product close-ups"}  # 32 only for films from before there was a choice
 def base_rate(fps): up,nth=FPS[fps]; return fps*nth/up
 # what the user (or the writer) chooses by name -> the words the models are given
+# a camera move comes first in the text for the video model and says what the picture shows in the end: a short phrase at the end hardly moved the camera
 MOTION_EN = {
-    "static":"", "dolly in":"the camera slowly dollies in toward the subject", "dolly out":"the camera slowly pulls back revealing the wider scene",
-    "slow zoom":"slow subtle cinematic zoom in", "zoom out":"slow zoom out from the subject", "crash zoom":"sudden fast crash zoom onto the subject",
-    "pan left":"the camera pans to the left", "pan right":"the camera pans to the right", "whip pan":"very fast whip pan with motion blur",
-    "tilt up":"the camera tilts upward", "tilt down":"the camera tilts downward",
-    "truck left":"the camera slides sideways to the left, parallax in the background", "truck right":"the camera slides sideways to the right, parallax in the background",
-    "crane up":"the camera cranes upward in a rising reveal", "crane down":"the camera cranes down toward the ground",
-    "orbit":"the camera smoothly orbits around the subject", "bullet time":"dramatic bullet-time rotation around the frozen subject",
-    "tracking":"tracking shot, the camera follows the moving subject", "leading":"the camera moves backward in front of the subject as it comes toward us",
-    "fpv":"fast first-person drone flight through the scene", "aerial":"aerial drone shot gliding high above the place",
-    "handheld":"handheld camera, subtle natural shake", "rack focus":"rack focus, the sharpness shifts from the foreground to the background"}
-SHOTS = {"extreme wide":"extreme wide shot, the subject is tiny in a vast place", "wide":"wide shot, the whole subject and its surroundings", "full":"full-length shot, the whole subject from head to shoes, the feet are in the picture",
+    "static":"The camera is locked on a tripod and does not move.",
+    "dolly in":"The camera pushes in: it moves forward toward the subject until the subject fills the frame.",
+    "dolly out":"The camera pulls back: it moves away from the subject, the subject gets smaller and more of the place comes into view.",
+    "slow zoom":"The camera creeps closer very slowly and evenly, the subject becomes a little larger.",
+    "zoom out":"A slow, wide pull-back: the subject becomes smaller and smaller and the wide place around it appears.",
+    "crash zoom":"Sudden crash zoom: the picture rushes in on the subject's face in an instant and stops.",
+    "pan left":"The camera pans left: it turns to the left, the subject slides out toward the right edge and new scenery appears on the left.",
+    "pan right":"The camera pans right: it turns to the right, the subject slides out toward the left edge and new scenery appears on the right.",
+    "whip pan":"The camera whips to the right in one very fast pan, everything smears into horizontal motion blur, then it stops on new scenery.",
+    "tilt up":"The camera tilts up slowly: the ground leaves the picture at the bottom, the sky above fills most of it, the tops of the scenery stay at the bottom edge.",
+    "tilt down":"The camera tilts down: it turns downward to the ground, the sky leaves the picture at the top.",
+    "truck left":"The camera trucks left: it slides sideways to the left, near things pass faster than the background.",
+    "truck right":"The camera trucks right: it slides sideways to the right, near things pass faster than the background.",
+    "crane up":"The camera cranes up: it rises high above the subject and looks down on the place from above.",
+    "crane down":"The camera cranes down: it sinks from above to just over the ground and looks up at the subject.",
+    "orbit":"The camera orbits: it circles around the subject to the other side, the background sweeps past behind.",
+    "tracking":"Tracking shot: the subject walks and the camera follows close behind at the same speed, the place passes by.",
+    "leading":"Leading shot: the subject walks toward us and the camera moves backward in front at the same speed, the face stays in view.",
+    "aerial":"Aerial drone shot: the camera climbs high into the air and glides over the place, the subject becomes tiny far below.",
+    "handheld":"The camera is locked on a tripod and does not move."}  # the model hardly shakes, so pipeline.handheld does it
+SHOTS = {"extreme wide":"extreme wide shot, the subject is tiny in a vast place", "wide":"wide shot, the whole subject and its surroundings", "full":"full-length shot from some distance, the whole subject from the hair to the shoes, with room above the head and below the feet",
     "medium":"medium shot, the subject from the waist up", "close-up":"close-up, the face or object fills the frame", "extreme close-up":"extreme close-up of one detail",
     "over the shoulder":"over-the-shoulder shot, the blurred back of one person in the foreground, the other person faces the camera", "two shot":"two shot, both subjects in the frame",
     "point of view":"point-of-view shot, seen through the eyes of the character", "insert":"insert shot of an object in detail"}
@@ -112,7 +123,7 @@ LIGHTS = {"golden hour":"warm golden hour sunlight, long shadows", "blue hour":"
 LOOKS = {  # they only fill in the film's look, which the user can go on writing
     "Modern cinema":"cinematic film still, natural colours, fine film grain", "35 mm film":"shot on 35 mm film, warm halation, visible grain, muted colours", "Film noir":"monochrome black and white photograph without any colour, 1940s film noir, high contrast, hard shadows",
     "Documentary":"documentary photography, available light, honest colours", "Commercial":"premium commercial photography, crisp detail, clean colours, polished light", "Teal and orange":"blockbuster colour grade, teal shadows, orange highlights",
-    "1970s":"1970s film stock, faded warm colours, soft contrast", "VHS 1980s":"frame of a 1980s VHS home video, scan lines, tracking noise, strong colour bleed, blurry low resolution, washed-out colours", "Storybook":"symmetrical composition, flat pastel colours, storybook production design",
+    "1970s":"1970s film stock, faded warm colours, soft contrast", "Storybook":"symmetrical composition, flat pastel colours, storybook production design",
     "Science fiction":"sleek science fiction, cold light, brushed metal, haze", "Dark fantasy":"dark fantasy, mist, desaturated greens, painterly light", "3D animation":"3D animated family film, soft shapes, expressive faces, warm light",
     "Anime":"hand-drawn anime film, painted backgrounds, clean lines", "Watercolour":"watercolour illustration, paper texture, soft edges", "Stop motion":"stop-motion film, handmade miniature sets, felt and clay",
     "Comic book":"comic book art, bold ink lines, halftone dots", "Pixel art":"detailed 16-bit pixel art"}

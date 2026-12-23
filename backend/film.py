@@ -66,6 +66,18 @@ def create(synopsis, mode, cta, settings, plan):
          "style":plan.get("style",""),"settings":dict(DEFAULTS),"cast":[new_member(**c) for c in plan.get("cast",[])],"tunes":[],"scenes":[new_scene(**s) for s in plan["scenes"]]}
     return edit(ctx, {"settings":settings})
 
+# how the moves were written in the prompts of films from before film projects, to read them back
+OLD_MOTION = {
+    "dolly in":"the camera slowly dollies in toward the subject", "dolly out":"the camera slowly pulls back revealing the wider scene",
+    "slow zoom":"slow subtle cinematic zoom in", "zoom out":"slow zoom out from the subject", "crash zoom":"sudden fast crash zoom onto the subject",
+    "pan left":"the camera pans to the left", "pan right":"the camera pans to the right", "whip pan":"very fast whip pan with motion blur",
+    "tilt up":"the camera tilts upward", "tilt down":"the camera tilts downward",
+    "truck left":"the camera slides sideways to the left, parallax in the background", "truck right":"the camera slides sideways to the right, parallax in the background",
+    "crane up":"the camera cranes upward in a rising reveal", "crane down":"the camera cranes down toward the ground",
+    "orbit":"the camera smoothly orbits around the subject", "bullet time":"dramatic bullet-time rotation around the frozen subject",
+    "tracking":"tracking shot, the camera follows the moving subject", "leading":"the camera moves backward in front of the subject as it comes toward us",
+    "fpv":"fast first-person drone flight through the scene", "aerial":"aerial drone shot gliding high above the place",
+    "handheld":"handheld camera, subtle natural shake", "rack focus":"rack focus, the sharpness shifts from the foreground to the background"}
 def migrate(old):
     """Manifests from before film projects: keep the film, and bring back takes that only existed as files."""
     fid=old["fid"]; styles=[]; scenes=[]
@@ -73,7 +85,7 @@ def migrate(old):
     for i,s in enumerate(old["scenes"]):
         head,_,tail=s["prompt"].partition(s["visual"]); styles.append(head.strip(" ,"))
         sc=new_scene(visual=s["visual"], seconds=int(s.get("planned_sec") or 5), narration=s.get("narration",""), continues=i>0,
-                     motion=next((k for k,v in MOTION_EN.items() if v and v==tail.strip(" ,")),"static"))
+                     motion=next((k for k,v in OLD_MOTION.items() if v==tail.strip(" ,")),"static"))
         files=sorted(OUTDIR.glob(f"{fid}_scene{i}.mp4"))+sorted(OUTDIR.glob(f"{fid}_scene{i}[a-z]*.mp4"), key=lambda p:p.stat().st_mtime)
         for f in files:
             try: sec=P.ff_dur(f); th=P.frame_at(f, sec/2, f.with_suffix(".jpg"))
@@ -205,8 +217,8 @@ def describe(ctx, s):
     return ". ".join(x for x in [s["visual"].rstrip(" .,"),s["blocking"].rstrip(" .,")]+[f"{c['name']}: {c['look'].rstrip(' .')}" for c in members(ctx,s) if c["look"]] if x)
 def prompt(ctx, s, still=False):
     end=s["ending"].rstrip(" .,")
-    return ", ".join(x for x in [ctx["style"].rstrip(" .,"), SHOTS.get(s["shot"]), ANGLES.get(s["angle"]), describe(ctx,s), LIGHTS.get(s["light"]), LENSES.get(s["lens"])]
-                     +([] if still else [end and f"in the end: {end}", MOTION_EN.get(s["motion"])]) if x)
+    return ("" if still else MOTION_EN[s["motion"]]+" ")+", ".join(x for x in [ctx["style"].rstrip(" .,"), SHOTS.get(s["shot"]), ANGLES.get(s["angle"]), describe(ctx,s), LIGHTS.get(s["light"]), LENSES.get(s["lens"])]
+                     +([] if still else [end and f"in the end: {end}"]) if x)
 def music_prompt(ctx):
     return ctx["settings"]["musicstyle"] or ", ".join(dict.fromkeys(s["music_mood"] for s in ctx["scenes"] if s["music_mood"])) or ctx["synopsis"] or "cinematic"
 def music_key(ctx):
@@ -462,6 +474,7 @@ def new_take(j, ctx, i, chain=True):
         end=end_picture(j,ctx,s,COMFY_IN/start); end=end and P.to_input(end,name); t0=time.time()
         clip=_retry(lambda: P.render_one_scene(prompt(ctx,s), frames, start, w, h, name, step, fps, end))
         RATE=(time.time()-t0)/(frames*w*h/1e6)
+    if s["motion"]=="handheld": P.handheld(clip)
     sec=P.ff_dur(clip); thumb=P.frame_at(clip, sec/2, OUTDIR/f"{name}.jpg")
     s["takes"].append({"clip":clip.name,"thumb":thumb.name,"image":image,"follows":follows,"size":[w,h],"sec":sec,"qc":None,"fps":fps,"said":said,"lead":P.LEAD if said else 0})
     s["take"]=n; s["stale"]=False; save(ctx)

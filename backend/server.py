@@ -79,7 +79,7 @@ def run_job(j, jid, p):
         imgs=P.swarm_gen({"images":1,"prompt":p["scene"]+P.trigger(p["lora"]),**P.base_params(p["imgmodel"],p["w"],p["h"],p["lora"]),**(P.redraw_params(src,p["w"],p["h"],p["change"]) if src else {})})
         dst=P.swarm_file(imgs[-1],OUTDIR/f"{jid}.png")
     else:
-        w,h,fps=p["w"],p["h"],p["fps"]; rate=base_rate(fps); frames=int(p["seconds"]*rate)+1; m=MOTION_EN[p["motion"]]; bp=p["scene"]+(f", {m}" if m else "")
+        w,h,fps=p["w"],p["h"],p["fps"]; rate=base_rate(fps); frames=int(p["seconds"]*rate)+1; bp=MOTION_EN[p["motion"]]+" "+p["scene"]
         voice=sfx=music=None; tmp=[]; clip=src and P.probe(src)[0]=="video"
         if p["voicetext"].strip():
             j["step"]="Recording narration"; voice=P.g_voice(p["voicetext"],p["lang"],p["voice"],**p["speech"]); P.release("voice"); tmp.append(voice)
@@ -94,6 +94,7 @@ def run_job(j, jid, p):
                 j["step"]="Animating, the lips follow the voice"; video=P.talk(start,voice,f'{bp}. The person speaks, the lips clearly forming the words: "{p["voicetext"]}"',p["seconds"],w,h,OUTDIR/f"{jid}_raw.mp4",fps)
                 voice=P.build_track([(None,P.LEAD),(voice,P.ff_dur(video))],P.ff_dur(video),OUTDIR/f"{jid}_said.wav"); tmp.append(voice)
             else: video=P.render_one_scene(bp,frames,start,w,h,f"{jid}_raw",lambda part:j.__setitem__("step","Animating"+(f", {part}" if part else "")),fps)
+            if p["motion"]=="handheld": P.handheld(video)
         dur=P.ff_dur(video); tmp.append(video)
         if p["sfx"]: j["step"]="Making sound effects"; sfx=P.g_sfx(video,p["topic"],dur)
         if p["music"]: j["step"]="Composing music"; music=P.g_music(p["musicstyle"] or p["topic"],dur,**p["song"])

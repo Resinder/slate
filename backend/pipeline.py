@@ -297,7 +297,8 @@ def talk(start, wav, prompt, sec, w, h, out, fps=32):
 def rife(images, times): return N("RIFE VFI",ckpt_name="rife49.pth",frames=images,clear_cache_after_n_frames=10,multiplier=times,fast_mode=True,ensemble=True,scale_factor=1.0,dtype="float32",torch_compile=False,batch_size=1)
 
 def comfy_i2v(start_name, prompt, frames, w=640, h=640, fps=32, end=None):
-    """Wan 2.2 i2v (4-step lightning), brought to the frame rate by RIFE. start_name: a png in ComfyUI input; end: one to arrive at."""
+    """Wan 2.2 i2v, brought to the frame rate by RIFE. start_name: a png in ComfyUI input; end: one to arrive at. The speed-up LoRA
+    keeps the camera nearly still, so the first quarter, where the movement is decided, is made without it (k0). cfg 3.5 there burned the colours in 2 of 4 clips."""
     seed=random.randint(1,2**31); up,nth=FPS[fps]; only("wan")
     g={"clip":{"class_type":"CLIPLoader","inputs":{"clip_name":"umt5_xxl_fp8_e4m3fn_scaled.safetensors","type":"wan","device":"default"}},
        "vae":{"class_type":"VAELoader","inputs":{"vae_name":"wan_2.1_vae.safetensors"}},
@@ -311,7 +312,9 @@ def comfy_i2v(start_name, prompt, frames, w=640, h=640, fps=32, end=None):
        "shi":{"class_type":"ModelSamplingSD3","inputs":{"model":["lhi",0],"shift":5.0}},
        "slo":{"class_type":"ModelSamplingSD3","inputs":{"model":["llo",0],"shift":5.0}},
        "i2v":{"class_type":"WanImageToVideo","inputs":{"positive":["pos",0],"negative":["neg",0],"vae":["vae",0],"width":int(w),"height":int(h),"length":int(frames),"batch_size":1,"start_image":["img",0]}},
-       "khi":{"class_type":"KSamplerAdvanced","inputs":{"model":["shi",0],"add_noise":"enable","noise_seed":seed,"steps":4,"cfg":1.0,"sampler_name":"euler","scheduler":"simple","positive":["i2v",0],"negative":["i2v",1],"latent_image":["i2v",2],"start_at_step":0,"end_at_step":2,"return_with_leftover_noise":"enable"}},
+       "shi0":N("ModelSamplingSD3",model=["mhi",0],shift=5.0),
+       "k0":N("KSamplerAdvanced",model=["shi0",0],add_noise="enable",noise_seed=seed,steps=8,cfg=2.0,sampler_name="euler",scheduler="simple",positive=["i2v",0],negative=["i2v",1],latent_image=["i2v",2],start_at_step=0,end_at_step=2,return_with_leftover_noise="enable"),
+       "khi":{"class_type":"KSamplerAdvanced","inputs":{"model":["shi",0],"add_noise":"disable","noise_seed":seed,"steps":4,"cfg":1.0,"sampler_name":"euler","scheduler":"simple","positive":["i2v",0],"negative":["i2v",1],"latent_image":["k0",0],"start_at_step":1,"end_at_step":2,"return_with_leftover_noise":"enable"}},
        "klo":{"class_type":"KSamplerAdvanced","inputs":{"model":["slo",0],"add_noise":"disable","noise_seed":seed,"steps":4,"cfg":1.0,"sampler_name":"euler","scheduler":"simple","positive":["i2v",0],"negative":["i2v",1],"latent_image":["khi",0],"start_at_step":2,"end_at_step":4,"return_with_leftover_noise":"disable"}},
        "dec":{"class_type":"VAEDecode","inputs":{"samples":["klo",0],"vae":["vae",0]}},
        "rife":rife(["dec",0],up), "cv":N("CreateVideo",images=["rife",0],fps=float(fps)),
@@ -374,6 +377,13 @@ def render_one_scene(prompt, frames, start, w, h, name, status=lambda s:None, fp
     clip=OUTDIR/f"{name}.mp4"; concat_clips(chunks, clip, fps)
     for c in chunks: c.unlink(missing_ok=True)
     return clip
+
+def handheld(clip):
+    """Sway like a camera held by hand, in place: a crop 5% smaller than the picture that wanders on slow sines which do not repeat."""
+    w,h=map(int,re.search(r" Video: .*? (\d\d+)x(\d+)",ff("-i",clip,"-frames:v","1","-f","null","-")).groups()); out=clip.with_name(clip.stem+"_h.mp4")
+    ff("-i",clip,"-vf",f"scale={w*2}:{h*2}:flags=bicubic,crop=iw*0.95:ih*0.95:x='(iw-ow)*(0.5+0.28*sin(2.1*t)+0.14*sin(5.3*t+1)+0.05*sin(13*t))':y='(ih-oh)*(0.5+0.26*sin(2.9*t)+0.16*sin(6.1*t+2)+0.05*sin(15*t))',scale={w}:{h},setsar=1",
+       "-c:v","libx264","-pix_fmt","yuv420p","-crf","15","-c:a","copy",out)
+    out.replace(clip); return clip
 
 def build_track(items, total_dur, out):
     """items: [(wav|None, scene_seconds)] for all scenes in order. Place each scene's audio (narration or SFX) at its scene offset; fit to total_dur. None if no audio."""

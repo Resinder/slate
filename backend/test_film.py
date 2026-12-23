@@ -269,7 +269,7 @@ def test_migrate():
     fid="0123456789ab"; mk=lambda name: P.ff("-f","lavfi","-i","testsrc=s=64x64:d=2","-pix_fmt","yuv420p",OUT/name)
     for name in ("scene0","scene1"): mk(f"{fid}_{name}.mp4")
     mk(f"{fid}.mp4"); time.sleep(0.1); mk(f"{fid}_scene1r1.mp4")
-    sc=lambda i,clip: {"visual":f"v{i}","prompt":f"ink, v{i}, {config.MOTION_EN['orbit']}","planned_sec":4,"narration":"","clip":clip}
+    sc=lambda i,clip: {"visual":f"v{i}","prompt":f"ink, v{i}, {film.OLD_MOTION['orbit']}","planned_sec":4,"narration":"","clip":clip}
     (OUT/f"{fid}.job.json").write_text(json.dumps({"fid":fid,"synopsis":"old film","w":64,"h":64,"scenes":[sc(0,f"{fid}_scene0.mp4"),sc(1,f"{fid}_scene1r1.mp4"),sc(2,None)],
         "qc":[{"scene":1,"match":80,"depicts":"d","issues":"none"},{"scene":2,"match":None}]}))
     v=api("GET",f"/film/{fid}"); a,b,c=v["scenes"]
