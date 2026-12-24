@@ -2,7 +2,7 @@
 
 ## Layout
 ```
-backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, posed.py, logo.py, poster.py, brands.py, dub.py, split.py, spoken.py, fresh.py, library.py, presets.py, models.py, setup.py, help.py, api.py, server.py, fonts/, test_*.py (with scratch.py for their folders)
+backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, posed.py, logo.py, poster.py, brands.py, solid.py, dub.py, split.py, spoken.py, fresh.py, library.py, presets.py, models.py, setup.py, help.py, api.py, server.py, fonts/, test_*.py (with scratch.py for their folders)
 frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, library.js, writer.js, presets.js, pictures.js, export.js, stage.js, models.js, setup.js, connect.js, help.js, icons.js, app.css, fonts/, examples/, viewer/ (model-viewer)
             (plain JavaScript, no build step)
 docs/       roadmap, needs analysis and design docs; help.md, which the program shows to its users
@@ -35,6 +35,10 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
 - **reviewer.py**: scores a frame against its description (`verify_scene`) and decides about retries (`improve`). `describe` puts a picture into words.
   Ollama vision model, changeable with `SLATE_VLM_*`.
 - **film.py**: film projects, see below.
+- **solid.py**: 3D models. `make` has TRELLIS.2 make one from a cut-out and closes its surface (`RemeshMesh`). Print on it is garbled then, so `dress` looks for the camera
+  that saw the picture (`found`: the model from hundreds of sides, compared by outline and colours), bakes the picture itself onto it from there and turns that side to the
+  front. A model that looks like the picture from no side stays as it is. With `clean`, FLUX.2 klein takes the marks off the other three sides. `look` draws the picture for
+  the lists and `turn` the turntable video: ComfyUI draws the object alone, light, shadow and what is behind it are added here.
 - **stage.py**: where the people of a scene are, in metres, and the camera that sees them, see [The stage](#the-stage).
 - **faces.py**: finds faces, measures how much they look like the cast (`who`), makes face close-ups as extra references and
   redraws small faces (`likest`). YuNet and SFace through OpenCV, on the processor; off when they are not installed.
@@ -257,8 +261,8 @@ Somebody who says only a few words gets a voice that is less like theirs. The so
   name in a real font (uharfbuzz), so no letter is ever drawn by a model. `<id>.json` holds the shapes and the layout; each change (`POST /logo/<id>`) writes
   `<id>.svg` and `<id>.png` again. One-colour versions leave a gap where two colours met.
 - `brands.js`: `#/brands` and `#/brands/<id>`, and `brandChips`, the choice in an open film and an open poster. Changes save themselves, one after another.
-- `solid.js`: the 3D room's result, `<id>.glb`, shown by Google's model-viewer (`viewer/`, loaded with the first object). `pipeline.solid` makes it with TRELLIS.2 from a
-  cut-out, closes its surface (`RemeshMesh`) and also draws `<id>.view.png`, which stands for it in lists. What goes on into another room is the view on the screen (`solidSeen`).
+- `solid.js`: the 3D room's result, `<id>.glb`, shown by Google's model-viewer (`viewer/`, loaded with the first object). `solid.py` makes it and
+  also draws `<id>.view.png`, which stands for it in lists; `yaw` in its note is the side it is first seen from. What goes on into another room is the view on the screen (`solidSeen`).
 - `dub.js`: the dubbing room: `#/make/dub` starts one and lists them, `#/make/dub/<id>` is its video and the lines to correct.
 - `library.js`: `#/library`, recording a voice, and saving to and adding from the library.
   `models.js`: `#/models`. `setup.js`: `#/setup`, where a new user begins. `connect.js`: its section about the API, other computers and keys.

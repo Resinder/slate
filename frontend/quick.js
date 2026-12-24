@@ -83,7 +83,8 @@ function paintQuick(){
       object:()=>(can("solid")?"":needs("A 3D model","TRELLIS.2"))
         +`<div class="field"><span class="lab">Start from a picture (optional)</span>${drop("file","A photo of the object: drop it here or click",ACCEPT.image)}</div>`
         +`<div class="ifown">`+field("What to do with it",`<select name="keep">${opt("true","Use it as it is","")}${can("references")?opt("false","Draw it again first, as I say above",""):""}</select>`)+(can("references")?"":needs("Drawing it again first","FLUX.2 klein"))+`</div>`
-        +`<p class="note small">Best is one object, seen as a whole and a little from the side. What the picture does not show is made up. Logos and small print come out garbled, and a flat drawing stays flat.</p>`,
+        +(can("references")?check(`name="label"`,false,"It has a label or print","For bottles, boxes and cans: the sides that the picture does not show come out clean, without garbled letters. This also takes off wear and grain."):"")
+        +`<p class="note small">Best is one object, seen as a whole and a little from the side. That side looks as in the picture, print and all; the others are made up. A flat drawing stays flat.</p>`,
       music:()=>genres(Q.topic)+field("Seconds",`<input type="number" name="musicseconds" min="5" max="240" value="30">`)+songFields(d)
         +`<div class="field"><span class="lab">Start from a song (optional)</span>${drop("file","A song: drop it here or click",ACCEPT.music)}</div>`+change,
       voice:()=>speechFields(d),
@@ -147,7 +148,7 @@ function paintResult(){
   const r=roomOf(Q.kind), list=library.filter(x=>x.kind===Q.kind).map(clipWork), x=list.find(x=>x.id===onShow)||list[0], u=x&&url(x.file), own=x&&(x.kind==="logo"||x.kind==="poster");  // these stay open for changes: logo.js, poster.js
   put($("#result"),!x?`<div class="empty">${icon(r.pic)}<h2>${r.line}</h2><p>Describe it on the left, or begin with one of these.</p><div class="examples">${IDEAS[Q.kind].map(e=>`<button type="button" data-act="idea">${icon("spark")}<span>${esc(e)}</span></button>`).join("")}</div></div>`:own?""
     :`<figure class="made">${x.type==="video"?`<video src="${u}" controls loop playsinline></video>`:x.type==="image"?`<img${x.clear} src="${u}" alt="${esc(x.title)}">`:x.type==="model"?solidHtml(x):`<div class="sounding">${x.media}</div><audio src="${u}" controls></audio>`}
-      <figcaption><h2>${esc(x.title)}</h2><div class="btnrow"><a class="btn primary" href="${u}" download="${esc(saveAs(x))}">${icon("download")}Download</a>${x.type==="model"?`<button type="button" data-act="solidsave" data-id="${x.id}" title="A PNG without a background, from the side you see">${icon("picture")}Save this view</button>`:""}${moreActs(x)}</div></figcaption></figure>`); showLogo(x?.kind==="logo"?x:null); showPoster(x?.kind==="poster"?x:null);
+      <figcaption><h2>${esc(x.title)}</h2><div class="btnrow"><a class="btn primary" href="${u}" download="${esc(saveAs(x))}">${icon("download")}Download</a>${x.type==="model"?`<button type="button" data-act="solidsave" data-id="${x.id}" title="A PNG without a background, from the side you see">${icon("picture")}Save this view</button><button type="button" data-act="solidturn" data-id="${x.id}" aria-haspopup="dialog">${icon("motion")}Turntable video</button>`:""}${moreActs(x)}</div></figcaption></figure>`); showLogo(x?.kind==="logo"?x:null); showPoster(x?.kind==="poster"?x:null);
   put($("#library"),list.length>1?`<div class="shelf"><h2>Made here</h2><span class="dust small">${list.length}</span></div><div class="grid">${list.map(y=>workTile(y,"",y.id===x.id)).join("")}</div>`:"");
 }
 // the drawn sound shows where it is, and a click on it goes there; the player below it does the same for the keyboard
