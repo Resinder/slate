@@ -3,7 +3,7 @@ import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_film import *
 import cv2, numpy as np
-import planner, poster, webpage
+import film, filmfile, planner, poster, webpage, writer
 from test_library import fetch, form
 from test_logo import done, drawn, picture
 from test_poster import WORDS, cup, cv, many
@@ -16,7 +16,7 @@ colours=lambda b: {k:b[k] for k in poster.COLOURS}
 
 def test_brands():
     config.DATA=TMP/"data"; fake_engines(); HAVE.add("references"); nobody="0"*12; new=lambda fail=None,**f: many("/brands",{},fail,**f); change=lambda b,**k: api("POST","/brands/"+b["id"],k); listed=lambda: api("GET","/brands")["items"]
-    P.klein=lambda *a,**k: picture("new.png",cv(cup())); P.picture=P.klein; planner.poster=lambda brief: {**WORDS,"picture":"a red cup"}
+    P.klein=lambda *a,**k: picture("new.png",cv(cup())); P.picture=P.klein; planner.poster=lambda brief,lang: {**WORDS,"picture":"a red cup"}
     threading.Thread(target=lambda: uvicorn.run(server.app,host="127.0.0.1",port=PORT,log_level="error"),daemon=True).start()
     for _ in range(50):
         try: assert listed()==[]; break
@@ -51,6 +51,12 @@ def test_brands():
     v=api("POST",f+"/brand",{"brand":m["id"]}); assert v["settings"]["accent"]=="#8020a0" and "mor.com" in v["settings"]["card_text"] and "kadikoy" not in v["settings"]["card_text"] and v["brand"]["id"]==m["id"],v
     api("POST",f+"/brand",{"brand":nobody},404); v=api("POST",f+"/brand",{"brand":id}); api("DELETE",to); fetch(to+"/card.jpg",404)
     assert api("GET",f)["settings"]==v["settings"] and (OUT/v["logo"]["image"]).is_file(),"a film keeps what it wears"
+
+    # what the writer should know goes with the brief, and stays with the film for later changes
+    real=planner.plan_ad; heard=[]; named=[]; told=planner.tongue; planner.tongue=lambda text: "tr"; planner.plan_ad=lambda brief,n,ln,*a,**k: named.append(ln) or heard.append(brief) or planner.normalize_plan({"scenes":[{"visual":"a cup"}]}); w=new(name="Kahve",about="  We roast  on Mondays.\n\nNever say <cheap>. "); assert w["about"]=="We roast on Mondays.\n\nNever say <cheap>.",w
+    v=api("POST","/film",{"synopsis":"a cup","mode":"ad","brand":w["id"]}); assert heard[0].endswith(": a cup") and '"Kahve"' in heard[0] and "on Mondays" in heard[0] and v["synopsis"]=="a cup" and v["settings"]["lang"]=="tr",(heard,v["settings"])
+    ctx=film.load(v["fid"]); assert "on Mondays" in writer.about(ctx) and "Kahve" not in writer.about({**ctx,"brand":{"id":w["id"],"line":""}}); filmfile.checked(ctx)
+    api("POST","/film",{"synopsis":"a cup","mode":"ad"}); assert heard[1]=="a cup" and named==["Turkish",planner.SAME] and planner.for_brand("",{"name":"x"}).endswith(planner.NO_WORDS); planner.plan_ad,planner.tongue=real,told; api("DELETE","/brands/"+w["id"])
 
     # its voice is a copy of one from the library, and its music is told in words; in a film both are the narrator's and the film's
     speech=media("me.wav","-f","lavfi","-i","sine=300:d=6"); e=form({"name":"Ayşe","kind":"voice"},recording=("me.wav",speech)); mute=form({"name":"Bo"}); h=new(name="Ses"); to="/brands/"+h["id"]; assert h["voice"] is None and h["music"]==""

@@ -118,7 +118,7 @@ class Poster(BaseModel):
     head:str=Field("",max_length=160); text:str=Field("",max_length=400); call:str=Field("",max_length=40,description="The button."); small:str=Field("",max_length=160)
     picture:str=Field("",description="What the picture shows, in words. Without it the writer thinks of one."); style:str=Field("photo",description="One of poster_styles in /options."); font:str=Field("Heavy",description="One of lettering in /options.")
     start:str=Field("",description="Id of your own picture."); keep:bool=Field(True,description="false: do not use your picture as it is, but put what it shows into a new one."); logo:str=Field("",description="Id of a picture of your logo.")
-    brand:str=Field("",description="Id of one of the brands in /options: its logo, colours, lettering and line. It comes before font.")
+    brand:str=Field("",description="Id of one of the brands in /options: its logo, colours, lettering and line. It comes before font. The writer knows what it says about itself.")
     callback:str=""
 
 class Solid(BaseModel):
@@ -149,7 +149,7 @@ class Film(Shapes):
     kind:Literal["film"]
     prompt:str=Field(min_length=1,validation_alias=AliasChoices("prompt","synopsis"),description="What the film is about. May also be called synopsis.")
     scenes:int=Field(4,ge=1,le=MAX_SCENES); mode:Literal["film","ad"]="film"; cta:str=Field("",description="For an ad: what the viewer should do.")
-    brand:str=Field("",description="Id of one of the brands in /options: its logo, colours, lettering, line, voice and music. A voice or music you give comes first.")
+    brand:str=Field("",description="Id of one of the brands in /options: its logo, colours, lettering, line, voice and music. A voice or music you give comes first. The writer knows what it says about itself.")
     cast:list[str]=Field([],description="Ids of people, places and things under library in /options. The film is about them, and they look the same in every scene.")
     exact:bool=Field(False,description="The prompt is a finished script: it decides the scenes, and its words are spoken as they stand. “Name: line”, a screenplay, a table of picture and sound, or plain text for a narrator, with what is seen in [brackets].")
     style:str=""; settings:dict=Field({},description="See defaults in /options.")

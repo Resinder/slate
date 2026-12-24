@@ -74,18 +74,19 @@ def new_film(synopsis, mode, cta, scenes, settings, style, blank=False, seen=(),
     """A film that is not saved yet. seen: what the user's pictures and videos show, see planner.plan_film. fid: its id, when it has files already. known: see chosen(). exact: see film_create."""
     lang=settings.get("lang"); voice=str(settings.get("voice") or ""); ours=voice.startswith("lib:")
     if ours: from_library(library.get,voice[4:])  # before the writer works for minutes
-    if brand: from_library(brands.get,brand)
+    b=from_library(brands.get,brand) if brand else None; asked=planner.for_brand(synopsis.strip(),b) if b else synopsis
     lines=script(synopsis) if exact else None
     if blank: plan={"scenes":[{}]}
     else:
         if not synopsis.strip() and lang not in LANG_NAMES: lang="en"  # there are no words whose language it could follow
+        if b and b["about"] and not exact and lang not in LANG_NAMES: lang=planner.tongue(synopsis)
         ln=LANG_NAMES.get(lang,planner.SAME); n=max(1,min(MAX_SCENES,scenes))
         known=[look_at(e) for e in known]
         talk=settings.get("dialogue") is True
         if exact:
             plan=planner.plan_script(lines["scenes"],mode=="ad",known); settings={**settings,"dialogue":any(l["speaker"] for s in lines["scenes"] for l in s["lines"])}
             if plan: plan["title"]=lines["title"] or plan["title"]
-        else: plan=planner.plan_ad(synopsis,n,ln,cta,talk,seen=seen,known=known) if mode=="ad" else planner.plan_film(synopsis,n,ln,talk,seen=seen,known=known)
+        else: plan=planner.plan_ad(asked,n,ln,cta,talk,seen=seen,known=known) if mode=="ad" else planner.plan_film(asked,n,ln,talk,seen=seen,known=known)
         if not plan: raise HTTPException(502,"The writer (Ollama) did not answer with a storyboard. Check that Ollama is running, or start with a blank storyboard.")
     if lang not in LANG_NAMES: lang=plan.get("lang") or "en"
     settings={"lyrics_lang":lang,**settings,"lang":lang}

@@ -57,18 +57,18 @@ def with_sign(file, change):
 @router.get("/brands")
 def brands_all(): return {"items":[brands.show(b) for b in brands.entries()]}
 @router.post("/brands")
-def brand_new(name:str=Form(""), made:str=Form(""), line:str=Form(""), hue:str=Form(""), file:UploadFile|None=File(None)):
+def brand_new(name:str=Form(""), made:str=Form(""), line:str=Form(""), about:str=Form(""), hue:str=Form(""), file:UploadFile|None=File(None)):
     """A new brand, empty, or with the logo in file or (made) one of the Logo room, with its name, tagline and lettering. hue: #rrggbb, for a logo without a colour."""
     note=read_logo(made) if made else None; l=note["logo"] if note else {}
-    return with_sign(file,lambda sign: brands.put("",logo.png(l,1000) if l else sign,hue,name=name or (l["name"] or note["title"] if l else ""),line=l.get("tagline") or line,font=l.get("font")))
+    return with_sign(file,lambda sign: brands.put("",logo.png(l,1000) if l else sign,hue,name=name or (l["name"] or note["title"] if l else ""),line=l.get("tagline") or line,about=about,font=l.get("font")))
 @router.post("/brands/page")
 def brand_page(url:str=Body(...,embed=True)):
-    """Whose page on the internet this is: name, line, hue and what could be the logo, as the text of an SVG or a data address. Nothing is kept."""
+    """Whose page on the internet this is: name, line, about, hue and what could be the logo, as the text of an SVG or a data address. Nothing is kept."""
     try: return webpage.owner(url)
     except ValueError as e: raise HTTPException(400,str(e))
 @router.post("/brands/{id}")
 def brand_change(id:str, change:dict=Body(...)):
-    """Change its name, line, colours, lettering or music; {"logo": false} takes the logo away. voice: an entry of the library, or "" for none."""
+    """Change its name, line, colours, lettering, music or about, what the writer should know; {"logo": false} takes the logo away. voice: an entry of the library, or "" for none."""
     try: return brands.show(from_library(brands.put,id,False if change.get("logo") is False else None,**{k:v for k,v in change.items() if k in ("font","voice",*brands.FIELDS,*poster.COLOURS)}))
     except (TypeError,AttributeError): raise HTTPException(400,"unknown choice")
 @router.post("/brands/{id}/logo")

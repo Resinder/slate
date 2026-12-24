@@ -19,7 +19,7 @@ def shown(ctx, s, only=FIELDS):
     return json.dumps({k:s[k] for k in only if s[k] or k=="sound"},ensure_ascii=False)
 def about(ctx):
     cast="; ".join(f"{c['name']} ({c['kind']}): {c['look']}" for c in ctx["cast"] if c["name"])
-    return f"{'Brief for an ad' if ctx['mode']=='ad' else 'Synopsis'}: {ctx['synopsis']}\nVisual style: {ctx['style']}\nCast: {cast or 'nobody has a name'}\n"
+    return f"{'Brief for an ad' if ctx['mode']=='ad' else 'Synopsis'}: {planner.for_brand(ctx['synopsis'],ctx.get('brand'))}\nVisual style: {ctx['style']}\nCast: {cast or 'nobody has a name'}\n"
 def language(ctx): return LANG_NAMES.get(ctx["settings"]["lang"],"English")
 def fields(ctx):
     talk=ctx["settings"]["dialogue"] or any(c["kind"]=="person" for c in ctx["cast"])
