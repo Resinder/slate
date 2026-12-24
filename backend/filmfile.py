@@ -2,7 +2,7 @@
 Every file of a film begins with the film's id, and so does its name in the manifest: with another id in both, nothing has to be made again.
 A .slate file may come from a stranger, so nothing in it is believed: see checked()."""
 import json, re, shutil, uuid, zipfile
-import film
+import film, projects
 from config import *
 
 KNOWN = 1  # raise it when an older Slate Studio could not work with the file
@@ -44,7 +44,7 @@ def copy(ctx, name="", new=""):
         for f in all_: shutil.copy(f,OUTDIR/f.name.replace(old,new,1))
         film.save({**renamed(ctx,old,new),**root,"title":f"{ctx['title'][:100]} {f'({name})' if name else 'copy'}"})
     except BaseException: clear(new); raise
-    return new
+    projects.follow(old,new); return new
 
 class Out:
     """Where the zip is written: what is in it goes to the browser at once, so a film of many GB needs no second place on the disk."""

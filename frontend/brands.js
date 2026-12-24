@@ -107,7 +107,7 @@ const brandActs={
   branddrop:async()=>{const {id,name}=kit; await brandSave();  // Undo brings the last change back too
     try{await dropKept("brands",id,name);}catch(e){return oops(e);} kitNext={}; kit=null; go("#/brands");},
   brandad:()=>{DRAFT.brand=kit.id; go("#/make/ad");}, brandposter:()=>{LEFT.poster={...LEFT.poster,brand:kit.id}; go("#/make/poster");},
-  brandall:()=>{wearing=kit.id; showing=seeking=""; go("#/work");},
+  brandall:()=>{wearing=kit.id; showing=seeking=inProject=""; go("#/work");},
   // from the logo room, on the open film and on the open poster
   logobrand:async b=>{b.disabled=true; const fd=new FormData(); fd.set("made",L.id); try{await saveLogo(); const x=await api("/brands",fd); keepBrand(x); go("#/brands/"+x.id);}catch(e){oops(e); b.disabled=false;}},
   filmbrand:async b=>{if(busy()) return; const fid=F.fid, brand=b.dataset.v; try{await settle(); const v=await api(`/film/${fid}/brand`,{brand}); if(F?.fid===fid) took(v,"The film wears the brand now.");}catch(e){oops(e);}},

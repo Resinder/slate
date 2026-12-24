@@ -1,6 +1,6 @@
 """Slate Studio — HTTP: everything that was made: the files, the list, deleting and bringing back."""
 import json, os, re, shutil, uuid
-import brands, dub, film, flow, library, presets, stars, trash
+import brands, dub, film, flow, library, presets, projects, stars, trash
 import pipeline as P
 from config import OUTDIR
 from fastapi import APIRouter, Body, HTTPException
@@ -28,11 +28,11 @@ def wave(name:str):
 @router.get("/gallery")
 def gallery():
     """Everything made outside a film (id.ext), newest first. Films have their own list."""
-    items=[]; fav=stars.all_()
+    items=[]; fav=stars.all_(); of=projects.all_()
     for f in sorted(OUTDIR.glob("*.*"), key=lambda p:p.stat().st_mtime, reverse=True):
         t=KINDS.get(f.suffix.lower()[1:])
         if t and re.fullmatch("[0-9a-f]{12}",f.stem) and not film.manifest(f.stem).exists():
-            items.append({"id":f.stem,"file":f.name,"type":t,"at":f.stat().st_mtime,"starred":f.stem in fav,**about(f)})
+            items.append({"id":f.stem,"file":f.name,"type":t,"at":f.stat().st_mtime,"starred":f.stem in fav,"project":of.get(f.stem,""),**about(f)})
     return {"items":items}
 
 @router.post("/item/{id}/name")
@@ -74,11 +74,21 @@ def copy_item(id:str):
         except OSError as e:
             for f in OUTDIR.glob(f"{new}*"): f.unlink(missing_ok=True)
             raise HTTPException(409,f"It was not copied: {e.strerror or 'a file could not be written'}.")
-    return {"id":new,"title":title}
+    projects.follow(id,new); return {"id":new,"title":title}
 @router.post("/favourites")
 def favourites(ids:list[str]=Body(...), on:bool=Body(True)):
     if not all(re.fullmatch("[0-9a-f]{12}",i) for i in ids): raise HTTPException(400,"bad id")
     stars.put(ids,on); return {"ok":True}
+@router.post("/projects")
+def into_project(ids:list[str]=Body(...), name:str=Body("")):
+    """Put these into a project; "" takes them out of theirs. Returns the project's name as it was written first."""
+    if not all(re.fullmatch("[0-9a-f]{12}",i) for i in ids): raise HTTPException(400,"bad id")
+    return {"name":projects.put(ids," ".join(name.split())[:60])}
+@router.post("/projects/name")
+def name_project(was:str=Body(...), name:str=Body(...)):
+    """Another name for a project. With the name of another one, the two become one."""
+    if not (name:=" ".join(name.split())[:60]): raise HTTPException(400,"Give it a name.")
+    projects.rename(was,name); return {"name":name}
 @router.delete("/item/{id}")
 def delete_item(id:str):
     """Delete a film or a quick-create output with every file made for it. For a month it can be brought back."""

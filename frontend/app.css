@@ -114,7 +114,7 @@ main:has(.page){overflow:clip auto;z-index:0;position:relative}
 .skip{position:fixed;z-index:9;top:10px;left:10px} .skip:not(:focus){opacity:0;pointer-events:none} main:focus{outline:none}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .selects{margin-left:auto;display:flex;flex-wrap:wrap;gap:6px;max-width:100%} .selects select{width:auto;max-width:100%;min-height:32px;padding-block:3px}
-.shelf{display:flex;align-items:baseline;gap:12px;margin:56px 0 18px} .shelf h2{font-size:24px} .shelf>a{padding:4px 0}
+.shelf{display:flex;align-items:baseline;gap:12px;margin:56px 0 18px} .shelf h2{font-size:24px} .shelf>a{padding:4px 0} .ofproject{margin-top:34px;align-items:center;flex-wrap:wrap} .ofproject h2{flex:1;min-width:min(100%,240px);margin:0;overflow-wrap:anywhere}
 
 /* ---- the first page: a door for every room, with the last thing made there on it ---- */
 .home .mhead h1{font-size:clamp(34px,4.2vw,58px);line-height:1;font-stretch:75%} .mhead input[type=search]{width:min(100%,260px)} .mhead .btnrow{flex-wrap:nowrap} #all{margin-top:22px}
@@ -436,7 +436,7 @@ body:has(#picked:not(:empty)) #toast{bottom:104px}
 @keyframes pop{from{opacity:0;transform:translate(-50%,10px)}}
 #toast button{background:var(--ink);color:var(--chalk);border:0;min-height:32px;padding:2px 12px}
 dialog{background:var(--s1);color:var(--chalk);border:1px solid var(--line2);border-radius:20px;padding:24px;width:min(92vw,560px);box-shadow:0 30px 100px #000c}
-.uses{display:grid;gap:8px;margin-top:16px} .uses button{justify-content:flex-start;min-height:46px} .uses .i{color:var(--yellow)} dialog.offer video,dialog.offer img{max-height:34vh}
+.uses{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:16px} .uses button{justify-content:flex-start;min-height:46px} .uses .i{color:var(--yellow)} .uses span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .uses small{margin-left:auto;font-weight:400;flex:none} .uses+form{margin-top:22px} dialog.offer video,dialog.offer img{max-height:34vh}
 dialog[open]{animation:rise .2s} dialog::backdrop{background:#000a;backdrop-filter:blur(6px)} dialog h2{font-size:24px;margin-bottom:10px}
 dialog video,dialog img{max-width:100%;max-height:66vh;display:block;margin:0 auto 14px;border-radius:12px} dialog audio{width:100%;margin-bottom:14px}
 dialog .end{display:flex;gap:8px;justify-content:flex-end;margin-top:20px;flex-wrap:wrap}
@@ -466,7 +466,7 @@ dialog li{margin:8px 0} dialog ul{list-style:none;padding:0;margin:0 0 16px}
   #keys{grid-template-columns:minmax(0,1fr)} .fitshead{flex-direction:column} .want .have{justify-content:flex-start} .newer{grid-template-columns:1fr} .sheet>li{grid-template-columns:34px minmax(0,1fr)} .sheet .num{font-size:26px} .sheet .state,.sets{grid-column:2} .sets .check,.sets .row{grid-template-columns:38px minmax(0,1fr) 56px;gap:4px 12px} .sets .tags{grid-row:2;grid-column:2/-1;justify-content:flex-start} .total button,.total .btn{width:100%}
   .entrypic{grid-template-columns:96px minmax(0,1fr)} .read{font-size:18px} :is(.grid.kept,dialog.choices .grid,.out .grid){grid-template-columns:repeat(2,minmax(0,1fr))}
   #picked :is(button,.btn):not(.quiet){font-size:0;gap:0;padding-inline:14px} #picked:not(:empty){padding:8px 10px;gap:6px} #picked b{margin-left:6px} #picked .gap{flex:0 0 100%} #picked .gap~*{flex:1} body:has(#picked:not(:empty)) #toast{bottom:200px}
-  .shelf{flex-direction:column;gap:2px}
+  .shelf{flex-direction:column;gap:2px} .ofproject{align-items:flex-start;gap:8px} .ofproject h2{min-width:0}
   .mhead .btnrow>button{width:auto;flex:1 1 auto} .mhead .btnrow>[data-act=trash]{flex:none} .mhead .btnrow:has(>:nth-child(3))>[data-act=trash]{font-size:0;gap:0;padding-inline:12px} .mhead .btnrow:has(>:nth-child(3)){flex-wrap:wrap} .mhead .btnrow>input[type=search]{flex:9 1 0;min-width:0} /* three do not fit beside each other: of "Recently deleted" only its picture */
   .page{padding:16px 14px 60px} .top{gap:10px;padding:0 12px} .lights span{font-size:0;gap:0} .lights{gap:6px;padding:0 4px}
   .infilm #title{min-width:0} .infilm #state{order:2;flex:1 0 100%;margin-top:-8px;padding-left:63px} .infilm #state:empty{display:none} #rooms a{white-space:nowrap;font-size:11px}
