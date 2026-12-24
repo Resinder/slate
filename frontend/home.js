@@ -90,13 +90,13 @@ const USES={
 };
 const usesOf=(kinds,n=1)=>(kinds.length>1?FILMS:USES[kinds[0]]).filter(u=>(u.many||1)>=n&&(!u.needs||can(u.needs)));
 let carried=null;                        // {files,use}: on their way into a room
-async function carry(files,use){
+async function carry(files,use,from){  // from: what they are, when they were made here
   if(use.now){
     go("#/make/"+use.room); for(const f of files){const fd=new FormData(); Object.entries({...use.now,file:f}).forEach(([k,v])=>fd.append(k,v)); await order(fd);}
     return;
   }
   if(!use.keep){carried={files,use}; return go("#/make/"+use.room);}
-  const [file]=files, got={file,name:file.name,url:URL.createObjectURL(file)}; openEntry(); E.kind=use.keep; if(use.keep==="voice") setSound(got); else{Object.assign(E,{photo:got,touched:true}); paintEntry();}
+  const [file]=files, got={file,name:file.name,url:URL.createObjectURL(file),invented:!!from?.asked&&!from.asked.files&&!from.asked.voice}; openEntry(); E.kind=use.keep; if(use.keep==="voice") setSound(got); else{Object.assign(E,{photo:got,touched:true}); paintEntry();}
 }
 function unpack(){ // the room is open
   if(!carried) return; const {files,use}=carried; carried=null; if(use.room==="edit") return startEdit(files); if(!use.as) return writing?toast("The writer is busy. Try again when the storyboard is ready."):addPics(files);
@@ -139,5 +139,5 @@ const homeActs={
   duplicate:async b=>{const {id,title}=b.dataset; toast(`Copying “${title.slice(0,60)}”…`); try{const f=await api(`/${/^#.film/.test(tiled.get(id).href)?"film":"item"}/${id}/copy`,{}); toast(`“${f.title}” is ready.`); repaint();}catch(e){oops(e);}},
   // something made here goes on like any other file
   use:async b=>{const x=library.find(x=>x.id===b.dataset.id), u=usesOf([x.kind])[b.dataset.n]; b.disabled=true;
-    try{await carry([await fetched(x)],u);}catch(e){oops(e);} b.disabled=false;},
+    try{await carry([await fetched(x)],u,x);}catch(e){oops(e);} b.disabled=false;},
 };

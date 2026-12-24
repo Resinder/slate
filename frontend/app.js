@@ -45,9 +45,10 @@ new MutationObserver(()=>{const d=$("#dialog"), k=opener?.dataset.k, a=document.
 }).observe($("#dialog"),{attributes:true,attributeFilter:["open"]});
 let toastTimer=0;
 function toast(msg,act,label){
-  const t=$("#toast"); t.innerHTML=`<span>${esc(msg)}</span>`+(act?`<button data-act="${act}">${label}</button>`:""); t.hidden=false; t.hidePopover(); t.showPopover();  // above an open dialog
+  const t=$("#toast"); t.className=""; t.innerHTML=`<span>${esc(msg)}</span>`+(act?`<button data-act="${act}">${label}</button>`:""); t.hidden=false; t.hidePopover(); t.showPopover();  // above an open dialog
   clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.hidden=true,act?9000:6000);
 }
+const aloud=msg=>{toast(msg); $("#toast").className="sr";};  // for what everybody else sees on the page already: a toast would only cover its buttons
 const oops=e=>toast(e.message);
 function ask(title,text,yes,no="Cancel",look="stop"){
   return new Promise(ok=>{const d=$("#dialog"); d.className="";
