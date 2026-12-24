@@ -27,7 +27,7 @@ def stuff(id, p=""):
 def poster_of(id, d): pic,cut,sign=stuff(id,d.get("p","")); return {**d,"mark":poster.mark(sign) if d["logo"] and sign is not None else None},pic,cut
 def keep_poster(id, d, note):
     d=poster.bound(d); full,pic,cut=poster_of(id,d); film.put(OUTDIR/f"{id}.png",logo.coded(poster.draw(full,"portrait",pic,cut)))
-    film.put(OUTDIR/f"{id}.json",json.dumps({**note,"title":(" ".join(d["head"].split()) or note["asked"].get("topic") or "Poster")[:200],"kind":"poster","poster":d}).encode()); return d
+    film.put(OUTDIR/f"{id}.json",json.dumps({**note,"title":note["title"] if note.get("named") else (" ".join(d["head"].split()) or note["asked"].get("topic") or "Poster")[:200],"kind":"poster","poster":d}).encode()); return d
 def read_poster(id):
     f=inside(OUTDIR,f"{id}.json") if re.fullmatch("[0-9a-f]{12}",id) else None; note=json.loads(f.read_text(encoding="utf-8")) if f else {}
     if not note.get("poster"): raise HTTPException(404,"There is no such poster.")
@@ -128,7 +128,7 @@ def poster_redraw(id:str, picture:str=Form(""), keep:bool=Form(True), page:str=F
     try: src=picture_in(file,id,"own") if mine else None
     except HTTPException: swept(id); raise
     def work(j):
-        poster_picture(j,id,picture.strip()[:1000] or note["asked"].get("picture") or note["title"],src,keep,page); j["step"]="Laying it out"
+        poster_picture(j,id,picture.strip()[:1000] or note["asked"].get("picture") or " ".join(note["poster"]["head"].split()) or note["asked"].get("topic") or note["title"],src,keep,page); j["step"]="Laying it out"
         with poster_lock:
             n=read_poster(id); d=n["poster"]; n["asked"]|={"picture":picture.strip()[:1000]} if picture.strip() and not page else {}
             for x in d["pages"] if page else [d]:
@@ -158,7 +158,7 @@ def poster_brand(id:str, brand:str=Body(...,embed=True)):
 
 @router.get("/poster/{id}.zip")
 def poster_kit(id:str):
-    note=read_poster(id); name=re.sub(r"[^\w -]+","",note["title"])[:40].strip() or "Poster"
+    note=read_poster(id); name=re.sub(r"[^\w -]+","",note["title"])[:80].strip() or "Poster"
     d=note["poster"]; return Response(poster.kit([poster_of(id,poster.page(d,n)) for n in range(len(d["pages"])+1)]),media_type="application/zip",headers={"Content-Disposition":f"attachment; filename*=UTF-8''{quote(name)}.zip"})
 @router.get("/poster/{id}")
 def poster_show(id:str): return show_poster(id)

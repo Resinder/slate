@@ -69,6 +69,8 @@ def test_order():
     # changed: the picture in the gallery follows, and what is refused changes nothing
     before=fetch(f"/outputs/{id}.png"); w=api("POST","/poster/"+id,{"head":"Yeni\nbir gün","style":"cut","zoom":1.4,"at":[.4,.6],"evil":1}); assert w["style"]=="cut" and w["head"]=="Yeni\nbir gün" and "evil" not in w and w["at"]==[.4,.6],w
     after=fetch(f"/outputs/{id}.png"); assert after!=before and api("GET","/gallery")["items"][0]["title"]=="Yeni bir gün"
+    # a name of the user's own stays when the words change
+    api("POST",f"/item/{id}/name",{"title":"Final"}); api("POST","/poster/"+id,{"text":"Neu"}); g=api("GET","/gallery")["items"][0]; assert g["title"]=="Final" and g["asked"]["topic"]=="a small coffee house" and api("GET","/poster/"+id)["text"]=="Neu",g; after=fetch(f"/outputs/{id}.png")
     for bad in ({"style":"round"},{"zoom":"big"},{"at":5},{"head":"Жук","font":"Fashion"},{"ground":None}): api("POST","/poster/"+id,bad,400)
     assert fetch(f"/outputs/{id}.png")==after
 

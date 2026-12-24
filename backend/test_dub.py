@@ -122,6 +122,7 @@ def test_dub():
     v=make(v,what="translate",to="en"); assert not WRITER and [l["said"] for l in v["lines"]]==[l["text"] for l in v["lines"]]
 
     # a recording of a browser does not say how long it is
+    n=dub.load(did); assert api("POST",f"/item/{did}/name",{"title":"  My  talk "})=={"title":"My talk"} and dub.load(did)=={**n,"title":"My talk"}
     live=media("live.webm","-i",TMP/"talk.mov","-c:v","libvpx","-c:a","libopus","-live","1"); w=send("/dub",live,**ok); assert 11.9<w["seconds"]<12.1 and len(done(w["id"])["lines"])==3 and api("DELETE",f"/item/{w['id']}")["ok"] and not parts(w["id"]),w
     try: P.ff_dur(TMP/"live.webm"); assert False
     except ValueError: pass

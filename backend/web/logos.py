@@ -18,7 +18,7 @@ logo_lock=threading.Lock()
 def keep_logo(jid, l, note):
     """Draw a logo again and write its files, the note last: what cannot be drawn (ValueError) changes nothing."""
     pic,line=logo.coded(logo.png(l)),logo.svg(l); film.put(OUTDIR/f"{jid}.svg",line.encode()); film.put(OUTDIR/f"{jid}.png",pic)
-    film.put(OUTDIR/f"{jid}.json",json.dumps({**note,"title":(l["name"] or note["asked"].get("topic") or "Logo")[:200],"kind":"logo","logo":l}).encode())
+    film.put(OUTDIR/f"{jid}.json",json.dumps({**note,"title":note["title"] if note.get("named") else (l["name"] or note["asked"].get("topic") or "Logo")[:200],"kind":"logo","logo":l}).encode())
 def read_logo(id):
     f=inside(OUTDIR,f"{id}.json") if re.fullmatch("[0-9a-f]{12}",id) else None; note=json.loads(f.read_text(encoding="utf-8")) if f else {}
     if not note.get("logo"): raise HTTPException(404,"There is no such logo.")
@@ -52,7 +52,7 @@ def logo_new(topic:str=Form(""),name:str=Form(""),tagline:str=Form(""),mark:str=
 
 @router.get("/logo/{id}.zip")
 def logo_kit(id:str):
-    note=read_logo(id); l=note["logo"]; name=re.sub(r"[^\w -]+","",note["title"])[:40].strip() or "Logo"
+    note=read_logo(id); l=note["logo"]; name=re.sub(r"[^\w -]+","",note["title"])[:80].strip() or "Logo"
     return Response(logo.kit(l),media_type="application/zip",headers={"Content-Disposition":f"attachment; filename*=UTF-8''{quote(name)}.zip"})
 @router.get("/logo/{id}")
 def logo_show(id:str): return show_logo(id,read_logo(id)["logo"])

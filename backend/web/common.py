@@ -1,5 +1,6 @@
 """Slate Studio — HTTP: what several pages need: files that come in, files that are there, and errors in words."""
 import json, shutil, uuid, urllib.error
+import film
 import models as M
 import pipeline as P
 from config import OUTDIR
@@ -28,10 +29,11 @@ def inside(folder, name):
     f=(folder/name).resolve(); return f if f.parent==folder.resolve() and f.is_file() else None
 
 def about(f):
-    """What was asked for, from the note beside a result: title, kind, the brand it wears now and, for newer ones, the fields of the form."""
+    """What was asked for, from the note beside a result: title, kind, the brand it wears now and, for newer ones, the fields of the form. The title is the name the user gave (named), or the first words of the request."""
     try: d=json.loads(f.with_suffix(".json").read_text(encoding="utf-8"))
     except (OSError,ValueError): d={}  # made before notes were kept
-    return {"title":d.get("title",""),"kind":d.get("kind") or {"audio":"voice" if f.suffix==".wav" else "music"}.get(t:=KINDS[f.suffix[1:].lower()],t),"asked":d.get("asked"),"brand":d.get("brand") or (d.get("asked") or {}).get("brand",""),**{k:d[k] for k in ("yaw","made") if k in d}}
+    title=d.get("title",""); named=bool(d.get("named")); asked=d.get("asked") or ({"topic":title} if title and not named else None)
+    return {"title":title if named else film.called(title),"named":named,"kind":d.get("kind") or {"audio":"voice" if f.suffix==".wav" else "music"}.get(t:=KINDS[f.suffix[1:].lower()],t),"asked":asked,"brand":d.get("brand") or (asked or {}).get("brand",""),**{k:d[k] for k in ("yaw","made") if k in d}}
 
 def from_library(fn, *args, **more):
     try: return fn(*args,**more)

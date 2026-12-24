@@ -39,12 +39,13 @@ async function dubPage(id){
   page="dub"; dub=null; dubNew={lines:{},names:{}}; app.innerHTML=`<p class="page dust">Opening…</p>`;
   let d; try{d=await api("/dub/"+id);}catch(e){if(location.hash!=="#/make/dub/"+id) return; if(e.status===404){oops(e); location.hash="#/make/dub";} else{app.innerHTML=`<div class="page"></div>`; failed(app.firstChild,e,["#/make/dub","All dubs"]);} return;}
   if(location.hash!=="#/make/dub/"+id) return;
-  dub=d; document.title=`${d.title} · Slate Studio`;
-  app.innerHTML=`<div class="page quick"><div class="dubside"><div><a class="btn quiet" href="#/make/dub">${icon("left")}All dubs</a><h1>${esc(d.title)}</h1><p class="dust" id="dubwhat"></p></div>
+  dub=d;
+  app.innerHTML=`<div class="page quick"><div class="dubside"><div><a class="btn quiet" href="#/make/dub">${icon("left")}All dubs</a><div class="flowname" id="dubname"></div><p class="dust" id="dubwhat"></p></div>
     <div id="dubnow"></div><div id="dubtabs"></div><${d.sound?"audio":"video"} id="dubplay" aria-label="The dubbed ${dubThing()}" controls playsinline preload="metadata"></${d.sound?"audio":"video"}><fieldset id="dubmore"></fieldset></div><fieldset id="dublines"></fieldset></div>`;
-  const v=$("#dubplay"); v.ontimeupdate=()=>{if(dubEnd&&v.currentTime>=dubEnd) v.pause();}; v.onpause=()=>{dubEnd=0;};
+  paintDubName(); const v=$("#dubplay"); v.ontimeupdate=()=>{if(dubEnd&&v.currentTime>=dubEnd) v.pause();}; v.onpause=()=>{dubEnd=0;};
   dubShow(!!d.file); paintDub(); if(d.step!==null) pollTimer=setTimeout(dubPoll,1500);
 }
+const paintDubName=()=>{document.title=`${dub.title} · Slate Studio`; put($("#dubname"),`<h1>${esc(dub.title)}</h1>${penButton(dub)}`);};
 function dubShow(made){ // the new video or the original, at the same moment
   const v=$("#dubplay"), src=made?`${url(dub.file)}?v=${dub.at}`:url(dub.src), at=v.currentTime; if(v.getAttribute("src")!==src){v.src=src; v.currentTime=at;}
   put($("#dubtabs"),dub.file?`<div class="seg" role="group" aria-label="Which one to play">${[["","Original"],["1","Dubbed"]].map(([k,n])=>`<button type="button" data-act="dubshow" data-v="${k}" data-k="show${k}" aria-pressed="${!!k===made}">${n}</button>`).join("")}</div>`:"");

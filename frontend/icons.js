@@ -1,6 +1,7 @@
 "use strict";
 // The icon set: 24×24, drawn with lines only; colour and size come from the text around it (.i in app.css).
 const ICONS={
+  more:'<path stroke-width="3" d="M5 12h.01M12 12h.01M19 12h.01"/>',
   join:'<path d="M12 3v4M12 17v4M3 12h6M21 12h-6M6.500 9l3 3-3 3M17.500 9l-3 3 3 3"/>',
   home:'<path d="M4 11l8-7 8 7v8.500a1 1 0 01-1 1h-4.500v-6h-5v6H5a1 1 0 01-1-1z"/>',
   ad:'<path d="M4 10v4h3.500L17 18.500v-13L7.500 10zM7.500 14l1.500 5h2.500l-1-3.600M20 9.500v5"/>',

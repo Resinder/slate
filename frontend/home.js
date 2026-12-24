@@ -28,11 +28,27 @@ const go=to=>{if(location.hash===to) route(); else location.hash=to;};
 const filmWork=f=>({id:f.fid,room:madeIn(f.mode).id,file:f.file,href:"#/film/"+f.fid,title:f.title,at:f.mtime,brand:f.brand,running:f.status==="running",badge:clock(f.seconds),thumb:f.thumb,seen:!!(f.thumb||f.file),
   line:`${f.status==="running"?`<span class="live">Rendering</span>`:f.mode==="edit"&&f.status!=="done"?"Not finished yet":STATUS[f.status]}, ${f.scenes} ${f.mode==="edit"?"clip":"scene"}${f.scenes===1?"":"s"}`,
   media:f.file?`<video src="${url(f.file)}" poster="${f.thumb?url(f.thumb):""}" preload="none" muted loop playsinline></video>`:f.thumb?`<img src="${url(f.thumb)}" alt="" loading="lazy">`:icon("scenes")});
-const clipWork=x=>{const r=roomOf(x.kind), clear=x.asked?.cutout?` class="clear"`:""; return {...x,clear,room:r.id,href:`#/make/${r.id}/${x.id}`,title:x.title||"Untitled "+r.name.toLowerCase(),line:r.name,thumb:x.type==="model"?x.id+".view.png":x.type==="image"&&x.kind!=="logo"?x.file:"",seen:true,
+const madeOn=at=>new Date(at*1000).toLocaleString("en-GB",{day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"});  // the name of what has none
+const clipWork=x=>{const r=roomOf(x.kind), clear=x.asked?.cutout?` class="clear"`:""; return {...x,clear,room:r.id,href:`#/make/${r.id}/${x.id}`,title:x.title||`${r.name}, ${madeOn(x.at)}`,line:r.name,thumb:x.type==="model"?x.id+".view.png":x.type==="image"&&x.kind!=="logo"?x.file:"",seen:true,
   media:x.kind==="logo"?`<img class="paper" src="${logoFile(x,"colour","svg")}" alt="" loading="lazy">`:x.kind==="poster"?`<img class="allbill" src="/poster/${x.id}/wide.jpg?w=640&v=${x.at}" alt="" loading="lazy">`:x.type==="model"?standing(x):x.type==="video"?`<video data-near src="${url(x.file)}#t=0.5" preload="none" muted loop playsinline></video>`:x.type==="image"?`<img${clear} src="${url(x.file)}" alt="" loading="lazy">`:`<img class="wave" src="/wave/${encodeURIComponent(x.file)}" alt="" loading="lazy">`};};
 const dubWork=d=>({id:d.id,room:"dub",file:d.file,href:"#/make/dub/"+d.id,title:d.title,at:d.at,running:d.step!==null,seen:true,line:dubHow(d),media:d.sound?`<img class="wave" src="/wave/${encodeURIComponent(d.file||d.src)}?v=${d.at}" alt="" loading="lazy">`:`<video data-near src="${url(d.file||d.src)}#t=0.5" preload="none" muted loop playsinline></video>`});
-const workTile=(x,line=x.line,now=false)=>`<article class="tile"><a href="${x.href}" data-k="w${x.id}"${now?` aria-current="true"`:""}><div class="pic">${x.media}${x.badge?`<span class="badge">${x.badge}</span>`:""}</div>
-  <h3>${esc(x.title)}</h3>${line?`<p class="dust small">${line}</p>`:""}</a><button class="icon" data-act="remove" data-id="${x.id}" data-title="${esc(x.title.slice(0,60))}" title="Delete" aria-label="Delete ${esc(x.title.slice(0,60))}">${icon("trash")}</button></article>`;
+const tiled=new Map();                   // what the tiles on the page show, for their menu
+const workTile=(x,line=x.line,now=false)=>tiled.set(x.id,x)&&`<article class="tile"><a href="${x.href}" data-k="w${x.id}"${now?` aria-current="true"`:""}><div class="pic">${x.media}${x.badge?`<span class="badge">${x.badge}</span>`:""}</div>
+  <h3>${esc(x.title)}</h3>${line?`<p class="dust small">${line}</p>`:""}</a><button class="icon" popovertarget="deeds" data-act="tilemenu" data-id="${x.id}" data-k="t${x.id}" aria-haspopup="menu" title="Rename, download, delete" aria-label="More for ${esc(x.title.slice(0,60))}">${icon("more")}</button></article>`;
+// One menu for all tiles, outside the page, so that it stays while the page paints itself again. The browser opens and closes it (popovertarget); before that the click fills it.
+const actsItem=(act,pic,name,id,more="")=>`<button type="button" class="quiet" role="menuitem" data-act="${act}" data-id="${id}"${more}>${icon(pic)}${name}</button>`;
+const titled=x=>` data-title="${esc(x.title.slice(0,120))}"`;
+function fillActs(b,html){
+  const m=$("#deeds"), r=b.getBoundingClientRect(), low=r.top>innerHeight-r.bottom, wide=r.right>280; m.innerHTML=html; m.firstElementChild.autofocus=true;
+  Object.assign(m.style,{top:low?"auto":r.bottom+4+"px",bottom:low?innerHeight-r.top+4+"px":"auto",left:wide?"auto":"8px",right:wide?document.documentElement.clientWidth-r.right+"px":"auto",maxHeight:(low?r.top:innerHeight-r.bottom)-12+"px"});
+  document.querySelector("[data-open]")?.removeAttribute("data-open"); b.dataset.open="";
+}
+const kitOf=x=>x.kind==="logo"||x.kind==="poster"?`/${x.kind}/${x.id}.zip`:x.file&&url(x.file);  // what Download gets
+document.addEventListener("click",e=>{if(e.target.closest("#deeds")) $("#deeds").hidePopover();},true);   // first, so that the focus is back on the button before a dialog opens
+document.addEventListener("toggle",e=>{if(e.target.id==="deeds"&&e.newState==="closed") document.querySelector("[data-open]")?.removeAttribute("data-open");},true);
+document.addEventListener("keydown",e=>{
+  if(!e.target.closest("#deeds")) return; const list=[...$("#deeds").children], n=list.indexOf(document.activeElement), to={ArrowDown:(n+1)%list.length,ArrowUp:(n||list.length)-1,Home:0,End:list.length-1}[e.key]; if(to!==undefined){e.preventDefault(); list[to].focus();}
+});
 let work=[], showing="", seeking="", wearing="";  // everything, the newest first; on the page "Your work" the open filter, the words looked for and the brand
 async function loadWork(){
   const [films,clips,dubs]=await Promise.all([api("/films"),api("/gallery"),api("/dubs")]);
@@ -68,7 +84,7 @@ function workPage(){
 }
 function paintAll(){
   const worn=brandList().filter(b=>work.some(x=>x.brand===b.id)); if(!worn.some(b=>b.id===wearing)) wearing="";
-  const words=seeking.toLowerCase().split(/\s+/).filter(Boolean), found=work.filter(x=>(!wearing||x.brand===wearing)&&words.every(w=>x.title.toLowerCase().includes(w))), n=id=>found.filter(x=>x.room===id).length, list=found.filter(x=>!showing||x.room===showing);
+  const words=seeking.toLowerCase().split(/\s+/).filter(Boolean), found=work.filter(x=>(!wearing||x.brand===wearing)&&words.every(w=>`${x.title} ${x.asked?.topic||""}`.toLowerCase().includes(w))), n=id=>found.filter(x=>x.room===id).length, list=found.filter(x=>!showing||x.room===showing);
   put($("#all"),!work.length?`<div class="empty">${icon("work")}<h2>Nothing made yet</h2><p>Films, clips, pictures, music and voices are kept here.</p><a class="btn primary" href="#/">Make the first one</a></div>`
     :`<div class="chips" role="group" aria-label="Show">${[{id:"",name:"All"},...ROOMS].filter(r=>!r.id||r.id===showing||work.some(x=>x.room===r.id)).map(r=>`<button type="button" class="chip" data-act="show" data-k="s${r.id}" data-v="${r.id}" aria-pressed="${r.id===showing}">${r.name} <span class="dust">${r.id?n(r.id):found.length}</span></button>`).join("")}${worn.length?`<select id="ofbrand" data-k="ofbrand" aria-label="Brand">${opt("","All brands",wearing)}${worn.map(b=>opt(b.id,b.name,wearing)).join("")}</select>`:""}</div>`
     +(list.length?`<h2 class="sr">What you made</h2><div class="grid">${list.map(x=>workTile(x)).join("")}</div>`:`<p class="dust">Nothing matches.</p>`));
@@ -118,7 +134,7 @@ function offer(files){
     <div class="uses">${uses.map((u,i)=>`<button type="button" data-act="offered" data-n="${i}">${icon(u.pic)}${many?u.name.replace(/\bit\b/,"them").replace("its background","their backgrounds"):u.name}</button>`).join("")}</div>`;
   d.showModal(); d.querySelector(".uses button").focus();
 }
-const saveAs=x=>(x.title.slice(0,40).replace(/[^\p{L}\p{N} ]+/gu,"").trim()||"Slate Studio")+x.file.slice(x.file.lastIndexOf("."));
+const saveAs=x=>(x.title.slice(0,80).replace(/[^\p{L}\p{N} ]+/gu,"").trim()||"Slate Studio")+x.file.slice(x.file.lastIndexOf("."));
 const saveFile=f=>{const a=Object.assign(document.createElement("a"),{href:URL.createObjectURL(f),download:f.name}); a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),9000);};
 async function fetched(x){ // something made here, as a file
   if(x.kind==="object") return new File([await solidSeen(x)],saveAs({...x,file:".png"}),{type:"image/png"});
@@ -128,6 +144,14 @@ const homeActs={
   start:()=>{const f=document.createElement("input"); Object.assign(f,{type:"file",accept:"image/*,video/*,audio/*,.slate,.slatebackup,.json",multiple:true,onchange:()=>offer([...f.files])}); f.click();},
   offered:async b=>{const [files,uses]=offered, u=uses[b.dataset.n]; await closed(); await carry(files,u).catch(oops);},
   show:b=>{showing=b.dataset.v; paintAll();},
+  tilemenu:b=>{const x=tiled.get(b.dataset.id), file=kitOf(x);
+    fillActs(b,actsItem("rename","pen","Rename",x.id,titled(x))+(file?`<a role="menuitem" href="${esc(file)}" download="${file.endsWith(".zip")?"":esc(saveAs(x))}">${icon("download")}Download</a>`:"")
+      +(x.href.startsWith("#/film/")?actsItem("duplicate","copy","Make a copy",x.id,titled(x)):"")+actsItem("remove","trash","Delete",x.id,titled(x)));},
+  usemenu:b=>{const x=library.find(x=>x.id===b.dataset.id); fillActs(b,usesOf([x.kind]).map((u,i)=>actsItem("use",u.pic,u.name,x.id,` data-n="${i}"`)).join("")+(x.type==="video"?actsItem("cover","picture","Take a picture from it",x.id,' aria-haspopup="dialog"'):""));},
+  rename:async b=>{const {id,title}=b.dataset, name=await askText("Rename","","Rename",false,title); if(!name||name===title) return;
+    try{const got=await api(`/item/${id}/name`,{title:name}); toast("Renamed."); if(page==="dub"&&dub?.id===id){dub.title=got.title; paintDubName();}
+      await repaint(); if(L?.id===id) paintLogo(); if(bill?.id===id) paintPoster();}catch(e){oops(e);}},
+  duplicate:async b=>{const {id,title}=b.dataset; toast(`Copying “${title.slice(0,60)}”…`); try{const f=await api(`/film/${id}/copy`,{}); toast(`“${f.title}” is ready.`); repaint();}catch(e){oops(e);}},
   // something made here goes on like any other file
   use:async b=>{const x=library.find(x=>x.id===b.dataset.id), u=usesOf([x.kind])[b.dataset.n]; b.disabled=true;
     try{await carry([await fetched(x)],u);}catch(e){oops(e);} b.disabled=false;},

@@ -67,6 +67,7 @@ def test_order():
     # changed: the files follow, and what is refused changes nothing
     before=fetch(f"/outputs/{id}.png"); w=api("POST","/logo/"+id,{"name":"Güney","layout":"above","fills":["#112233","#445566"],"ink":"#778899","evil":1,"mark":None}); assert w["mark"] and w["layout"]=="above" and "evil" not in w
     after=fetch(f"/outputs/{id}.png"); assert after!=before and b"#112233" in fetch(f"/outputs/{id}.svg") and api("GET","/gallery")["items"][0]["title"]=="Güney"
+    api("POST",f"/item/{id}/name",{"title":"Final"}); w=api("POST","/logo/"+id,{"size":1.1}); assert api("GET","/gallery")["items"][0]["title"]=="Final" and api("GET","/logo/"+id)["name"]=="Güney"; after=fetch(f"/outputs/{id}.png")
     for bad in ({"fills":["#112233"]},{"font":"Comic"},{"size":"big"},{"name":5},{"name":"Жук","font":"Fashion"}): api("POST","/logo/"+id,bad,400)
     assert fetch(f"/outputs/{id}.png")==after and api("GET","/logo/"+id)=={**w,"at":w["at"]}
 

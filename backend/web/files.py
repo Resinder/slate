@@ -1,12 +1,14 @@
 """Slate Studio — HTTP: everything that was made: the files, the list, deleting and bringing back."""
-import re, time
+import json, os, re, time
 import dub, film, trash
 import pipeline as P
 from config import OUTDIR
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Body, HTTPException
 from fastapi.responses import JSONResponse, FileResponse, Response
 from web.common import KINDS, about, inside
 from web.jobs import running
+from web.logos import logo_lock
+from web.posters import poster_lock
 
 router=APIRouter()
 
@@ -33,6 +35,27 @@ def gallery():
             items.append({"id":f.stem,"file":f.name,"type":t,"at":f.stat().st_mtime,**about(f)})
     return {"items":items}
 
+@router.post("/item/{id}/name")
+def name_item(id:str, title:str=Body(...,embed=True)):
+    """Give a film, a dubbed video or anything else that was made a name of the user's own. It keeps its place in the lists, which go by the last change."""
+    if not re.fullmatch("[0-9a-f]{12}",id): raise HTTPException(400,"bad id")
+    title=" ".join(title.split())[:120]
+    if not title: raise HTTPException(400,"Give it a name.")
+    if running(id): raise HTTPException(409,"It is being worked on. Rename it when that is done.")
+    def dated(f, write): at=f.stat(); write(); os.utime(f,ns=(at.st_atime_ns,at.st_mtime_ns))
+    with film.lock:
+        if (f:=film.manifest(id)).is_file(): dated(f,lambda: film.save({**film.load(id),"title":title})); return {"title":title}
+    with dub.lock:
+        if whole:=(f:=dub.manifest(id)).is_file(): dated(f,lambda: dub.change(id,lambda d: d.update(title=title)))
+    made=next((f for f in OUTDIR.glob(f"{id}.*") if f.stem==id and f.suffix.lower()[1:] in KINDS),None)
+    if made:
+        with logo_lock, poster_lock:  # both write the same note when a design changes
+            try: d=json.loads((note:=made.with_suffix(".json")).read_text(encoding="utf-8"))
+            except (OSError,ValueError): d={}  # made before notes were kept
+            if d.get("title") and not d.get("named"): d.setdefault("asked",{"topic":d["title"]})
+            film.put(note,json.dumps({"kind":about(made)["kind"],**d,"title":title,"named":True}).encode())
+    elif not whole: raise HTTPException(404,"This is not there any more.")
+    return {"title":title}
 @router.delete("/item/{id}")
 def delete_item(id:str):
     """Delete a film or a quick-create output with every file made for it. For a month it can be brought back."""

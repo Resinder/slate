@@ -144,7 +144,7 @@ def test_film():
     # stop, then continue: what is finished stays; a failure is reported and does not cost the film
     s=v["scenes"]; s[0]["visual"]="a cat"; v=edit(v,scenes=s); HOLD.clear(); api("POST",f"/film/{fid}/render",{"what":"film"})
     assert api("GET",f"/film/{fid}")["job"]["eta"]>0
-    api("POST",f"/film/{fid}",{"title":"x"},fail=409); api("POST",f"/film/{fid}/render",{},fail=409); api("DELETE",f"/item/{fid}",fail=409)
+    api("POST",f"/film/{fid}",{"title":"x"},fail=409); api("POST",f"/film/{fid}/render",{},fail=409); api("DELETE",f"/item/{fid}",fail=409); api("POST",f"/item/{fid}/name",{"title":"x"},fail=409)
     assert api("POST",f"/cancel/{fid}")["ok"]; v=wait(fid); HOLD.set(); assert v["status"]=="changed" and v["file"] and not v["error"], v
     good=P.comfy_i2v
     def broken(*a): raise RuntimeError("out of memory")
@@ -444,6 +444,13 @@ def test_quick():
     assert {k:g["asked"][k] for k in ("topic","how","speed","cw","files")}=={"topic":"a dog","how":" sad ","speed":0.8,"cw":64,"files":False} and "voicetext" not in g["asked"], g
     with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/wave/{out}") as r: drawn=r.read().decode(); assert r.headers["Content-Type"]=="image/svg+xml" and drawn.count("M")==90, drawn[:300]
     note=OUT/(out[:12]+".json"); note.unlink(); g=api("GET","/gallery")["items"][0]; assert (g["kind"],g["title"],g["asked"])==("voice","",None), g  # made before notes were kept
+    # a name of the user's own: also for what has no note, and it keeps its place in the list
+    name=lambda id,title,fail=None: api("POST",f"/item/{id}/name",{"title":title},fail=fail); item=lambda f: next(g for g in api("GET","/gallery")["items"] if g["file"]==f)
+    assert name(out[:12],"  My \n dog ")=={"title":"My dog"}; h=item(out); assert (h["title"],h["named"],h["asked"],h["kind"],h["at"])==("My dog",True,None,"voice",g["at"]), h
+    long="a dog that runs along the beach in the evening while the sun goes down behind the hills"; two=quick(None,topic=long,kind="voice"); g=item(two); assert g["title"]=="a dog that runs along the beach in the evening while the…" and g["asked"]["topic"]==long, g
+    name(two[:12],"Beach"); g=item(two); assert g["title"]=="Beach" and g["asked"]["topic"]==long; (OUT/(two[:12]+".json")).write_text(json.dumps({"title":long})); name(two[:12],"Beach"); assert item(two)["asked"]=={"topic":long}, item(two)
+    name(out[:12]," ",400); name("../x","a",404); name("xyz","a",400); name("0"*12,"a",404)
+    f=api("POST","/film",{"synopsis":"a robot","settings":{"fmt":"Custom","cw":64,"ch":64}})["fid"]; m=film.manifest(f); os.utime(m,(1e9,1e9)); name(f,"Robot"); v=api("GET","/film/"+f); assert v["title"]=="Robot" and v["scenes"] and m.stat().st_mtime==1e9, v
     out=quick(photo,kind="video",voicetext="Hello you.",lips=True,seconds=2,fps=60,shot="Close-up"); assert CALLS[1][0]=="talk" and "60 fps" in probe(out) and " Audio:" in probe(out), (out,CALLS)
     look,words=next(iter(config.LOOKS.items())); out=quick(None,kind="image",refs=[photo,photo],look=look); assert CALLS==["klein"] and len(ASKED[0][1])==2 and ASKED[0][0].startswith(words) and out.endswith(".png"), (out,CALLS,ASKED)
     assert next(g for g in api("GET","/gallery")["items"] if g["file"]==out)["asked"]["files"] is True; api("GET",f"/wave/{out}",fail=404); api("GET","/wave/none.flac",fail=404)

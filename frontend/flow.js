@@ -80,7 +80,7 @@ function flowResult(){
   put($("#result"),x?madeFigure(x):`<div class="empty">${icon("flow")}<h2>Ready to run</h2><p>What this workflow makes appears here and in Your work.</p></div>`); putMade(list,x);
 }
 const flowActs={
-  flowname:async()=>{const w=flow, name=await askText("Rename the workflow",`What should “${w.name}” be called?`,"Rename"); if(!name) return;
+  flowname:async()=>{const w=flow, name=await askText("Rename the workflow","","Rename",false,w.name); if(!name) return;
     try{await api("/flows/"+w.id,{name});}catch(e){return oops(e);} w.name=name; if(flow===w){$("#flowform h1").textContent=name; document.title=name+" · Slate Studio";}},
   flowdrop:async b=>{const {id,title}=b.dataset; if(!await ask("Delete this workflow?",`“${title}” leaves Slate Studio. What it made stays in Your work, and so does your file in ComfyUI.`,"Delete")) return;
     try{await api("/flows/"+id,undefined,"DELETE");}catch(e){oops(e);} delete LEFT["flow"+id]; paintFlows();},
