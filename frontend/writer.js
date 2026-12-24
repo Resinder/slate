@@ -40,7 +40,32 @@ async function askWriter(text,wish,id="",add=false){
   toast(add?`Scene ${no(m.fresh[0])} is new.`:id?`Scene ${no(id)}: ${list.format(m.touched.get(id).map(k=>PARTS[k]))} changed.`
     :"The writer "+list.format([m.touched.size&&`changed ${many(m.touched.size)}`,m.fresh.length&&`added ${many(m.fresh.length)}`,m.gone&&`took out ${many(m.gone)}`,m.moved&&"changed the order"].filter(Boolean))+".","undo","Undo");
 }
+let OPEN=null;                       // {fid, done, list}: other first scenes the writer found for a film
+async function findOpenings(){
+  if(thinking) return toast("The writer is still at work.");
+  const {fid,title}=F, done=F.status==="done"; let list; thinking={fid,text:"The writer is looking for other ways to begin…"}; paint();
+  try{await settle(); list=(await jobDone(await api(`/film/${fid}/openings`,{}))).openings;}catch(e){oops(e);}
+  thinking=null; if(page==="film") paint(); if(!list) return; OPEN={fid,done,list};
+  if(page==="film"&&F.fid===fid&&!$("#dialog").open) openingsDialog(); else toast(`Other openings for “${title}” are written.`,"showopenings","Show");
+}
+async function openingsDialog(){
+  const d=$("#dialog"), {done,list}=OPEN; d.className="export openings"; d.returnValue=""; d.onclose=async()=>{const on=[...d.querySelectorAll("input:checked")].map(x=>list[+x.value]); d.innerHTML=""; d.oninput=null; if(d.returnValue==="yes"&&on.length) makeOpenings(on);};
+  d.innerHTML=`<div class="shead"><h2>Other openings</h2><form method="dialog"><button class="icon quiet" aria-label="Close">${icon("x")}</button></form></div>
+    <form method="dialog"><p class="dust">Show each to different people and keep the one they stay for. Every opening you choose becomes a film of its own${done?", and only its first scene is made new":""}.</p>
+    ${list.map((g,i)=>check(`name="o${i}" value="${i}"`,true,esc(cap(g.name)),esc(g.set.visual)+[g.set,...g.set.replies].filter(x=>x.narration).map(x=>`<q>${esc(x.narration)}</q>`).join(""))).join("")}
+    <button class="primary" value="yes"></button></form>`;
+  const count=()=>{const n=d.querySelectorAll("input:checked").length, b=d.querySelector(".primary"); b.disabled=!n; b.textContent=n===1?"Make 1 film":`Make ${n} films`;}; d.oninput=count; count(); d.showModal();
+}
+async function makeOpenings(on){
+  const {fid,done}=OPEN, made=[]; lasting("Copying the film…");
+  try{
+    if(F?.fid===fid) await settle();
+    for(const g of on){const v=await api(`/film/${fid}/copy`,{opening:g.set,name:cap(g.name)}); made.push(v); if(done) await api(`/film/${v.fid}/render`,{what:"film"});}
+  }catch(e){return toast((made.length?`${made.length} of ${on.length} films are there. `:"")+e.message);}
+  copied=made[0].fid; toast(made.length===1?(done?"The new film is being made.":"The new film is ready to look at."):done?`${made.length} new films are being made, one after the other.`:`${made.length} new films are ready to look at.`,"opencopy",made.length===1?"Open":"Open the first");
+}
 const writerActs={
+  openings:findOpenings, showopenings:openingsDialog,
   describesounds:()=>askWriter("The writer is listening to the scenes…",'Fill in "sound" in every scene where it is empty: what we hear there. Change nothing else.'),
   rewrite:async()=>{const id=sel, n=F.scenes.indexOf(scene())+1, wish=await askText(`What should change in scene ${n}?`,"Write it in any language. The writer changes only what has to change. For example: make it night, a shorter line, more tension.","Change it"); if(wish) askWriter(`The writer is changing scene ${n}…`,wish,id);},
   between:async()=>{const id=sel, n=F.scenes.indexOf(scene())+1, wish=await askText(`Add a scene after scene ${n}`,"What should happen in it? Leave this empty and the writer decides.","Write it",true); if(wish!==null) askWriter("The writer is writing a scene…",wish,id,true);},

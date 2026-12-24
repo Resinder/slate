@@ -229,7 +229,7 @@ function paintView(){
   if(s&&!film&&says(s)) note=`<p class="cap">${quote(s)}</p>`;
   else if(quick&&media===ROUGH) note=`<p class="dust small">A quick preview. Titles and captions are drawn when the film is ${edit?"finished":"rendered"}.</p>`;
   const view=$("#view"), y=$(".board")?.scrollTop; view.style.setProperty("--ar",F.size[0]/F.size[1]); glow(view,s?thumb(s):F.scenes.map(thumb).find(Boolean)); if(rolling&&(!film||viewer!==media)) still(); viewer=media;
-  put($("#vtabs"),(!s||film)&&!edit?`<div class="seg" role="group" aria-label="View"><button data-act="board" data-v="" data-k="film" aria-pressed="${film}">Film</button><button data-act="board" data-v="1" data-k="board" aria-pressed="${!film}">Storyboard</button></div>`:"");
+  put($("#vtabs"),(!s||film)&&!edit?`<div class="seg" role="group" aria-label="View"><button data-act="board" data-v="" data-k="film" aria-pressed="${film}">Film</button><button data-act="board" data-v="1" data-k="board" aria-pressed="${!film}">Storyboard</button></div>${film?"":`<button data-act="printboard" data-k="print" title="On paper or as a PDF, for whoever has to approve it">${icon("download")}Print or PDF</button>`}`:"");
   put($("#screen"),media); put($("#cap"),note); paintTrim(s,s&&!film&&s.state!=="new"&&!(next(s)&&!old)&&t);
   if(quick) show(); else if(film&&!rolling){const v=finished(); if(v&&!v.seeking&&Math.abs(v.currentTime-T)>.05) v.currentTime=T;}
   if(y) $(".board")?.scrollTo(0,y);
@@ -370,7 +370,7 @@ const acts=together(craftActs,panelActs,homeActs,quickActs,logoActs,posterActs,b
   hush:async()=>{try{await api("/film/"+F.fid,{error:null}); F.error=null; paint();}catch(e){oops(e);}},
   undo:()=>undo(), aitools:()=>{aiOpen=!aiOpen; paintInfo();},
   add:()=>{change(()=>{const c=blankScene({}); F.scenes.push(c); sel=c.id; also.clear(); watching=false;}); $("#fields textarea").focus();},
-  board:b=>{board=!!b.dataset.v; watching=false; if(sel) pick(null); else paint();}, panel:b=>{panel=b.dataset.v; sel?pick(null):(paintInfo(),paintFields());},
+  printboard:printBoard, board:b=>{board=!!b.dataset.v; watching=false; if(sel) pick(null); else paint();}, panel:b=>{panel=b.dataset.v; sel?pick(null):(paintInfo(),paintFields());},
   fmt:b=>{const v=b.dataset.v; if(page==="films"){DRAFT.settings.fmt=v; paintBrief();} else{F.settings.fmt=v; dirty(); paintFields();} $(`.shapes [data-k="${v}"]`).focus();},
   words:b=>{side="sound"; pick(b.dataset.id);}, hears:b=>{side="sound"; pick(b.dataset.id); $("#fields [data-f=sound]")?.focus();},
   settings,

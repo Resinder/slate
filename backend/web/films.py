@@ -154,13 +154,17 @@ def abroad(j, ctx, lang, new=""):
     except FileNotFoundError: raise RuntimeError(CHANGED)
 
 @router.post("/film/{fid}/copy")
-def film_copy(fid:str, lang:str=Body("",embed=True)):
-    """The same film once more, with files of its own. lang: with its words in this language; the writer needs a while for that, so it is a job whose result is the copy's id."""
+def film_copy(fid:str, lang:str=Body(""), opening:dict=Body({}), name:str=Body("")):
+    """The same film once more, with files of its own. lang: with its words in this language; the writer needs a while for that, so it is a job whose result is the copy's id.
+    opening: another first scene for it, see film_openings, and its name."""
     if lang and lang not in LANG_NAMES: raise HTTPException(400,"unknown language")
     idle(fid); ctx=get_film(fid)
+    if opening:
+        try: film.edit(ctx,{"scenes":[{**opening,"continues":False},*({**s,"continues":s["continues"] and n>0} for n,s in enumerate(ctx["scenes"][1:]))]})
+        except (ValueError,TypeError,AttributeError) as e: raise HTTPException(400,f"bad opening: {e}")
     if lang==ctx["settings"]["lang"]: lang=""
     if lang: return start_job(uuid.uuid4().hex[:12],lambda j: {"fid":abroad(j,ctx,lang),"recordings":sum(bool(film.recording(s)) for s in ctx["scenes"])})
-    try: return show(get_film(filmfile.copy(ctx)))
+    try: return show(get_film(filmfile.copy(ctx,f"({name.strip()[:40]})" if name.strip() else "copy")))
     except filmfile.Problem as e: raise HTTPException(400,str(e))
     except FileNotFoundError: raise HTTPException(409,CHANGED)
 
@@ -236,6 +240,14 @@ def film_rewrite(fid:str, wish:str=Body(""), scene:str=Body(""), add:bool=Body(F
     if not (wish or add): raise HTTPException(400,"Say what should change.")
     if (scene or add) and not any(s["id"]==scene for s in ctx["scenes"]): raise HTTPException(404,"This scene does not exist any more.")
     def work(j): j["step"]="Writing"; P.release("comfy"); return {"scenes":writer.rewrite(ctx,wish,scene,add)}
+    return start_job(uuid.uuid4().hex[:12],work)
+
+@router.post("/film/{fid}/openings")
+def film_openings(fid:str):
+    """Other first scenes for the film: [{name, set}]. The film stays as it is; POST /film/{fid}/copy makes one that begins like that."""
+    idle(fid); ctx=get_film(fid)
+    if not ctx["scenes"]: raise HTTPException(400,"There is no scene yet.")
+    def work(j): j["step"]="Writing"; P.release("comfy"); return {"openings":writer.openings(ctx)}
     return start_job(uuid.uuid4().hex[:12],work)
 
 @router.post("/film/{fid}/upload")

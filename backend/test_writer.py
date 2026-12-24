@@ -77,6 +77,14 @@ def test_translate():
     try: writer.translate(ctx,"de"); raise SystemExit("translated without an answer")
     except RuntimeError as e: assert "Ollama" in str(e)
 
+def test_openings():
+    ctx,ids,who=story(); before=json.dumps(ctx); new=lambda way,visual,**k: {"way":way,"visual":visual,**k}
+    # nothing that is there already, nothing twice, nothing without a picture; at least two to choose from
+    asked=answers({"openings":[new("A question","morning, rıza opens a door",narration="Kim o?"),new("Rain","Rain.")]},
+                  {"openings":[new(" A question. ","A closed door",cast=["Ada","Tom"],continues=True),"junk",new("x",""),new("Again","a closed door!"),new("Same words","Rıza is seen from above.",narration="kim o"),new("","Rain."),new("Late","Night."),new("More","Snow.")]})
+    got=writer.openings(ctx); assert [(g["name"],g["set"]["visual"]) for g in got]==[("A question","A closed door"),("Opening 3","Rain."),("Late","Night.")] and len(asked)==2, got
+    assert got[0]["set"]["cast"]==[who["Ada"]] and not got[0]["set"]["continues"] and "They walk." in asked[0] and "Turkish" in asked[0] and json.dumps(ctx)==before, got
+
 def test_api():
     """What the UI does with the answer: only a scene whose picture or movement changed is rendered again, and an older list brings everything back."""
     fake_engines(); threading.Thread(target=lambda: uvicorn.run(server.app,host="127.0.0.1",port=PORT,log_level="error"),daemon=True).start()
@@ -95,7 +103,16 @@ def test_api():
     w=edit(v,scenes=v["scenes"]); assert states(w)==["ok"]*3 and w["status"]=="done", w
     answers({"visual":"rain"}); w=put(v,asks(v,scene=a["id"],add=True)["result"]["scenes"]); assert states(w)==["ok","new","ok","ok"] and not w["scenes"][2]["continues"], w
     answers("no","no"); j=asks(v,wish="x",scene=a["id"]); assert j["status"]=="error" and "other words" in j["error"], j
+    # another opening is a film of its own: only its first scene has to be made, and this film stays
+    v=edit(v,scenes=v["scenes"])
+    answers({"openings":[{"way":"A question","visual":"a closed door","narration":"Who is there?"},{"way":"Rain","visual":"rain"}]})
+    r=api("POST",f"/film/{v['fid']}/openings",{})
+    while (j:=api("GET",f"/status/{r['job_id']}"))["status"]=="running": time.sleep(0.05)
+    one,two=j["result"]["openings"]; w=api("POST",f"/film/{v['fid']}/copy",{"opening":one["set"],"name":one["name"]}); assert w["title"]==f"{v['title']} (A question)" and states(w)==["new","ok","ok"], w
+    assert w["scenes"][0]["narration"]=="Who is there?" and not w["scenes"][1]["continues"] and w["scenes"][2]["continues"]==c["continues"] and api("GET",f"/film/{v['fid']}")["scenes"]==v["scenes"], w
+    CALLS.clear(); w=run(w); assert w["status"]=="done" and states(w)==["ok"]*3 and sum(x[0]=="clip" for x in CALLS)==1, CALLS
+    api("POST",f"/film/{v['fid']}/copy",{"opening":{"seconds":"soon"}},fail=400); api("POST",f"/film/{'0'*12}/openings",{},fail=404)
     asks(v,400,wish=" "); asks(v,404,wish="x",scene="../x"); asks(v,404,add=True)
 
 if __name__ == "__main__":
-    test_scene(); test_add(); test_script(); test_translate(); test_api(); shutil.rmtree(TMP,ignore_errors=True); print("writer self-check OK")
+    test_scene(); test_add(); test_script(); test_translate(); test_openings(); test_api(); shutil.rmtree(TMP,ignore_errors=True); print("writer self-check OK")
