@@ -361,40 +361,6 @@ def own_colours(img):
         f=np.clip(f+a*(c-a*f-(1-a)*b),0,1)
     return np.dstack([np.where(a>0,f*255,0).round().astype(np.uint8),img[...,3]])
 
-def lit(img, way):
-    """Soft daylight from the upper left on a picture drawn without light. way: which way the surface looks in every place (0..255: right, up, to the camera)."""
-    n=way[...,2::-1].astype(np.float32)/127.5-1; n/=np.maximum(np.linalg.norm(n,axis=2,keepdims=True),.1)
-    f=.5+.75*np.clip(n@np.float32([-.45,.65,.61]),0,1)[...,None]
-    return np.dstack([(255*np.clip((img[...,:3]/255.)**2.2*f,0,1)**(1/2.2)).round().astype(np.uint8),img[...,3]])
-
-def solid(src, glb, view):
-    """A 3D model of the object in a cut-out (PNG with a clear ground) with TRELLIS.2 -> glb, and a picture of it on a clear ground -> view.
-    The parts are found coarsely, then in detail, then coloured; RemeshMesh closes the holes, and the colours are baked onto it (a normal map as well only put bright specks on it).
-    shortcut: small print comes out garbled; project the picture itself onto the front when labels matter."""
-    only("solid"); seed=random.randint(1,2**31)
-    k=lambda m,c,x,steps,cfg,sch="normal": N("KSampler",model=[m,0],positive=[c,0],negative=[c,1],latent_image=x or [c,2],seed=seed,steps=steps,cfg=cfg,sampler_name="euler",scheduler=sch,denoise=1.0)
-    g={"i":N("LoadImage",image=to_input(src,"solid")),"seen":N("InvertMask",mask=["i",1]),"crop":N("ImageCropToMask",images=["i",0],masks=["seen",0],width=1024,height=1024,pad_factor=1.1,grow_mask=0,background="#000000"),
-       "eye":N("CLIPVisionLoader",clip_name="dino_v3_vit_l.safetensors"),"c":N("Trellis2Conditioning",clip_vision_model=["eye",0],image=["crop",0]),
-       "m":N("UNETLoader",unet_name="trellis_2_int8_convrot.safetensors",weight_dtype="default"),"sv":N("VAELoader",vae_name="trellis_2_shape_vae_bf16.safetensors"),"tv":N("VAELoader",vae_name="trellis_2_texture_vae_bf16.safetensors"),
-       "o1":N("CFGOverride",model=["m",0],cfg=1.0,start_percent=.667,end_percent=1.0),"r1":N("RescaleCFG",model=["o1",0],multiplier=.7),"m1":N("ModelSamplingSD3",model=["r1",0],shift=5.0),
-       "o2":N("CFGOverride",model=["m",0],cfg=1.0,start_percent=.769,end_percent=1.0),"m2":N("RescaleCFG",model=["o2",0],multiplier=.5),
-       "e":N("EmptyTrellis2LatentStructure",batch_size=1),"k1":k("m1","c",["e",0],12,7.5),"vox":N("VaeDecodeStructureTrellis2",samples=["k1",0],vae=["sv",0],resolution="32"),
-       "c2":N("Trellis2ShapeStage",positive=["c",0],negative=["c",1],voxel=["vox",0]),"k2":k("m2","c2",None,20,7.5),
-       "c3":N("Trellis2UpsampleStage",positive=["c2",0],negative=["c2",1],shape_latent=["k2",0],vae=["sv",0],target_resolution=1024),"k3":k("m2","c3",None,12,7.5,"simple"),
-       "fine":N("VaeDecodeShapeTrellis",samples=["k3",0],vae=["sv",0]),"c4":N("Trellis2TextureStage",positive=["c3",0],negative=["c3",1],shape_latent=["k3",0]),"k4":k("m","c4",None,12,1.0),
-       "hue":N("VaeDecodeTextureTrellis",samples=["k4",0],vae=["tv",0],shape_subdivides=["fine",1]),
-       "whole":N("RemeshMesh",mesh=["fine",0],resolution=512,sign_mode="solid",**{"sign_mode.fill":20.0,"sign_mode.qef":False},band=1.0,project_back=0.0,fix_poles=False,smooth_iters=0,drop_small_components=.01,precluster_max_verts=20000000),
-       "few":N("DecimateMesh",mesh=["whole",0],target_face_count=200000,placement_mode="midpoint"),"even":N("MeshSmoothNormals",mesh=["few",0],crease_angle=180.0),
-       "uv":N("UnwrapMesh",mesh=["even",0],segmenter="pec",resolution=2048,padding=1,weld_distance=.0002),"skin":N("BakeTextureFromVoxel",mesh=["uv",0],voxel_colors=["hue",0],texture_size=2048,reference_mesh=["fine",0]),
-       "worn":N("ApplyTextureToMesh",mesh=["uv",0],base_color=["skin",0],metallic=["skin",1],roughness=["skin",2]),"done":N("MeshSmoothNormals",mesh=["worn",0],crease_angle=180.0),
-       "save":N("SaveGLB",mesh=["done",0],filename_prefix="slate_solid"),
-       "cam":N("CreateCameraInfo",mode="orbit",**{"mode.yaw":25.0,"mode.pitch":15.0,"mode.distance":2.2},target_x=0.0,target_y=0.0,target_z=0.0,roll=0.0,fov=30.0,zoom=1.0,camera_type="perspective",mesh=["done",0]),
-       "view":N("RenderMesh",mesh=["done",0],mode="texture",width=1024,height=1024,background="#808080",camera_info=["cam",0]),
-       "air":N("InvertMask",mask=["view",1]),"clear":N("JoinImageWithAlpha",image=["view",0],alpha=["air",0]),"pic":N("SaveImage",images=["clear",0],filename_prefix="slate_view"),
-       "way":N("RenderMesh",mesh=["done",0],mode="normal",width=1024,height=1024,background="#8080FF",camera_info=["cam",0]),"pic2":N("SaveImage",images=["way",0],filename_prefix="slate_way")}
-    got={f.name.split("_")[1]:f for f in comfy_run(g,1800,every=True)}; seen,way=(cv2.imdecode(np.fromfile(got[k],np.uint8),cv2.IMREAD_UNCHANGED) for k in ("view","way"))
-    cv2.imencode(".png",lit(own_colours(seen),way))[1].tofile(view); shutil.copy(got["solid"],glb)
-
 def only(family):
     """Two video models do not fit in the memory of a normal PC: the last one leaves before the other comes."""
     if only.last not in (None,family): release("comfy")

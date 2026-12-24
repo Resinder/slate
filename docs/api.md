@@ -73,7 +73,14 @@ logo, colours, lettering and line). The poster stays open to changes in the Post
 {"kind": "object", "prompt": "a fern in a clay pot"}
 ```
 The files are `<id>.glb`, with its colours, and `<id>.view.png`, a picture of it on a clear ground. With `start` (the id of your own picture) that picture is made into
-3D as it is and `prompt` is not needed; with `"keep": false` it is drawn again first, as `prompt` says.
+3D as it is and `prompt` is not needed; with `"keep": false` it is drawn again first, as `prompt` says. `"label": true` is for things with print on them:
+the sides that the picture does not show come out clean.
+
+A video in which it turns round once and ends where it began:
+```json
+{"kind": "turntable", "start": "<id of the 3D model's job>", "shape": "9:16", "seconds": 6, "ground": "#e8e4dc"}
+```
+`shape` is `16:9`, `9:16`, `1:1` or `4:5`, and `seconds` 2 to 20. `ground` is the colour behind it; `picture`, the id of your own picture, stands there instead.
 
 ## A film in one call
 ```json

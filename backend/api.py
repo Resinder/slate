@@ -117,6 +117,16 @@ class Solid(BaseModel):
     kind:Literal["object"]
     prompt:str=Field("",description="What the object is. Not needed with a picture in start.")
     start:str=Field("",description="Id of a picture of the object."); keep:bool=Field(True,description="false: do not use your picture as it is, but draw it again first, as prompt says.")
+    label:bool=Field(False,description="true: there is print on it. The sides that the picture does not show come out clean, not with garbled letters.")
+    callback:str=""
+
+class Turntable(BaseModel):
+    """A silent video in which a finished 3D model turns round once. It can run in a loop."""
+    model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
+    kind:Literal["turntable"]
+    start:str=Field(min_length=1,description="Id of the job that made the 3D model.")
+    shape:Literal["16:9","9:16","1:1","4:5"]="16:9"; seconds:int=Field(6,ge=2,le=20)
+    ground:str=Field("#e8e4dc",pattern="^#[0-9a-fA-F]{6}$",description="The colour behind it."); picture:str=Field("",description="Id of your own picture to put behind it.")
     callback:str=""
 
 class Film(BaseModel):
@@ -178,7 +188,13 @@ def make_logo(c):
 
 def make_object(c):
     f=UploadFile(upload(c.start).open("rb"),filename=c.start) if c.start else None
-    try: return srv.object_new(topic=c.prompt,keep=c.keep,file=f)["job_id"]
+    try: return srv.object_new(topic=c.prompt,keep=c.keep,label=c.label,file=f)["job_id"]
+    finally:
+        if f: f.file.close()
+
+def make_turntable(c):
+    f=UploadFile(upload(c.picture).open("rb"),filename=c.picture) if c.picture else None
+    try: return srv.object_turn(c.start,shape=c.shape,seconds=c.seconds,ground=c.ground,yaw=None,file=f)["job_id"]
     finally:
         if f: f.file.close()
 
@@ -263,11 +279,11 @@ def files_get(name:str):
     return FileResponse(f,filename=f.name)
 
 @router.post("/jobs",status_code=202)
-def jobs_add(request:Request, job:Annotated[Clip|Logo|Poster|Solid|Film|Dub,Body(discriminator="kind")]):
+def jobs_add(request:Request, job:Annotated[Clip|Logo|Poster|Solid|Turntable|Film|Dub,Body(discriminator="kind")]):
     """Make something. The answer comes at once; ask for the job with ?wait=60, or give a callback, to hear when it is ready."""
     far=is_far(request.scope); base=base_of(request)
     if job.callback: may_call(job.callback,far)
-    jid={"film":make_film,"logo":make_logo,"poster":make_poster,"object":make_object,"dub":make_dub}.get(job.kind,make_clip)(job)
+    jid={"film":make_film,"logo":make_logo,"poster":make_poster,"object":make_object,"turntable":make_turntable,"dub":make_dub}.get(job.kind,make_clip)(job)
     if job.callback: threading.Thread(target=call_back,args=(job.callback,jid,base,far),daemon=True).start()
     return {"id":jid,"status":"queued","url":f"{base}{ROOT}/jobs/{jid}"}
 
