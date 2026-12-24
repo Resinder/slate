@@ -53,6 +53,7 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
   With Drama 3 they really sob, gasp, cough, shout and laugh. Built with Fish Audio.
 - **Dubbing** — a video in another language. Slate Studio writes down who says what, translates it, and says it in the voices of the same
   people; the music and sounds behind the voices stay. Every line can be corrected and said again. Only with voices you may use.
+- **Brands** — a logo, colours, lettering and a line in one place; films, ads and posters wear them. The colours come from your logo.
 - **API** — n8n, Make, scripts and other apps can order all of this, up to a whole film in one call: [docs/api.md](docs/api.md).
 - Final mux of video + SFX + music + narration via ffmpeg.
 
@@ -93,10 +94,10 @@ enter the folder at the bottom of the setup page.
 ## Project layout
 
 ```
-backend/    Python: server.py (API), film.py (film projects), stage.py (positions and poses), logo.py (logos), poster.py (posters), pipeline.py (media
+backend/    Python: server.py (API), film.py (film projects), stage.py (positions and poses), logo.py (logos), poster.py (posters), brands.py (brands), pipeline.py (media
             engine), draw.py (pictures), engines.py (starts ComfyUI and the speech engine), planner.py, writer.py (changes a storyboard), dub.py and split.py (dubbing), reviewer.py (QC), models.py (Models page), setup.py (setup page), help.py (help), api.py (public API), library.py, presets.py, titles.py
             (captions, title, logo, end card), grade.py (matching colours), export.py (platforms, video editors), config.py, tests
-frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, quick.js, logo.js, poster.js, dub.js, library.js, writer.js, presets.js, pictures.js, export.js, stage.js, models.js, setup.js, connect.js, help.js, icons.js, app.css, examples/ (no build step)
+frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, quick.js, logo.js, poster.js, brands.js, dub.js, library.js, writer.js, presets.js, pictures.js, export.js, stage.js, models.js, setup.js, connect.js, help.js, icons.js, app.css, examples/ (no build step)
 docs/       design docs & roadmap, help.md (the help inside the program)
 ```
 

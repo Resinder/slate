@@ -5,7 +5,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I/embedded py
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote
-import api, draw, dub, engines, export, film, help, library, logo, planner, posed, poster, presets, reviewer, setup, stage, titles, writer
+import api, brands, draw, dub, engines, export, film, help, library, logo, planner, posed, poster, presets, reviewer, setup, stage, titles, writer
 import models as M
 import pipeline as P
 from config import *
@@ -298,12 +298,14 @@ def swept(id):
 def keep_sign(id, src): film.put(OUTDIR/f"{id}.logo.png",logo.coded(poster.cleared(cv2.imdecode(np.fromfile(src,np.uint8),cv2.IMREAD_UNCHANGED))))
 
 @app.post("/poster")
-def poster_new(topic:str=Form(""),head:str=Form(""),text:str=Form(""),call:str=Form(""),small:str=Form(""),picture:str=Form(""),style:str=Form("photo"),font:str=Form("Heavy"),keep:bool=Form(True),file:UploadFile=File(None),logo:UploadFile=File(None)):
+def poster_new(topic:str=Form(""),head:str=Form(""),text:str=Form(""),call:str=Form(""),small:str=Form(""),picture:str=Form(""),style:str=Form("photo"),font:str=Form("Heavy"),keep:bool=Form(True),brand:str=Form(""),file:UploadFile=File(None),logo:UploadFile=File(None)):
     """topic: what it is for; the writer makes the words and the picture of it, unless they are given: head, text, call, small are used as they are, picture says what it shows.
-    file: the user's own picture, used as it is, or with keep off put into a new one. logo: a picture of a logo."""
+    file: the user's own picture, used as it is, or with keep off put into a new one. logo: a picture of a logo.
+    brand: the id of a brand; its colours and lettering come before the others, its logo when there is none here."""
     asked={k:v for k,v in locals().items() if isinstance(v,(str,int)) and v}|{"keep":keep,"files":bool(file and file.filename or logo and logo.filename)}
     own={k:v for k,v in (("head",head),("text",text),("call",call),("small",small)) if v.strip()}; topic,picture=topic.strip()[:2000],picture.strip()[:1000]; mine=bool(file and file.filename)
     if not (topic or own): raise HTTPException(400,"Say what it is for, or write the words yourself.")
+    worn=from_library(brands.get,brand) if brand else None; its=worn and brands.picture(worn)
     try: d=poster.bound({**own,"style":style,"font":font})
     except ValueError as e: raise HTTPException(400,str(e))
     if style=="cut" and not M.has("cutout"): raise HTTPException(400,"Cutting out the subject needs the Cut-out models. You can download them on the Models page, or choose another style.")
@@ -326,7 +328,8 @@ def poster_new(topic:str=Form(""),head:str=Form(""),text:str=Form(""),call:str=F
         P.check_stop()
         if style!="words" or mine: poster_picture(j,jid,picture or asked.get("picture") or topic,src,keep)
         if sign: keep_sign(jid,sign)
-        j["step"]="Laying it out"; pic,cut,s=stuff(jid); d.update(poster.palettes(cut if cut is not None else pic,s)[0]); keep_poster(jid,d,{"asked":asked}); return f"{jid}.png"
+        elif its is not None: film.put(OUTDIR/f"{jid}.logo.png",cv2.imencode(".png",its)[1].tobytes())
+        j["step"]="Laying it out"; pic,cut,s=stuff(jid); d.update(brands.on_poster(d,worn) if worn else poster.palettes(cut if cut is not None else pic,s)[0]); keep_poster(jid,d,{"asked":asked}); return f"{jid}.png"
     def done():
         swept(jid)
         if not (OUTDIR/f"{jid}.json").is_file():  # stopped or failed: nothing that belongs to no poster stays
@@ -356,6 +359,15 @@ def poster_logo(id:str, file:UploadFile=File(...)):
     finally:
         if not running(id): swept(id)
     with poster_lock: note=read_poster(id); keep_poster(id,{**note["poster"],"logo":True},note)
+    return show_poster(id)
+
+@app.post("/poster/{id}/brand")
+def poster_brand(id:str, brand:str=Body(...,embed=True)):
+    """Dress a poster in a brand: its colours, lettering and logo, and its line where the small print is empty."""
+    with poster_lock:
+        note=read_poster(id); b=from_library(brands.get,brand); sign=brands.picture(b)
+        if sign is not None: film.put(OUTDIR/f"{id}.logo.png",logo.coded(sign))
+        keep_poster(id,brands.on_poster(note["poster"],b),note)
     return show_poster(id)
 
 @app.get("/poster/{id}.zip")
@@ -512,15 +524,16 @@ def film_job(ctx, work, **extra):
 def films(): return {"items":[film.card(c, running(c["fid"])) for c in film.all_films() if c]}
 
 @app.post("/film")
-def film_create(synopsis:str=Body(""), mode:str=Body("film"), cta:str=Body(""), scenes:int=Body(4), settings:dict=Body({}), style:str=Body(""), blank:bool=Body(False)):
-    """Start a film project: the AI writes the storyboard from the synopsis, or it starts with one empty scene. style: the look, when the user chose one."""
+def film_create(synopsis:str=Body(""), mode:str=Body("film"), cta:str=Body(""), scenes:int=Body(4), settings:dict=Body({}), style:str=Body(""), blank:bool=Body(False), brand:str=Body("")):
+    """Start a film project: the AI writes the storyboard from the synopsis, or it starts with one empty scene. style: the look, when the user chose one. brand: the id of the brand it is for."""
     if not (blank or synopsis.strip()): raise HTTPException(400,"Describe the film first.")
-    ctx=new_film(synopsis,mode,cta,scenes,settings,style,blank); film.save(ctx); return show(ctx)
+    ctx=new_film(synopsis,mode,cta,scenes,settings,style,blank,brand=brand); film.save(ctx); return show(ctx)
 
-def new_film(synopsis, mode, cta, scenes, settings, style, blank=False, seen=(), fid=""):
+def new_film(synopsis, mode, cta, scenes, settings, style, blank=False, seen=(), fid="", brand=""):
     """A film that is not saved yet. seen: what the user's pictures and videos show, see planner.plan_film. fid: its id, when it has files already."""
     lang=settings.get("lang"); voice=str(settings.get("voice") or ""); ours=voice.startswith("lib:")
     if ours: from_library(library.get,voice[4:])  # before the writer works for minutes
+    if brand: from_library(brands.get,brand)
     if blank: plan={"scenes":[{}]}
     else:
         if not synopsis.strip() and lang not in LANG_NAMES: lang="en"  # there are no words whose language it could follow
@@ -534,15 +547,19 @@ def new_film(synopsis, mode, cta, scenes, settings, style, blank=False, seen=(),
     except (ValueError,TypeError) as e: raise HTTPException(400,f"bad settings: {e}")
     ctx["fid"]=fid or ctx["fid"]
     if ours: from_library(library.to_film,ctx,voice[4:],voice=True)
+    if brand:
+        if mode=="ad": ctx["settings"]["card"]=settings.get("card",True)
+        from_library(lambda: brands.on_film(ctx,brands.get(brand)))
     return ctx
 
 @app.post("/film/pictures")
-def film_pictures(refs:list[UploadFile]=File(...), synopsis:str=Form(""), mode:str=Form("film"), cta:str=Form(""), settings:str=Form("{}"), style:str=Form("")):
+def film_pictures(refs:list[UploadFile]=File(...), synopsis:str=Form(""), mode:str=Form("film"), cta:str=Form(""), settings:str=Form("{}"), style:str=Form(""), brand:str=Form("")):
     """Start a film from the user's own pictures and videos: a job that writes one scene for each, in this order. A video is its scene as it is. The synopsis may be empty. The result is the film's id."""
     try: settings=json.loads(settings)
     except ValueError: settings=None
     if not isinstance(settings,dict): raise HTTPException(400,"bad settings")
     if len(refs)>MAX_PICTURES: raise HTTPException(400,f"Use at most {MAX_PICTURES} pictures and videos.")
+    if brand: from_library(brands.get,brand)
     fid=uuid.uuid4().hex[:12]; pics=[]
     def clean():
         if film.manifest(fid).is_file(): return
@@ -562,7 +579,7 @@ def film_pictures(refs:list[UploadFile]=File(...), synopsis:str=Form(""), mode:s
                 try: seen.append((reviewer.describe(looks if sec else looks[0],"scene",True),sec))
                 except OSError as e: print("describe:",e); raise RuntimeError("The scene checker (Ollama) did not answer. Check that it is running.")
             j["step"]="Writing the storyboard"
-            try: ctx=new_film(synopsis.strip(),mode,cta,len(pics),settings,style,seen=seen,fid=fid)
+            try: ctx=new_film(synopsis.strip(),mode,cta,len(pics),settings,style,seen=seen,fid=fid,brand=brand)
             except HTTPException as e: raise RuntimeError(e.detail)
         finally: reviewer.unload()
         for n,(s,(raw,_,looks)) in enumerate(zip(ctx["scenes"],pics),1):
@@ -744,6 +761,43 @@ def film_bring(fid:str, entry:str=Body(...), member:str=Body(""), voice:bool=Bod
         idle(fid); ctx=get_film(fid); from_library(library.to_film,ctx,entry,member,voice); film.save(ctx)
     return show(ctx)
 
+@app.post("/film/{fid}/brand")
+def film_brand(fid:str, brand:str=Body(...,embed=True)):
+    """Dress a film in a brand; see brands.on_film."""
+    with film.lock:
+        idle(fid); ctx=get_film(fid); from_library(lambda: brands.on_film(ctx,brands.get(brand))); film.save(ctx)
+    return show(ctx)
+
+# ================= BRANDS =================
+@app.get("/brands")
+def brands_all(): return {"items":[brands.show(b) for b in brands.entries()]}
+@app.post("/brands")
+def brand_new(name:str=Form(""), made:str=Form("")):
+    """A new brand, empty or (made) from a logo of the Logo room, with its name, tagline and lettering."""
+    note=read_logo(made) if made else None; l=note["logo"] if note else {}
+    return brands.show(from_library(brands.put,"",logo.png(l,1000) if l else None,name=name or (l["name"] or note["title"] if l else ""),line=l.get("tagline"),font=l.get("font")))
+@app.post("/brands/{id}")
+def brand_change(id:str, change:dict=Body(...)):
+    """Change its name, line, colours or lettering; {"logo": false} takes the logo away."""
+    try: return brands.show(from_library(brands.put,id,False if change.get("logo") is False else None,**{k:v for k,v in change.items() if k in ("font",*brands.FIELDS,*poster.COLOURS)}))
+    except (TypeError,AttributeError): raise HTTPException(400,"unknown choice")
+@app.post("/brands/{id}/logo")
+def brand_logo(id:str, file:UploadFile=File(...)):
+    tag=uuid.uuid4().hex[:12]
+    try: return brands.show(from_library(brands.put,id,cv2.imdecode(np.fromfile(picture_in(file,tag,"logo"),np.uint8),cv2.IMREAD_UNCHANGED)))
+    except RuntimeError as e: raise HTTPException(400,str(e))
+    finally: swept(tag)
+@app.get("/brands/{id}/{name}")
+def brand_file(id:str, name:str, w:int=720):
+    """Its logo, or how it looks: poster.jpg or card.jpg (the end card of an ad), w pixels wide."""
+    b=from_library(brands.get,id); w=max(120,min(1920,w))&~1; more={"headers":{"Cache-Control":"max-age=3600"}}
+    if name=="poster.jpg": return Response(cv2.imencode(".jpg",brands.poster_sample(b,w),[cv2.IMWRITE_JPEG_QUALITY,90])[1].tobytes(),media_type="image/jpeg",**more)
+    if name=="card.jpg": return Response(brands.card_sample(b,w,round(w*9/32)*2),media_type="image/jpeg",**more)
+    if not (f:=inside(brands.folder(id),name)): raise HTTPException(404,"not found")
+    return FileResponse(f)
+@app.delete("/brands/{id}")
+def brand_delete(id:str): from_library(brands.delete,id); return {"ok":True}
+
 @app.get("/presets")
 def presets_all(): return {"items":from_library(presets.entries)}
 
@@ -832,7 +886,7 @@ def options():
 
 @app.get("/models")
 def models():
-    return {"image_models":draw.usable(),"loras":P.loras(),"voices":library.voices(),"can":{k:M.has(k) for k in ("references","faces","lips","speech","music","effects","detail","dub","cutout","acting","pose","follow")}}
+    return {"image_models":draw.usable(),"loras":P.loras(),"voices":library.voices(),"brands":brands.listed(),"can":{k:M.has(k) for k in ("references","faces","lips","speech","music","effects","detail","dub","cutout","acting","pose","follow")}}
 
 def more_parts(path):
     """Download the text encoders and the VAE that a picture model (its path in MODELS) still needs."""

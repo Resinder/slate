@@ -2,8 +2,8 @@
 
 ## Layout
 ```
-backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, posed.py, logo.py, poster.py, dub.py, split.py, spoken.py, library.py, presets.py, models.py, setup.py, help.py, api.py, server.py, fonts/, test_*.py (with scratch.py for their folders)
-frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, quick.js, logo.js, poster.js, dub.js, library.js, writer.js, presets.js, pictures.js, export.js, stage.js, models.js, setup.js, connect.js, help.js, icons.js, app.css, fonts/, examples/
+backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, posed.py, logo.py, poster.py, brands.py, dub.py, split.py, spoken.py, library.py, presets.py, models.py, setup.py, help.py, api.py, server.py, fonts/, test_*.py (with scratch.py for their folders)
+frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, quick.js, logo.js, poster.js, brands.js, dub.js, library.js, writer.js, presets.js, pictures.js, export.js, stage.js, models.js, setup.js, connect.js, help.js, icons.js, app.css, fonts/, examples/
             (plain JavaScript, no build step)
 docs/       roadmap, needs analysis and design docs; help.md, which the program shows to its users
 ```
@@ -64,6 +64,8 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
 - **library.py**: people, places, things and voices for every film, one folder each in `data/library/`, shaped like cast
   members. A film gets copies (`to_film`), so the library can change without changing a film. `lib:<id>` is a voice id
   wherever a voice can be chosen, except in a film's manifest.
+- **brands.py**: a logo, colours, a lettering and a line under a name, one folder each in `data/brands/`. `on_film` and `on_poster` put it on and copy
+  everything, so changing a brand never changes a film. The samples on its page are drawn by the same code as the films and posters.
 - **presets.py**: the look and settings of a film under a name, all in `data/presets.json`. What belongs to one film is left out
   (`MINE`; also its synopsis, scenes, cast, uploaded song and logo). A narrator's voice is kept as an entry of the library.
 - **api.py**: the public API under `/api/v1` ([api.md](api.md)), and `Gate`, the first middleware, which decides who gets in. The API
@@ -253,6 +255,7 @@ Somebody who says only a few words gets a voice that is less like theirs. The so
 - `logo.js`: the logo room's result, which stays open for changes. The model draws only the mark; `backend/logo.py` traces it into shapes (vtracer) and sets the
   name in a real font (uharfbuzz), so no letter is ever drawn by a model. `<id>.json` holds the shapes and the layout; each change (`POST /logo/<id>`) writes
   `<id>.svg` and `<id>.png` again. One-colour versions leave a gap where two colours met.
+- `brands.js`: `#/brands` and `#/brands/<id>`, and `brandChips`, the choice in an open film and an open poster. Changes save themselves, one after another.
 - `dub.js`: the dubbing room: `#/make/dub` starts one and lists them, `#/make/dub/<id>` is its video and the lines to correct.
 - `library.js`: `#/library`, recording a voice, and saving to and adding from the library.
   `models.js`: `#/models`. `setup.js`: `#/setup`, where a new user begins. `connect.js`: its section about the API, other computers and keys.

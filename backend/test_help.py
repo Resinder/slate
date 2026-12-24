@@ -12,9 +12,9 @@ ps=help.parts(); by={p["id"]:p for p in ps}
 assert len(by)==len(ps), "two parts have the same id"
 rooms=re.findall(r'\{id:"(\w+)",name:',(WEB/"home.js").read_text(encoding="utf-8"))
 assert len(rooms)==10, rooms
-pages=[*rooms,"home","storyboard","timeline","lines","work","library","models","setup"]
+pages=[*rooms,"home","storyboard","timeline","lines","work","library","brands","models","setup"]
 for p in pages: assert by.get(p,{}).get("steps"), f"no guide for {p}"
-places={"","#/","#/work","#/library","#/models","#/setup",*("#/make/"+r for r in rooms)}
+places={"","#/","#/work","#/library","#/brands","#/models","#/setup",*("#/make/"+r for r in rooms)}
 def there(at):
     for word in re.findall(r"#[\w-]+|\.[\w-]+|\[[^\]]+\]",at):
         name=word[1:]; attr=re.fullmatch(r"\[([\w-]+)=(\w+)\]",word)

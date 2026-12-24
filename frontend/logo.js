@@ -1,7 +1,7 @@
 "use strict";
 // The logo room's result: not a finished picture but a drawing whose words, lettering, layout and colours can still be changed.
 // Every change goes to /logo/<id> and comes back drawn; the room and its form are in quick.js.
-let lFor=""; // where a logo chosen in the dialog goes: the film, the poster's form or the open poster
+let lFor=""; // where a logo chosen in the dialog goes: the film, the poster's form, the open poster or the open brand
 let L=null, lOn="colour", lTimer=0, lTurn=0, lPast=[], lWant="";       // the open logo; the version on show; earlier states of it
 const VERSIONS=[["colour","In colour"],["white","White"],["black","Black"]];
 const logoFile=(x,on,ext)=>`/logo/${x.id}/${on}.${ext}?v=${x.at}`, lettersIn=(font,text)=>`/lettering/${encodeURIComponent(font)}.svg?text=${encodeURIComponent(text.trim().slice(0,40))}`;
@@ -19,7 +19,7 @@ function paintLogo(){
   const x=library.find(x=>x.id===L.id), name=saveAs(x).replace(/\.\w+$/,"");
   put($("#edit"),`<figure class="made"><div class="proof"><img alt="${esc(x.title)}"></div><figcaption>
       <div class="btnrow versions"><div class="seg" role="group" aria-label="Version">${VERSIONS.map(([v,n])=>`<button type="button" data-act="logoon" data-v="${v}" data-k="lo${v}">${n}</button>`).join("")}</div><button type="button" class="quiet" data-act="logoundo">${icon("undo")}Undo</button></div>
-      <div class="btnrow"><a class="btn primary" href="/logo/${L.id}.zip" download title="Every layout in colour, black and white, as SVG and PNG, and a profile picture">${icon("download")}Download all files</a><a class="btn" data-ext="svg" download="${esc(name)}.svg">SVG</a><a class="btn" data-ext="png" download="${esc(name)}.png">PNG</a>${moreActs(x)}</div></figcaption></figure>
+      <div class="btnrow"><a class="btn primary" href="/logo/${L.id}.zip" download title="Every layout in colour, black and white, as SVG and PNG, and a profile picture">${icon("download")}Download all files</a><a class="btn" data-ext="svg" download="${esc(name)}.svg">SVG</a><a class="btn" data-ext="png" download="${esc(name)}.png">PNG</a><button type="button" data-act="logobrand" title="Its logo, colours and lettering for your films, ads and posters">${icon("look")}Make a brand of it</button>${moreActs(x)}</div></figcaption></figure>
     <div class="setting"><div>${field("Name",`<input type="text" data-o="name" maxlength="60" value="${esc(L.name)}">`)}${field("Second line",`<input type="text" data-o="tagline" maxlength="90" value="${esc(L.tagline)}" placeholder="What you do, or since when">`)}
       <div id="llayout"></div>${slide(`data-o="size"`,"Size of the name",L.size,.4,2.5,.05,"×")}${slide(`data-o="spacing"`,"Space between letters",L.spacing,-.1,1,.02,"")}${check(`data-o="upper"`,L.upper,"Capitals only")}<div id="lcolours"></div></div><div id="lfonts"></div></div>
     <p class="note small">Before you use a logo in business, look in your country's trademark register for one that is like it.</p>`);
@@ -56,5 +56,5 @@ const logoActs={
   },
   takelogo:async b=>{const {id,v,title}=b.dataset; b.disabled=true;
     try{const r=await fetch(`/logo/${id}/${v}.png`); if(!r.ok) throw new Error("This logo is not there any more."); const blob=await r.blob(); await closed(); const file=new File([blob],title,{type:"image/png"});
-      if(lFor==="form"){const el=$("#quick [name=logo]"), t=new DataTransfer(); t.items.add(file); el.files=t.files; showFile(el);} else if(lFor==="bill") posterTook("sign",file); else upload([file],"logo");}catch(e){oops(e); b.disabled=false;}},
+      if(lFor==="form"){const el=$("#quick [name=logo]"), t=new DataTransfer(); t.items.add(file); el.files=t.files; showFile(el);} else if(lFor==="bill") posterTook("sign",file); else if(lFor==="brand") brandTook(file); else upload([file],"logo");}catch(e){oops(e); b.disabled=false;}},
 };

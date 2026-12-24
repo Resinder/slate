@@ -67,7 +67,7 @@ const chips=(act,label,list,cur)=>`<div class="chips" role="group" aria-label="$
 const tint=(label,k)=>field(label,`<input type="color" data-s="${k}" value="${esc(F.settings[k])}">`);
 function textPanel(){
   const st=F.settings, c=st.captions;
-  return `<h3>Captions</h3>`+(!st.narrate&&!c?`<p class="note small">Captions show the spoken words, and those are off for this film.<br><button type="button" data-act="speak">Turn them on</button></p>`:
+  return `<h3>Brand</h3>${brandChips("filmbrand",F.brand?.id)}<h3>Captions</h3>`+(!st.narrate&&!c?`<p class="note small">Captions show the spoken words, and those are off for this film.<br><button type="button" data-act="speak">Turn them on</button></p>`:
     chips("caption","Style of the captions",[["","None"],...Object.entries(O.captions).map(([k,about])=>[k,k,about])],c)
     +(c?`<p class="dust small">${O.captions[c]}</p>${shown("caption")}<div class="pair">${field("Where",`<select data-s="captions_at">${O.places.map(p=>opt(p,cap(p),st.captions_at)).join("")}</select>`)}${field("Language",`<select data-s="captions_lang">${opt("","As spoken",st.captions_lang)}${langs(st.captions_lang)}</select>`)}</div>`
       +slide(`data-s="captions_size"`,"Size",st.captions_size,60,160,5,"%")+(c==="Pop"||c==="Sing-along"?tint("Colour of the spoken word","accent"):""):""))

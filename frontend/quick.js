@@ -76,6 +76,7 @@ function paintQuick(){
         <div class="field"><span class="lab">Your picture (optional)</span>${drop("file","A product, a person, a place: drop it here or click",ACCEPT.image)}</div>`
         +`<div class="ifown">`+field("What to do with it",`<select name="keep">${opt("true","Use it as it is","")}${can("references")?opt("false","Put what it shows into a new picture",""):""}</select>`)+(can("references")?"":needs("Putting it into a new picture","FLUX.2 klein"))+`</div>`
         +field("What the picture shows",`<input type="text" name="picture" maxlength="300" placeholder="Automatic">`)
+        +(brandList().length?field("Brand",`<select name="brand">${brandOptions("")}</select>`):"")
         +`<div class="pair">${field("Layout",`<select name="style">${Object.entries(O.poster_styles).filter(([s])=>s!=="cut"||can("cutout")).map(([s,n])=>opt(s,n,"photo")).join("")}</select>`)}${field("Lettering",`<select name="font">${opts(O.lettering,"Heavy")}</select>`)}</div>`
         +`<div class="field"><span class="lab">Your logo (optional)</span>${drop("logo","A logo: drop it here or click",ACCEPT.image)}<button type="button" class="quiet" data-act="ourlogo" data-to="form">${icon("logo")}Take one you made here</button></div>`,
       music:()=>genres(Q.topic)+field("Seconds",`<input type="number" name="musicseconds" min="5" max="240" value="30">`)+songFields(d)

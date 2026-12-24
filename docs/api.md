@@ -65,14 +65,16 @@ and `layout` (in `/options`: `lettering`, `layouts`; the kinds of mark are `mark
 The files are one PNG for each of the six sizes (`<id>.square.png`, `portrait`, `story`, `wide`, `link`, `print`) and `<id>.print.pdf`. The writer
 makes the words in the language of the prompt; give `head`, `text`, `call` (the button) and `small` to write them yourself. More fields:
 `picture` (what the picture shows), `style` (`poster_styles` in `/options`), `font` (one of `lettering`), `start` (the id of your own picture, with
-`"keep": false` put into a new one) and `logo` (the id of a picture of your logo). The poster stays open to changes in the Poster room.
+`"keep": false` put into a new one), `logo` (the id of a picture of your logo) and `brand` (the id of one of the `brands` in `/options`: its
+logo, colours, lettering and line). The poster stays open to changes in the Poster room.
 
 ## A film in one call
 ```json
 {"kind": "film", "synopsis": "A lighthouse keeper finds a message in a bottle.", "scenes": 5, "style": "watercolour",
  "settings": {"fmt": "YouTube 16:9 (832×480)", "lang": "en"}, "callback": "https://…"}
 ```
-Slate Studio writes the storyboard, draws, animates, speaks, composes and mixes. `"mode": "ad"` with `cta` makes an ad. `settings` takes
+Slate Studio writes the storyboard, draws, animates, speaks, composes and mixes. `"mode": "ad"` with `cta` makes an ad. `brand`
+(the id of one of the `brands` in `/options`) gives it a logo, colours, lettering and a line on the end card. `settings` takes
 what `/options` lists under `defaults`; what you leave out has that value. The id of the job is the id of the film: it is among your films
 like any other, at `http://127.0.0.1:7860/#/film/<id>`, where every scene can still be changed. When a film fails half way, open it there
 and go on.
