@@ -17,7 +17,7 @@ def mine():
 def here():
     """["site:id"] of what is on this computer: the user's own models, and Slate's sets."""
     sets={("huggingface",repo) for s in MODEL_SETS if M.has(s["id"]) for repo,_,folder,_ in s["files"] if folder not in ("text_encoders","vae")}
-    return sorted(f"{site}:{id}" for site,id in {(i["site"],i["id"]) for i in mine().values()}|sets)
+    return sorted(f"{site}:{id}" for site,id in {(i["site"],i["id"]) for i in mine().values() if i.get("id")}|sets)
 
 def version(i): return i["url"].rsplit("=",1)[-1] if i["site"]=="civitai" else i.get("sha","")
 def has(got, n): return any(i["site"]==n["site"] and i["id"]==n["model"] and version(i)==str(n["version"]) for i in got.values())
