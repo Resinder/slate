@@ -26,7 +26,8 @@ def test_logo_on_ground():
     for name,paper in (("Slate",False),("Slit",True),("Slate",True)):
         s=np.full((120,420,4),255,np.uint8); s[...,3]=255*paper; s[10:110,10:110]=(61,203,255,255)
         for x in (25,60): s[10:30,x:x+15]=(12,11,11,255)
-        cv2.putText(s,name,(140,80),cv2.FONT_HERSHEY_SIMPLEX,2,(12,11,11,255),9); s=poster.cleared(s); on=poster.mark(s)("#0b0b0c"); assert (poster.mark(s)("#ffffff")==s).all()
+        ink=np.zeros((120,420),np.uint8); cv2.putText(ink,name,(140,80),cv2.FONT_HERSHEY_SIMPLEX,2,255,9); ink=ink>127; s[ink]=(12,11,11,255); s=poster.cleared(s);  # OpenCV 5 would make holes in the paper with its soft rims
+        on=poster.mark(s)("#0b0b0c"); assert (poster.mark(s)("#ffffff")==s).all()
         if name=="Slate" and paper: assert on.shape[0]>s.shape[0] and at(on,.5,.04)[:3]==[255,255,255],"paper is left inside a and e: white letters would be filled in, so a plate"; continue
         word=on[:,125:][on[:,125:,3]>200]; assert on.shape==s.shape and word[:,:3].min()>230 and on[60,50,:3].tolist()==[61,203,255] and on[10,24,:3].max()<30,(name,on.shape,word.min(0),on[10,24])
     try: poster.cleared(np.zeros((50,50,4),np.uint8)); assert 0
