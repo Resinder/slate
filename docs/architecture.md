@@ -44,7 +44,7 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   redraws small faces (`likest`). YuNet and SFace through OpenCV, on the processor; off when they are not installed.
 - **models.py**: the Models page. Knows the graphics card (the engine, `nvidia-smi`, or the system tells it), marks which model sets suit it (`advise`), finds what is installed, searches Civitai and Hugging Face, downloads (resumable, checked)
   and says what fits this computer's graphics card and memory. `MODEL_SETS` in `config.py` lists what Slate itself needs.
-  The download list is kept in `data/downloads.json` and goes on after a restart. An entry with `how` is not a model:
+  The download list is kept in `data/downloads.json` and goes on after a restart; the process that ends lets go of its download first, because it stays until the new one ends. An entry with `how` is not a model:
   `GET[how]` gets it. An API key is checked when it is saved; downloads that failed for want of one (`needs`) then start again.
 - **help.py**: reads `docs/help.md`, the one text behind the guides and "Ask Slate". `answer` gives the writer the whole text and the question, and
   takes only an answer, whether the help knew it, and the id of a part from it: the link on the page never comes from the model. While a job runs or
@@ -102,7 +102,7 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   left, `comfy_run` interrupts its graph, lets ComfyUI give everything back and runs the same graph once more, so every kind of job
   profits. When that does not help, or no graph is running, the job stops and says which programs use the memory.
 - **trash.py**: what the user deletes moves to `backend/deleted/<id>/`, all of its files or none, and is gone for good after 30 days.
-- **report.py**: `data/slate.log`, a copy of what Slate prints (without the page's own requests), and the report of a problem, without keys and the user's name.
+- **report.py**: `data/slate.log`, which gets what Slate prints (without the page's own requests); `say()`, for the few lines that the user sees in Slate's window; and the report of a problem, without keys and the user's name.
 - **server.py**: the start of the program. It puts the app together: the pages, a middleware that refuses cross-site requests, `Gate`, and the routers.
 - **web/**: HTTP only, one module with its own `router` per kind of work: `quick`, `films`, `dubs`, `logos`, `posters`, `objects` (3D), `flows`,
   `stages`, `kept` (library, brands, presets, names), `files` (what was made, and deleting it), `store` (models and options) and `studio` (setup, updates,

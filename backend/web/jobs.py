@@ -3,6 +3,7 @@ import os, re, threading, time, traceback
 import engines
 import models as M
 import pipeline as P
+import report
 from config import MIN_FREE_RAM
 import psutil
 from fastapi import APIRouter, HTTPException
@@ -38,13 +39,14 @@ def hungry():
 
 def start_job(jid, fn, failed=lambda msg:None, done=lambda:None, **extra):
     j=JOBS[jid]={"status":"running","step":"Waiting for the current job to finish","result":None,"error":None,"active":False,"cancel":False,"at":time.time(),**extra}
+    name=(j.get("kind") or "").capitalize()  # only what takes long has one
     def work():
         end="error"
         with GPU:
-            P.STOP.clear(); j["active"]=True; threading.Thread(target=watch_memory,args=(j,),daemon=True).start()
+            P.STOP.clear(); j["active"]=True; began=time.time(); threading.Thread(target=watch_memory,args=(j,),daemon=True).start()
             try:
                 if j["cancel"]: raise P.Cancelled()
-                j["step"]="Starting"; j["result"]=fn(j); end="done"
+                name and report.say(f"{name}: started"); j["step"]="Starting"; j["result"]=fn(j); end="done"
             except P.Cancelled:
                 if j.get("starved") and not j["cancel"]:
                     P.release("comfy"); j["error"]=f"Stopped at “{j['step']}”: this computer was almost out of memory.{hungry()} Close other programs, or choose a smaller format or shorter scenes, and render again. What is finished is kept."
@@ -54,6 +56,8 @@ def start_job(jid, fn, failed=lambda msg:None, done=lambda:None, **extra):
                 traceback.print_exc(); j["error"]=str(e)[:600] or repr(e); failed(j["error"])
             finally:
                 try:
+                    if j["error"]: report.say(f"{name or 'A task'}: failed. {j['error']}")
+                    elif name: report.say(f"{name}: {'stopped' if end=='cancelled' else 'finished'} after {time.time()-began:.0f} s")
                     if engines.watching.is_set(): engines.tidy(0)  # what is worth keeping is copied by now; tests and scripts leave the folders alone
                 finally:
                     try: done()

@@ -37,7 +37,7 @@ if __name__=="__main__":
     import uvicorn; report.keep(); engines.start(); M.resume()
     if "--open" in sys.argv: threading.Timer(2,webbrowser.open,("http://127.0.0.1:7860",)).start()
     # proxy_headers: uvicorn would believe a local program that says for whom it asks
-    studio.SERVER=uvicorn.Server(uvicorn.Config(app,host="0.0.0.0" if SETTINGS.get("api_open") else "127.0.0.1",port=7860,proxy_headers=False,timeout_graceful_shutdown=5))
+    studio.SERVER=uvicorn.Server(uvicorn.Config(app,host="0.0.0.0" if SETTINGS.get("api_open") else "127.0.0.1",port=7860,proxy_headers=False,timeout_graceful_shutdown=5,use_colors=False))
     def sweeping():
         while True: api.sweep(); trash.empty(trash.KEEP); time.sleep(3600)
     threading.Thread(target=sweeping,daemon=True).start()

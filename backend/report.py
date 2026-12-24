@@ -1,5 +1,5 @@
 """Slate's own log, data/slate.log, and the report of a problem. The user reads it, copies it and sends it to whom they want: Slate sends it nowhere."""
-import os, platform, re, sys, threading, time
+import logging, os, platform, re, sys, threading, time
 from pathlib import Path
 import psutil
 import engines, models as M, planner, setup
@@ -7,23 +7,37 @@ from config import *
 
 LOG=DATA/"slate.log"; MOST=1_000_000; lock=threading.Lock()
 COLOUR=re.compile(r"\x1b\[[\d;]*m"); DULL=re.compile(r'INFO: .*HTTP/1\.\d" [23]\d\d')  # the pages ask every second
+BROKEN=re.compile(r"(ERROR|CRITICAL)(?!: +Cancel \d)")  # how uvicorn begins a line about a problem; to cancel what still runs at the end is none
 
 class Both:
-    """The window of Slate and the log: a window that closes takes the reason with it."""
+    """What is printed goes to the log. The window, out, shows only what say() tells, and problems."""
     def __init__(self, out): self.out=out; self.rest=""
     def write(self, text):
-        n=self.out.write(text)
+        show=[]
         with lock:
             *lines,self.rest=(self.rest+COLOUR.sub("",text)).split("\n")
             if lines:=[l.rstrip() for l in lines if l.strip() and not DULL.match(l)]:
+                show=[l for l in lines if BROKEN.match(l)]
                 try:  # opened each time: a Slate that starts again and the one before it may both write
                     if LOG.is_file() and LOG.stat().st_size>MOST: os.replace(LOG,LOG.with_suffix(".old.log"))
                     with LOG.open("a",encoding="utf-8",errors="replace") as f: f.writelines(f"{time.strftime('%m-%d %H:%M:%S')} {l}\n" for l in lines)
-                except OSError: pass
-        return n
+                except OSError: show=lines  # nothing gets lost when the log cannot be written
+        for l in show: print(l,file=self.out,flush=True)  # not under the lock: a window in which text is selected makes its writer wait
+        return len(text)
     def __getattr__(self, name): return getattr(self.out,name)
+def say(text):
+    """Tell the user something in the window, in one line; the log keeps it too."""
+    text=" ".join(text.split())
+    if isinstance(sys.stdout,Both): print(f"  {time.strftime('%H:%M')}  {text}",file=sys.stdout.out,flush=True)
+    print(text)
+
+def hung_up(r):
+    """A browser that ends a connection early, for example of a video it no longer shows. asyncio on Windows reports that as an error."""
+    return bool(r.exc_info) and isinstance(r.exc_info[1],ConnectionResetError) and "_call_connection_lost" in r.getMessage()
+
 def keep():
-    DATA.mkdir(exist_ok=True); sys.stdout,sys.stderr=Both(sys.stdout),Both(sys.stderr); print("Slate Studio starts")
+    DATA.mkdir(exist_ok=True); sys.stdout,sys.stderr=Both(sys.stdout),Both(sys.stderr); logging.getLogger("asyncio").addFilter(lambda r: not hung_up(r))
+    print(f"\n  SLATE STUDIO\n\n  Open it   http://127.0.0.1:7860\n  End it    close this window\n  Details   {LOG}\n",file=sys.stdout.out,flush=True); say("Slate Studio starts")
 
 def tail(f, n):
     try:

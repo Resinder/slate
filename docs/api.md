@@ -215,6 +215,6 @@ Every error has this shape, with a fitting HTTP status:
 | 405 | `method_not_allowed` | the address is right, the method is not |
 | 413 | `too_large` | more than 2 GB for a file, or 1 MB for anything else |
 | 422 | `invalid` | a field is missing, has the wrong type or does not exist |
-| 500 | `internal` | a mistake in Slate Studio; its window says more |
+| 500 | `internal` | a mistake in Slate Studio; `data/slate.log` says more |
 
 A job that was accepted and fails later is not an HTTP error: its `status` is `failed`.
