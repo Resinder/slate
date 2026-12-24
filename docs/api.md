@@ -91,7 +91,8 @@ A video in which it turns round once and ends where it began:
 ```
 Slate Studio writes the storyboard, draws, animates, speaks, composes and mixes. `"mode": "ad"` with `cta` makes an ad. `brand`
 (the id of one of the `brands` in `/options`) gives it a logo, colours, lettering and a line on the end card. `cast` (up to 8 ids of the
-`library` in `/options`) says which people, places and things it is about. `settings` takes
+`library` in `/options`) says which people, places and things it is about. With `"exact": true` the `prompt` is a finished script
+(`Ada: Hello.`, a screenplay, a table, or plain text for a narrator): its words are spoken as they stand, and it says how many scenes there are. `settings` takes
 what `/options` lists under `defaults`; what you leave out has that value. The id of the job is the id of the film: it is among your films
 like any other, at `http://127.0.0.1:7860/#/film/<id>`, where every scene can still be changed. When a film fails half way, open it there
 and go on.

@@ -2,8 +2,8 @@
 
 ## Layout
 ```
-backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, posed.py, logo.py, poster.py, brands.py, solid.py, filmfile.py, dub.py, split.py, spoken.py, trash.py, report.py, fresh.py, library.py, webpage.py, presets.py, models.py, setup.py, help.py, flow.py, api.py, mcp.py, server.py, web/ (the endpoints), fonts/, test_*.py (with scratch.py for their folders)
-frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, flow.js, library.js, writer.js, presets.js, pictures.js, cast.js, export.js, filmfile.js, stage.js, tell.js, trash.js, models.js, setup.js, connect.js, help.js, icons.js, app.css, fonts/, examples/, viewer/ (model-viewer)
+backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, posed.py, logo.py, poster.py, brands.py, solid.py, filmfile.py, dub.py, split.py, spoken.py, trash.py, report.py, fresh.py, library.py, webpage.py, screenplay.py, presets.py, models.py, setup.py, help.py, flow.py, api.py, mcp.py, server.py, web/ (the endpoints), fonts/, test_*.py (with scratch.py for their folders)
+frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, flow.js, library.js, writer.js, presets.js, pictures.js, cast.js, script.js, export.js, filmfile.js, stage.js, tell.js, trash.js, models.js, setup.js, connect.js, help.js, icons.js, app.css, fonts/, examples/, viewer/ (model-viewer)
             (plain JavaScript, no build step)
 docs/       roadmap, needs analysis and design docs; help.md, which the program shows to its users
 ```
@@ -83,6 +83,9 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
 - **webpage.py**: what a page on the internet says about a product, for the brief of an ad. The page is a stranger's: only addresses that were
   checked to be on the internet are connected to, also after a redirect and for pictures, and everything has a limit in size and time. shortcut: it does not run the
   page's scripts, so a shop that builds its pages in the browser gives nothing.
+- **screenplay.py**: a finished script divided into scenes and lines: a screenplay, names with colons, a table with picture and sound, or plain
+  text for a narrator, also out of a Word file. No model takes part, so every word stays as it was written. `planner.plan_script` asks the writer
+  only for what is seen, the people and the mood, and puts the lines back itself. shortcut: PDF and Final Draft files are not read; their text can be pasted.
 - **brands.py**: a logo, colours, a lettering and a line under a name, one folder each in `data/brands/`. `on_film` and `on_poster` put it on and copy
   everything, so changing a brand never changes a film. The samples on its page are drawn by the same code as the films and posters.
 - **presets.py**: the look and settings of a film under a name, all in `data/presets.json`. What belongs to one film is left out
@@ -278,6 +281,7 @@ Somebody who says only a few words gets a voice that is less like theirs. The so
 - `presets.js`: saving a film's settings, and using them in a new film or, as an edit that can be undone, in the open one.
 - `pictures.js`: the pictures in the brief of a new film (`POST /film/pictures`, a job: look at each, write, save the film).
 - `cast.js`: who and what a new film is about (`DRAFT.cast`, ids of the library), and a product read from its web page (`POST /page`).
+- `script.js`: a finished script in the brief (`DRAFT.exact`): how it is divided into scenes, shown while it is typed (`POST /script`, `/script/file`).
 - `export.js`: the Export dialog. `filmfile.js`: copying a film, saving it as a file and opening one.
 - `stage.js`: placing people: what the camera sees, a plan from above to drag them on, and the poses. The server draws and calculates (`POST /stage`, `/stage/pull`, `/stage/photo`).
 - `home.js`: `#/`, the doors to the rooms, and `#/work`, everything that was made. `ROOMS` lists the kinds of work: the menu, the doors, the filters

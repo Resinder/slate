@@ -57,6 +57,9 @@ hope this helps!'''
         write("A tale", 3, known=known); assert '\n- "ada", person: a girl\n- "Cup+", object\n' in asked[2] and "already chosen" not in asked[0], asked[2]
     print("planner self-check OK")
 
+def test_mood():
+    assert [planner.normalize_scene({"music_mood":m})["music_mood"] for m in ("None","no music.","N/A",None," quiet, no music at first ")]==["","","","","quiet, no music at first"]
+
 def test_ask():
     """Ollama is asked with a context size and gives the memory back; any other service gets the usual form."""
     import io, json
@@ -70,4 +73,4 @@ def test_ask():
     assert v=="https://example.com/v1/chat/completions" and s["response_format"] and not {"options","think","format"}&set(s), s
 
 if __name__ == "__main__":
-    test_ask(); test_parse()
+    test_ask(); test_mood(); test_parse()
