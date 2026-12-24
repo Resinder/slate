@@ -28,10 +28,10 @@ def inside(folder, name):
     f=(folder/name).resolve(); return f if f.parent==folder.resolve() and f.is_file() else None
 
 def about(f):
-    """What was asked for, from the note beside a result: title, kind and, for newer ones, the fields of the form."""
+    """What was asked for, from the note beside a result: title, kind, the brand it wears now and, for newer ones, the fields of the form."""
     try: d=json.loads(f.with_suffix(".json").read_text(encoding="utf-8"))
     except (OSError,ValueError): d={}  # made before notes were kept
-    return {"title":d.get("title",""),"kind":d.get("kind") or {"audio":"voice" if f.suffix==".wav" else "music"}.get(t:=KINDS[f.suffix[1:].lower()],t),"asked":d.get("asked"),**{k:d[k] for k in ("yaw","made") if k in d}}
+    return {"title":d.get("title",""),"kind":d.get("kind") or {"audio":"voice" if f.suffix==".wav" else "music"}.get(t:=KINDS[f.suffix[1:].lower()],t),"asked":d.get("asked"),"brand":d.get("brand") or (d.get("asked") or {}).get("brand",""),**{k:d[k] for k in ("yaw","made") if k in d}}
 
 def from_library(fn, *args, **more):
     try: return fn(*args,**more)

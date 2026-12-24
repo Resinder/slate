@@ -306,7 +306,7 @@ Somebody who says only a few words gets a voice that is less like theirs. The so
 - `logo.js`: the logo room's result, which stays open for changes. The model draws only the mark; `backend/logo.py` traces it into shapes (vtracer) and sets the
   name in a real font (uharfbuzz), so no letter is ever drawn by a model. `<id>.json` holds the shapes and the layout; each change (`POST /logo/<id>`) writes
   `<id>.svg` and `<id>.png` again. One-colour versions leave a gap where two colours met.
-- `brands.js`: `#/brands` and `#/brands/<id>`, and `brandChips`, the choice in an open film and an open poster. Changes save themselves, one after another.
+- `brands.js`: `#/brands` and `#/brands/<id>` with what was made with that brand, and `brandChips`, the choice in an open film and an open poster. Changes save themselves, one after another.
 - `solid.js`: the 3D room's result, `<id>.glb`, shown by Google's model-viewer (`viewer/`, loaded with the first object). `solid.py` makes it and
   also draws `<id>.view.png`, which stands for it in lists; `yaw` in its note is the side it is first seen from. What goes on into another room is the view on the screen (`solidSeen`).
 - `dub.js`: the dubbing room: `#/make/dub` starts one and lists them, `#/make/dub/<id>` is its video and the lines to correct.

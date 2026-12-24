@@ -1,7 +1,7 @@
 "use strict";
 // ================= deleting, and what was deleted in the last 30 days =================
 let gone=null, binned=[];                    // the last deleted, for Undo; what the list shows
-const repaint=()=>page==="films"?paintShelf():page==="quick"||page==="flow"?paintLibrary():page==="dubs"?paintDubs():page==="home"||page==="work"?paintWork():0;
+const repaint=()=>page==="films"?paintShelf():page==="quick"||page==="flow"?paintLibrary():page==="dubs"?paintDubs():page==="home"||page==="work"?paintWork():page==="brands"&&kit?loadWork().then(brandMade,oops):0;
 const binDays=x=>{const d=Math.max(1,Math.ceil(30-(Date.now()/1000-x.at)/86400)); return d===1?"1 day left":d+" days left";};
 function paintTrash(){
   const line=x=>[(x.kind==="film"?madeIn(x.mode):roomOf(x.kind))?.name,gb(x.size),binDays(x)].filter(Boolean).join(", ");

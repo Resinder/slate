@@ -114,7 +114,7 @@ def poster_brand(id:str, brand:str=Body(...,embed=True)):
     with poster_lock:
         note=read_poster(id); b=from_library(brands.get,brand); sign=brands.picture(b)
         if sign is not None: film.put(OUTDIR/f"{id}.logo.png",logo.coded(sign))
-        keep_poster(id,brands.on_poster(note["poster"],b),note)
+        keep_poster(id,brands.on_poster(note["poster"],b),{**note,"brand":brand})
     return show_poster(id)
 
 @router.get("/poster/{id}.zip")

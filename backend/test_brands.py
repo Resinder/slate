@@ -81,6 +81,11 @@ def test_brands():
     assert colours(x)==colours(g) and x["has"]==["logo"] and x["logo"] and x["head"]=="Sale" and x["small"]=="yesil.com" and api("GET","/poster/"+q)["ink"]==g["ink"],x
     q,_=done(many("/poster",{},head="Кофе",style="words",font="Fine")); change(g,font="Fashion"); x=api("POST",f"/poster/{q}/brand",{"brand":g["id"]}); assert x["font"]=="Fine" and x["head"]=="Кофе","a lettering without the letters is not taken"
 
+    # what was made for a brand is found by it: by the one it wears now, also in posters from before the note had it
+    of=lambda: {x["id"]:x["brand"] for x in api("GET","/gallery")["items"]}; assert of()[p]==of()[q]==g["id"]
+    z,_=done(many("/poster",{},head="Tea",style="words",brand=g["id"])); y=new(name="Mavi"); assert of()[z]==g["id"]; api("POST",f"/poster/{z}/brand",{"brand":y["id"]}); assert of()[z]==y["id"]
+    f=api("POST","/film",{"synopsis":"x","blank":True,"brand":g["id"]})["fid"]; bare=api("POST","/film",{"synopsis":"x","blank":True})["fid"]; card={x["fid"]:x["brand"] for x in api("GET","/films")["items"]}; assert card[f]==g["id"] and card[bare]==""
+
     # from a logo of the Logo room, and through the public API
     l,j=done(many("/logo",{"file":cv(drawn())},name="Fener",tagline="Since 1921",keep="true")); assert j["status"]=="done",j; k=new(made=l); assert k["name"]=="Fener" and k["line"]=="Since 1921" and k["logo"] and k["palettes"],k; new(404,made=nobody)
     assert k["id"] in [x["id"] for x in api("GET","/api/v1/options")["brands"]]; api("POST","/api/v1/jobs",{"kind":"poster","prompt":"x","brand":nobody},400); api("POST","/api/v1/jobs",{"kind":"film","synopsis":"x","brand":nobody},400)

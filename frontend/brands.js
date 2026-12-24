@@ -1,6 +1,6 @@
 "use strict";
 // Brands: a logo, colours, lettering, a line, a voice and music that films, ads and posters share, and what the writer should know. The page with all of them, the page of one, and the choice that
-// puts one on a film or a poster. A new one can come from the company’s own web page. The server draws both samples (backend/brands.py); every change saves itself.
+// puts one on a film or a poster; below a brand is what was made with it. A new one can come from the company’s own web page. The server draws both samples (backend/brands.py); every change saves itself.
 let kitPage=null;                       // that page in the dialog: {url, reading, got: what POST /brands/page answered, pics: the logos as pictures, pick, name, line, about}
 let kit=null, kitNext={}, kitTimer=0, kitSaving=Promise.resolve();  // the open brand; its changes that wait to be saved; the savings, one after another
 const brandList=()=>M.brands||[], brandPic=(b,name,w)=>`/brands/${b.id}/${name}.jpg?w=${w}&v=${b.at}`;
@@ -12,7 +12,7 @@ const keepBrand=b=>{M.brands=[b,...brandList().filter(x=>x.id!==b.id)];};
 async function brandsPage(id=""){
   page="brands"; kit=null; document.title="Brands · Slate Studio"; app.innerHTML=`<div class="page" id="brands"><p class="dust">Opening…</p></div>`;
   const here=location.hash; let all; try{[{items:all}]=await Promise.all([api("/brands"),loadKept()]);}catch(e){return oops(e);} if(location.hash!==here) return;
-  M.brands=all; kit=all.find(b=>b.id===id)||null; if(kit) return paintBrand();
+  M.brands=all; kit=all.find(b=>b.id===id)||null; if(kit){paintBrand(); return loadWork().then(brandMade,oops);}
   if(id){toast("This brand is not there any more."); return go("#/brands");}
   put($("#brands"),`<div class="mhead"><h1>Brands</h1><div class="btnrow"><button type="button" data-act="brandsite" aria-haspopup="dialog">${icon("globe")}From your website</button><button type="button" class="primary" data-act="brandnew">${icon("plus")}New brand</button></div></div>
     <p class="dust lead">Your logo, colours, lettering, line, voice and music in one place. Choose the brand when you start an ad, a film or a poster, and all of them match.</p>`
@@ -27,8 +27,12 @@ function paintBrand(){
       <div>${field("Name",`<input type="text" data-r="name" maxlength="60" value="${esc(b.name)}">`)}${field("Line under the logo",`<input type="text" data-r="line" maxlength="80" value="${esc(b.line)}" placeholder="A slogan or your address: yourshop.com">`)}
         ${field("What the writer should know",`<textarea data-r="about" rows="3" maxlength="800" placeholder="What you sell and to whom, what is true about it, how you talk, words you never use">${esc(b.about)}</textarea><p class="dust small">For the scripts, posters and posts of this brand.</p>`)}
         <div class="field"><span class="lab">Logo</span>${b.logo?`<div class="mine"><img src="${esc(b.logo)}" alt="The logo" id="brandsign"><span>${esc(b.name)}</span><button type="button" class="quiet" data-act="brandunlogo">Remove</button></div>`:""}${drop("brandlogo",b.logo?"Another logo: drop it here or click":"Your logo: drop it here or click",ACCEPT.image,` data-r="logo"`)}<button type="button" class="quiet" data-act="ourlogo" data-to="brand">${icon("logo")}Take one you made here</button></div>
-        <div id="brandlook"></div>${brandSound()}<button type="button" class="quiet" data-act="branddrop">${icon("trash")}Delete this brand</button></div></div>`);
-  tellBrand(); brandRows();
+        <div id="brandlook"></div>${brandSound()}<button type="button" class="quiet" data-act="branddrop">${icon("trash")}Delete this brand</button></div></div><section id="brandmade"></section>`);
+  tellBrand(); brandRows(); brandMade();
+}
+function brandMade(){ // shortcut: a render that ends while this page is open shows when the page is opened again
+  const list=kit?work.filter(x=>x.brand===kit.id):[], box=$("#brandmade"); if(!box) return;
+  put(box,list.length?`<div class="shelf"><h2>Made with this brand</h2>${list.length>8?`<button type="button" class="quiet" data-act="brandall">See all ${list.length}</button>`:""}</div><div class="grid">${list.slice(0,8).map(x=>workTile(x)).join("")}</div>`:"");
 }
 function brandSound(){ // the voice is a copy, so it stays when the entry in the library goes
   const v=kit.voice;
@@ -103,6 +107,7 @@ const brandActs={
   branddrop:async()=>{const {id,name}=kit; if(!await ask(`Delete “${name}”?`,"Films and posters that wear it stay as they are.","Delete")) return;
     try{await api("/brands/"+id,undefined,"DELETE");}catch(e){return oops(e);} M.brands=brandList().filter(b=>b.id!==id); if(DRAFT.brand===id) DRAFT.brand=""; kitNext={}; kit=null; go("#/brands");},
   brandad:()=>{DRAFT.brand=kit.id; go("#/make/ad");}, brandposter:()=>{LEFT.poster={...LEFT.poster,brand:kit.id}; go("#/make/poster");},
+  brandall:()=>{wearing=kit.id; showing=seeking=""; go("#/work");},
   // from the logo room, on the open film and on the open poster
   logobrand:async b=>{b.disabled=true; const fd=new FormData(); fd.set("made",L.id); try{await saveLogo(); const x=await api("/brands",fd); keepBrand(x); go("#/brands/"+x.id);}catch(e){oops(e); b.disabled=false;}},
   filmbrand:async b=>{if(busy()) return; const fid=F.fid, brand=b.dataset.v; try{await settle(); const v=await api(`/film/${fid}/brand`,{brand}); if(F?.fid===fid) took(v,"The film wears the brand now.");}catch(e){oops(e);}},

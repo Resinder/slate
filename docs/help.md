@@ -195,6 +195,8 @@ Everything you made, newest first.
 1. **Find something.** Search in the titles. <!-- #seek -->
 2. **Show one kind.** Films, videos, pictures, music and so on. Click something to open it. <!-- #all -->
 
+When something wears a brand, you can choose the brand here and see only its films, ads and posters.
+
 What you delete can be brought back for 30 days: press Undo at once, or open “Recently deleted” here. Until then it still takes space on your disk; “Delete all for good” there frees it.
 
 ## Library
@@ -219,6 +221,8 @@ Give it a voice too: choose one from your library, and it becomes the narrator o
 Open a brand to change it. You see at once how an end card and a poster look in it, and everything is saved by itself. A logo from the Logo room becomes a brand with “Make a brand of it”.
 
 To use a brand, choose it when you start a film, an ad or a poster. In an open film the brands are under Text, in an open poster above the layout. The film gets the logo, the colours and the lettering of its titles, the line on its end card, the narrator’s voice and the kind of music, and its writer knows the brand. A voice you choose for a new film yourself comes first. Films and posters get copies: when you change or delete a brand, they stay as they are until you choose the brand again.
+
+Below a brand you find the films, ads and posters that wear it.
 
 ## Models
 <!-- models #/models -->
