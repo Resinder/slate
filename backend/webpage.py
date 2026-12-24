@@ -1,7 +1,8 @@
-"""Slate Studio — what a page on the internet says about a product, for the brief of an ad: its name, its words and its pictures.
+"""Slate Studio — what a page on the internet says: about a product, for the brief of an ad (its name, its words and its pictures), and about
+whose page it is, for a brand (the name, the line, the colour and what could be the logo).
 The address is the user's, but the page is a stranger's. So nothing here connects to this computer or its network, also not when the
 page or its pictures send us there, and everything has a limit in size and time."""
-import base64, http.client, ipaddress, json, re, socket, ssl, time, urllib.error, urllib.request
+import base64, html, http.client, ipaddress, json, re, socket, ssl, time, unicodedata, urllib.error, urllib.request
 from collections import deque
 from html.parser import HTMLParser
 from urllib.parse import quote, urljoin, urlsplit
@@ -11,6 +12,7 @@ import models as M
 PAGE_MAX, PICTURE_MAX = 4<<20, 15<<20  # bytes
 PAGE_SEC, PICTURES_SEC = 25, 30
 PICTURES, SMALLEST, LARGEST = 6, 240, 1600  # how many, and their sides in pixels
+SIGNS, SIGN_MIN, SIGN_MAX, SVG_MAX = 6, 48, 1000, 500_000  # the same for logos; an SVG has bytes instead
 
 def public(ip):
     """Is this address on the internet, and not this computer or something in its network?"""
@@ -84,12 +86,15 @@ def short(name):
     head=re.split(r"\s+[|–—-]\s+|,\s",name)[0].strip(); return (head if len(head)>2 else name)[:60].strip()
 is_product=lambda d: any(re.search(r"(^|/)Product(Group)?$",t) for t in texts(d.get("@type")))
 
-def told(html, url):
-    """What the page says of itself: schema.org first, because shops keep it right for search engines, then what it shows when it is shared."""
-    p=Page(); p.feed(html); p.close(); things=[]; meta=lambda *names: next((p.meta[n] for n in names if n in p.meta),[])
+def objects(p):
+    """What the page says in the words of schema.org."""
     for d in p.data:
-        try: things+=[x for x in every(json.loads(d,strict=False)) if is_product(x)]
+        try: yield from every(json.loads(d,strict=False))
         except (ValueError,RecursionError): pass  # many pages have one that is broken
+
+def told(text, url):
+    """What the page says of itself: schema.org first, because shops keep it right for search engines, then what it shows when it is shared."""
+    p=Page(); p.feed(text); p.close(); things=[x for x in objects(p) if is_product(x)]; meta=lambda *names: next((p.meta[n] for n in names if n in p.meta),[])
     x=things[0] if things else {}; offer=next((o for o in every(x.get("offers")) if o.get("price") or o.get("lowPrice")),{})
     price=first(texts(offer.get("price")),texts(offer.get("lowPrice")),meta("product:price:amount","og:price:amount"))
     money=first(texts(offer.get("priceCurrency")),meta("product:price:currency","og:price:currency"))
@@ -110,18 +115,21 @@ def picture(raw):
         return cv2.imencode(".jpg",img,[cv2.IMWRITE_JPEG_QUALITY,92])[1].tobytes()
     except cv2.error as e: print("page picture:",e)
 
-def read(url):
-    """{url, name, brand, about, price, pictures: [data addresses]} of a page. ValueError: why it cannot be read, in words for the user."""
+def opened(url, instead):
+    """(the text of a page, its address after redirects). ValueError: why it cannot be read and what to do instead, in words for the user."""
     url=url.strip(); url=url if "://" in url else "https://"+url
     try: raw,head,at=fetch(url,PAGE_MAX,time.monotonic()+PAGE_SEC,"text/html,application/xhtml+xml")
     except urllib.error.HTTPError as e:
-        e.close(); raise ValueError("There is no page at this address." if e.code in (404,410) else f"This site does not let other programs read its pages (it answered {e.code}). Write a few words about the product yourself, and add it to your library with a photo.")
+        e.close(); raise ValueError("There is no page at this address." if e.code in (404,410) else f"This site does not let other programs read its pages (it answered {e.code}). {instead}")
     except (OSError,http.client.HTTPException,UnicodeError) as e: print("page:",repr(e)); raise ValueError("This page did not answer. Check the address and your internet connection.")
-    if head.get_content_type() not in ("text/html","application/xhtml+xml"): raise ValueError("This is a file and not a web page. Give the address of the page that shows the product.")
+    if head.get_content_type() not in ("text/html","application/xhtml+xml"): raise ValueError("This is a file and not a web page. Give the address of a page.")
     code=head.get_content_charset() or (m[1].decode() if (m:=re.search(rb"""<meta[^>]+charset=["']?([\w-]+)""",raw[:4096],re.I)) else "utf-8")
-    try: html=raw.decode(code,"replace")
-    except LookupError: html=raw.decode("utf-8","replace")
-    out=told(html,at); until=time.monotonic()+PICTURES_SEC; got=[]
+    try: return raw.decode(code,"replace"),at
+    except LookupError: return raw.decode("utf-8","replace"),at
+
+def read(url):
+    """{url, name, brand, about, price, pictures: [data addresses]} of a product's page. ValueError: see opened."""
+    text,at=opened(url,"Write a few words about the product yourself, and add it to your library with a photo."); out=told(text,at); until=time.monotonic()+PICTURES_SEC; got=[]
     for u in out["pictures"]:
         if len(got)==PICTURES or time.monotonic()>until: break
         try: pic=picture(fetch(u,PICTURE_MAX,until,"image/jpeg,image/png,image/webp")[0])
@@ -129,3 +137,66 @@ def read(url):
         if pic and pic not in got: got.append(pic)
     if not (out["name"] or out["about"] or got): raise ValueError("Slate Studio finds nothing about a product on this page. Some shops build their pages in a way that only a browser can read.")
     return {**out,"url":at,"pictures":["data:image/jpeg;base64,"+base64.b64encode(p).decode() for p in got]}
+
+# ---------------- whose page it is ----------------
+class Front(Page):
+    """A page with what could be the logo of its owner: what is called one, and what leads home."""
+    def __init__(self, url): super().__init__(); self.url=url; self.icons=[]; self.signs=[]; self.near=0; self.svg=[]; self.deep=0  # near: how many more tags belong to a link home or to something called a logo
+    def home(self, href):
+        try: a,b=urlsplit(self.url),urlsplit(urljoin(self.url,href))
+        except ValueError: return False  # “http://[”
+        return not href.startswith("#") and a.hostname==b.hostname and b.path in ("","/",a.path)
+    def handle_starttag(self, tag, attrs):
+        if self.deep: self.svg.append(self.get_starttag_text()); self.deep+=tag=="svg"; return
+        super().handle_starttag(tag,attrs); a={k:v or "" for k,v in attrs}; self.near-=self.near>0
+        file=next((a[k] for k in ("data-src","data-lazy-src","src") if a.get(k) and not a[k].startswith("data:")),"") if tag=="img" else ""
+        named=any("logo" in a.get(k,"").lower() for k in ("class","id","aria-label")) or "logo" in a.get("alt","")[:40].lower() or "logo" in file.rsplit("/",1)[-1].lower()  # a long alt tells what a photo shows
+        if tag=="link" and "icon" in a.get("rel","").lower() and a.get("href"):
+            size=re.match(r"\d+",a.get("sizes","")); self.icons.append((1000 if ".svg" in a["href"].lower() else int(size[0][:4]) if size else 180 if "apple" in a["rel"].lower() else 0,a["href"]))
+        elif tag=="svg":
+            if named or self.near: self.svg=[self.get_starttag_text()]; self.deep=1
+        elif tag=="img":
+            if file and (named or self.near): self.signs.append(file)
+        elif tag=="a" and self.home(a.get("href","#")): self.near=6
+        elif named: self.near=max(self.near,3)
+    def handle_startendtag(self, tag, attrs):
+        if self.deep and tag!="svg": self.svg.append(self.get_starttag_text())
+        else: super().handle_startendtag(tag,attrs)
+    def handle_endtag(self, tag):
+        if not self.deep:
+            if tag=="a": self.near=0
+            return super().handle_endtag(tag)
+        self.svg.append(f"</{tag}>"); self.deep-=tag=="svg"
+        if not self.deep: self.signs.append("".join(self.svg))
+    def handle_data(self, text): self.svg.append(html.escape(text,quote=False)) if self.deep else super().handle_data(text)
+
+def sign(raw):
+    """What could be a logo: an SVG as its text, which only a browser can draw, or a picture as a PNG in a data address. None when it is neither, or too small."""
+    if (at:=raw[:1<<16].find(b"<svg"))>=0: return raw[at:].decode("utf-8","replace") if len(raw)<=SVG_MAX else None
+    if not raw.startswith((b"\xff\xd8\xff",b"\x89PNG",b"RIFF")): return None
+    try:
+        img=cv2.imdecode(np.frombuffer(raw,np.uint8),cv2.IMREAD_UNCHANGED)
+        if img is None or max(img.shape[:2])<SIGN_MIN or img.dtype!=np.uint8: return None
+        if (k:=SIGN_MAX/max(img.shape[:2]))<1: img=cv2.resize(img,None,fx=k,fy=k,interpolation=cv2.INTER_AREA)
+        return "data:image/png;base64,"+base64.b64encode(cv2.imencode(".png",img)[1]).decode()
+    except cv2.error as e: print("page logo:",e)
+
+plain=lambda s: re.sub(r"[^a-z0-9]","",unicodedata.normalize("NFKD",s.casefold().replace("ı","i")).encode("ascii","ignore").decode())
+def owner(url):
+    """{url, name, line, hue, logos: [an SVG as text, or a data address]}: whose page this is. ValueError: see opened."""
+    text,at=opened(url,"Give the brand a name yourself and add its logo."); p=Front(at); p.feed(text); p.close()
+    meta=lambda *names: next((p.meta[n] for n in names if n in p.meta),[]); us=[x for x in objects(p) if x.get("logo") or x.get("slogan")]; host=re.sub(r"^www\.","",urlsplit(at).hostname)
+    parts=[t.strip() for t in re.split(r"\s+[|–—-]\s+|:\s|\s·\s",p.title) if t.strip()]; ours=[t for t in parts if len(plain(t))>1 and plain(t) in plain(host)]  # “Good shoes | Our Name” on ourname.com
+    name=first(meta("og:site_name"),meta("application-name"),*(texts(x.get("name")) for x in us),ours,[short(p.title)],[host])
+    if name.lower().removeprefix("www.")==host: name=max(host.split("."),key=len).capitalize()
+    hue=re.fullmatch(r"#([0-9a-f]{3}|[0-9a-f]{6})",first(meta("theme-color")).lower()); hue=hue and "#"+(hue[1] if len(hue[1])==6 else "".join(c*2 for c in hue[1]))
+    told=[u for x in us for u in texts(x.get("logo"),"url") or texts(x.get("logo"),"contentUrl")]; icons=[u for _,u in sorted(p.icons,key=lambda i:-i[0])]
+    logos=[]; until=time.monotonic()+PICTURES_SEC
+    for s in dict.fromkeys([*p.signs[:1],*told[:2],*p.signs[1:4],*icons[:2]]):
+        if len(logos)==SIGNS or time.monotonic()>until: break
+        if s.startswith("<svg"): got=sign(s.encode())
+        else:
+            try: got=sign(fetch(urljoin(at,s.strip()),PICTURE_MAX,until,"image/svg+xml,image/png,image/webp,image/jpeg")[0])
+            except (OSError,ValueError,http.client.HTTPException) as e: print("page logo:",repr(e)); continue
+        if got and got not in logos: logos.append(got)
+    return {"url":at,"name":name[:60],"line":first(*(texts(x.get("slogan")) for x in us))[:80] or host[:80],"hue":hue or "","logos":logos}

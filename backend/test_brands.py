@@ -3,7 +3,7 @@ import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_film import *
 import cv2, numpy as np
-import planner, poster
+import planner, poster, webpage
 from test_library import fetch
 from test_logo import done, drawn, picture
 from test_poster import WORDS, cup, cv, many
@@ -36,6 +36,12 @@ def test_brands():
     russian=new(name="Кофе"); r=f"/brands/{russian['id']}"; got=change(russian,font="Fashion",line="утром"); assert got["lacks"] and got["name"]=="Кофе"; fetch(r+"/poster.jpg"); fetch(r+"/card.jpg")
     assert [x["id"] for x in listed()]==[russian["id"],id] and {x["name"] for x in api("GET","/models")["brands"]}=={"Кофе","Kadıköy Kahve"}
     assert not list(OUT.glob("*_logo*")) and not list(OUT.glob("brand_*")),list(OUT.iterdir())
+
+    # in one go, from a web page: the colour of the page counts only when the logo has none
+    e=many("/brands",{"file":sign((30,150,20))},name="Yol",line="yol.com",hue="#c02010"); assert hue(e["accent"])==1 and e["line"]=="yol.com" and e["logo"],e
+    g=many("/brands",{"file":sign((20,20,20))},name="Kara",hue="#c02010"); assert hue(g["accent"])==2 and g["readable"],g; w=new(name="Ak",hue="#c02010"); assert hue(w["accent"])==2 and w["logo"] is None,w
+    n=len(listed()); new(400,name="x",hue="red"); many("/brands",{"file":b"no"},400,name="x"); assert len(listed())==n; [api("DELETE","/brands/"+x["id"]) for x in (e,g,w)]
+    was=webpage.owner; webpage.owner=lambda url: {"url":url,"logos":[]}; assert api("POST","/brands/page",{"url":"a.com"})["url"]=="a.com"; webpage.owner=was; api("POST","/brands/page",{"url":"http://127.0.0.1/"},400)
 
     # an ad in the brand: its own copy of everything, and another brand takes the place of the first
     api("POST","/film",{"synopsis":"x","blank":True,"brand":nobody},404)

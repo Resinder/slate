@@ -1,6 +1,6 @@
 """Slate Studio — HTTP: what is kept for every film: the library, brands and presets."""
 import re, uuid
-import brands, film, library, logo, poster, presets, reviewer
+import brands, film, library, logo, poster, presets, reviewer, webpage
 import pipeline as P
 from config import OUTDIR
 import cv2, numpy as np
@@ -48,24 +48,31 @@ def library_file(id:str, name:str):
 @router.delete("/library/{id}")
 def library_delete(id:str): from_library(library.delete,id); return {"ok":True}
 
+def with_sign(file, change):
+    """What change makes of the logo in an uploaded file, or of None without one, as the page shows it."""
+    tag=uuid.uuid4().hex[:12]
+    try: return brands.show(from_library(change,cv2.imdecode(np.fromfile(picture_in(file,tag,"logo"),np.uint8),cv2.IMREAD_UNCHANGED) if file else None))
+    except RuntimeError as e: raise HTTPException(400,str(e))
+    finally: swept(tag)
 @router.get("/brands")
 def brands_all(): return {"items":[brands.show(b) for b in brands.entries()]}
 @router.post("/brands")
-def brand_new(name:str=Form(""), made:str=Form("")):
-    """A new brand, empty or (made) from a logo of the Logo room, with its name, tagline and lettering."""
+def brand_new(name:str=Form(""), made:str=Form(""), line:str=Form(""), hue:str=Form(""), file:UploadFile|None=File(None)):
+    """A new brand, empty, or with the logo in file or (made) one of the Logo room, with its name, tagline and lettering. hue: #rrggbb, for a logo without a colour."""
     note=read_logo(made) if made else None; l=note["logo"] if note else {}
-    return brands.show(from_library(brands.put,"",logo.png(l,1000) if l else None,name=name or (l["name"] or note["title"] if l else ""),line=l.get("tagline"),font=l.get("font")))
+    return with_sign(file,lambda sign: brands.put("",logo.png(l,1000) if l else sign,hue,name=name or (l["name"] or note["title"] if l else ""),line=l.get("tagline") or line,font=l.get("font")))
+@router.post("/brands/page")
+def brand_page(url:str=Body(...,embed=True)):
+    """Whose page on the internet this is: name, line, hue and what could be the logo, as the text of an SVG or a data address. Nothing is kept."""
+    try: return webpage.owner(url)
+    except ValueError as e: raise HTTPException(400,str(e))
 @router.post("/brands/{id}")
 def brand_change(id:str, change:dict=Body(...)):
     """Change its name, line, colours or lettering; {"logo": false} takes the logo away."""
     try: return brands.show(from_library(brands.put,id,False if change.get("logo") is False else None,**{k:v for k,v in change.items() if k in ("font",*brands.FIELDS,*poster.COLOURS)}))
     except (TypeError,AttributeError): raise HTTPException(400,"unknown choice")
 @router.post("/brands/{id}/logo")
-def brand_logo(id:str, file:UploadFile=File(...)):
-    tag=uuid.uuid4().hex[:12]
-    try: return brands.show(from_library(brands.put,id,cv2.imdecode(np.fromfile(picture_in(file,tag,"logo"),np.uint8),cv2.IMREAD_UNCHANGED)))
-    except RuntimeError as e: raise HTTPException(400,str(e))
-    finally: swept(tag)
+def brand_logo(id:str, file:UploadFile=File(...)): return with_sign(file,lambda sign: brands.put(id,sign))
 @router.get("/brands/{id}/{name}")
 def brand_file(id:str, name:str, w:int=720):
     """Its logo, or how it looks: poster.jpg or card.jpg (the end card of an ad), w pixels wide."""

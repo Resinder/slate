@@ -57,7 +57,7 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
   With Drama 3 they really sob, gasp, cough, shout and laugh. Built with Fish Audio.
 - **Dubbing** — a video, a podcast or a radio spot in another language. Slate Studio writes down who says what, translates it, and says it in the voices of the same
   people; the music and sounds behind the voices stay. Every line can be corrected and said again. Only with voices you may use.
-- **Brands** — a logo, colours, lettering and a line in one place; films, ads and posters wear them. The colours come from your logo.
+- **Brands** — a logo, colours, lettering and a line in one place; films, ads and posters wear them. The colours come from your logo, and the name and logo from your website if you like. An SVG works wherever a picture does.
 - **Your own ComfyUI workflows** — export one from ComfyUI and Slate Studio makes a simple form of it. What it makes goes on into films, posters and the other rooms.
 - **API** — n8n, Make, scripts and other apps can order all of this, up to a whole film in one call: [docs/api.md](docs/api.md).
 - **AI assistants** — Claude, Cursor and others that speak MCP can use Slate Studio while you talk with them.
@@ -101,9 +101,9 @@ enter the folder at the bottom of the setup page.
 
 ```
 backend/    Python: server.py and web/ (API), film.py (film projects), stage.py (positions and poses), logo.py (logos), poster.py (posters), brands.py (brands), solid.py (3D models), pipeline.py (media
-            engine), draw.py (pictures), engines.py (starts ComfyUI and the speech engine), planner.py, writer.py (changes a storyboard), dub.py and split.py (dubbing), flow.py (your ComfyUI workflows), reviewer.py (QC), models.py (Models page), setup.py (setup page), help.py (help), api.py (public API), mcp.py (the same for AI assistants), library.py, webpage.py (a product from its web page), screenplay.py (a finished script), presets.py, titles.py
+            engine), draw.py (pictures), engines.py (starts ComfyUI and the speech engine), planner.py, writer.py (changes a storyboard), dub.py and split.py (dubbing), flow.py (your ComfyUI workflows), reviewer.py (QC), models.py (Models page), setup.py (setup page), help.py (help), api.py (public API), mcp.py (the same for AI assistants), library.py, webpage.py (a product or a brand from its web page), screenplay.py (a finished script), presets.py, titles.py
             (captions, title, logo, end card), grade.py (matching colours), export.py (platforms, video editors), config.py, tests
-frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, library.js, writer.js, presets.js, pictures.js, cast.js, script.js, export.js, print.js, stage.js, models.js, setup.js, connect.js, help.js, icons.js, app.css, examples/, viewer/ (no build step)
+frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, vector.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, library.js, writer.js, presets.js, pictures.js, cast.js, script.js, export.js, print.js, stage.js, models.js, setup.js, connect.js, help.js, icons.js, app.css, examples/, viewer/ (no build step)
 docs/       design docs & roadmap, help.md (the help inside the program)
 ```
 

@@ -34,12 +34,13 @@ def worn(b):
     """The logo as the brand's own ground needs it: as it is, or in one colour or on a plate where it could not be seen. BGRA or None."""
     sign=picture(b); return None if sign is None else poster.mark(sign)(b["ground"])
 
-def put(bid="", sign=None, **more):
-    """Create a brand (without bid), or change one. sign: the logo as a picture; False removes it. A brand whose colours nobody has chosen yet takes them from its logo."""
+def put(bid="", sign=None, hue="", **more):
+    """Create a brand (without bid), or change one. sign: the logo as a picture; False removes it. A brand whose colours nobody
+    has chosen yet takes them from its logo, or from hue (#rrggbb) when that is black, white or grey."""
     more={k:v for k,v in more.items() if v is not None and k in ("font",*FIELDS,*poster.COLOURS)}
     for k,n in FIELDS.items():
         if k in more: more[k]=" ".join(more[k].split())[:n]
-    poster.bound({k:v for k,v in more.items() if k in ("font",*poster.COLOURS)})  # ValueError for what does not exist
+    poster.bound({k:v for k,v in more.items() if k in ("font",*poster.COLOURS)}|({"accent":hue} if hue else {}))  # ValueError for what does not exist
     with lock:
         b=get(bid) if bid else {"id":uuid.uuid4().hex[:12],**START}; b={**b,**more}
         if not b.get("name"): raise ValueError("Give the brand a name.")
@@ -47,9 +48,10 @@ def put(bid="", sign=None, **more):
             b.update(logo=None,shape=None)
             if sign is not False:
                 sign=poster.cleared(sign); b.update(logo=f"{uuid.uuid4().hex[:8]}.png",shape=sign.shape[1]/sign.shape[0])  # a new name, so that no browser shows the old one
-                if all(b[k]==START[k] for k in poster.COLOURS): b.update(poster.palettes(None,sign)[0])
+        drawn=sign if sign is not False else None
+        if (drawn is not None or hue) and all(b[k]==START[k] for k in poster.COLOURS): b.update(poster.palettes(np.full((64,64,3),poster.bgr(hue),np.uint8) if hue else None,drawn)[0])
         d=folder(b["id"]); d.mkdir(parents=True,exist_ok=True); b["at"]=time.time()
-        if sign is not None and sign is not False: (d/b["logo"]).write_bytes(logo.coded(sign))
+        if drawn is not None: (d/b["logo"]).write_bytes(logo.coded(sign))
         tmp=d/"brand.tmp"; tmp.write_text(json.dumps(b),encoding="utf-8"); os.replace(tmp,d/"brand.json")
         for f in d.iterdir():
             if f.name not in ("brand.json",b["logo"]):
