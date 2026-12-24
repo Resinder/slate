@@ -228,13 +228,14 @@ The first picture may show another pose; the clip begins in the pose of the vide
 Limits: after an orbit the end is told in words only, because the picture model cannot draw a place from its other side. From a photo with several people the largest is read.
 
 ## Dubbing
-One dub is `outputs/<id>_dub.json` with its files beside it: the uploaded video, the voices alone, a sample of each speaker and one sound per
-line. The finished video is `<id>.mp4`, a work of the library like any other. Two jobs, with the user between them:
+One dub is `outputs/<id>_dub.json` with its files beside it: the uploaded video or recording (a recording is kept as FLAC, so that it has a length and every second is found), the voices alone, a sample of each speaker and one sound per
+line. The finished video is `<id>.mp4`, a recording `.wav` or `.mp3`, a work of the library like any other. Two jobs, with the user between them:
 
 1. `analyse`: `split.py` takes the voices out of the sound (Mel-Band RoFormer). sherpa-onnx finds out who speaks when, whisper.cpp writes down
    the words with their times, `lines()` makes lines of both, and the writer translates them (`planner.dub`) with a limit of letters
    for the time each line has.
-2. The table: speaker, words, translation and time can be changed. A line without a translation keeps its original voice.
+2. The table: speaker, words, translation and time can be changed. A line without a translation keeps its original voice. `rearrange()` splits a line (the cut goes to the softest moment
+   near it), joins, adds and takes out; `before` in the file is what the last of these can be undone to, until anything else changes.
 3. `make`: copies each voice from its clearest 10 to 25 seconds, says the lines that are new or changed, and puts them in their place.
 
 A line that is too long uses the pause after it, then the writer shortens it, then it is spoken up to 35% faster; if that is not enough,

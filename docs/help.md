@@ -144,9 +144,9 @@ To copy a voice from a recording, add it to the Library first. Use only voices y
 
 ## Dubbing
 <!-- dub #/make/dub -->
-A video in another language, in the voices of the people who speak in it.
+A video or a recording in another language, in the voices of the people who speak in it: a film, a podcast, a radio spot.
 
-1. **Choose the video.** It needs speech that can be understood. Music and sounds behind the voices stay. <!-- #dubform .dropzone -->
+1. **Choose the file.** It needs speech that can be understood. Music and sounds behind the voices stay. <!-- #dubform .dropzone -->
 2. **Choose the new language.** <!-- [name=to] -->
 3. **Confirm the voices.** Dub only voices you may use. <!-- [name=sure] -->
 4. **Listen and translate.** Slate Studio writes down who says what and translates it. Then you can correct every line. <!-- #dubform .submit -->
@@ -155,10 +155,14 @@ The example on this page is a short sketch in four languages: change the languag
 
 ## An open dub
 <!-- lines #/make/dub -->
-The lines of one video, with their translation.
+The lines of one video or recording, with their translation.
 
 1. **Read the lines.** Correct the translation where it is wrong. An empty translation keeps the original voice. <!-- #dublines -->
-2. **Make the video.** Only then the new voices are put into it. You can correct lines afterwards and make it again. <!-- #dubnow -->
+2. **Put the lines right.** Split a line where the cursor is, join it with the next, or take it out. Choose Somebody else when Slate Studio mixed two people up. <!-- #dublines .shapers -->
+3. **Add what was not heard.** Stop the player there and press Add a line here. <!-- [data-act=dubadd] -->
+4. **Make it.** Only then the new voices are put in. You can correct lines afterwards and make it again. <!-- #dubnow -->
+
+Under Subtitles you get what is said as an SRT file, in both languages.
 
 ## Workflow
 <!-- flow #/make/flow -->

@@ -67,7 +67,7 @@ A make_ tool and run_workflow answer at once with the id of a job. Then call get
 Call get_options before you give a value that must be one of a list. A field that you leave out has a sensible value.
 Where a tool wants the id of a file, give the id of a finished job, or upload a file: curl -F "file=@photo.jpg" {at}{A.ROOT}/files answers with its id. From another computer that needs the same Authorization header as this connection.
 A finished film goes on with make_versions (TikTok, YouTube, a video editor) and make_translation (another language); make_film can make versions at once with platforms.
-make_dub is for videos that Slate Studio did not make. Ask the user whether they may use the voices of the people in the video, and set sure only when they say so.
+make_dub is for videos and recordings that Slate Studio did not make. Ask the user whether they may use the voices of the people in it, and set sure only when they say so.
 In a browser on that computer the user can change everything afterwards: a film at {at}/#/film/<id>, the rest under Your work."""
 
 async def use(request, name, given):
