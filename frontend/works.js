@@ -1,7 +1,7 @@
 "use strict";
 // ================= your work: everything that was made, how it is sorted out, and doing one thing with many =================
 // Uses home.js (work, workTile, kitOf, tiled) and trash.js (gone, repaint, letGoOf). What is chosen is marked in place, without a repaint, so that no video starts anew.
-let showing="", seeking="", wearing="", inOrder="new";  // the open filter ("*": the favourites), the words looked for, the brand, the order
+let showing="", seeking="", wearing="", inProject="", inOrder="new";  // the open filter ("*": the favourites), the words looked for, the brand, the project, the order
 let listed=[], pickedLast="";            // the works on the page, as they stand there; where a range begins
 const handful=new Set();
 const ORDERS={new:["Newest first",(a,b)=>b.at-a.at],old:["Oldest first",(a,b)=>a.at-b.at],name:["By name",(a,b)=>a.title.localeCompare(b.title,undefined,{numeric:true,sensitivity:"base"})]};
@@ -10,18 +10,40 @@ const things=n=>n===1?"1 thing":n+" things";
 function workPage(){
   page="work"; document.title="Your work · Slate Studio"; handful.clear();
   app.innerHTML=`<div class="page"><div class="mhead"><h1>Your work</h1><div class="btnrow"><button type="button" class="quiet" data-act="trash" data-k="trash">${icon("trash")}Recently deleted</button><input type="search" id="seek" aria-label="Search your work" placeholder="Search" value="${esc(seeking)}"></div></div><div id="all"></div><div id="picked" role="region" aria-label="What you chose"></div></div>`;
-  $("#seek").oninput=e=>{seeking=e.target.value; paintAll();}; $("#all").onchange=e=>{if(e.target.id==="ofbrand") wearing=e.target.value; else inOrder=e.target.value; paintAll();}; paintWork();
+  $("#seek").oninput=e=>{seeking=e.target.value; paintAll();}; $("#all").onchange=e=>{if(e.target.id==="ofbrand") wearing=e.target.value; else if(e.target.id==="ofproject") inProject=e.target.value; else inOrder=e.target.value; paintAll();}; paintWork();
 }
 function paintAll(){
   const worn=brandList().filter(b=>work.some(x=>x.brand===b.id)); if(!worn.some(b=>b.id===wearing)) wearing="";
-  const found=work.filter(x=>(!wearing||x.brand===wearing)&&hasWords(`${x.title} ${x.asked?.topic||""} ${x.about||""}`,seeking));
+  const projects=projectNames(); if(!projects.includes(inProject)) inProject="";
+  const found=work.filter(x=>(!wearing||x.brand===wearing)&&(!inProject||x.project===inProject)&&hasWords(`${x.title} ${x.project||""} ${x.asked?.topic||""} ${x.about||""}`,seeking));
   const fits=(x,id)=>!id||(id==="*"?x.starred:x.room===id), n=id=>found.filter(x=>fits(x,id)).length, shown=found.filter(x=>fits(x,showing)).sort(ORDERS[inOrder][1]);
   listed=shown; handful.forEach(id=>{if(!shown.some(x=>x.id===id)) handful.delete(id);});  // nothing is deleted that nobody sees
   put($("#all"),!work.length?`<div class="empty">${icon("work")}<h2>Nothing made yet</h2><p>Films, clips, pictures, music and voices are kept here.</p><a class="btn primary" href="#/">Make the first one</a></div>`
     :`<div class="chips" role="group" aria-label="Show">${[{id:"",name:"All"},{id:"*",name:"Favourites"},...ROOMS].filter(r=>!r.id||r.id===showing||work.some(x=>fits(x,r.id))).map(r=>`<button type="button" class="chip" data-act="show" data-k="s${r.id}" data-v="${r.id}" aria-pressed="${r.id===showing}">${r.id==="*"?icon("star"):""}${r.name} <span class="dust">${n(r.id)}</span></button>`).join("")}
-      <span class="selects">${worn.length?`<select id="ofbrand" data-k="ofbrand" aria-label="Brand">${opt("","All brands",wearing)}${worn.map(b=>opt(b.id,b.name,wearing)).join("")}</select>`:""}<select data-k="inorder" aria-label="Order">${Object.entries(ORDERS).map(([k,[name]])=>opt(k,name,inOrder)).join("")}</select></span></div>`
-    +(shown.length?`<h2 class="sr">What you made</h2><div class="grid">${shown.map(x=>workTile(x)).join("")}</div>`:showing==="*"?`<p class="dust">No favourites yet. The three dots on a tile add one.</p>`:`<p class="dust">Nothing matches.</p>`));
+      <span class="selects">${projects.length?`<select id="ofproject" data-k="ofproject" aria-label="Project">${opt("","All projects",inProject)}${projects.map(p=>opt(p,p,inProject)).join("")}</select>`:""}${worn.length?`<select id="ofbrand" data-k="ofbrand" aria-label="Brand">${opt("","All brands",wearing)}${worn.map(b=>opt(b.id,b.name,wearing)).join("")}</select>`:""}<select data-k="inorder" aria-label="Order">${Object.entries(ORDERS).map(([k,[name]])=>opt(k,name,inOrder)).join("")}</select></span></div>`
+    +(inProject?projectHead():"")+(shown.length?`${inProject?"":`<h2 class="sr">What you made</h2>`}<div class="grid">${shown.map(x=>workTile(x)).join("")}</div>`:showing==="*"?`<p class="dust">No favourites yet. The three dots on a tile add one.</p>`:`<p class="dust">Nothing matches.</p>`));
   paintPicked();
+}
+
+// ---- projects: what belongs together, by a name (projects.py) ----
+const projectNames=()=>[...new Set(work.map(x=>x.project).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true,sensitivity:"base"}));
+function projectHead(){
+  const ready=work.filter(x=>x.project===inProject&&kitOf(x));
+  return `<div class="shelf ofproject"><h2>${esc(inProject)}</h2><div class="btnrow"><button type="button" class="quiet" data-act="nameproject" data-k="nameproject">${icon("pen")}Rename</button>${ready.length?`<a class="btn" href="/works.zip?ids=${ready.map(x=>x.id)}" download>${icon("download")}Download the project</a>`:""}</div></div>`;
+}
+function openProject(name){inProject=name; showing=seeking=wearing=""; go("#/work");}
+let filing=[], filedIn="";               // what is on its way into a project, and the one that got something last
+async function projectDialog(ids){
+  try{await loadWork();}catch(e){return oops(e);}
+  const now=new Set(work.filter(x=>ids.includes(x.id)).map(x=>x.project||"")), names=projectNames(), d=$("#dialog"); filing=ids; d.className="offer"; d.onclose=()=>{d.innerHTML="";};
+  d.innerHTML=`<div class="shead"><h2>${names.length?"Put in which project?":"Put in a project"}</h2><form method="dialog"><button class="icon quiet" aria-label="Close">${icon("x")}</button></form></div>
+    ${names.length?`<div class="uses">${names.map(p=>`<button type="button" data-act="fileinto" data-v="${esc(p)}"${now.size===1&&now.has(p)?" disabled":""}>${icon("work")}<span>${esc(p)}</span><small class="dust">${now.size===1&&now.has(p)?"It is in here":things(work.filter(x=>x.project===p).length)}</small></button>`).join("")}</div>`:`<p class="dust">A project keeps together what belongs together: the film, the poster and the music of one client or campaign.</p>`}
+    <form method="dialog" id="newproject">${field(names.length?"Or a new one":"Its name",`<input type="text" name="project" required maxlength="60" autocomplete="off" placeholder="Spring campaign">`)}
+    <div class="end">${[...now].some(Boolean)?`<button type="button" class="quiet" data-act="fileinto" data-v="">Take out of ${now.size===1?"the project":"their projects"}</button>`:""}<button${names.length?"":' class="primary"'}>Make the project</button></div></form>`;
+  $("#newproject").onsubmit=e=>{const name=e.target.elements.project.value.trim(); if(name) fileInto(name); else e.preventDefault();}; d.showModal(); (d.querySelector(".uses button:enabled")||$("#newproject input")).focus();
+}
+async function fileInto(name){
+  const ids=filing; try{filedIn=(await api("/projects",{ids,name})).name; const what=ids.length===1?"It is":things(ids.length)+" are"; filedIn?toast(`${what} in “${filedIn}” now.`,"seeproject","Show"):toast(`${what} in no project any more.`); await repaint();}catch(e){oops(e);}
 }
 
 // ---- choosing several ----
@@ -32,6 +54,7 @@ function paintPicked(){
   all.querySelectorAll(".pickit").forEach(b=>{const on=handful.has(b.dataset.id); b.setAttribute("aria-checked",on); b.closest(".tile").classList.toggle("on",on);});
   put($("#picked"),n?`<b role="status">${n} chosen</b>${n<listed.length?`<button type="button" class="quiet" data-act="pickall" data-k="pickall">Choose all ${listed.length}</button>`:""}<span class="gap"></span>
     <button type="button" data-act="starall" data-k="starall" data-v="${starred?"":1}">${icon("star")}${starred?"Remove from favourites":"Add to favourites"}</button>
+    <button type="button" data-act="fileall" data-k="fileall" aria-haspopup="dialog">${icon("work")}Project</button>
     ${files.length?`<a class="btn" href="${files.length===1?esc(kitOf(files[0])):`/works.zip?ids=${files.map(x=>x.id)}`}" download="${files.length===1&&!kitOf(files[0]).endsWith(".zip")?esc(saveAs(files[0])):""}"${files.length<n?` title="${things(n-files.length)} without a finished file stay${n-files.length===1?"s":""} out"`:""}>${icon("download")}Download</a>`:""}
     <button type="button" data-act="removeall" data-k="removeall">${icon("trash")}Delete</button>
     <button type="button" class="quiet icon" data-act="pickno" data-k="pickno" title="Choose nothing" aria-label="Choose nothing">${icon("x")}</button>`:"");
@@ -55,6 +78,15 @@ const worksActs={
   pickno:()=>{const back=pickedLast; handful.clear(); paintPicked(); $(`#all [data-k="p${back}"]`)?.focus({preventScroll:true});},
   starone:b=>star([b.dataset.id],!!b.dataset.v),
   starall:b=>star([...handful],!!b.dataset.v),
+  fileone:b=>projectDialog([b.dataset.id]),
+  fileall:()=>projectDialog([...handful]),
+  fileinto:async b=>{const name=b.dataset.v; await closed(); await fileInto(name);},
+  seeproject:()=>{$("#toast").hidden=true; openProject(filedIn);},
+  nameproject:async()=>{
+    const was=inProject, name=(await askText("Rename the project","","Rename",false,was))?.slice(0,60).trim(); if(!name||name===was) return;
+    const other=projectNames().find(p=>p!==was&&folded(p)===folded(name)); if(other&&!await ask("Put both projects together?",`There is already a project “${other}”. All that is in “${was}” goes there.`,"Put together","Cancel","primary")) return;
+    try{inProject=(await api("/projects/name",{was,name:other||name})).name; await loadWork(); toast("Renamed."); paintAll();}catch(e){inProject=was; oops(e);}
+  },
   removeall:async b=>{
     const ids=[...handful], done=[]; let error=null; b.disabled=true;
     for(const id of ids){letGoOf(id); try{await api("/item/"+id,undefined,"DELETE"); done.push(id);}catch(e){error=e;}}

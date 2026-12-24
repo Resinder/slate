@@ -159,7 +159,7 @@ async function paintShelf(){
   let items; try{items=(await api("/films")).items;}catch{return;}
   if(page!=="films") return; items=items.map(filmWork).filter(x=>x.room===DRAFT.mode);
   glow($(".glow"),items.find(x=>x.thumb)?.thumb);
-  put($("#shelf"),items.length?`<div class="shelf"><h2>Your ${DRAFT.mode==="edit"?"projects":DRAFT.mode+"s"}</h2><span class="dust small">${items.length}</span></div><div class="grid">`+items.map(x=>workTile(x)).join("")+`</div>`:"");
+  put($("#shelf"),items.length?`<div class="shelf"><h2>Your ${DRAFT.mode+"s"}</h2><span class="dust small">${items.length}</span></div><div class="grid">`+items.map(x=>workTile(x)).join("")+`</div>`:"");
   clearTimeout(pollTimer); if(items.some(x=>x.running)) pollTimer=setTimeout(paintShelf,4000);
 }
 

@@ -2,7 +2,7 @@
 // Search, in the menu and with Ctrl+K: one field for what was made and kept, pages and settings, the scenes of the open film, and the help.
 // It looks in the page itself. What it has not loaded yet comes in while the dialog is open; a list that does not arrive is left out.
 let hunt=null;                           // {all: what does not change while it is open, rows: what fits, at: the chosen one}
-const CAPS={"This film":6,"Go to":6,"Latest work":6,"Your work":6,"Library":5,"Brands":4,"Presets":4,"Workflows":4,"Help":4};  // in this order when they fit equally well
+const CAPS={"This film":6,"Go to":6,"Latest work":6,"Your work":6,"Projects":4,"Library":5,"Brands":4,"Presets":4,"Workflows":4,"Help":4};  // in this order when they fit equally well
 const TAGS={film:"movie story synopsis narrated",ad:"commercial advert spot product campaign",edit:"cut footage editor trim recordings",video:"clip animate restyle motion",picture:"image photo draw illustration",logo:"sign emblem brand",poster:"flyer banner print social post",object:"model mesh glb print turntable",music:"song score sound effect tune",voice:"narration speech tts read aloud clone",dub:"translate translation language subtitles",flow:"comfyui workflow json",  // other words for the rooms
   look:"style model",cast:"people characters places things face",text:"captions subtitles title logo end card brand",story:"writer script openings shorter",finish:"format resolution sharpness effects"};  // and for the settings of a film
 const macKeys=/Mac|iPhone|iPad/.test(navigator.platform);
@@ -35,7 +35,8 @@ function huntAll(){
   add("Go to","trash","Recently deleted","Bring something back","undo restore trash bin",()=>acts.trash());
   add("Go to","mix","Engines","Start or stop them, and what uses the memory","gpu vram log",()=>acts.settings());
   add("Go to","help","Problem report","To copy, when something goes wrong","error bug log support",()=>acts.report());
-  for(const x of work){const r=ROOMS.find(r=>r.id===x.room), made=`${r.name}, ${madeOn(x.at)}`; add("Your work",r.pic,x.title,x.title===made?"No name yet":made,`${x.asked?.topic||""} ${x.about||""}`,at(x.href),x.thumb?url(x.thumb):x.room==="poster"?`/poster/${x.id}/wide.jpg?w=640&v=${x.at}`:x.room==="logo"?logoFile(x,"colour","svg"):"");}
+  for(const x of work){const r=ROOMS.find(r=>r.id===x.room), made=`${r.name}, ${madeOn(x.at)}`; add("Your work",r.pic,x.title,x.title===made?"No name yet":made,`${x.asked?.topic||""} ${x.about||""} ${x.project||""}`,at(x.href),x.thumb?url(x.thumb):x.room==="poster"?`/poster/${x.id}/wide.jpg?w=640&v=${x.at}`:x.room==="logo"?logoFile(x,"colour","svg"):"");}
+  for(const p of projectNames()) add("Projects","work",p,things(work.filter(x=>x.project===p).length),"client campaign folder",()=>openProject(p));
   for(const e of kept) add("Library",SORTS[e.kind][1],e.name,keptLine(e),`${e.look} ${e.about}`,async()=>{if(await reach("#/library",()=>page==="library"&&$("#kept").firstChild&&kept.some(x=>x.id===e.id))) openEntry(e.id);},e.image?url(e.image):"");
   for(const b of brandList()) add("Brands","look",b.name,"Brand","",at("#/brands/"+b.id));
   for(const p of presets) add("Presets","spark",p.name,`Start a film with it. ${presetLine(p)}`,p.style,async()=>{if(await reach("#/make/film",()=>page==="films"&&$("[data-act=presets]"))) usePreset(p.id);});
@@ -50,7 +51,7 @@ function huntFits(asked){
   const found=hunt.all.filter(x=>hasWords(`${x.name} ${x.words}`,asked)).map(x=>({...x,rank:rank(x)})), best=g=>Math.min(...found.filter(x=>x.group===g).map(x=>x.rank));
   const rows=Object.keys(CAPS).filter(g=>found.some(x=>x.group===g)).sort((a,b)=>best(a)-best(b)).flatMap(g=>{
     const of=found.filter(x=>x.group===g).sort((a,b)=>a.rank-b.rank), more=g==="Your work"&&of.length>CAPS[g];
-    return [...of.slice(0,CAPS[g]),...more?[{group:g,pic:"right",name:`All ${of.length} in Your work`,line:"",run:()=>{seeking=asked; showing=wearing=""; go("#/work");}}]:[]];});
+    return [...of.slice(0,CAPS[g]),...more?[{group:g,pic:"right",name:`All ${of.length} in Your work`,line:"",run:()=>{seeking=asked; showing=wearing=inProject=""; go("#/work");}}]:[]];});
   if(n>1||!rows.length) rows.push({group:"Ask",pic:"ask",name:`Ask Slate: “${asked.trim()}”`,line:"The writer answers from the help, in your language",run:async()=>{await helpOpen(); const f=$("#helpform"); f.elements.question.value=asked.trim(); askSlate(f);}});
   return rows;
 }

@@ -2,7 +2,7 @@
 import json, re, shutil, uuid
 from urllib.parse import quote
 import cv2
-import brands, export, faces, film, filmfile, library, planner, reviewer, screenplay, stars, titles, webpage, writer
+import brands, export, faces, film, filmfile, library, planner, projects, reviewer, screenplay, stars, titles, webpage, writer
 import models as M
 import pipeline as P
 from config import LANG_NAMES, MAX_PICTURES, MAX_SCENES, OUTDIR, PLATFORMS
@@ -29,7 +29,7 @@ def film_job(ctx, work, **extra):
     ctx["error"]=None; film.save(ctx); start_job(ctx["fid"], work, failed, kind="film", **extra)
 
 @router.get("/films")
-def films(): fav=stars.all_(); return {"items":[{**film.card(c, running(c["fid"])),"starred":c["fid"] in fav} for c in film.all_films() if c]}
+def films(): fav=stars.all_(); of=projects.all_(); return {"items":[{**film.card(c, running(c["fid"])),"starred":c["fid"] in fav,"project":of.get(c["fid"],"")} for c in film.all_films() if c]}
 
 @router.post("/film")
 def film_create(synopsis:str=Body(""), mode:str=Body("film"), cta:str=Body(""), scenes:int=Body(4), settings:dict=Body({}), style:str=Body(""), blank:bool=Body(False), brand:str=Body(""), cast:list[str]=Body([]), exact:bool=Body(False)):

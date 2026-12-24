@@ -11,6 +11,7 @@ What a person expects to be able to do with anything they made or keep, whatever
 5. **Finding it again**: search, a filter, an order; and in the search of the whole studio (Ctrl+K, `search.js`).
 6. **The same place for all of this**: the three dots on its tile.
 7. **Doing it with many at once**, where there can be many.
+8. **Keeping together what belongs together**: what is made goes into a project (`projects.py`), and a copy goes where the first one is.
 
 ## Where it stands
 

@@ -4,7 +4,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config, scratch
 TMP=scratch.folder(); config.DATA=TMP/"data"; config.OUTDIR=TMP/"out"; config.COMFY_IN=TMP/"in"; config.COMFY_OUT=TMP/"back"; config.OUTDIR.mkdir(); config.COMFY_IN.mkdir()  # before the imports below copy them
-import cv2, numpy as np, engines, faces, film, models, pipeline as P, planner, posed, reviewer, server, trash, uvicorn
+import cv2, numpy as np, engines, faces, film, models, pipeline as P, planner, posed, projects, reviewer, server, trash, uvicorn
 with socket.socket() as free: free.bind(("127.0.0.1",0)); PORT=free.getsockname()[1]  # several copies may be tested at once
 OUT=config.OUTDIR; CALLS=[]; SCORES=[]; LIKE=[]; MUSIC=[]; ASKED=[]; HAVE=set(); HOLD=threading.Event(); HOLD.set()
 
@@ -483,6 +483,10 @@ def test_quick():
     # favourites, several things in one zip, and what has no copy
     fav=lambda ids,on=True,fail=None: api("POST","/favourites",{"ids":ids,"on":on},fail=fail); assert not item(out)["starred"]; fav([out[:12],two[:12]]); fav([two[:12]],False); assert item(out)["starred"] and not item(two)["starred"]; fav(["../x"],True,400)
     (config.DATA/"favourites.json").write_text("{"); assert not item(out)["starred"]; name(two[:12],"My dog")
+    # projects: a name that things share. Another case is the same project, a copy goes along, and it is gone with the last thing in it
+    into=lambda ids,name,fail=None: api("POST","/projects",{"ids":ids,"name":name},fail=fail); assert item(out)["project"]=="" and into([out[:12],two[:12]]," Spring \n 2027 ")=={"name":"Spring 2027"}==into([two[:12]],"spring 2027"); assert item(two)["project"]=="Spring 2027"
+    into([two[:12]],"Demirci"); api("POST","/projects/name",{"was":"Spring 2027","name":"İlkbahar"}); assert (item(out)["project"],item(two)["project"])==("İlkbahar","Demirci"); into([out[:12]],""); assert item(out)["project"]=="" and [*projects.all_().values()]==["Demirci"]
+    into(["../x"],"a",400); api("POST","/projects/name",{"was":"Demirci","name":" "},fail=400); projects.follow(two[:12],"f"*12); projects.follow("a"*12,"b"*12); assert projects.all_()=={two[:12]:"Demirci","f"*12:"Demirci"}; (config.DATA/"projects.json").write_text("["); assert item(two)["project"]==""
     zipped=lambda ids: urllib.request.urlopen(f"http://127.0.0.1:{PORT}/works.zip?ids={ids}"); z=zipfile.ZipFile(io.BytesIO(zipped(f"{out[:12]},{two[:12]},{'0'*12}").read())); n=z.namelist(); assert len(n)==2 and n[0]=="My dog.wav" and n[1]!=n[0] and z.read(n[0])==(OUT/out).read_bytes(), n
     for ids,code in (("0"*12,404),("../x",400),("",400)):
         try: zipped(ids); assert False, ids

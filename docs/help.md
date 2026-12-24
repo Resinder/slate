@@ -11,7 +11,7 @@ The first page. Every kind of thing Slate Studio makes has a room of its own, an
 2. **Or begin with a file.** Pick a picture, a video or a sound, and Slate Studio offers what can be made of it. You can also drop the file on this page. <!-- [data-act=start] -->
 3. **Go on where you stopped.** Your latest work appears here. Everything else is under Your work. <!-- #latest -->
 
-**Search** in the menu, or Ctrl+K on any page, finds your work, the library, brands, presets, workflows, pages, settings and help. In an open film it also finds scenes. You can type a question too.
+**Search** in the menu, or Ctrl+K on any page, finds your work, projects, the library, brands, presets, workflows, pages, settings and help. In an open film it also finds scenes. You can type a question too.
 
 ## Film
 <!-- film #/make/film -->
@@ -38,7 +38,7 @@ Some models may not be used for ads or other paid work, or only below a yearly r
 <!-- edit #/make/edit -->
 Your own videos, photos and music on a timeline. No model is needed.
 
-1. **Drop your files here.** Videos, photos and music. They come in order on a timeline and the project opens. <!-- [data-act=startedit] -->
+1. **Drop your files here.** Videos, photos and music. They come in order on a timeline, which opens. <!-- [data-act=startedit] -->
 2. **Or start empty.** You can add files later, and things you made in the other rooms too. <!-- [data-act=blank] -->
 
 ## The open film
@@ -64,7 +64,7 @@ The cast holds people, places and things that come back. Slate Studio draws each
 
 “Do they look the same?”, under Cast, shows every person, thing and place that is seen in several scenes, side by side, and says where one looks different: another coat, another colour, a boy instead of a girl. Slate Studio checks this after each render. “Make scene 4 match” puts the right look into the cast and marks the scene; update the film to make it again. If the difference is meant, open the scene and press “It is fine like this”.
 
-## The open project
+## An open edit
 <!-- timeline #/make/edit -->
 The timeline of the Edit room.
 
@@ -202,16 +202,14 @@ The settings of one workflow, and what it made.
 Everything you made, in one place.
 
 1. **Find something.** Search in the names, and in what you asked for or what a film is about. <!-- #seek -->
-2. **Show one kind.** Films, videos, pictures, music and so on. Click something to open it. The three dots on it hold its menu: rename, download, favourite, delete, and for a film, a logo or a poster also “Make a copy”. <!-- #all -->
-3. **Put them in order.** Newest first, oldest first or by name. <!-- .selects -->
+2. **Show one kind.** Films, videos, pictures, music and so on. Click something to open it. The three dots on it hold its menu: rename, download, favourite, project, delete, and for a film, a logo or a poster also “Make a copy”. <!-- #all -->
+3. **Put them in order.** Newest first, oldest first or by name. You can also show only one project or one brand. <!-- .selects -->
 
-To do one thing with many, click the round mark at the top left of a tile, then click the others. Hold Shift to choose everything in between. The bar at the bottom downloads them in one zip, makes them favourites or deletes them. Esc ends it.
+A project keeps together what belongs together, for example the film, the poster and the music of one client. Put things in from their three dots. Open the project here to rename it or to download all of it. It ends when nothing is in it any more.
 
-Your favourites carry a star, and “Favourites” at the top shows only those.
+To do one thing with many, click the round mark at the top left of a tile, then the others. Hold Shift to choose everything in between. The bar at the bottom works on all of them. Esc ends it.
 
-When something wears a brand, you can choose the brand here and see only its films, ads and posters.
-
-What you delete can be brought back for 30 days: press Undo at once (it brings back all you deleted together), or open “Recently deleted” here. Until then it still takes space on your disk; “Delete all for good” there frees it. The same holds for what you delete from the library, and for brands, presets and workflows.
+What you delete can be brought back for 30 days: press Undo at once, or open “Recently deleted” here. Until then it takes space on your disk; “Delete all for good” frees it. The same holds for the library, brands, presets and workflows.
 
 ## Library
 <!-- library #/library -->
