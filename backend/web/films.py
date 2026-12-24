@@ -1,0 +1,263 @@
+"""Slate Studio — HTTP: films and ads, from the storyboard to the export."""
+import json, re, shutil, uuid
+from urllib.parse import quote
+import brands, export, film, filmfile, library, planner, reviewer, titles, writer
+import models as M
+import pipeline as P
+from config import LANG_NAMES, MAX_PICTURES, MAX_SCENES, OUTDIR, PLATFORMS
+from fastapi import APIRouter, Form, Body, File, UploadFile, HTTPException
+from fastapi.responses import Response, StreamingResponse
+from web.common import from_library, receive
+from web.jobs import running, start_job
+from web.quick import NO_CHANGE, NO_DETAIL
+
+router=APIRouter()
+
+def get_film(fid):
+    try: ctx=film.load(fid)
+    except ValueError: ctx=None
+    if not ctx: raise HTTPException(404,"This film does not exist any more.")
+    return ctx
+def show(ctx): return film.view(ctx, running(ctx["fid"]))
+def idle(fid):
+    if running(fid): raise HTTPException(409,"This film is rendering. Stop it first, or wait until it is done.")
+
+def film_job(ctx, work, **extra):
+    """Start a job of this film; if it fails, the film says why."""
+    def failed(msg): c=film.load(ctx["fid"]); c.update(error=msg,failed=extra); film.save(c)
+    ctx["error"]=None; film.save(ctx); start_job(ctx["fid"], work, failed, kind="film", **extra)
+
+@router.get("/films")
+def films(): return {"items":[film.card(c, running(c["fid"])) for c in film.all_films() if c]}
+
+@router.post("/film")
+def film_create(synopsis:str=Body(""), mode:str=Body("film"), cta:str=Body(""), scenes:int=Body(4), settings:dict=Body({}), style:str=Body(""), blank:bool=Body(False), brand:str=Body("")):
+    """Start a film project: the AI writes the storyboard from the synopsis, or it starts with one empty scene. style: the look, when the user chose one. brand: the id of the brand it is for."""
+    if not (blank or synopsis.strip()): raise HTTPException(400,"Describe the film first.")
+    ctx=new_film(synopsis,mode,cta,scenes,settings,style,blank,brand=brand); film.save(ctx); return show(ctx)
+
+def new_film(synopsis, mode, cta, scenes, settings, style, blank=False, seen=(), fid="", brand=""):
+    """A film that is not saved yet. seen: what the user's pictures and videos show, see planner.plan_film. fid: its id, when it has files already."""
+    lang=settings.get("lang"); voice=str(settings.get("voice") or ""); ours=voice.startswith("lib:")
+    if ours: from_library(library.get,voice[4:])  # before the writer works for minutes
+    if brand: from_library(brands.get,brand)
+    if blank: plan={"scenes":[{}]}
+    else:
+        if not synopsis.strip() and lang not in LANG_NAMES: lang="en"  # there are no words whose language it could follow
+        ln=LANG_NAMES.get(lang,planner.SAME); n=max(1,min(MAX_SCENES,scenes))
+        talk=settings.get("dialogue") is True; plan=planner.plan_ad(synopsis,n,ln,cta,talk,seen=seen) if mode=="ad" else planner.plan_film(synopsis,n,ln,talk,seen=seen)
+        if not plan: raise HTTPException(502,"The writer (Ollama) did not answer with a storyboard. Check that Ollama is running, or start with a blank storyboard.")
+    if lang not in LANG_NAMES: lang=plan.get("lang") or "en"
+    settings={"lyrics_lang":lang,**settings,"lang":lang}
+    if style.strip(): plan["style"]=style.strip()[:4000]
+    try: ctx=film.create(synopsis.strip(), mode, cta, {**settings,"voice":""} if ours else settings, plan)
+    except (ValueError,TypeError) as e: raise HTTPException(400,f"bad settings: {e}")
+    ctx["fid"]=fid or ctx["fid"]
+    if ours: from_library(library.to_film,ctx,voice[4:],voice=True)
+    if brand:
+        if mode=="ad": ctx["settings"]["card"]=settings.get("card",True)
+        from_library(lambda: brands.on_film(ctx,brands.get(brand)))
+    return ctx
+
+@router.post("/film/pictures")
+def film_pictures(refs:list[UploadFile]=File(...), synopsis:str=Form(""), mode:str=Form("film"), cta:str=Form(""), settings:str=Form("{}"), style:str=Form(""), brand:str=Form("")):
+    """Start a film from the user's own pictures and videos: a job that writes one scene for each, in this order. A video is its scene as it is. The synopsis may be empty. The result is the film's id."""
+    try: settings=json.loads(settings)
+    except ValueError: settings=None
+    if not isinstance(settings,dict): raise HTTPException(400,"bad settings")
+    if len(refs)>MAX_PICTURES: raise HTTPException(400,f"Use at most {MAX_PICTURES} pictures and videos.")
+    if brand: from_library(brands.get,brand)
+    fid=uuid.uuid4().hex[:12]; pics=[]
+    def clean():
+        if film.manifest(fid).is_file(): return
+        for f in OUTDIR.glob(f"{fid}_*"): f.unlink(missing_ok=True)
+    for n,file in enumerate(refs,1):
+        raw=receive(file,fid)
+        try:
+            if P.probe(raw)[0]=="video": sec=P.ff_dur(raw); pics.append((raw,sec,[P.frame_at(raw,sec*k,raw.with_name(f"{raw.name}{i}.png")) for i,k in enumerate((.1,.5,.9))]))
+            else: pics.append((None,0,[OUTDIR/film.prepare({"fid":fid},"end",raw,file.filename)["image"]])); raw.unlink()  # end: pictures only
+        except (ValueError,RuntimeError) as e: print("pictures:",e)
+        if len(pics)<n: clean(); raise HTTPException(400,f"Slate Studio cannot read file {n}. Save it as JPG, PNG or MP4 and try again.")
+    def work(j):
+        P.release("comfy"); seen=[]
+        try:
+            for n,(_,sec,looks) in enumerate(pics,1):
+                j["step"]=f"Looking at {'video' if sec else 'picture'} {n} of {len(pics)}"; P.check_stop()
+                try: seen.append((reviewer.describe(looks if sec else looks[0],"scene",True),sec))
+                except OSError as e: print("describe:",e); raise RuntimeError("The scene checker (Ollama) did not answer. Check that it is running.")
+            j["step"]="Writing the storyboard"
+            try: ctx=new_film(synopsis.strip(),mode,cta,len(pics),settings,style,seen=seen,fid=fid,brand=brand)
+            except HTTPException as e: raise RuntimeError(e.detail)
+        finally: reviewer.unload()
+        for n,(s,(raw,_,looks)) in enumerate(zip(ctx["scenes"],pics),1):
+            if raw: P.check_stop(); j["step"]=f"Preparing video {n}"; new=film.prepare(ctx,"picture",raw,""); [f.unlink() for f in looks]
+            else: new={"image":looks[0].name}
+            film.attach(ctx,"picture",s["id"],new)
+        P.check_stop(); film.save(ctx); return fid
+    return start_job(fid,work,done=clean)
+
+@router.post("/film/open")
+def film_open(file:UploadFile=File(...)):
+    """A film from a .slate file, saved here or on another computer."""
+    try: return show(filmfile.unpack(file.file))
+    except filmfile.Problem as e: raise HTTPException(400,str(e))
+
+CHANGED="The film changed while it was copied. Try again."
+
+def abroad(j, ctx, lang, new=""):
+    """Copy a film with its words in another language. new: the id of the copy. Returns its id."""
+    P.release("comfy"); P.release("voice")
+    try: writer.translate(ctx,lang,lambda t: j.__setitem__("step",t))
+    finally: reviewer.unload()
+    try: return filmfile.copy(ctx,f"({LANG_NAMES[lang]})",new)
+    except FileNotFoundError: raise RuntimeError(CHANGED)
+
+@router.post("/film/{fid}/copy")
+def film_copy(fid:str, lang:str=Body("",embed=True)):
+    """The same film once more, with files of its own. lang: with its words in this language; the writer needs a while for that, so it is a job whose result is the copy's id."""
+    if lang and lang not in LANG_NAMES: raise HTTPException(400,"unknown language")
+    idle(fid); ctx=get_film(fid)
+    if lang==ctx["settings"]["lang"]: lang=""
+    if lang: return start_job(uuid.uuid4().hex[:12],lambda j: {"fid":abroad(j,ctx,lang),"recordings":sum(bool(film.recording(s)) for s in ctx["scenes"])})
+    try: return show(get_film(filmfile.copy(ctx)))
+    except filmfile.Problem as e: raise HTTPException(400,str(e))
+    except FileNotFoundError: raise HTTPException(409,CHANGED)
+
+@router.get("/film/{fid}/file")
+def film_file(fid:str):
+    """The whole film as one file, to keep or to open on another computer."""
+    idle(fid); ctx=get_film(fid)
+    return StreamingResponse(filmfile.pack(ctx),media_type="application/octet-stream",headers={"Content-Disposition":f"attachment; filename*=UTF-8''{quote(re.sub(r'[^\w -]+','',ctx['title'])[:60].strip() or 'Film')}.slate"})
+
+@router.get("/film/{fid}")
+def film_get(fid:str):
+    j=running(fid)  # before the film is read: a job that ends in between would show the film from before its last step
+    return film.view(get_film(fid), j)
+
+@router.post("/film/{fid}")
+def film_edit(fid:str, edit:dict=Body(...)):
+    with film.lock:
+        idle(fid); ctx=get_film(fid)
+        try: film.edit(ctx, edit)
+        except (ValueError,TypeError,AttributeError,StopIteration) as e: raise HTTPException(400,f"bad edit: {e}")
+        film.save(ctx)
+    return show(ctx)
+
+@router.post("/film/{fid}/render")
+def film_render(fid:str, what:str=Body("film"), scene:str=Body(""), text:str=Body(""), who:list[str]=Body([])):
+    """what: film (everything missing or edited, then the mix), take / animate / image (one scene), rest (it and the scenes that continue its shot), stills (preview images);
+    end / voice / sound / score / cast / retouch / change: see film.render. scene: also the id of a cast member, for cast and retouch. who: the cast members change puts in the video."""
+    with film.lock:
+        idle(fid); ctx=get_film(fid)
+        if what not in ("film","stills","take","animate","image","rest","end","voice","sound","score","cast","retouch","change","speed","fit"): raise HTTPException(400,"unknown render")
+        if what in ("end","cast","retouch") and not M.has("references"): raise HTTPException(400,"This needs FLUX.2 klein. You can download it on the Models page.")
+        someone=next((c for c in ctx["cast"] if c["id"]==scene),None) if what in ("cast","retouch") else None; one=next((s for s in ctx["scenes"] if s["id"]==scene),None)
+        if what=="retouch" and not (text.strip() and ((someone or one or {}).get("image"))): raise HTTPException(400,"Say what should change, in a picture that exists.")
+        if what=="change":
+            if not M.has("change"): raise HTTPException(400,NO_CHANGE)
+            if not (one and film.take(ctx,one)): raise HTTPException(400,"This scene has no video yet.")
+            if len(who)>4 or not all(any(c["id"]==w and c["image"] for c in ctx["cast"]) for w in who): raise HTTPException(400,"Choose up to four of the cast who have a picture.")
+            if not (text.strip() or who): raise HTTPException(400,"Say what should change.")
+        if what in ("speed","fit"):
+            if not (one and film.own_take(one)): raise HTTPException(400,"This works with videos of your own.")
+            if not (text in ("fill","whole") if what=="fit" else re.fullmatch(r"\d(\.\d+)?",text) and .25<=float(text)<=8): raise HTTPException(400,"unknown choice")
+        if what=="voice" and not (one and film.turns(one)): raise HTTPException(400,"There is no line to say yet.")
+        if what=="sound" and not (one and film.sounds(ctx,one)): raise HTTPException(400,"Say first what is heard in this scene.")
+        if (what=="sound" or ctx["settings"]["sfx"] and what in ("film","take","animate","rest")) and not M.has("effects"):  # said now, not after an hour of work
+            raise HTTPException(400,"Sound effects need Stable Audio 3. You can download it on the Models page, or turn the effects off under Finish.")
+        if what=="film" and film.finer(ctx) and not M.has("detail"): raise HTTPException(400,NO_DETAIL)
+        if what=="end" and not (one and (one["ending"] or one["stage_end"] and one["motion"]!="orbit")): raise HTTPException(400,"Describe first how the scene ends.")
+        if what=="cast" and not (someone["look"] if someone else not scene and any(c["look"] for c in ctx["cast"])): raise HTTPException(400,"Describe first how they look.")
+        if what in ("voice","sound","score","cast") or someone: todo=[]
+        elif what in ("film","stills"): todo=ctx["scenes"]
+        else: todo=[s for s in ctx["scenes"] if s["id"]==scene]
+        if not todo and not (what in ("voice","sound","score","cast") or someone): raise HTTPException(400,"There is no scene to render.")
+        for i,s in enumerate(ctx["scenes"]):
+            if s in todo and not (s["visual"] or s["own"] and what!="image" or what in ("retouch","change") or what in ("film","stills") and (film.own_take(s) or film.take(ctx,s))): raise HTTPException(400,f"Scene {i+1} has no description yet.")
+        film_job(ctx, lambda j: film.render(j,ctx,what,scene,text.strip()[:1000],who), what=what, scene=scene or None)
+    return show(ctx)
+
+@router.post("/film/{fid}/export")
+def film_export(fid:str, to:str|list[str]=Body(...), look:str=Body("fill")):
+    """The finished film for a video editor (to: editor, a zip) or for PLATFORMS, one or several. look: fill the frame, or fit into it."""
+    to=list(dict.fromkeys([to] if isinstance(to,str) else to))
+    with film.lock:
+        idle(fid); ctx=get_film(fid)
+        if not to or not {*to}<={"editor",*PLATFORMS} or look not in ("fill","fit"): raise HTTPException(400,"unknown export")
+        if film.view(ctx)["status"]!="done": raise HTTPException(400,"The film is not up to date. Update it first.")
+        film_job(ctx, lambda j: export.make(j,ctx,to,look), what="export")
+    return show(ctx)
+
+@router.post("/film/{fid}/rewrite")
+def film_rewrite(fid:str, wish:str=Body(""), scene:str=Body(""), add:bool=Body(False)):
+    """The writer changes a scene, adds one after it, or goes through the whole script (no scene). The film stays as it is: the UI gets what would be different."""
+    idle(fid); ctx=get_film(fid); wish=wish.strip()[:1000]
+    if not (wish or add): raise HTTPException(400,"Say what should change.")
+    if (scene or add) and not any(s["id"]==scene for s in ctx["scenes"]): raise HTTPException(404,"This scene does not exist any more.")
+    def work(j): j["step"]="Writing"; P.release("comfy"); return {"scenes":writer.rewrite(ctx,wish,scene,add)}
+    return start_job(uuid.uuid4().hex[:12],work)
+
+@router.post("/film/{fid}/upload")
+def film_upload(fid:str, file:UploadFile|None=File(None), use:str=Form("picture"), scene:str=Form(""), at:float=Form(-1), of:str=Form(""), frame:float=Form(0)):
+    """The user's own file. use: see film.prepare. scene: a scene, or for cast and voice a cast member. at: a picture or video becomes a new scene at this place; a sound starts at this second.
+    of: instead of a file, the picture that this scene shows at the second frame of its take; it becomes a photo at at."""
+    if use not in ("picture","end","follow","cast","recording","music","voice","logo","sound") or at!=at or frame!=frame: raise HTTPException(400,"unknown use")
+    if not (file or of and use=="picture" and not scene): raise HTTPException(422,"Choose a file.")
+    idle(fid); ctx=get_film(fid)
+    if file: raw=receive(file,fid)
+    else: raw=OUTDIR/f"{fid}_{uuid.uuid4().hex[:6]}_still.png"
+    try:
+        kept=None if file else film.still(ctx,of,frame,raw); new=film.prepare(ctx,use,raw,file and file.filename)
+        if kept: new["still"]=kept
+    except KeyError: raise HTTPException(404,"This scene does not exist any more.")
+    except ValueError as e: raise HTTPException(400,str(e))
+    except RuntimeError as e: print("upload:",e); raise HTTPException(400,"Slate Studio cannot read this file. Save it as JPG, PNG, MP4, MP3 or WAV and try again.")
+    finally: raw.unlink(missing_ok=True)
+    with film.lock:
+        idle(fid); ctx=get_film(fid)
+        try: film.attach(ctx,use,scene,new,at)
+        except KeyError: raise HTTPException(404,"This scene does not exist any more.")
+        except ValueError as e: raise HTTPException(400,str(e))
+        film.save(ctx)
+    return show(ctx)
+
+@router.get("/film/{fid}/text/{part}.jpg")
+def film_text(fid:str, part:str):
+    if part not in ("caption","title","card"): raise HTTPException(404,"not found")
+    return Response(film.sample(get_film(fid),part),media_type="image/jpeg")
+
+@router.get("/film/{fid}/subtitles.srt")
+def film_subtitles(fid:str): return Response(titles.srt(get_film(fid).get("said") or []),media_type="application/x-subrip")
+
+@router.post("/film/{fid}/voice")
+def film_voice(fid:str, file:str=Body(...), member:str=Body("")):
+    """Give the narrator, or a cast member, a voice that was tried out (see /voice/try)."""
+    src=OUTDIR/file
+    if not re.fullmatch(r"try_[0-9a-f]{12}\.wav",file) or not src.is_file(): raise HTTPException(404,"This voice is not there any more. Try it out once more.")
+    with film.lock:
+        idle(fid); ctx=get_film(fid); dst=OUTDIR/f"{fid}_{uuid.uuid4().hex[:6]}_voice.wav"; shutil.copy(src,dst)
+        try: film.attach(ctx,"voice",member,{"wav":dst.name,"name":"Designed voice","sec":P.ff_dur(dst)})
+        except KeyError: dst.unlink(); raise HTTPException(404,"This cast member does not exist any more.")
+        film.save(ctx)
+    return show(ctx)
+
+@router.post("/film/{fid}/keep")
+def film_keep(fid:str, member:str=Body(""), name:str=Body("")):
+    """Save a cast member, or the narrator's voice, in the library."""
+    with film.lock:
+        idle(fid); ctx=get_film(fid); from_library(library.from_film,ctx,member,name); film.save(ctx)
+    return show(ctx)
+
+@router.post("/film/{fid}/bring")
+def film_bring(fid:str, entry:str=Body(...), member:str=Body(""), voice:bool=Body(False)):
+    """Put someone or something from the library in the film; see library.to_film."""
+    with film.lock:
+        idle(fid); ctx=get_film(fid); from_library(library.to_film,ctx,entry,member,voice); film.save(ctx)
+    return show(ctx)
+
+@router.post("/film/{fid}/brand")
+def film_brand(fid:str, brand:str=Body(...,embed=True)):
+    """Dress a film in a brand; see brands.on_film."""
+    with film.lock:
+        idle(fid); ctx=get_film(fid); from_library(lambda: brands.on_film(ctx,brands.get(brand))); film.save(ctx)
+    return show(ctx)

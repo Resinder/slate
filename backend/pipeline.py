@@ -1,6 +1,6 @@
 """Slate Studio — media engine: what ComfyUI and the speech engine are asked for, generators (pictures/video/music/SFX/voice),
 ffmpeg helpers, and the chunked frame-chained render. Pure orchestration; no HTTP layer.
-The picture graphs are in draw.py, starting the engines in engines.py, transport in server.py, planning in planner.py, verification in reviewer.py."""
+The picture graphs are in draw.py, starting the engines in engines.py, transport in server.py and web/, planning in planner.py, verification in reviewer.py."""
 import base64, json, math, re, uuid, time, random, shutil, subprocess, threading, urllib.request, urllib.error
 import cv2, psutil
 import numpy as np
@@ -34,7 +34,7 @@ def check_stop():
     if STOP.is_set(): raise Cancelled()
 class Crowded(Exception):
     """The memory was almost full while ComfyUI worked."""
-LOW, YIELDS = threading.Event(), threading.Event()  # server.py sets LOW when the memory runs out and what runs now can be started again (YIELDS)
+LOW, YIELDS = threading.Event(), threading.Event()  # web/jobs.py sets LOW when the memory runs out and what runs now can be started again (YIELDS)
 
 def release(engine):
     """Take an engine's models out of memory: the next step uses another engine, and 16 GB does not hold both."""

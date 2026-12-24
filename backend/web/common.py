@@ -1,0 +1,47 @@
+"""Slate Studio — HTTP: what several pages need: files that come in, files that are there, and errors in words."""
+import json, shutil, uuid, urllib.error
+import models as M
+import pipeline as P
+from config import OUTDIR
+from fastapi import HTTPException
+
+def receive(file, tag):
+    raw=OUTDIR/f"{tag}_{uuid.uuid4().hex[:6]}_upload"
+    with raw.open("wb") as f: shutil.copyfileobj(file.file,f)
+    return raw
+PLAIN={".opus":".mp3",".mov":".mp4"}  # what not every browser plays -> what it becomes
+def picture_in(file, jid, tag):
+    """An uploaded picture, upright, as a file of the job."""
+    raw=receive(file,jid)
+    try:
+        if P.probe(raw)[0]=="image": return P.own_photo(raw,OUTDIR/f"{jid}_{tag}.png",clear=tag in ("logo","thing"))
+    except RuntimeError: pass
+    finally: raw.unlink(missing_ok=True)
+    raise HTTPException(400,"This file is not a picture Slate Studio can read.")
+def swept(id):
+    for f in OUTDIR.glob(f"{id}_*"): f.unlink(missing_ok=True)
+
+KINDS = {"mp4":"video","webm":"video","wav":"audio","flac":"audio","mp3":"audio","png":"image","jpg":"image","jpeg":"image","webp":"image","glb":"model"}
+
+def inside(folder, name):
+    """The file, when it is right in this folder (on Windows a backslash in the name escapes it), or None."""
+    f=(folder/name).resolve(); return f if f.parent==folder.resolve() and f.is_file() else None
+
+def about(f):
+    """What was asked for, from the note beside a result: title, kind and, for newer ones, the fields of the form."""
+    try: d=json.loads(f.with_suffix(".json").read_text(encoding="utf-8"))
+    except (OSError,ValueError): d={}  # made before notes were kept
+    return {"title":d.get("title",""),"kind":d.get("kind") or {"audio":"voice" if f.suffix==".wav" else "music"}.get(t:=KINDS[f.suffix[1:].lower()],t),"asked":d.get("asked"),**{k:d[k] for k in ("yaw","made") if k in d}}
+
+def from_library(fn, *args, **more):
+    try: return fn(*args,**more)
+    except KeyError: raise HTTPException(404,"This is not there any more.")
+    except ValueError as e: raise HTTPException(400,str(e))
+
+def ask_site(fn, *args):
+    """Call a function that asks Civitai or Hugging Face; what goes wrong there reaches the user in words."""
+    try: return fn(*args)
+    except M.Problem as e: raise HTTPException(400,str(e))
+    except urllib.error.HTTPError as e:
+        raise HTTPException(502,"The site refused your API key. Check it, or clear it to go on without one." if e.code in (401,403) else f"The site answered with an error ({e.code}). Try again in a minute.")
+    except OSError: raise HTTPException(502,"The site did not answer. Check your internet connection.")

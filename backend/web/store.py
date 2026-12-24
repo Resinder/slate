@@ -1,0 +1,57 @@
+"""Slate Studio — HTTP: what there is to choose from, and models from Civitai and Hugging Face."""
+from pathlib import Path
+import brands, draw, film, library, logo, planner, poster, stage, titles
+import models as M
+import pipeline as P
+from config import *
+from fastapi import APIRouter, Body
+from web.common import ask_site
+from web.jobs import JOBS
+
+router=APIRouter()
+
+@router.get("/options")
+def options():
+    return {"cameras":list(MOTION_EN),"shots":list(SHOTS),"angles":list(ANGLES),"lenses":list(LENSES),"lights":list(LIGHTS),"looks":LOOKS,"transitions":list(TRANSITIONS),"glides":TALK_MOVES,
+            "poses":[{"name":k,"group":p["group"],"about":p["words"],"tags":p["tags"],"thing":p.get("thing"),"tall":p.get("tall",1.75)} for k,p in stage.POSES.items()],
+            "actions":[{"name":k,"about":p["words"],"from":p["from"],"to":p["to"],"path":p.get("path",[0,0,0])} for k,p in stage.ACTIONS.items()],"gazes":stage.GAZES,"most_on_stage":stage.MOST,
+            "fps":[{"fps":k,"about":v} for k,v in FPS_ABOUT.items()],"voice_design":VOICE_DESIGN,"voice_effects":list(VOICE_EFFECTS),"voice_how":{k:list(v) for k,v in VOICE_HOW.items()},"keys":KEYS,"kinds":planner.KINDS,"formats":[{"name":k,"w":w,"h":h} for k,(w,h) in FORMATS.items()],
+            "upscales":["None",*film.LARGE],"captions":{k:v["about"] for k,v in titles.CAPTIONS.items()},"places":titles.PLACES,"corners":titles.CORNERS[1:],"lettering":list(titles.LETTERING),"text_sizes":{f:{k:v*x[1] for k,v in titles.TEXTS.items()} for f,x in titles.LETTERING.items()},"max_sounds":film.SOUNDS_MAX,"marks":list(logo.MARKS),"layouts":logo.LAYOUTS,"poster_sizes":[{"id":k,"name":v[0],"w":v[1],"h":v[2]} for k,v in poster.SIZES.items()],"poster_styles":poster.STYLES,"poster_sides":poster.SIDES,"langs":LANG_NAMES,"defaults":film.DEFAULTS,"max_pictures":MAX_PICTURES,"max_scenes":MAX_SCENES,"platforms":PLATFORMS}
+
+@router.get("/models")
+def models():
+    return {"image_models":draw.usable(),"image_titles":draw.titles(),"loras":P.loras(),"voices":library.voices(),"brands":brands.listed(),"can":{k:M.has(k) for k in ("references","faces","lips","speech","music","effects","detail","dub","cutout","acting","pose","follow","solid")}}
+
+def more_parts(path):
+    """Download the text encoders and the VAE that a picture model (its path in MODELS) still needs."""
+    m=next((m for m in draw.all_models().values() if f"{m['folder']}/{m['file']}"==path),None)
+    if m: M.fetch(Path(path).stem,[PARTS[p] for p in draw.missing(m)])
+M.busy=lambda: any(j["status"]=="running" for j in list(JOBS.values())); M.arrived=more_parts
+
+@router.get("/models/installed")
+def models_installed():
+    """What is there, whether Slate can work with it, and which files it still needs for that."""
+    r=M.installed(); mine={f"{m['folder']}/{m['file']}":m for m in draw.all_models().values()}; fits={m["family"] for m in mine.values()}
+    loras={"loras/"+l["file"] for l in draw.all_loras().values() if l["family"] in fits}
+    for i in r["items"]:
+        m=mine.get(i["path"]); i["works"]=bool(m) or i["path"] in loras
+        i["needs"]=[{"file":Path(PARTS[p][1]).name,"size":PARTS[p][3]} for p in (draw.missing(m) if m else [])]
+    return {**r,"bases":[b for b,f in draw.OF_BASE.items() if f in fits]}
+@router.get("/models/search")
+def models_search(site:str="civitai", q:str="", kind:str="picture", base:str="", cursor:str=""): return ask_site(M.search,site,q.strip()[:200],kind,base,cursor)
+@router.get("/models/files")
+def models_files(repo:str): return {"files":ask_site(M.hugging_files,repo)}
+@router.get("/models/downloads")
+def models_downloads(): return M.downloads()
+@router.post("/models/download")
+def models_download(site:str=Body(...), id:str|int=Body(...), file:str=Body("")):
+    if site=="parts": ask_site(more_parts,id); return M.downloads()
+    return ask_site(M.download,site,id,file)
+@router.post("/models/stop/{did}")
+def models_stop(did:str): M.stop(did); return M.downloads()
+@router.post("/models/again/{did}")
+def models_again(did:str): M.again(did); return M.downloads()
+@router.post("/models/delete")
+def models_delete(path:str=Body(...,embed=True)): ask_site(M.delete,path); return models_installed()
+@router.post("/models/keys")
+def models_keys(keys:dict=Body(...)): ask_site(M.set_keys,keys); return M.has_keys()

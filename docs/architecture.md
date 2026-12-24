@@ -2,7 +2,7 @@
 
 ## Layout
 ```
-backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, posed.py, logo.py, poster.py, brands.py, solid.py, filmfile.py, dub.py, split.py, spoken.py, trash.py, report.py, fresh.py, library.py, presets.py, models.py, setup.py, help.py, flow.py, api.py, mcp.py, server.py, fonts/, test_*.py (with scratch.py for their folders)
+backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, posed.py, logo.py, poster.py, brands.py, solid.py, filmfile.py, dub.py, split.py, spoken.py, trash.py, report.py, fresh.py, library.py, presets.py, models.py, setup.py, help.py, flow.py, api.py, mcp.py, server.py, web/ (the endpoints), fonts/, test_*.py (with scratch.py for their folders)
 frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, flow.js, library.js, writer.js, presets.js, pictures.js, export.js, filmfile.js, stage.js, tell.js, trash.js, models.js, setup.js, connect.js, help.js, icons.js, app.css, fonts/, examples/, viewer/ (model-viewer)
             (plain JavaScript, no build step)
 docs/       roadmap, needs analysis and design docs; help.md, which the program shows to its users
@@ -53,7 +53,7 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
 - **setup.py**: the setup page. What is missing (`needs`: without it no film is made), and getting it through the same
   list: ComfyUI's portable release for this graphics card, the writer's model
   through Ollama. Folders go to `data/settings.json`. Slate finds programs only when it starts, so `changed` makes
-  `server.py` start it again, once no job and no such download runs.
+  `web/studio.py` start it again, once no job and no such download runs.
 - **titles.py**: captions, opening title, words on a clip, logo and end card, drawn by libass in one last pass after enlarging, so the letters
   are sharp in every size. `film.mix` keeps what is said when in the manifest (`said`); word times are estimated from the
   length of the words. The pictures in the Text panel (`/film/{fid}/text/{part}.jpg`) come from the same code. The fonts in
@@ -83,19 +83,23 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
 - **presets.py**: the look and settings of a film under a name, all in `data/presets.json`. What belongs to one film is left out
   (`MINE`; also its synopsis, scenes, cast, uploaded song and logo). A narrator's voice is kept as an entry of the library.
 - **api.py**: the public API under `/api/v1` ([api.md](api.md)), and `Gate`, the first middleware, which decides who gets in. The API
-  makes nothing itself: it calls the functions of `server.py`, which hands itself over as `api.srv`. A job is described from `JOBS`, and
+  makes nothing itself: it calls the same functions of `web/` as the pages. A job is described from `JOBS`, and
   after a restart from the files in `outputs/`. By default the server listens on 127.0.0.1 and `Gate` only checks the Host. With `api_open`
   in `data/settings.json` it listens on the network, and whatever is not plainly this computer (another peer address, another Host, a
   forwarding header) gets only `/api/v1` with a valid key; the rest is refused before the body is read. `setup.py` keeps the keys as hashes.
 - **mcp.py**: the same API as tools for AI assistants, at `/api/v1/mcp`. A tool is a model and a function of `api.py`, so a new field or kind of
   job shows up by itself. It is stateless and written by hand, because it needs only a few messages of the protocol: `modern()` tells the version of
   2026-07-28 from the ones before it. shortcut: it answers with plain JSON, not with a stream; use a stream when assistants shall see the progress.
-- **Low memory**: `watch_memory` in `server.py` looks at the free memory every second while a job runs. When less than `MIN_FREE_RAM` is
+- **Low memory**: `watch_memory` in `web/jobs.py` looks at the free memory every second while a job runs. When less than `MIN_FREE_RAM` is
   left, `comfy_run` interrupts its graph, lets ComfyUI give everything back and runs the same graph once more, so every kind of job
   profits. When that does not help, or no graph is running, the job stops and says which programs use the memory.
 - **trash.py**: what the user deletes moves to `backend/deleted/<id>/`, all of its files or none, and is gone for good after 30 days.
 - **report.py**: `data/slate.log`, a copy of what Slate prints (without the page's own requests), and the report of a problem, without keys and the user's name.
-- **server.py**: HTTP only. Jobs, one GPU lock, endpoints, and a middleware that refuses cross-site requests.
+- **server.py**: the start of the program. It puts the app together: the pages, a middleware that refuses cross-site requests, `Gate`, and the routers.
+- **web/**: HTTP only, one module with its own `router` per kind of work: `quick`, `films`, `dubs`, `logos`, `posters`, `objects` (3D), `flows`,
+  `stages`, `kept` (library, brands, presets), `files` (what was made, and deleting it), `store` (models and options) and `studio` (setup, updates,
+  engines, health, help). `jobs.py` has the queue with its one GPU lock, `common.py` what several of them need (files that come in, errors in
+  words). A new kind of work gets a module here and its place in the list in `server.py`. Nothing in `web/` imports `server.py`, which runs as `__main__`.
 
 ## Film projects
 Each film is one manifest, `outputs/<id>.job.json`. It is the only source of truth, so nothing depends on the server's
@@ -309,5 +313,5 @@ wait and are sent when it returns.
 - **Ollama could be next.** The same `llama-server` can run the writer's model.
 
 ## Principle
-Planning, checking, media engine, film projects and HTTP are separate modules. A new capability extends the right one,
-not `server.py`.
+Planning, checking, media engine, film projects and HTTP are separate modules. A new capability extends the right one;
+`web/` only passes requests on.

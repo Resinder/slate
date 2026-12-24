@@ -1,0 +1,129 @@
+"""Slate Studio — HTTP: Slate Studio itself: setup, updates, engines, health, help."""
+import os, uuid, threading, time
+import api, dub, engines, film, fresh, help, report, setup, trash
+import models as M
+import pipeline as P
+from config import HERE, OUTDIR
+from fastapi import APIRouter, Body, HTTPException
+from web.common import about, ask_site
+from web.jobs import JOBS, no_job, start_job
+
+router=APIRouter()
+
+@router.get("/help")
+def help_parts(): return {"parts":help.parts()}
+
+@router.post("/help/ask")
+def help_ask(question:str=Body(...), page:str=Body("")):
+    """An answer from the help: a job when the writer can write one, else at once the parts that fit, and why (busy, writer)."""
+    question=question.strip()[:500]
+    if not question: raise HTTPException(400,"Write your question first.")
+    fits=lambda why: {"parts":help.matching(question),"why":why}
+    if M.busy(): return fits("busy")  # a render keeps the graphics card and its models
+    w=setup.writer()
+    if not (w["running"] and w["has"]): return fits("writer")
+    def work(j):
+        j["step"]="Reading the help"; P.release("comfy")
+        try: got=help.answer(question,page)
+        except OSError as e: print("help:",e); got=None
+        return got or fits("writer")
+    return start_job(uuid.uuid4().hex[:12],work)
+
+SERVER = None  # uvicorn's, when this file is the program that runs
+def restart():
+    """Start Slate again once nothing runs that would be lost: only at its start it looks for programs and folders."""
+    if restart.on: return
+    restart.on=M.hold=True
+    def work():
+        while M.busy() or any(d["status"]=="running" and d["how"] for d in list(M.DOWNLOADS.values())): time.sleep(.5)  # a model goes on from where it was
+        time.sleep(2)  # open pages hear of it, and do not say that Slate has stopped
+        if SERVER: SERVER.should_exit=True
+    threading.Thread(target=work,daemon=True).start()
+restart.on=False; setup.changed=restart
+
+@router.get("/setup")
+def setup_show(): return setup.status()
+@router.post("/setup/get")
+def setup_get(what:str=Body(...,embed=True)): ask_site(setup.get,what); return M.downloads()
+@router.post("/setup/folders")
+def setup_folders(folders:dict=Body(...)): ask_site(setup.set_folders,folders); return health()
+@router.post("/setup/restart")
+def setup_restart(): restart(); return health()
+@router.post("/setup/shortcut")
+def setup_shortcut(): ask_site(setup.shortcut); return {"ok":True}
+@router.post("/quit")
+def quit():
+    """End Slate and its engines, as closing its window does. Downloads go on with the next start."""
+    no_job("Shut down Slate Studio")
+    if SERVER: threading.Timer(.5,setattr,(SERVER,"should_exit",True)).start()  # after this answer
+    return {"ok":True}
+@router.get("/setup/version")
+def setup_version(): return ask_site(fresh.news)
+@router.post("/setup/version")
+def setup_update():
+    """Update Slate itself. A job like any other, so nothing renders in the meantime; then Slate starts again."""
+    no_job("Update Slate Studio")
+    def work(j): fresh.get(lambda s: j.update(step=s)); restart()
+    return start_job(uuid.uuid4().hex[:12],work)
+@router.get("/setup/api")
+def setup_api(): return setup.api_status()
+@router.post("/setup/api")
+def setup_api_open(on:bool=Body(...,embed=True)): setup.save(api_open=on); restart(); return setup.api_status()  # the gate follows at once, the address with the restart
+@router.post("/setup/api/keys")
+def setup_api_key(name:str=Body(...,embed=True)):
+    """Make a key. This is the only time it is shown."""
+    if not name.strip(): raise HTTPException(400,"Give the key a name, for example the tool that will use it.")
+    return {"key":setup.new_key(name),**setup.api_status()}
+@router.delete("/setup/api/keys/{id}")
+def setup_api_key_remove(id:str): setup.remove_key(id); return setup.api_status()
+@router.post("/update")
+def update():
+    """Update ComfyUI. A job like any other, so nothing renders in the meantime."""
+    no_job("Update")
+    if not engines.updater(): raise HTTPException(400,"Slate Studio can only update the portable version of ComfyUI. Update yours the way you installed it.")
+    def work(j): j["step"]="Updating ComfyUI"; engines.update()
+    return start_job(uuid.uuid4().hex[:12],work)
+@router.post("/engines/{what}")
+def engines_do(what:str):
+    if what=="start": engines.wake()
+    elif what=="stop": no_job("Stop the engines"); engines.stop()
+    else: raise HTTPException(404,"not found")
+    return health()
+
+RUNS=fresh.version()[0]; SINCE=time.time()  # what this program is, whatever happens to its files
+
+def outdated():
+    """Whether the program on the disk is newer than the one that runs."""
+    return any(f.name.endswith(".py") and not f.name.startswith("test_") and f.stat().st_mtime>SINCE for d in (HERE,HERE/"web") for f in os.scandir(d))
+
+def lately():
+    """The long jobs that ended in the last ten minutes: a page tells of them, whatever it shows."""
+    out=[]
+    for id,j in list(JOBS.items()):
+        if j["status"] not in ("done","error") or time.time()-j["ended"]>600 or j["ended"]-j["at"]<20: continue
+        f=film.load(id); note=f or dub.load(id); kind="film" if f else "dub" if note else j.get("kind")
+        if kind: out.append({"id":id,"kind":kind,"what":j.get("what"),"status":j["status"],"at":j["ended"],"mode":(note or {}).get("mode"),"title":(note or (about(m) if (m:=api.made(id)) else {})).get("title","")})
+    return out
+
+@router.get("/health")
+def health():
+    s=engines.states()  # a dead port takes seconds to refuse on Windows; the engines are watched in the background
+    w=setup.writer()
+    voice=next((s[v] for v in engines.VOICES if s[v]["state"] in ("ready","starting","failed")),s["voice"])
+    return {"engine":s["comfy"],"voice":voice,"writer":{"name":"Ollama","state":"ready" if w["running"] else "stopped","error":"" if w["has"] or not w["running"] else f"Its model {w['model']} is not on this computer yet."},
+            "needs":setup.needs(),"restarting":restart.on,"runs":RUNS,"outdated":outdated(),"ended":lately()}
+
+@router.get("/disk")
+def disk():
+    """Bytes that the films, and everything else made with Slate, take on the disk, and what is free there."""
+    films={p.name[:12] for p in OUTDIR.glob("*.job.json")}; size={True:0,False:0}
+    for f in os.scandir(OUTDIR):
+        try:
+            if f.is_file(): size[f.name[:12] in films]+=f.stat().st_size
+        except OSError: pass  # removed a moment ago
+    return {"films":size[True],"count":len(films),"other":size[False],"deleted":sum(map(trash.size,trash.folders())),"free":setup.disk(OUTDIR)}
+
+@router.get("/report")
+def problem():
+    """What somebody who helps needs to know. The page shows it to the user, who sends it or not."""
+    return {"text":report.text((RUNS,fresh.version()[1]),[j for j in list(JOBS.values()) if j["error"]][-3:])}

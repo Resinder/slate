@@ -6,6 +6,7 @@ import config, scratch
 config.DATA=scratch.folder()/"data"; config.SETTINGS.clear()  # before the imports below copy it
 from test_film import *
 import api as A, export
+from web import jobs, quick, store, studio
 A.PAUSES=(.1,.1); HEARD=[]; V="/api/v1"; SMALL={"fmt":"Custom","cw":64,"ch":64}
 
 def ask(method, target, body=None, peer="127.0.0.1", host="127.0.0.1:7860", raw=None, kind="http", **headers):
@@ -52,7 +53,7 @@ def test_jobs():
     photo=media("a.jpg","-f","lavfi","-i","testsrc=s=128x96","-frames:v","1"); song=media("a.wav","-f","lavfi","-i","sine=d=3")
     movie=media("a.mp4","-f","lavfi","-i","testsrc=s=64x64:d=2:r=24","-f","lavfi","-i","sine=d=2","-pix_fmt","yuv420p","-shortest")
     # everything the page can ask for can be asked for here
-    assert set(inspect.signature(server.generate).parameters)-{"topic","file","musicseconds"}==set(A.Clip.model_fields)-{"prompt","start","callback"}
+    assert set(inspect.signature(quick.generate).parameters)-{"topic","file","musicseconds"}==set(A.Clip.model_fields)-{"prompt","start","callback"}
 
     up=send(V+"/files",movie); assert up["kind"]=="video" and 1.9<up["seconds"]<2.2,up
     pic=send(V+"/files",photo); assert set(pic)=={"id","kind"} and pic["kind"]=="image",pic
@@ -89,10 +90,10 @@ def test_jobs():
     refused(404,"not_found",ask("POST",V+"/jobs",{"kind":"image","prompt":"x","start":"000000000000"})); refused(404,"not_found",ask("GET",V+"/jobs/000000000000"))
     refused(404,"not_found",ask("DELETE",V+"/jobs/x")); refused(404,"not_found",ask("GET",V+"/nothing")); refused(405,"method_not_allowed",ask("PUT",V+"/jobs"))
     assert "detail" in ask("GET","/film/000000000000")[1]   # the page still gets the shape it knows
-    real=server.models; server.models=lambda: 1/0
+    real=store.models; store.models=lambda: 1/0
     try: urllib.request.urlopen(f"http://127.0.0.1:{PORT}{V}/options"); assert False
     except urllib.error.HTTPError as e: refused(500,"internal",(e.code,json.loads(e.read())))
-    server.models=real
+    store.models=real
     o=api("GET",V+"/options"); gone=[m["id"] for m in o["missing"]]; assert o["shots"] and o["defaults"]["fps"]==24 and "picture" in gone and "references" not in gone,o
     d=api("GET",V+"/openapi.json"); assert all(p.startswith(V) for p in d["paths"]) and V+"/jobs" in d["paths"] and b"openapi.json" in ask("GET",V+"/docs")[1]
 
@@ -105,7 +106,7 @@ def test_jobs():
 
     # after a restart what is finished is found on the disk
     done=[j for j in api("GET",V+"/jobs?limit=200")["jobs"] if j["status"]=="done"]; assert {j["kind"] for j in done}=={"image","music","voice","video","dub"}
-    old=dict(server.JOBS); server.JOBS.clear(); by=lambda j: j["id"]; assert sorted(api("GET",V+"/jobs?limit=200")["jobs"],key=by)==sorted(done,key=by) and end(m["id"])==m; server.JOBS.update(old)
+    old=dict(jobs.JOBS); jobs.JOBS.clear(); by=lambda j: j["id"]; assert sorted(api("GET",V+"/jobs?limit=200")["jobs"],key=by)==sorted(done,key=by) and end(m["id"])==m; jobs.JOBS.update(old)
 
     # an upload goes a day after it was last used
     for i in (up,pic): os.utime(next(OUT.glob(f"api_{i['id']}*")),(0,time.time()-A.DAY-60))
@@ -118,7 +119,7 @@ def versions(broken):
     kinds=lambda v: [(f.get("platform"),f["type"]) for f in v["files"]]; order=lambda **job: ask("POST",V+"/jobs",job)
     v=end(make(kind="film",prompt="a robot",settings={**SMALL,"lang":"en"},platforms=["square","square"],frame="fit")); jid=v["id"]; assert v["status"]=="done" and kinds(v)==[(None,"video"),("square","video")] and film.load(jid)["exports"][0]["look"]=="fit",v
     assert make(kind="versions",start=jid,platforms=["tiktok","editor"])==jid; v=end(jid); assert v["status"]=="done" and kinds(v)==[(None,"video"),("square","video"),("tiktok","video"),("editor","archive")],v
-    assert load(v["files"][2]["url"])[1]=="video/mp4" and load(v["files"][3]["url"])[0][:2]==b"PK" and P.ff_size(OUT/v["files"][2]["name"])==(1080,1920); server.JOBS.clear(); assert end(jid)==v
+    assert load(v["files"][2]["url"])[1]=="video/mp4" and load(v["files"][3]["url"])[0][:2]==b"PK" and P.ff_size(OUT/v["files"][2]["name"])==(1080,1920); jobs.JOBS.clear(); assert end(jid)==v
 
     was=export.version; at=threading.Event()
     def waits(j,ctx,to,look): j["step"]="Framing"; at.set(); HOLD.wait(20); P.check_stop()
@@ -144,17 +145,17 @@ def test_film_in_one():
     c=api("GET","/film/"+jid); assert c["style"]=="oil" and load(f["url"])==load(f"http://127.0.0.1:{PORT}{V}/files/{jid}") and load(f["url"])[1]=="video/mp4"
     for part in OUT.glob(jid+"*"):   # the film itself, not what it is made of
         if part.name!=f["name"]: refused(404,"not_found",ask("GET",f"{V}/files/{part.name}"))
-    old=dict(server.JOBS); server.JOBS.clear(); assert end(jid)==v
+    old=dict(jobs.JOBS); jobs.JOBS.clear(); assert end(jid)==v
     def broken(*a,**k): raise RuntimeError("no luck")
     good=P.comfy_i2v; P.comfy_i2v=broken; v=end(make(kind="film",prompt="a robot",settings=SMALL)); P.comfy_i2v=good; assert (v["status"],v["error"],v["files"])==("failed","no luck",[]),v
-    server.JOBS.clear(); assert end(v["id"])["error"]=="no luck"
+    jobs.JOBS.clear(); assert end(v["id"])["error"]=="no luck"
     plan=planner.plan_film; planner.plan_film=broken; v=end(make(kind="film",prompt="a robot")); planner.plan_film=plan; assert v["status"]=="failed" and v["error"] and not film.manifest(v["id"]).exists(),v
     HOLD.clear(); jid=make(kind="film",prompt="a robot",settings=SMALL)
     for _ in range(300):
         if film.load(jid): break
         time.sleep(.05)
-    api("DELETE",f"{V}/jobs/{jid}"); assert end(jid)["status"]=="cancelled"; HOLD.set(); server.JOBS.clear(); v=end(jid); assert v["status"]=="failed" and "not finished" in v["error"],v
-    server.JOBS.update(old); versions(broken)
+    api("DELETE",f"{V}/jobs/{jid}"); assert end(jid)["status"]=="cancelled"; HOLD.set(); jobs.JOBS.clear(); v=end(jid); assert v["status"]=="failed" and "not finished" in v["error"],v
+    jobs.JOBS.update(old); versions(broken)
     has=models.has; models.has=lambda sid: False
     for bad in ({"sfx":True},{"detail":True,"upscale":"1080p"},{"colour":"red"},{"fmt":"huge"},{"cw":"x"},{"voice":"lib:000000000000"},{"lang":"xx"},{"fmt":["x"]}): refused(400,"bad_request",ask("POST",V+"/jobs",{"kind":"film","prompt":"x","settings":bad}))
     models.has=has; print("api film OK")
@@ -170,7 +171,7 @@ def test_callback():
     print("api callback OK")
 
 def test_access():
-    server.restart=lambda: None; stored=lambda: json.loads((config.DATA/"settings.json").read_text()); job={"kind":"voice","prompt":"Hi."}; far={"peer":"192.168.1.7","host":"192.168.1.5:7860"}
+    studio.restart=lambda: None; stored=lambda: json.loads((config.DATA/"settings.json").read_text()); job={"kind":"voice","prompt":"Hi."}; far={"peer":"192.168.1.7","host":"192.168.1.5:7860"}
     def no(*a,**k): refused(403,"forbidden",ask(*a,**k));
     def yes(*a,status=200,**k): s,d=ask(*a,**k); assert s==status,(a,k,s,d); return d
     key=yes("POST","/setup/api/keys",{"name":" n8n "})["key"]; bearer={"authorization":"Bearer "+key}; hashed=stored()["api_keys"][0]["hash"]
