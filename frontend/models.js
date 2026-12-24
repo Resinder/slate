@@ -34,11 +34,11 @@ async function loadMine(){
 const bytesOf=sets=>[...new Map(sets.flatMap(s=>s.files).filter(f=>!f.here).map(f=>[f.path,f.size])).values()].reduce((a,x)=>a+x,0);  // sets share files
 function paintRig(){
   if(!I||!$("#rig")) return; const h=I.hardware, good=I.sets.filter(s=>s.advised), fast=good.filter(s=>s.fit==="fits").length, slow=good.filter(s=>s.fit==="slow").length, rest=I.sets.length-good.length;
-  const get=good.filter(s=>lacks(s)&&!coming(s)), size=bytesOf(get), room=size+5e9<h.free, jobs=n=>`${n} job${n===1?"":"s"}`;
+  const get=good.filter(s=>lacks(s)&&!coming(s)), size=bytesOf(get), room=size+5e9<h.free, lack=get.map(s=>s.name+(s.program?"":" (its program)"));
   put($("#rig"),`<section class="rig"><p class="vram">${h.vram?`${Math.round(h.vram/2**30)}<small>GB</small>`:"?"}</p>
-    <div><h2>${h.vram?esc(h.gpu):"Unknown graphics card"}</h2><p class="dust">${h.vram?`${fast?`${jobs(fast)} of the studio run${fast===1?"s":""} at full speed on this card`:"No job of the studio runs at full speed on this card"}${slow?`, ${slow} more slowly`:""}${rest?`, and ${rest} ${rest===1?"is":"are"} not worth the download`:""}.`:"Slate Studio cannot say what fits, and suggests everything."}</p>
-      <p class="dust small">${Math.round(h.ram/2**30)} GB of system memory. ${gb(h.free)} free on the disk.</p></div>
-    <div class="want">${get.length?`<button class="primary" data-act="getrig" data-k="getrig"${room?"":" disabled"}>${icon("download")}Get everything that suits it${size?", "+gb(size):""}</button>${room?"":`<p class="err small">There is not enough free space. Choose another folder in <a href="#/setup">Setup</a>.</p>`}`
+    <div><h2>${h.vram?esc(h.gpu):"Unknown graphics card"}</h2><p class="dust">${h.vram?`Of the ${I.sets.length} model sets below, ${fast||"none"} run${fast>1?"":"s"} at full speed on this card${slow?`, ${slow} more slowly`:""}${rest?`, and ${rest} ${rest===1?"is":"are"} not worth the download`:""}.`:"Slate Studio cannot say what fits, and suggests everything."}</p>
+      <p class="dust small">${h.vram?`${Math.round(h.vram/2**30)} GB of video memory (VRAM), `:""}${Math.round(h.ram/2**30)} GB of system memory. ${gb(h.free)} free on the disk.</p></div>
+    <div class="want">${get.length?`<button class="primary" data-act="getrig" data-k="getrig"${room?"":" disabled"}>${icon("download")}Download what is missing${size?", "+gb(size):""}</button><p class="dust small">${esc(lack.slice(0,3).join(", "))}${lack.length>3?` and ${lack.length-3} more`:""}</p>${room?"":`<p class="err small">There is not enough free space. Choose another folder in <a href="#/setup">Setup</a>.</p>`}`
       :`<p class="have">${icon(active()?"download":"check")}${active()?"The rest is on its way":"You have everything that suits it"}</p>`}</div></section>`);
 }
 function paintTab(){
