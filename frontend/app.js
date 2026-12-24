@@ -109,7 +109,7 @@ const field=(label,ctl)=>{const id="f"+(++uid);return `<div class="field"><label
 const check=(attrs,on,label,hint="")=>`<label class="check"><input type="checkbox" ${attrs}${on?" checked":""}><span>${label}${hint?`<small>${hint}</small>`:""}</span></label>`;
 
 // ================= films page =================
-const DRAFT={mode:"film",synopsis:"",cta:"",scenes:4,preset:"",style:"",settings:{lang:""}};
+const DRAFT={mode:"film",synopsis:"",cta:"",brand:"",scenes:4,preset:"",style:"",settings:{lang:""}};
 const EXAMPLES={film:["A small robot in an abandoned city finds a flower and protects it through the winter.","A lighthouse keeper discovers that the light is keeping something asleep.","Two rival street musicians have to share one umbrella."],
   ad:["EcoBrew, a reusable cup that keeps coffee hot for six hours. For commuters.","A neighbourhood bakery that opens at 5 a.m. Warm, honest, a little funny.","Trail shoes made from recycled fishing nets."]};
 let writing=false;
@@ -125,7 +125,7 @@ function paintBrief(){
     <div class="composer"><textarea id="synopsis" aria-label="${ad?"Product or brief":"Synopsis"}" data-d="synopsis" placeholder="${pics.length?"What should they tell together? You can leave this empty: Slate Studio looks at them and writes one scene for each. A video stays as it is.":ad?"The product, who it is for, and the feeling it should leave.":"A few sentences are enough. Slate Studio writes the scenes, and you change what you like before anything is rendered."}">${esc(DRAFT.synopsis)}</textarea>${picRow()}
       ${ad?`<input type="text" aria-label="Call to action" data-d="cta" placeholder="Call to action, for example: Order yours today" value="${esc(DRAFT.cta)}">`:""}
       <div class="setup">${choice("look",lookOf(DRAFT.style)).replace("Automatic",DRAFT.style?"From your preset":"Automatic")}${shapes(s.fmt)}</div>
-      <div class="bar">${pill("Scenes","scenes",`<input type="number" min="1" max="${O.max_scenes}" ${pics.length?`value="${pics.length}" disabled title="One scene for each file"`:`value="${DRAFT.scenes}" data-d="scenes"`}>`)}${pill("Language","globe",`<select data-d="lang">${opt("","As you write",s.lang)}${langs(s.lang)}</select>`)}${pill("Voice","voice",`<select data-d="voice">${voices(s.voice)}</select>`)}${pill("Pictures per second","motion",`<select data-d="fps">${O.fps.map(f=>opt(f.fps,f.fps+" fps",s.fps)).join("")}</select>`)}<label class="pill toggle" title="The writer gives lines to the people in the film"><input type="checkbox" data-d="dialogue"${s.dialogue?" checked":""}>${icon("lips")}People talk</label>
+      <div class="bar">${pill("Scenes","scenes",`<input type="number" min="1" max="${O.max_scenes}" ${pics.length?`value="${pics.length}" disabled title="One scene for each file"`:`value="${DRAFT.scenes}" data-d="scenes"`}>`)}${pill("Language","globe",`<select data-d="lang">${opt("","As you write",s.lang)}${langs(s.lang)}</select>`)}${pill("Voice","voice",`<select data-d="voice">${voices(s.voice)}</select>`)}${brandList().length?pill("Brand","look",`<select data-d="brand">${brandOptions(DRAFT.brand)}</select>`):""}${pill("Pictures per second","motion",`<select data-d="fps">${O.fps.map(f=>opt(f.fps,f.fps+" fps",s.fps)).join("")}</select>`)}<label class="pill toggle" title="The writer gives lines to the people in the film"><input type="checkbox" data-d="dialogue"${s.dialogue?" checked":""}>${icon("lips")}People talk</label>
         <span class="gap"></span>${pics.length?"":`<button type="button" class="quiet" data-act="blank"${off}>Start blank</button>`}<button class="primary"${off}>${icon("spark")}${writing?"Writing the storyboard…":"Write storyboard"}</button></div></div>
     ${writing?`<p class="examples dust small">${pics.length?"Slate Studio looks at every file first, then it writes. If something is rendering, it waits for that.":"The writer loads first, so this can take a minute."}</p>`:DRAFT.synopsis||pics.length?"":`<div class="examples">${EXAMPLES[DRAFT.mode].map(e=>`<button type="button" data-act="example">${icon("spark")}<span>${esc(e)}</span></button>`).join("")}</div>`}`;
 }
@@ -338,7 +338,7 @@ function paintEngines(){
 
 // ================= events =================
 const together=(...parts)=>parts.reduce((all,p)=>{for(const k in p){if(k in all) throw new Error(`Two buttons are called ${k}`); all[k]=p[k];} return all;},{});
-const acts=together(craftActs,panelActs,homeActs,quickActs,logoActs,posterActs,dubActs,libraryActs,trimActs,toneActs,timelineActs,writerActs,presetActs,pictureActs,exportActs,stageActs,{
+const acts=together(craftActs,panelActs,homeActs,quickActs,logoActs,posterActs,brandActs,dubActs,libraryActs,trimActs,toneActs,timelineActs,writerActs,presetActs,pictureActs,exportActs,stageActs,{
   example:b=>{DRAFT.synopsis=b.textContent.trim(); paintBrief(); $("#synopsis").focus();}, blank:()=>DRAFT.mode==="edit"?startEdit([]):newFilm(true),
   pick:b=>pick(b.dataset.id), film:()=>render("film"), stills:()=>render("stills"),
   rest:()=>render("rest",sel), repair:()=>{const s=F.scenes.find(s=>s.broken); if(s){pick(s.id); render("rest",s.id);}},
@@ -382,6 +382,7 @@ document.addEventListener("input",e=>{
   else if(d.l) typedEntry(d.l,v);
   else if(d.o) logoTyped(d.o,v,el);
   else if(d.b) posterTyped(d.b,v,el);
+  else if(d.r) brandTyped(d.r,v,el);
   else if(d.y) toneTyped(d.y,v,el);
   else if(d.t) stageTyped(d.t,v);
   else if(d.v==="say") voxText=v; else if(d.v==="own") VOX.own=v;
@@ -391,7 +392,7 @@ document.addEventListener("input",e=>{
   else if(d.s){if(el.type==="number"&&(!el.value&&!d.auto||!el.checkValidity())) return; F.settings[d.s]=v; dirty(); if(el.type==="checkbox"||d.s==="lora"||d.s==="upscale"){paintFields(); $(`[data-s="${d.s}"]`).focus();}}
 });
 document.addEventListener("change",e=>{ // a number outside its limits goes to the nearest limit
-  const el=e.target; if(el.type==="file"&&el.dataset.b) return el.files.length&&posterTook(el.dataset.b,el.files[0]); if(el.id==="posephoto") return el.files.length&&poseTook(el); if(el.closest(".dropzone")) return showFile(el);
+  const el=e.target; if(el.type==="file"&&el.dataset.b) return el.files.length&&posterTook(el.dataset.b,el.files[0]); if(el.type==="file"&&el.dataset.r) return el.files.length&&brandTook(el.files[0]); if(el.id==="posephoto") return el.files.length&&poseTook(el); if(el.closest(".dropzone")) return showFile(el);
   if(el.dataset.dub) return dubLeft(el);
   if(el.type!=="number"||el.checkValidity()&&(el.value||el.dataset.auto)) return;
   el.value=el.value?Math.max(+el.min,Math.min(+el.max,el.step==="any"?+(+el.value).toFixed(2):Math.round(+el.value))):el.defaultValue; if(!el.checkValidity()) el.value=el.defaultValue;
@@ -449,11 +450,12 @@ async function route(){
   if(page==="film"&&(pending||saving)) try{await settle();}catch(e){oops(e); if(pending){location.hash="#/film/"+F.fid; return;}}  // stay: leaving would lose the edit
   if(page==="dub"&&dubOpen()) try{await dubSave();}catch(e){oops(e); location.hash="#/make/dub/"+dub.id; return;}
   if(page==="quick") LEFT[Q.kind]=typedIn();
+  if(page==="brands"&&kit) await brandLeave();
   clearTimeout(pollTimer); still(); document.body.classList.remove("infilm"); $("#slot").innerHTML=""; paintMenu();
   if(!O){page=""; app.innerHTML=`<p class="page dust">Starting…</p>`; return;}  // health() calls again when Slate answers
   const h=location.hash, m=h.match(/^#\/film\/([0-9a-f]{12})$/), [,make,id]=h.match(/^#\/make\/(\w+)(?:\/([0-9a-f]{12}))?$/)||[], room=ROOMS.find(r=>r.id===make);
   if(h==="#/quick") return location.replace("#/make/video");  // its old address
-  if(m) await filmPage(m[1]); else if(room) room.page?await room.page(id):room.mode?filmsPage(room.mode):roomPage(room,id); else if(h==="#/work") workPage(); else if(h==="#/library") libraryPage(); else if(h==="#/models") modelsPage(); else if(h==="#/setup") setupPage(); else homePage();
+  if(m) await filmPage(m[1]); else if(room) room.page?await room.page(id):room.mode?filmsPage(room.mode):roomPage(room,id); else if(h==="#/work") workPage(); else if(h==="#/library") libraryPage(); else if(h.startsWith("#/brands")) await brandsPage(h.slice(9)); else if(h==="#/models") modelsPage(); else if(h==="#/setup") setupPage(); else homePage();
   banner(); guideArrive();
 }
 window.addEventListener("hashchange",()=>{$("#dialog").close(); route();});  // Back leaves the page, so its dialog goes too

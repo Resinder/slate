@@ -13,10 +13,10 @@ const ROOMS=[
   {id:"voice",name:"Voice",pic:"voice",kind:"voice",line:"A text, spoken by any voice, also by your own"},
   {id:"dub",name:"Dubbing",pic:"globe",kind:"dub",page:id=>id?dubPage(id):dubsPage(),line:"Your video in another language, same voices"},
 ];
-const MENU=[["Make",ROOMS.map(r=>["#/make/"+r.id,r.name,r.pic])],["Keep",[["#/work","Your work","work"],["#/library","Library","story"]]],["Studio",[["#/models","Models","object"],["#/setup","Setup","mix"]]]];
+const MENU=[["Make",ROOMS.map(r=>["#/make/"+r.id,r.name,r.pic])],["Keep",[["#/work","Your work","work"],["#/library","Library","story"],["#/brands","Brands","look"]]],["Studio",[["#/models","Models","object"],["#/setup","Setup","mix"]]]];
 const roomOf=kind=>ROOMS.find(r=>r.kind===kind), madeIn=mode=>ROOMS.find(r=>r.mode===mode)||ROOMS[0];
 function paintMenu(){
-  const at=location.hash.split("/").slice(0,3).join("/")||"#/", link=([to,name,pic])=>`<a href="${to}" data-k="${to}"${to===at?` aria-current="page"`:""}>${icon(pic)}<span>${name}</span></a>`;
+  const at=location.hash.split("/").slice(0,3).join("/")||"#/", link=([to,name,pic])=>`<a href="${to}" data-k="${to}"${to===at||at.startsWith(to+"/")?` aria-current="page"`:""}>${icon(pic)}<span>${name}</span></a>`;
   put($("#rooms"),link(["#/","Home","home"])+MENU.map(([name,list])=>`<div class="${name.toLowerCase()}" role="group" aria-label="${name}"><b aria-hidden="true">${name}</b>${list.map(link).join("")}</div>`).join(""));
 }
 const go=to=>{if(location.hash===to) route(); else location.hash=to;};

@@ -162,6 +162,16 @@ People, places, things and voices that you want to use again, in any film.
 
 A photo of a person works best with one large, clear face. For a recorded voice you confirm that you have permission. Films get a copy, so a change here does not change films you already made.
 
+## Brands
+<!-- brands #/brands -->
+A brand keeps a logo, colours, a lettering and a line together, so that all your films, ads and posters match.
+
+1. **Make a brand.** Give it a name, then add the logo. Slate Studio takes the colours from the logo, and you can change them. <!-- [data-act=brandnew] -->
+
+Open a brand to change it. You see at once how an end card and a poster look in it, and everything is saved by itself. A logo from the Logo room becomes a brand with “Make a brand of it”.
+
+To use a brand, choose it when you start a film, an ad or a poster. In an open film the brands are under Text, in an open poster above the layout. The film gets the logo, the colours and the lettering of its titles, and the line on its end card. Films and posters get copies: when you change or delete a brand, they stay as they are until you choose the brand again.
+
 ## Models
 <!-- models #/models -->
 Models are the files that draw, film, speak and compose. They stay on your disk and work without the internet.

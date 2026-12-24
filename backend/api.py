@@ -108,6 +108,7 @@ class Poster(BaseModel):
     head:str=Field("",max_length=160); text:str=Field("",max_length=400); call:str=Field("",max_length=40,description="The button."); small:str=Field("",max_length=160)
     picture:str=Field("",description="What the picture shows, in words. Without it the writer thinks of one."); style:str=Field("photo",description="One of poster_styles in /options."); font:str=Field("Heavy",description="One of lettering in /options.")
     start:str=Field("",description="Id of your own picture."); keep:bool=Field(True,description="false: do not use your picture as it is, but put what it shows into a new one."); logo:str=Field("",description="Id of a picture of your logo.")
+    brand:str=Field("",description="Id of one of the brands in /options: its logo, colours, lettering and line. It comes before font.")
     callback:str=""
 
 class Film(BaseModel):
@@ -116,6 +117,7 @@ class Film(BaseModel):
     kind:Literal["film"]
     prompt:str=Field(min_length=1,validation_alias=AliasChoices("prompt","synopsis"),description="What the film is about. May also be called synopsis.")
     scenes:int=Field(4,ge=1,le=MAX_SCENES); mode:Literal["film","ad"]="film"; cta:str=Field("",description="For an ad: what the viewer should do.")
+    brand:str=Field("",description="Id of one of the brands in /options: its logo, colours, lettering and line.")
     style:str=""; settings:dict=Field({},description="See defaults in /options.")
     callback:str=""
 
@@ -135,6 +137,7 @@ def choose(**values):
     if values.get("imgmodel","auto")!="auto": known["imgmodel"]=srv.draw.usable()
     if values.get("lora"): known["lora"]=[l["id"] for l in P.loras()]
     if values.get("voice"): known["voice"]=[v["id"] for v in library.voices()]
+    if values.get("brand"): known["brand"]=[b["id"] for b in srv.brands.listed()]
     for k,v in values.items():
         if v and k in known and v not in known[k] and (k,v)!=("fmt","Custom"): raise HTTPException(400,f"{k}: there is no “{v}”. {ROOT}/options lists what there is.")
 
@@ -166,7 +169,7 @@ def make_logo(c):
         if f: f.file.close()
 
 def make_poster(c):
-    choose(font=c.font,style=c.style); files={}
+    choose(font=c.font,style=c.style,brand=c.brand); files={}
     try:
         for k,i in (("file",c.start),("logo",c.logo)):
             if i: files[k]=UploadFile(upload(i).open("rb"),filename=i)
@@ -177,14 +180,14 @@ def make_poster(c):
 def make_film(c):
     """Write the storyboard and render it. What can be refused is refused now, not after the writer has worked for minutes."""
     if unknown:=set(c.settings)-set(film.DEFAULTS): raise HTTPException(400,f"settings: there is no “{sorted(unknown)[0]}”. {ROOT}/options lists them under defaults.")
-    try: choose(**c.settings); dry=film.create(c.prompt,c.mode,c.cta,c.settings,{"scenes":[{}]})
+    try: choose(**c.settings,brand=c.brand); dry=film.create(c.prompt,c.mode,c.cta,c.settings,{"scenes":[{}]})
     except (ValueError,TypeError) as e: raise HTTPException(400,f"bad settings: {e}")
     if dry["settings"]["sfx"] and not M.has("effects"): raise HTTPException(400,"Sound effects need Stable Audio 3. You can download it on the Models page.")
     if film.finer(dry) and not M.has("detail"): raise HTTPException(400,srv.NO_DETAIL)
     fid=uuid.uuid4().hex[:12]
     def work(j):
         j["step"]="Writing the storyboard"; P.release("comfy")
-        try: ctx=srv.new_film(c.prompt,c.mode,c.cta,c.scenes,c.settings,c.style,fid=fid)
+        try: ctx=srv.new_film(c.prompt,c.mode,c.cta,c.scenes,c.settings,c.style,fid=fid,brand=c.brand)
         except HTTPException as e: raise RuntimeError(e.detail)
         finally: srv.reviewer.unload()
         P.check_stop(); film.save(ctx); film.render(j,ctx)
