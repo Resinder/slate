@@ -22,7 +22,8 @@ FILES={
     "loras/wanstyle.safetensors": {"diffusion_model.blocks.0.cross_attn.k.lora_A.weight":[16,5120]},
 }
 models.header=lambda path: (FILES[Path(path).relative_to(config.MODELS).as_posix()],{})
-def put(path): f=config.MODELS/path; f.parent.mkdir(parents=True,exist_ok=True); f.write_bytes(b"x")
+WHOLE=b"\2"+b"\0"*7+b"{}"  # a file without tensors
+def put(path): f=config.MODELS/path; f.parent.mkdir(parents=True,exist_ok=True); f.write_bytes(WHOLE)
 
 def check(g):
     for k,n in g.items():

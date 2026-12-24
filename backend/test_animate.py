@@ -17,7 +17,8 @@ FILES={
     "diffusion_models/wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors": WAN, "diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors": WAN,  # Slate's own
 }
 models.header=lambda path: (FILES.get(Path(path).relative_to(config.MODELS).as_posix(),{"lora":[1]}),{})
-def put(path): f=config.MODELS/path; f.parent.mkdir(parents=True,exist_ok=True); f.write_bytes(b"\0"*2_000_000)
+WHOLE=(lambda h: len(h).to_bytes(8,"little")+h+b"\0"*2_000_000)(b'{"a":{"dtype":"U8","shape":[2000000],"data_offsets":[0,2000000]}}')
+def put(path): f=config.MODELS/path; f.parent.mkdir(parents=True,exist_ok=True); f.write_bytes(WHOLE)
 def refused(words, fn, *a):
     try: fn(*a)
     except (RuntimeError,models.Problem,store.HTTPException) as e: assert words in str(getattr(e,"detail",e)),e
@@ -45,7 +46,7 @@ if __name__=="__main__":
     models.start_scan=lambda *a: None; models.has_keys=lambda: {}; asked=[]
     models.remember("diffusion_models/wan2.2_fine_low_noise.safetensors",{"name":"Fine motion","words":[],"images":[],"base":models.ANIMATES,"site":"civitai","url":"u"})
     seen={i["pair"]:i for i in store.models_installed()["items"] if i.get("pair")}
-    assert set(seen)==set(all_) and seen[fine]["name"]=="Fine motion" and seen[fine]["size"]==4_000_000 and len(seen[fine]["halves"])==2 and not seen[fine]["other"] and not seen[fine]["needs"]
+    assert set(seen)==set(all_) and seen[fine]["name"]=="Fine motion" and seen[fine]["size"]==2*len(WHOLE) and len(seen[fine]["halves"])==2 and not seen[fine]["other"] and not seen[fine]["needs"]
     assert seen[alone]["other"].lower()=="wan2.2_i2v_l_nvfp4.safetensors" and animate.titles()[fine]=="Fine motion"
     assert not any(i["path"]=="diffusion_models/wan2.2_fine_low_noise.safetensors" for i in store.models_installed()["items"])
     store.models_fast(fine,True); assert animate.pick(fine)["fast"]; store.models_fast(fine,False); assert not animate.pick(fine)["fast"]; refused("not installed",store.models_fast,"nobody",True)
