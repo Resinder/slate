@@ -287,7 +287,7 @@ dialog.vox,dialog.turning{width:min(94vw,640px);max-height:92vh;overflow-y:auto}
 /* ---- export ---- */
 dialog.export{width:min(94vw,640px);max-height:92vh;overflow-y:auto} dialog.export h3{font-size:16px;margin:0 0 4px} dialog.export p{margin:0} dialog.export .note{margin:14px 0 0}
 dialog.export section{display:flex;align-items:center;gap:14px;padding:12px 14px;background:var(--s2);border-radius:14px;margin-bottom:8px} dialog.export section>div{flex:1;min-width:0}
-dialog.export>h3{margin-top:26px} dialog.export .shapes{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));margin:10px 0 14px} dialog.export .seg{margin-bottom:8px} dialog.export .btnrow,dialog.export>button{margin-top:14px}
+dialog.export>h3{margin-top:26px} dialog.export .shapes{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));margin:10px 0 14px} dialog.export .seg{margin-bottom:8px} dialog.export .btnrow,dialog.export>:is(button,.btn){margin-top:14px}
 
 /* ---- library ---- */
 .grid.kept{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))} #kept .chips{margin-bottom:22px} .kept .pic{aspect-ratio:1} .kept .tile{display:block}
@@ -407,7 +407,7 @@ dialog li{margin:8px 0} dialog ul{list-style:none;padding:0;margin:0 0 16px}
 @media (max-width:1000px){.rig{grid-template-columns:auto minmax(0,1fr)} .rig .want{grid-column:1/-1;max-width:none;text-align:left} .chain{grid-template-columns:1fr 1fr} #find{grid-template-columns:1fr 1fr} #find .field:first-child{grid-column:1/-1}}
 @media (max-width:900px){
   .film{display:block} main:has(.film){display:block;overflow:auto} .film>*{margin-bottom:10px}
-  .infilm .top{flex-wrap:wrap;padding-bottom:8px;gap:8px 12px} .infilm .brand{display:none} .infilm #slot{display:contents} .infilm .lights{order:1} #acts{order:2;width:100%} #acts>*{flex:1}
+  .infilm .top{flex-wrap:wrap;padding-bottom:8px;gap:8px 12px} .infilm .brand{display:none} .infilm #slot{display:contents} .infilm .lights{order:1} #acts{order:2;flex:1 0 calc(100% - 52px)} #acts>*{flex:1} #slot>[data-act=copydialog]{order:3}
   .screen{display:block} .screen>video,.screen>img{height:auto;max-height:56vh} .board{height:auto} .blank{margin:0 auto}
   .screen:has(>.rough){container-type:normal} .rough{width:min(100%,56vh*var(--ar));margin:0 auto} #tools{flex-wrap:wrap} #tools .center{order:-1;flex-basis:100%;justify-content:center;margin-bottom:4px} #tools .end{margin-left:auto} .keylist dl{columns:1}
   .quick{grid-template-columns:minmax(0,1fr)}

@@ -2,8 +2,8 @@
 
 ## Layout
 ```
-backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, posed.py, logo.py, poster.py, brands.py, solid.py, dub.py, split.py, spoken.py, fresh.py, library.py, presets.py, models.py, setup.py, help.py, api.py, server.py, fonts/, test_*.py (with scratch.py for their folders)
-frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, library.js, writer.js, presets.js, pictures.js, export.js, stage.js, models.js, setup.js, connect.js, help.js, icons.js, app.css, fonts/, examples/, viewer/ (model-viewer)
+backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, posed.py, logo.py, poster.py, brands.py, solid.py, filmfile.py, dub.py, split.py, spoken.py, fresh.py, library.py, presets.py, models.py, setup.py, help.py, api.py, server.py, fonts/, test_*.py (with scratch.py for their folders)
+frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, library.js, writer.js, presets.js, pictures.js, export.js, filmfile.js, stage.js, models.js, setup.js, connect.js, help.js, icons.js, app.css, fonts/, examples/, viewer/ (model-viewer)
             (plain JavaScript, no build step)
 docs/       roadmap, needs analysis and design docs; help.md, which the program shows to its users
 ```
@@ -65,6 +65,10 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
     Final Cut Pro 7 XML (`film.xml`). `test_export.py` plays it back and compares every picture with the film.
   - a key of `PLATFORMS` (`config.py`: frame and length limits): the takes are cropped to the faces or put on a blurred copy
     of themselves, joined again, and `titles.finish` draws the text for the new frame.
+- **filmfile.py**: a film as a copy, or as one `.slate` file: a zip with the manifest (`film.json`) and the film's files. Every file name begins with
+  the film's id, so with a new id in the names and the manifest the film stays finished. A `.slate` file may come from a stranger: only flat names with known
+  endings are unpacked, text that is not the user's own words may hold no sign that means something in a page or a path (`checked`; a new manifest field
+  with free text belongs in `WORDS`), and `film.edit` puts every setting in its bounds. Raise `KNOWN` when an older Slate Studio could not work with new files.
 - **dub.py**: a video in another language, see [Dubbing](#dubbing). `split.py` takes the voices out of a sound; ComfyUI's Python runs it.
 - **library.py**: people, places, things and voices for every film, one folder each in `data/library/`, shaped like cast
   members. A film gets copies (`to_film`), so the library can change without changing a film. `lib:<id>` is a voice id
@@ -250,7 +254,7 @@ Somebody who says only a few words gets a voice that is less like theirs. The so
 - `writer.js`: asking the writer, and putting its changes into the open film.
 - `presets.js`: saving a film's settings, and using them in a new film or, as an edit that can be undone, in the open one.
 - `pictures.js`: the pictures in the brief of a new film (`POST /film/pictures`, a job: look at each, write, save the film).
-- `export.js`: the Export dialog.
+- `export.js`: the Export dialog. `filmfile.js`: copying a film, saving it as a file and opening one.
 - `stage.js`: placing people: what the camera sees, a plan from above to drag them on, and the poses. The server draws and calculates (`POST /stage`, `/stage/pull`, `/stage/photo`).
 - `home.js`: `#/`, the doors to the rooms, and `#/work`, everything that was made. `ROOMS` lists the kinds of work: the menu, the doors, the filters
   and the addresses `#/make/<room>` come from it. `USES` says what a file can be used for. The same list serves a result ("Make it move") and the user's own

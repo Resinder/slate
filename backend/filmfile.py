@@ -1,0 +1,97 @@
+"""Slate Studio — a whole film as a copy beside it, or as one .slate file: a zip with the manifest (film.json) and the film's files.
+Every file of a film begins with the film's id, and so does its name in the manifest: with another id in both, nothing has to be made again.
+A .slate file may come from a stranger, so nothing in it is believed: see checked()."""
+import json, re, shutil, uuid, zipfile
+import film
+from config import *
+
+KNOWN = 1  # raise it when an older Slate Studio could not work with the file
+ENDS = "mp4|webm|wav|flac|mp3|png|jpe?g|webp"  # nothing that a browser would run
+LEFT = ("removed","removed_sounds","removed_cast","error","failed","export")  # what only undo and the last job need
+# What people and the writer wrote. The page escapes these; nothing else can hold a sign that means something in a page or in a path.
+WORDS = {"title","style","synopsis","cta","name","own","look","text","visual","narration","how","blocking","ending","sound","music_mood","changed","depicts","issues","title_text","card_text",
+         "lyrics","musicstyle","fmt","imgmodel","lora","auto_model","built","key","endkey","tags","of","said","words","translated","line"}
+SAFE = re.compile(r"(?![A-Za-z]:)[^<>\"'`&/\\]*")
+class Problem(ValueError):
+    """What went wrong, in words for the user."""
+
+def gb(n): return f"{n/1e9:.1f} GB"
+def room(size):
+    free=shutil.disk_usage(OUTDIR).free
+    if size>free-1e9: raise Problem(f"Not enough disk space: the film needs {gb(size)}, and {gb(free)} are free.")
+
+def strings(x):
+    if isinstance(x,str): yield x
+    elif isinstance(x,(dict,list)):
+        for y in x.values() if isinstance(x,dict) else x: yield from strings(y)
+def own(fid): return rf"(?a:{fid}(_[\w-]+)?(\.({ENDS})|_source))"  # _source: a video of the user's, as it was uploaded
+def files(ctx):
+    """Every file the film uses, with the large versions of its clips, which the manifest does not name."""
+    names={x for x in strings(ctx) if re.fullmatch(own(ctx["fid"]),x)}
+    names|={f"{n[:-4]}_{size}.mp4" for n in names if n.endswith(".mp4") for size in ("large",*film.LARGE.values())}
+    return [f for n in sorted(names) if (f:=OUTDIR/n).is_file()]
+def renamed(x, old, new):
+    if isinstance(x,str): return x.replace(old,new)
+    if isinstance(x,list): return [renamed(y,old,new) for y in x]
+    return {k:renamed(v,old,new) for k,v in x.items()} if isinstance(x,dict) else x
+def clear(fid):
+    for f in OUTDIR.glob(f"{fid}*"): film.discard(f.name)
+
+def copy(ctx):
+    """A second film with files of its own. Returns its id."""
+    old,new=ctx["fid"],uuid.uuid4().hex[:12]; ctx={k:v for k,v in ctx.items() if k not in LEFT}; all_=files(ctx); room(sum(f.stat().st_size for f in all_))
+    try:
+        for f in all_: shutil.copy(f,OUTDIR/f.name.replace(old,new,1))
+        film.save({**renamed(ctx,old,new),"title":ctx["title"][:110]+" copy"})
+    except BaseException: clear(new); raise
+    return new
+
+class Out:
+    """Where the zip is written: what is in it goes to the browser at once, so a film of many GB needs no second place on the disk."""
+    def __init__(self): self.got=[]
+    def write(self, data): self.got.append(bytes(data)); return len(data)
+    def flush(self): pass
+    def take(self): got,self.got=self.got,[]; return b"".join(got)
+def pack(ctx):
+    """The .slate file, piece by piece."""
+    ctx={k:v for k,v in ctx.items() if k not in LEFT}; out=Out()
+    with zipfile.ZipFile(out,"w") as z:
+        z.writestr("film.json",json.dumps({"slate":KNOWN,"film":ctx},ensure_ascii=False))
+        for f in files(ctx):
+            with f.open("rb") as src, z.open(zipfile.ZipInfo(f.name),"w",force_zip64=True) as dst:
+                while data:=src.read(1<<20): dst.write(data); yield out.take()
+    yield out.take()
+
+def checked(x, key="", take=False):
+    """Refuse a manifest that Slate Studio did not write. take: inside a take, where "sound" is a file and not a description."""
+    if key in WORDS and not (take and key=="sound"): return
+    if isinstance(x,dict):
+        for k,v in x.items():
+            if not re.fullmatch(r"\w{1,40}",k): raise ValueError(k)
+            checked(v,k,take or key=="takes")
+    elif isinstance(x,list):
+        for y in x: checked(y,key,take or key=="takes")
+    elif isinstance(x,str) and not SAFE.fullmatch(x): raise ValueError(key)
+def no_number(x): raise ValueError(x)
+def unpack(src):
+    """A .slate file as a new film, or a Problem. Returns the film."""
+    new=uuid.uuid4().hex[:12]
+    try:
+        with zipfile.ZipFile(src) as z:
+            top=z.getinfo("film.json")
+            if top.file_size>50e6: raise ValueError("film.json")
+            d=json.loads(z.read(top),parse_constant=no_number)
+            if isinstance(d.get("slate"),int) and d["slate"]>KNOWN: raise Problem("This film was saved by a newer Slate Studio. Update yours, then open it again.")
+            ctx=d["film"]; old=ctx["fid"]; film.manifest(old); all_=[i for i in z.infolist() if i is not top]
+            if ctx["mode"] not in ("film","ad","edit"): raise ValueError(ctx["mode"])
+            for i in all_:
+                if not re.fullmatch(own(old),i.filename): raise ValueError(i.filename)
+            room(sum(i.file_size for i in all_)); checked(ctx)
+            for i in all_:
+                with z.open(i) as a, (OUTDIR/i.filename.replace(old,new,1)).open("wb") as b: shutil.copyfileobj(a,b,1<<20)
+        ctx=film.complete({k:v for k,v in renamed(ctx,old,new).items() if k not in LEFT})
+        film.edit(ctx,{k:ctx[k] for k in ("title","style","synopsis","settings","cast","scenes","sounds") if k in ctx})  # the same bounds as for what the page sends
+        film.save(ctx); film.card(ctx)  # what cannot be shown must not get into the list of films
+    except Problem: clear(new); raise
+    except Exception as e: clear(new); print("film file:",repr(e)[:300]); raise Problem("This is not a film file of Slate Studio, or it is damaged.")
+    return ctx

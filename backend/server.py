@@ -5,13 +5,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I/embedded py
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote
-import api, brands, draw, dub, engines, export, film, fresh, help, library, logo, planner, posed, poster, presets, reviewer, setup, solid, stage, titles, writer
+import api, brands, draw, dub, engines, export, film, filmfile, fresh, help, library, logo, planner, posed, poster, presets, reviewer, setup, solid, stage, titles, writer
 import models as M
 import pipeline as P
 from config import *
 import cv2, numpy as np, psutil
 from fastapi import FastAPI, Form, Body, File, UploadFile, HTTPException
-from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -631,6 +631,26 @@ def film_pictures(refs:list[UploadFile]=File(...), synopsis:str=Form(""), mode:s
             film.attach(ctx,"picture",s["id"],new)
         P.check_stop(); film.save(ctx); return fid
     return start_job(fid,work,done=clean)
+
+@app.post("/film/open")
+def film_open(file:UploadFile=File(...)):
+    """A film from a .slate file, saved here or on another computer."""
+    try: return show(filmfile.unpack(file.file))
+    except filmfile.Problem as e: raise HTTPException(400,str(e))
+
+@app.post("/film/{fid}/copy")
+def film_copy(fid:str):
+    """The same film once more, with files of its own."""
+    idle(fid)
+    try: return show(get_film(filmfile.copy(get_film(fid))))
+    except filmfile.Problem as e: raise HTTPException(400,str(e))
+    except FileNotFoundError: raise HTTPException(409,"The film changed while it was copied. Try again.")
+
+@app.get("/film/{fid}/file")
+def film_file(fid:str):
+    """The whole film as one file, to keep or to open on another computer."""
+    idle(fid); ctx=get_film(fid)
+    return StreamingResponse(filmfile.pack(ctx),media_type="application/octet-stream",headers={"Content-Disposition":f"attachment; filename*=UTF-8''{quote(re.sub(r'[^\w -]+','',ctx['title'])[:60].strip() or 'Film')}.slate"})
 
 @app.get("/film/{fid}")
 def film_get(fid:str):
