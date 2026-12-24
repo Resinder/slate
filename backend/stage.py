@@ -2,7 +2,7 @@
 camera in that set comes from the scene's own shot, angle, lens and movement. Everything the picture model gets, the picture
 of the mannequins and the words about them, is read off that one projection, so pose and camera cannot contradict each other.
 Poses are files: frontend/examples/poses/<group>/<name>.json, see docs/architecture.md. `python stage.py` draws their previews."""
-import json, math
+import json, math, re
 from pathlib import Path
 import cv2, numpy as np
 
@@ -63,16 +63,19 @@ def nearest(limbs):
     return min((p for p in POSES.values() if "thing" not in p),key=lambda p:sum(apart(p,limbs,k)*n for k,n in (("spine",3),*((s+k,1) for s in "lr" for k in ("arm","fore","thigh","shin")))))["name"]
 def held(who):
     """In words: the pose, and each limb that was moved well away from it."""
-    p,q=POSES[who["pose"]],posture(who); out=[p["words"]]; moved=lambda *ks: any(apart(p,q,k)>35 for k in ks)
+    p,q=POSES[who["pose"]],posture(who); moved=lambda *ks: any(apart(p,q,k)>35 for k in ks)
     if not who.get("limbs") or "thing" in p: return p["words"]
-    J,_=joints(q); spine=unit(V(*q.get("spine",(0,1,0))))
+    said=p["words"]; arms=[n for k,n in (("l","left"),("r","right")) if moved(k+"arm",k+"fore")]  # what the pose says about a moved arm or leg is no longer true
+    if arms and re.search("arm|hand|fist|elbow|palm|phone|cup",said) and not (" right " in said and arms==["left"]) or moved("lthigh","rthigh","lshin","rshin") and re.search("knee|leg",said):
+        said=re.split(" with |, ",said)[0]; said=said if re.match("stand|sit|lie|kneel|crouch|lean|climb|dance",said) else "stands"
+    out=[said]; J,_=joints(q); spine=unit(V(*q.get("spine",(0,1,0))))
     if moved("spine"): out.append("the upper body "+("leans far " if spine[1]<.7 else "leans ")+(("forward" if spine[2]>0 else "back") if abs(spine[2])>abs(spine[0]) else f"to the {'left' if spine[0]>0 else 'right'} side") if spine[1]<.95 else "the upper body is upright")
     side_=lambda v,s: "to the front" if v[2]>max(abs(v[0]),.4) else "to the back" if v[2]<-max(abs(v[0]),.4) else "to the side" if v[0]*s>0 else "across the body"
     for s,k,name in ((1,"l","left"),(-1,"r","right")):
         if moved(k+"arm",k+"fore"):
             hand=J[k+"wri"]; reach=unit(hand-J[k+"sho"]); straight=unit(J[k+"elb"]-J[k+"sho"])@unit(hand-J[k+"elb"])>.6
             out.append(f"the {name} "+("hand is near the face" if np.linalg.norm(hand-J["head"])<.27 else ("arm is raised high above the head" if straight else "hand is above the head") if hand[1]>J["head"][1]+.1 else
-                ("arm hangs down" if reach[1]<-.85 else f"arm is stretched out {side_(reach,s)}{' and up' if reach[1]>.4 else ' and down' if reach[1]<-.5 else ''}") if straight else "elbow is bent, the hand "+("at the hip" if hand[1]<J["chest"][1]-.3 else "in front of the chest" if hand[2]-J["chest"][2]>.12 else "beside the body" if (hand[0]-J["chest"][0])*s>.2 else "at the chest")))
+                ("arm hangs down" if reach[1]<-.85 else f"arm is stretched out {side_(reach,s)}{' and up' if reach[1]>.4 else ' and down' if reach[1]<-.5 else ''}") if straight else "elbow is bent, the hand "+("raised beside the head" if hand[1]>J["neck"][1] else "low in front of the body" if hand[2]-J["chest"][2]>.25 and hand[1]<J["chest"][1]-.2 else "at the hip" if hand[1]<J["chest"][1]-.3 else "in front of the chest" if hand[2]-J["chest"][2]>.12 else "beside the body" if (hand[0]-J["chest"][0])*s>.2 else "at the chest")))
         if moved(k+"thigh",k+"shin"):
             thigh=unit(J[k+"kne"]-J[k+"hip"]); reach=unit(J[k+"ank"]-J[k+"hip"]); straight=thigh@unit(J[k+"ank"]-J[k+"kne"])>.75
             out.append(f"the {name} "+(("leg is straight under the body" if reach[1]<-.9 else f"leg is stretched out {side_(reach,s)}") if straight else f"knee is raised {side_(thigh,s)}" if thigh[1]>-.5 else "knee is bent"))

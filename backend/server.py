@@ -642,7 +642,7 @@ def film_rewrite(fid:str, wish:str=Body(""), scene:str=Body(""), add:bool=Body(F
 @app.post("/film/{fid}/upload")
 def film_upload(fid:str, file:UploadFile=File(...), use:str=Form("picture"), scene:str=Form(""), at:float=Form(-1)):
     """The user's own file. use: see film.prepare. scene: a scene, or for cast and voice a cast member. at: a picture or video becomes a new scene at this place; a sound starts at this second."""
-    if use not in ("picture","end","cast","recording","music","voice","logo","sound") or at!=at: raise HTTPException(400,"unknown use")
+    if use not in ("picture","end","follow","cast","recording","music","voice","logo","sound") or at!=at: raise HTTPException(400,"unknown use")
     idle(fid); ctx=get_film(fid); raw=receive(file,fid)
     try: new=film.prepare(ctx,use,raw,file.filename)
     except ValueError as e: raise HTTPException(400,str(e))
@@ -832,7 +832,7 @@ def options():
 
 @app.get("/models")
 def models():
-    return {"image_models":draw.usable(),"loras":P.loras(),"voices":library.voices(),"can":{k:M.has(k) for k in ("references","faces","lips","speech","music","effects","detail","dub","cutout","acting","pose")}}
+    return {"image_models":draw.usable(),"loras":P.loras(),"voices":library.voices(),"can":{k:M.has(k) for k in ("references","faces","lips","speech","music","effects","detail","dub","cutout","acting","pose","follow")}}
 
 def more_parts(path):
     """Download the text encoders and the VAE that a picture model (its path in MODELS) still needs."""

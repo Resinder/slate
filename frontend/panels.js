@@ -133,6 +133,9 @@ const ownMove=s=>(s.photo?asPhoto(s)+field("Seconds",`<input type="number" data-
     +`<span class="lab">Camera over the photo</span><div class="chips" role="group" aria-label="Camera over the photo">${["static",...Object.keys(O.glides)].map(m=>`<button type="button" class="chip" data-act="glide" data-v="${m}" data-k="g${m}" aria-pressed="${s.motion===m}">${m==="static"?"Still":nameOf("motion",m)}</button>`).join("")}</div>`
     :paceOf(s)+`<p class="note small">Pull the edges of the clip on the timeline to trim it, or press S to split it at the play head.</p>`)
   +inFrame(s.fit?s.fit==="whole":s.whole)+begins(s);
+// a video of somebody who shows how to move
+const leadCard=s=>!s.follow&&!can("follow")?needs("Taking the movement from a video","SCAIL-2"):`<span class="lab">Movement from a video</span><div class="ending">${s.follow?`<video src="${url(s.follow.clip)}" poster="${url(s.follow.thumb)}" muted loop playsinline controls preload="none" aria-label="The video that shows the movement"></video>`:`<span class="ex">${icon("motion")}</span>`}<div class="tools"><button type="button" data-act="upload" data-use="follow">${icon("upload")}${s.follow?"Another video":"Choose a video"}</button>${s.follow?`<button type="button" data-act="unlead">${icon("x")}Remove</button>`:""}</div></div>
+  <p class="note small">${s.follow?"Slate Studio takes only the movement. Who we see, and where, stays as in the first picture."+(s.speaker&&s.narration?" The lips do not follow the voice in this scene.":"")+(s.continues?" At the start of this scene the people jump into the first pose of the video.":"")+(s.still?" The camera cannot make this move here. It can move closer, back, sideways, up or down.":""):"Film yourself, or anybody, doing it. The people in this scene move the same way, up to 30 seconds."}</p>`;
 const mini=c=>`<span class="face">${face(c)}</span>`;
 const sides={
   picture:s=>field("What we see",`<textarea data-f="visual" placeholder="Who does what, and where. English works best.">${esc(s.visual)}</textarea>`)
@@ -151,9 +154,10 @@ const sides={
     +(F.scenes[0]===s?"":check(`data-f="continues"`,s.continues,"Continue the previous shot","No cut: this scene starts from the last frame of the one before."))
     +(s.continues?"":begins(s))
     +field("Seconds",`<input type="number" data-f="seconds" min="2" max="30" value="${s.seconds}">`)
-    +(can("references")||s.stage_end.length?stageCard(s,true):"")
+    +leadCard(s)
+    +(s.follow?"":(can("references")||s.stage_end.length?stageCard(s,true):"")
     +(!can("references")?needs("Choosing how a scene ends","FLUX.2 klein"):field("How it ends",`<textarea data-f="ending" placeholder="Optional. What has changed at the end: the door is open, she holds the letter">${esc(s.ending)}</textarea>`))
-    +(can("references")||s.end?`<div class="ending">${s.end?`<img src="${url(s.end)}" alt="Last picture of this scene">`:`<span class="ex">${icon("picture")}</span>`}<div class="tools">${s.end_own||!can("references")?"":`<button type="button" data-act="ending"${s.stage_end.length?"":` data-with="ending"${s.ending?"":" disabled"}`}>${icon(s.end?"redo":"picture")}${s.end?"Draw again":"Draw the last picture"}</button>`}<button type="button" data-act="upload" data-use="end">${icon("upload")}Use a picture</button>${s.end_own?`<button type="button" data-act="unend">${icon("x")}Remove mine</button>`:""}</div></div>`:mine("end","","Use my own last picture")),
+    +(can("references")||s.end?`<div class="ending">${s.end?`<img src="${url(s.end)}" alt="Last picture of this scene">`:`<span class="ex">${icon("picture")}</span>`}<div class="tools">${s.end_own||!can("references")?"":`<button type="button" data-act="ending"${s.stage_end.length?"":` data-with="ending"${s.ending?"":" disabled"}`}>${icon(s.end?"redo":"picture")}${s.end?"Draw again":"Draw the last picture"}</button>`}<button type="button" data-act="upload" data-use="end">${icon("upload")}Use a picture</button>${s.end_own?`<button type="button" data-act="unend">${icon("x")}Remove mine</button>`:""}</div></div>`:mine("end","","Use my own last picture"))),
   sound:s=>{const st=F.settings, people=F.cast.filter(c=>c.kind==="person"), c=people.find(c=>c.id===s.speaker), l=s.line;
     if(!st.narrate) return `<p class="note">Spoken words are off for this film.<br><button type="button" data-act="speak">Turn them on</button></p>`+mood(s)+noises(s);
     return `<span class="lab">Who speaks</span><div class="chips" role="group" aria-label="Who speaks">${chip("speaker","",!c,"","Narrator")}${people.map(p=>chip("speaker",p.id,p===c,mini(p),nameless(p))).join("")}</div>`
@@ -209,7 +213,7 @@ const panelActs={
   inscene:b=>change(()=>{const s=scene(), id=b.dataset.id; if(s.cast.includes(id)){s.cast=s.cast.filter(i=>i!==id); offStage(s,id); if(s.speaker===id) s.speaker="";} else s.cast.push(id);}),
   manner:b=>{const form=b.closest("form"), v=b.dataset.v; if(form){form.elements.how.value=withManner(form.elements.how.value,v); formManners(form);} else change(()=>{const s=scene(); s.how=withManner(s.how||"",v);});},
   speaker:b=>change(()=>{const s=scene(), id=b.dataset.id; s.speaker=id; if(id&&!s.cast.includes(id)) s.cast.push(id);}),
-  speak:()=>change(()=>F.settings.narrate=true), record:()=>render("voice",sel), noise:()=>render("sound",sel), ending:()=>render("end",sel), unend:()=>change(()=>{const s=scene(); s.end_own=false; s.end=null; s.unend=true;}),
+  speak:()=>change(()=>F.settings.narrate=true), record:()=>render("voice",sel), noise:()=>render("sound",sel), ending:()=>render("end",sel), unlead:()=>change(()=>{const s=scene(); s.follow=null; s.unlead=true;}), unend:()=>change(()=>{const s=scene(); s.end_own=false; s.end=null; s.unend=true;}),
   caption:b=>change(()=>F.settings.captions=b.dataset.v), lettering:b=>change(()=>F.settings.lettering=b.dataset.v),
   score:()=>render("score"), tune:b=>change(()=>{F.tune=b.dataset.v; F.tunes.forEach(t=>t.used=t.wav===F.tune);}),
   genre:b=>{if(page==="quick"){const t=$("#quick [name=topic]"); Q.topic=t.value=withGenre(t.value,b.dataset.v); b.setAttribute("aria-pressed",t.value.includes(b.dataset.v));} else change(()=>F.settings.musicstyle=withGenre(F.settings.musicstyle,b.dataset.v));},

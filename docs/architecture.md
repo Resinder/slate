@@ -195,6 +195,10 @@ else it happens twice.
 
 `stage.held` says in words only what was moved well away from the pose, so the text and the mannequin agree here too.
 
+**Movement from a video.** A scene may have `follow`: a silent copy of the user's video, at most 30 s. `film.led` says whether it counts: not in a photo, and only with SCAIL-2 installed. `pipeline.follow`
+then makes the clip instead of the usual video model: SAM 3.1 finds the people in the video and in the first picture, both from left to right, and SCAIL-2 moves the second like the first, in pieces of 81 frames.
+The first picture may show another pose; the clip begins in the pose of the video. The video wins over the end pose, the words for the end and the lips. The camera makes only the moves it can make over a finished clip.
+
 Limits: after an orbit the end is told in words only, because the picture model cannot draw a place from its other side. From a photo with several people the largest is read.
 
 ## Dubbing

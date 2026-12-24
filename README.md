@@ -19,7 +19,7 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
   people, places and things keeps its look in every scene.
 - **Position and pose** — put up to four people and things on a stage: where they stand, how they sit, kneel, run or point, and where they
   look, at the beginning and the end of a scene. The camera of the scene looks at the same stage, so angle and pose always agree.
-  Drag an arm or a leg where you want it, or take the pose from a photo.
+  Drag an arm or a leg where you want it, take the pose from a photo, or the whole movement from a video of yourself.
 - **Speech** — describe a voice, listen, keep it. Characters speak with their own voice, and their lips follow the words.
 - **Logos** — a mark from your words, your sketch or a logo you have, and a name in 14 letterings. Both are real shapes: change
   words, layout and colours and see it at once, then take SVG and PNG for light and dark grounds. A film takes it as its logo.
