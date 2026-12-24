@@ -153,6 +153,16 @@ def test_comfy_run():
         server.jget=dead
         try: server.comfy_run({}); assert False
         except RuntimeError as e: assert "stopped" in str(e)
+        # the memory runs out: the graph is interrupted, ComfyUI gives its memory back, and the same graph runs once more; the second time it stays
+        asked=[]; graph={"1":"the same"}; room=server.MIN_FREE_RAM; free=server.release; server.MIN_FREE_RAM=0; server.release=lambda e: asked.append(e)
+        def post(url,body,**k): asked.append(url.rsplit("/",1)[1]); asked[-1]=="prompt" and (runs.append(body["prompt"]),len(runs)==1 and (server.LOW.set() if low else server.STOP.set())); return {"prompt_id":"p"}
+        server.jpost=post; server.jget=lambda *a: {"p":{"status":{"completed":True},"outputs":{"1":{"images":[{"filename":"a.png","type":"output"}]}}}}
+        try:
+            low,runs=True,[]; assert server.comfy_run(graph).name=="a.png" and runs==[graph]*2 and asked==["voice","prompt","queue","interrupt","comfy","prompt"] and not server.LOW.is_set() and not server.YIELDS.is_set(), asked
+            low,runs=False,[]
+            try: server.comfy_run(graph); assert False
+            except server.Cancelled: assert len(runs)==1
+        finally: server.STOP.clear(); server.MIN_FREE_RAM,server.release=room,free
     finally: server.jpost,server.jget=real
 
 def test_voice_sample():

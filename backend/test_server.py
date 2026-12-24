@@ -39,6 +39,21 @@ def test_memory_guard():
         while server.JOBS["m"]["status"]=="running": time.sleep(0.02)
         return server.JOBS["m"]
     server.MIN_FREE_RAM=1<<60; j=run(); assert j["status"]=="error" and "memory" in j["error"] and told==[j["error"]], j
+    # what can be started again gets one chance to make room, and the step comes back; a second time the job stops
+    seen=[]
+    def work(j):
+        j["step"]="Animating"; server.P.YIELDS.set()
+        while not server.P.LOW.is_set(): server.P.check_stop(); time.sleep(0.01)
+        time.sleep(0.05); seen.append(j["step"]); server.MIN_FREE_RAM=0; time.sleep(0.05); server.P.LOW.clear(); time.sleep(0.1); seen.append(j["step"])
+        if again: server.MIN_FREE_RAM=1<<60; [(server.P.check_stop(),time.sleep(0.01)) for _ in range(500)]
+        return "made"
+    for again in (False,True):
+        server.MIN_FREE_RAM=1<<60; seen.clear(); j=run(); assert seen==[server.ROOM,"Animating"] and (("“Animating”" in j["error"]) if again else j["result"]=="made"), (seen,j)
+    # who uses the memory: other programs, the biggest first, never Slate itself
+    class Program:
+        def __init__(self,pid,name,gb): self.pid=pid; self.info={"name":name,"memory_info":gb and type("m",(),{"rss":gb<<30})}
+    real_iter=server.psutil.process_iter; server.psutil.process_iter=lambda a: [Program(-1,"opera.exe",2),Program(-2,"opera.exe",3),Program(-3,"blender",6),Program(-4,"editor.exe",4),Program(-5,"svchost.exe",9),Program(-6,None,0),Program(os.getpid(),"slate",9)]
+    assert server.hungry()==" Most of the rest is used by Blender (6 GB) and Opera (5 GB)."; server.psutil.process_iter=lambda a: []; assert server.hungry()==""; server.psutil.process_iter=real_iter; server.hungry()
     server.MIN_FREE_RAM=0; work=lambda j: "made"; assert run()["result"]=="made"  # the next job is not touched by the last stop
     print("memory guard OK")
 

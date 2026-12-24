@@ -83,6 +83,9 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   after a restart from the files in `outputs/`. By default the server listens on 127.0.0.1 and `Gate` only checks the Host. With `api_open`
   in `data/settings.json` it listens on the network, and whatever is not plainly this computer (another peer address, another Host, a
   forwarding header) gets only `/api/v1` with a valid key; the rest is refused before the body is read. `setup.py` keeps the keys as hashes.
+- **Low memory**: `watch_memory` in `server.py` looks at the free memory every second while a job runs. When less than `MIN_FREE_RAM` is
+  left, `comfy_run` interrupts its graph, lets ComfyUI give everything back and runs the same graph once more, so every kind of job
+  profits. When that does not help, or no graph is running, the job stops and says which programs use the memory.
 - **server.py**: HTTP only. Jobs, one GPU lock, endpoints, and a middleware that refuses cross-site requests.
 
 ## Film projects

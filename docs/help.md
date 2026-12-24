@@ -232,7 +232,9 @@ Picture is ComfyUI, which makes pictures, videos, music and effects. Voice speak
 
 “Slate Studio has stopped”: start it again with `start-slate.bat` or its shortcut. The page connects again and saves what you typed. The window that opens with it belongs to Slate Studio: closing it ends the program.
 
-“This computer was almost out of memory”: close other programs, or choose a smaller format or shorter scenes, and render again. What is finished is kept.
+“Low on memory: making room, then going on”: Slate Studio empties the memory of its picture and video models and starts the step it was at once more. You do not have to do anything.
+
+“This computer was almost out of memory”: making room did not help. The message names the programs that use the most memory. Close them, or choose a smaller format or shorter scenes, and render again. What is finished is kept.
 
 A note such as “needs FLUX.2 klein” means that a model is missing. Get it on the Models page.
 
