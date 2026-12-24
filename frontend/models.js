@@ -2,18 +2,33 @@
 // The Models page: what is installed, what fits this computer, and downloads from Civitai and Hugging Face.
 // Uses the helpers of app.js (api, put, esc, field, opt, toast, ask, acts).
 const Z={tab:"mine",site:"civitai",q:"",kind:"picture",base:"",on:false,items:null,next:"",loading:false,error:""};  // the search, kept while you look at other pages; on: before a search the page shows what fits the card (finds.js)
+let ownSeek="";  // the words looked for among the installed models
 let I=null, loads=[], loadTimer=0, scanTimer=0;
 let card=null;                       // what the dialog shows: {c, own (installed), set, v (version), files}
 
 const gb=n=>n>=1e9?(n/1e9).toFixed(n<1e10?1:0)+" GB":Math.max(1,Math.round(n/1e6))+" MB";
 const FIT={fits:["good","Fits your card"],slow:["mid","Runs, but slowly"],large:["low","Needs a larger card"]};
 const FITNOTE={slow:"It is larger than your card's memory, so part of it works from the much slower system memory.",large:"It is larger than your card and system memory together can handle. You can download it, but it will probably not run here."};
-const tags=(c,fit=c.fit)=>`<div class="tags">${FIT[fit]?`<span class="${FIT[fit][0]}">${FIT[fit][1]}</span>`:""}${c.ads===false?`<span class="mid">Not for ads</span>`:""}</div>`;
+const tags=(c,fit=c.fit,got)=>`<div class="tags">${got?`<span class="good">On this computer</span>`:""}${FIT[fit]?`<span class="${FIT[fit][0]}">${FIT[fit][1]}</span>`:""}${c.ads===false?`<span class="mid">Not for ads</span>`:""}</div>`;
 const TYPES={picture:"Picture model",lora:"Style add-on (LoRA)",video:"Video model",music:"Music model",part:"Part of a model"};
 const typeOf=c=>c.kind?TYPES[c.kind]:c.type==="LORA"?TYPES.lora:c.type==="text-to-image"||c.type==="Checkpoint"?/video/i.test(c.base)?TYPES.video:TYPES.picture:c.type==="image-to-video"?TYPES.video:cap(c.type.replaceAll("-"," "));
 const lacks=s=>s.missing||!s.program, PROGRAMS={speech:"speech fast",steady:"speech fast",acting:"speech fast"};  // PROGRAMS: what brings the program of a set
 const coming=s=>loads.some(d=>(d.status==="waiting"||d.status==="running")&&(d.how&&PROGRAMS[s.id]?.includes(d.how)||s.files.some(f=>f.file===d.file)));  // is something this set lacks on its way?
 const active=()=>loads.some(d=>d.status==="waiting"||d.status==="running");
+const isHere=c=>!!I?.own?.includes(`${c.site}:${c.id}`);
+// what the sites say of a model, in short
+const compact=n=>new Intl.NumberFormat("en",{notation:"compact",maximumFractionDigits:1}).format(n), monthOf=at=>new Date(at).toLocaleDateString("en",{month:"short",year:"numeric"});
+const sizeHere=c=>c.size||(f=>f?f.size+(f.mate?.size||0):0)(c.versions?.[0].files[0]);
+const liked=c=>[c.downloads&&`${compact(c.downloads)} downloads${c.site==="huggingface"?" a month":""}`,c.likes&&`${compact(c.likes)} like${c.likes===1?"":"s"}`,c.at&&monthOf(c.at)].filter(Boolean).join(", ");
+const falling=k=>(a,b)=>k(b)<k(a)?-1:k(b)>k(a)?1:0;
+const MODELSORT={name:["By name",(a,b)=>(a.name||a.file).localeCompare(b.name||b.file,undefined,{numeric:true,sensitivity:"base"})],size:["Largest first",falling(i=>i.size)],new:["Newest first",falling(i=>i.at)]};
+const FOUNDSORT={popular:["Popular this month"],downloads:["Most downloaded"],likes:["Most liked"],new:["Newest"]};  // the site sorts
+const foundSort=()=>Object.fromEntries(Object.entries(FOUNDSORT).filter(([k])=>k!==(Z.site==="huggingface"?"downloads":Z.q.trim()?"popular":"")));  // Hugging Face counts one month only; Civitai has no month for a search with words
+const foundBy=()=>{const all=foundSort(); return all[LISTED.found]?LISTED.found:Object.keys(all)[0];};
+// the line above a list from the sites: what it is, its order, and whether to see what is here already
+const listBar=(says,all,list,orders,more="")=>{const n=all.filter(isHere).length;
+  return `<div class="fitshead"><p class="dust">${says}</p><span class="selects"><button type="button" class="chip" data-act="hidemine" data-k="hidemine" aria-pressed="${!!LISTED.hide}">Hide what I have${n?` <span class="dust">${n}</span>`:""}</button>${orderPick(list,orders)}${more}</span></div>`;};
+const notMine=all=>all.map((c,n)=>[c,n]).filter(([c])=>!LISTED.hide||!isHere(c));
 // base models of the picture models on this computer: an add-on needs one of its own family
 const bases=()=>new Set(I?.bases);
 
@@ -54,7 +69,7 @@ document.addEventListener("pointerover",e=>{
   const b=e.pointerType==="mouse"&&e.target.closest?.("#mbody .open"), p=b&&b.querySelector(".pic"), u=clipOf(p?.querySelector("img")?.src||""); if(!u||p.querySelector("video")) return;
   const v=document.createElement("video"); Object.assign(v,{muted:true,loop:true,autoplay:true,playsInline:true,src:u}); p.append(v); b.addEventListener("pointerleave",()=>v.remove(),{once:true});
 });
-const tile=(c,from,n,line,extra="")=>`<article class="tile"><button class="open" data-act="model" data-from="${from}" data-n="${n}">${pic(c)}<h3>${esc(c.name||c.file)}</h3><p class="dust small">${line}</p>${tags(c,from==="mine"?c.fit:"")}</button>${extra}</article>`;
+const tile=(c,from,n,line,extra="")=>`<article class="tile"><button class="open" data-act="model" data-from="${from}" data-n="${n}">${pic(c)}<h3>${esc(c.name||c.file)}</h3><p class="dust small">${line}</p>${tags(c,from==="mine"?c.fit:"",from!=="mine"&&isHere(c))}</button>${extra}</article>`;
 const shelf=(title,note,tiles)=>`<div class="shelf"><h2>${title}</h2><span class="dust small">${note}</span></div><div class="grid">${tiles}</div>`;
 
 // how much of the card's memory a set takes; what does not fit is drawn in another colour
@@ -63,12 +78,13 @@ const setTile=(s,n)=>`<article class="tile${s.advised||!lacks(s)?"":" off"}"><bu
 const DAMAGED="Longer or shorter than it should be, so Slate Studio does not use it. If you are still copying it here, wait until that is done";
 function paintMine(){
   paintRig(); if(!I) return put($("#mbody"),`<p class="dust" style="margin-top:22px">Looking at your model folder…</p>`);
-  const rows=k=>I.items.map((i,n)=>[i,n]).filter(([i])=>i.kind===k&&!i.mine&&!i.damaged), works=i=>i.works, own=(k,title,note,only=()=>true)=>{const r=rows(k).filter(([i])=>only(i)); return r.length?shelf(title,note,r.map(([i,n])=>tile(i,"mine",n,[i.base,gb(i.size)].filter(Boolean).map(esc).join(", "),needs(i)||newerHere(i))).join("")):"";};
+  const at=new Map(I.items.map((i,n)=>[i,n])), listed=inTurn(I.items,MODELSORT,"models").map(i=>[i,at.get(i)]);
+  const rows=k=>listed.filter(([i])=>i.kind===k&&!i.mine&&!i.damaged), works=i=>i.works, own=(k,title,note,only=()=>true)=>{const r=rows(k).filter(([i])=>only(i)&&hasWords(`${i.name} ${i.file} ${i.base}`,ownSeek)); return r.length?shelf(title,note,r.map(([i,n])=>tile(i,"mine",n,[i.base,gb(i.size)].filter(Boolean).map(esc).join(", "),needs(i)||newerHere(i))).join("")):"";};
   // where a damaged file came from is known: its site, or a download that did not end well
   const again=i=>{const on=loads.some(l=>l.file===i.file&&(l.status==="waiting"||l.status==="running")); return i.site||loads.some(l=>l.file===i.file)?`<div class="btnrow"><button class="primary" data-act="renewmodel" data-path="${esc(i.path)}"${on?" disabled":""}>${on?"Downloading…":"Download again"}</button></div>`:"";};
   const bad=I.items.map((i,n)=>[i,n]).filter(([i])=>i.damaged&&!i.mine);
   const idle=["lora","picture","video","music"].flatMap(rows).filter(([i])=>!i.works);
-  const parts=rows("part"), rank=s=>!lacks(s)?1:s.advised?0:2;  // what to get, what is there, what does not suit this card
+  const mine=["picture","video","lora"].flatMap(rows).filter(([i])=>i.works), parts=rows("part"), rank=s=>!lacks(s)?1:s.advised?0:2;  // what to get, what is there, what does not suit this card
   // a video model is two files; how large the other one is, only its site knows
   function needs(i){const f=[...(i.other?[{file:i.other,half:true}]:[]),...i.needs]; if(!f.length) return ""; const on=coming({files:f});
     return `<p class="note small">It cannot ${i.pair?"animate":"draw"} yet: ${f.map(x=>x.half?"its other half":esc(x.file)).join(" and ")} ${f.length>1?"are":"is"} missing.</p><div class="btnrow"><button class="primary" data-act="getparts" data-path="${esc(i.path)}"${on?" disabled":""}>${on?"Downloading…":i.other?"Download it":"Download "+gb(f.reduce((a,x)=>a+x.size,0))}</button></div>`;}
@@ -76,7 +92,8 @@ function paintMine(){
     +(bad.length?shelf(bad.length===1?"A damaged file":"Damaged files",DAMAGED,bad.map(([i,n])=>tile(i,"mine",n,[i.file,gb(i.size)].map(esc).join(", "),again(i))).join("")):"")
     +newerShelf()
     +`<div class="chain">${I.sets.map((s,n)=>[s,n]).sort(([a],[b])=>rank(a)-rank(b)).map(x=>setTile(...x)).join("")}</div>`
-    +own("picture","Your picture models","Choose one in a film's settings, or let Auto decide",works)+own("video","Your video models","Choose one in a film's settings, under Look",works)+own("lora","Your style add-ons","Choose one in a film's settings",works)
+    +(mine.length>1?`<div class="fitshead ownhead"><p class="dust">You added ${mine.length} models yourself, together ${gb(mine.reduce((a,[i])=>a+i.size,0))}.</p><span class="selects">${mine.length>8?`<input type="search" data-z="own" data-k="own" aria-label="Search your models" placeholder="Search" value="${esc(ownSeek)}">`:""}${orderPick("models",MODELSORT)}</span></div>`:"")
+    +(ownSeek&&!mine.some(([i])=>hasWords(`${i.name} ${i.file} ${i.base}`,ownSeek))?`<p class="dust">None of your models is called that. <button class="quiet" data-act="findown">Look for it on Civitai</button></p>`:"")+own("picture","Your picture models","Choose one in a film's settings, or let Auto decide",works)+own("video","Your video models","Choose one in a film's settings, under Look",works)+own("lora","Your style add-ons","Choose one in a film's settings",works)
     +(idle.length?`<details style="margin-top:42px"><summary>${idle.length} model${idle.length===1?"":"s"} that Slate Studio cannot use, ${gb(idle.reduce((a,[i])=>a+i.size,0))}</summary><p class="dust small" style="margin-bottom:16px">Another program may use them. An add-on stands here when none of your picture models works with it.</p><div class="grid">${idle.map(([i,n])=>tile(i,"mine",n,[i.base,gb(i.size)].filter(Boolean).map(esc).join(", "),needs(i)||newerHere(i))).join("")}</div></details>`:"")
     +(parts.length?`<details style="margin-top:42px"><summary>${parts.length} other file${parts.length===1?"":"s"}, for example text encoders and VAEs</summary><table class="parts">${parts.map(([i])=>`<tr><td>${esc(i.path)}</td><td>${gb(i.size)}</td></tr>`).join("")}</table></details>`:"")
     +`<p class="dust small" style="margin-top:26px">You can also copy model files into ${esc(I.folder)} yourself. <button class="quiet" data-act="rescan">Look for new files</button></p>
@@ -96,7 +113,7 @@ let asked=0;
 async function find(more){
   const n=++asked; Z.on=true; Z.loading=true; Z.error=""; if(!more){Z.items=null; Z.next="";} paintFound();
   try{
-    const r=await api("/models/search?"+new URLSearchParams({site:Z.site,q:Z.q,kind:Z.kind,base:Z.base,cursor:more?Z.next:""}));
+    const r=await api("/models/search?"+new URLSearchParams({site:Z.site,q:Z.q,kind:Z.kind,base:Z.base,cursor:more?Z.next:"",order:foundBy()}));
     if(n!==asked) return;  // another search has started since
     const seen=new Set((more?Z.items:[]).map(c=>c.id)); Z.items=[...(more?Z.items:[]),...r.items.filter(c=>!seen.has(c.id))]; Z.next=r.next;
   }catch(e){if(n!==asked) return; Z.error=e.message;}
@@ -105,24 +122,26 @@ async function find(more){
 const accountNote=()=>(!Z.on||Z.site==="civitai")&&I&&!I.keys.civitai?`<div class="note small keyless">Civitai gives most of its files only to people with a free account.<button type="button" data-act="addkey">Connect it in Setup</button></div>`:"";
 const RUNS=[["fits","Fits your card",""],["slow","Runs, but slowly","Part of it works from system memory"],["large","Needs a larger card","You can download it, but it will probably not run here"]];
 function paintFound(){
-  const has=bases(), line=c=>{const missing=c.type==="LORA"&&c.base&&I&&!has.has(c.base); return `${esc(c.base||"by "+c.by)}${missing?". You have no picture model for it yet":""}`;};
+  const has=bases(), line=c=>{const missing=c.type==="LORA"&&c.base&&I&&!has.has(c.base); return `${esc(c.base||"by "+c.by)}${sizeHere(c)?", "+gb(sizeHere(c)):""}${missing?". You have no picture model for it yet":c.site==="civitai"&&c.type==="Checkpoint"&&!c.works&&c.kind==="picture"?". Slate Studio cannot use it":""}<br>${liked(c)}`;};
   if(!Z.on) return put($("#found"),accountNote()+fitsHtml());
+  const all=notMine(Z.items||[]);
   put($("#found"),`<button type="button" class="quiet back" data-act="unfind">${icon("left")}What fits your card</button>`+accountNote()+(Z.kind==="video"?`<p class="note small">Slate Studio animates with Wan 2.2 models that start from a picture (I2V-A14B). Other video models are only for ComfyUI itself.</p>`:"")
-    +(Z.items?.length?[...RUNS,["","Size unknown","Open one to see its files"]].map(([fit,title,note])=>{const r=Z.items.map((c,n)=>[c,n]).filter(([c])=>(FIT[c.fit]?c.fit:"")===fit);
+    +(Z.items?.length?listBar("What fits your card comes first.",Z.items,"found",foundSort()):"")
+    +(all.length?[...RUNS,["","Size unknown","Open one to see its files"]].map(([fit,title,note])=>{const r=all.filter(([c])=>(FIT[c.fit]?c.fit:"")===fit);
       return r.length?shelf(title,note,r.map(([c,n])=>tile(c,"found",n,line(c))).join("")):"";}).join(""):"")
     +(Z.error?`<div class="fail" role="alert">${esc(Z.error)}</div>`:"")
-    +(Z.loading?`<p class="dust" style="margin-top:18px">Searching…</p>`:!Z.items?.length&&!Z.error?`<p class="dust">Nothing found${Z.next?" on this page":""}. Try another word or base model.</p>`:"")
+    +(Z.loading?`<p class="dust" style="margin-top:18px">Searching…</p>`:Z.items?.length&&!all.length?`<p class="dust">You have all of these already.</p>`:!Z.items?.length&&!Z.error?`<p class="dust">Nothing found${Z.next?" on this page":""}. Try another word or base model.</p>`:"")
     +(Z.next&&!Z.loading?`<div class="more"><button data-act="more">Show more</button></div>`:""));
 }
 
 // ---- details ----
 const same=(a,b)=>a.toLowerCase()===b.replace(/[<>:"\\|?*,]/g,"_").split("/").pop().toLowerCase();
 function paintModel(){
-  const {c,own,set}=card, d=$("#dialog"), v=c.versions?.[card.v], files=v?v.files:card.files, words=(v||c).words||[], base=(v||c).base, images=set?[]:(v?.images.length?v:c).images||[];  // the pictures of the sets are tables and diagrams
+  const {c,own,set}=card, d=$("#dialog"), got=!own&&!set&&isHere(c), v=c.versions?.[card.v], files=v?v.files:card.files, words=(v||c).words||[], base=(v||c).base, images=set?[]:(v?.images.length?v:c).images||[];  // the pictures of the sets are tables and diagrams
   const state=f=>{const l=loads.find(l=>same(l.file,f.name)&&(l.status==="waiting"||l.status==="running")); return l?"Downloading…":I?.items.some(i=>!i.damaged&&(i.halves||[i]).some(x=>same(x.file,f.name)))?"Installed":"";};
-  const facts=[typeOf(set?{...c,kind:c.id==="picture"?"picture":c.id==="video"?"video":c.id==="music"?"music":""}:c)||c.job,base,c.by&&"by "+c.by,c.downloads?c.downloads.toLocaleString("en")+" downloads":""].filter(Boolean).map(esc).join(", ");
+  const facts=[typeOf(set?{...c,kind:c.id==="picture"?"picture":c.id==="video"?"video":c.id==="music"?"music":""}:c)||c.job,base,c.by&&"by "+c.by,own||set?"":liked(c)].filter(Boolean).map(esc).join(", ");
   d.innerHTML=(images.length?`<div class="shots">${images.map(u=>clipOf(u)?`<video src="${esc(clipOf(u))}" poster="${esc(u)}" preload="none" controls muted loop playsinline></video>`:`<img src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer">`).join("")}</div>`:"")
-    +`<h2>${esc(c.name||c.file)}</h2><p class="dust">${facts}</p>${c.about?`<p class="about">${esc(c.about)}</p>`:own&&!c.site?`<p class="about dust">Neither Civitai nor the file itself says what this is.</p>`:""}`
+    +`<h2>${esc(c.name||c.file)}</h2><p class="dust">${facts}</p>${got?tags({},"",true):""}${c.about?`<p class="about">${esc(c.about)}</p>`:own&&!c.site?`<p class="about dust">Neither Civitai nor the file itself says what this is.</p>`:""}`
     +(own?newerNote(c):"")
     +(words.length?`<label>Words that switch it on. Slate Studio adds the first one itself.</label><div class="words">${words.slice(0,8).map(w=>`<code>${esc(w)}</code>`).join("")}</div>`:"")
     +(c.site||c.ads===false?`<p class="note ${c.ads===false?"warn":""}">${c.ads?"The maker allows you to use and sell what you make with it.":c.ads===false?"The licence does not allow ads or other paid work.":"Read the licence before you use it for ads or other paid work."}${c.licence?` Licence: ${esc(c.licence)}.`:""}</p>`:"")
@@ -178,7 +197,10 @@ function watchLoads(){
 
 let typed=0;
 document.addEventListener("input",e=>{
-  const z=e.target.dataset.z; if(!z) return;
+  const z=e.target.dataset.z, list=page==="models"&&e.target.dataset.list;
+  if(list){relist(list,e.target.value); return list==="found"?find():list==="fits"?paintFound():paintMine();}
+  if(!z) return;
+  if(z==="own"){const at=e.target.selectionStart; ownSeek=e.target.value; paintMine(); $("#mbody [data-z=own]").setSelectionRange(at,at); return;}
   if(z==="version"){card.v=+e.target.value; paintModel(); return $("#dialog [data-z=version]").focus();}
   Z[z]=e.target.value; clearTimeout(typed);
   if(z==="kind"){Z.base=Z.kind==="video"?VIDEOS[0]:""; paintFind(); $("#find [data-z=kind]").focus();}
@@ -186,6 +208,7 @@ document.addEventListener("input",e=>{
 });
 Object.assign(acts,together(acts,{
   tab:b=>{Z.tab=b.dataset.v; paintTab();}, model:b=>openModel(b.dataset.from,+b.dataset.n), more:()=>find(true),
+  hidemine:()=>{relist("hide",!LISTED.hide); paintFound();}, widen:b=>{wider.add(b.dataset.v); paintFound();},
   get:b=>{const {c,v,files}=card, n=+b.dataset.n; b.disabled=true; queue(c.versions?{site:"civitai",id:c.versions[v].id,file:c.versions[v].files[n].name}:{site:"huggingface",id:c.id,file:files[n].name});},
   fast:async b=>{try{I=await api("/models/fast",{name:b.dataset.name,on:b.checked}); if(card?.own) card.c=I.items.find(i=>i.pair===b.dataset.name)||card.c;}catch(e){b.checked=!b.checked; oops(e);}},
   getparts:b=>{b.disabled=true; queue({site:"parts",id:b.dataset.path,file:""});},
@@ -193,6 +216,7 @@ Object.assign(acts,together(acts,{
   getset:b=>{b.disabled=true; queue({site:"set",id:b.dataset.id,file:""});},
   getrig:b=>{b.disabled=true; queue(...I.sets.filter(s=>s.advised&&lacks(s)&&!coming(s)).map(s=>({site:"set",id:s.id,file:""})));},
   unfind:()=>{asked++; Object.assign(Z,{on:false,loading:false,items:null,error:"",q:"",kind:"picture",base:""}); paintFind(); paintFound(); $("#find [data-z=q]").focus();},
+  findown:()=>{Object.assign(Z,{q:ownSeek,base:"",kind:"picture",site:"civitai"}); ownSeek=""; acts.tab({dataset:{v:"find"}}); find();},
   showloads:()=>{$("#dialog").close(); if(!$("#loads")) location.hash="#/models"; else ($("#locked form")||$("#loads")).scrollIntoView({block:"center"});},
   unloadall:async b=>{b.disabled=true; try{let r; for(const d of loads.filter(b.dataset.k?d=>d.status==="done":d=>d.needs)) r=await api("/models/stop/"+d.id,{}); if(r) got(r);}catch(e){oops(e);}},
   unload:b=>api("/models/stop/"+b.dataset.id,{}).then(got,oops), again:b=>api("/models/again/"+b.dataset.id,{}).then(got,oops),

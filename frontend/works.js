@@ -1,25 +1,30 @@
 "use strict";
 // ================= your work: everything that was made, how it is sorted out, and doing one thing with many (also in the library) =================
 // Uses home.js (work, workTile, kitOf, tiled) and trash.js (gone, repaint, letGoOf). What is chosen is marked in place, without a repaint, so that no video starts anew.
-let showing="", seeking="", wearing="", inProject="", inOrder="new";  // the open filter ("*": the favourites), the words looked for, the brand, the project, the order
+let showing="", seeking="", wearing="", inProject="";  // the open filter ("*": the favourites), the words looked for, the brand, the project
 let listed=[], pickedLast="";            // the works, or the entries of the library, on the page, as they stand there; where a range begins
 const handful=new Set();
-const ORDERS={new:["Newest first",(a,b)=>b.at-a.at],old:["Oldest first",(a,b)=>a.at-b.at],name:["By name",(a,b)=>a.title.localeCompare(b.title,undefined,{numeric:true,sensitivity:"base"})]};
+const ORDERS={new:["Newest first",(a,b)=>b.at-a.at],old:["Oldest first",(a,b)=>a.at-b.at],name:["By name",(a,b)=>(a.title??a.name).localeCompare(b.title??b.name,undefined,{numeric:true,sensitivity:"base"})]};
+// how the lists stand, also those of the library and the models; this browser remembers it
+const LISTED={work:"new",kept:"new",models:"name",fits:"popular",found:"popular",hide:false}; try{Object.assign(LISTED,JSON.parse(localStorage.getItem("slate.lists")));}catch{}
+const relist=(list,v)=>{LISTED[list]=v; try{localStorage.setItem("slate.lists",JSON.stringify(LISTED));}catch{}};
+const inTurn=(all,orders,list)=>{const by=(orders[LISTED[list]]||Object.values(orders)[0])[1]; return by?[...all].sort(by):all;};
+const orderPick=(list,orders,more="")=>`<select data-k="order-${list}" data-list="${list}" aria-label="Order"${more}>${Object.entries(orders).map(([k,[name]])=>opt(k,name,orders[LISTED[list]]?LISTED[list]:Object.keys(orders)[0])).join("")}</select>`;
 const things=n=>n===1?"1 thing":n+" things";
 
 function workPage(){
   page="work"; document.title="Your work · Slate Studio"; handful.clear();
   app.innerHTML=`<div class="page"><div class="mhead"><h1>Your work</h1><div class="btnrow"><button type="button" class="quiet" data-act="trash" data-k="trash">${icon("trash")}Recently deleted</button><input type="search" id="seek" aria-label="Search your work" placeholder="Search" value="${esc(seeking)}"></div></div><div id="all"></div>${pickBar}</div>`;
-  $("#seek").oninput=e=>{seeking=e.target.value; paintAll();}; $("#all").onchange=e=>{if(e.target.id==="ofbrand") wearing=e.target.value; else if(e.target.id==="ofproject") inProject=e.target.value; else inOrder=e.target.value; paintAll();}; paintWork();
+  $("#seek").oninput=e=>{seeking=e.target.value; paintAll();}; $("#all").onchange=e=>{if(e.target.id==="ofbrand") wearing=e.target.value; else if(e.target.id==="ofproject") inProject=e.target.value; else relist("work",e.target.value); paintAll();}; paintWork();
 }
 function paintAll(){
   const worn=brandList().filter(b=>work.some(x=>x.brand===b.id)); if(!worn.some(b=>b.id===wearing)) wearing="";
   const projects=projectNames(); if(!projects.includes(inProject)) inProject="";
   const found=work.filter(x=>(!wearing||x.brand===wearing)&&(!inProject||x.project===inProject)&&hasWords(`${x.title} ${x.project||""} ${x.asked?.topic||""} ${x.about||""}`,seeking));
-  const fits=(x,id)=>!id||(id==="*"?x.starred:x.room===id), n=id=>found.filter(x=>fits(x,id)).length, shown=found.filter(x=>fits(x,showing)).sort(ORDERS[inOrder][1]);
+  const fits=(x,id)=>!id||(id==="*"?x.starred:x.room===id), n=id=>found.filter(x=>fits(x,id)).length, shown=inTurn(found.filter(x=>fits(x,showing)),ORDERS,"work");
   put($("#all"),!work.length?`<div class="empty">${icon("work")}<h2>Nothing made yet</h2><p>Films, clips, pictures, music and voices are kept here.</p><a class="btn primary" href="#/">Make the first one</a></div>`
     :`<div class="chips" role="group" aria-label="Show">${[{id:"",name:"All"},{id:"*",name:"Favourites"},...ROOMS].filter(r=>!r.id||r.id===showing||work.some(x=>fits(x,r.id))).map(r=>`<button type="button" class="chip" data-act="show" data-k="s${r.id}" data-v="${r.id}" aria-pressed="${r.id===showing}">${r.id==="*"?icon("star"):""}${r.name} <span class="dust">${n(r.id)}</span></button>`).join("")}
-      <span class="selects">${projects.length?`<select id="ofproject" data-k="ofproject" aria-label="Project">${opt("","All projects",inProject)}${projects.map(p=>opt(p,p,inProject)).join("")}</select>`:""}${worn.length?`<select id="ofbrand" data-k="ofbrand" aria-label="Brand">${opt("","All brands",wearing)}${worn.map(b=>opt(b.id,b.name,wearing)).join("")}</select>`:""}<select data-k="inorder" aria-label="Order">${Object.entries(ORDERS).map(([k,[name]])=>opt(k,name,inOrder)).join("")}</select></span></div>`
+      <span class="selects">${projects.length?`<select id="ofproject" data-k="ofproject" aria-label="Project">${opt("","All projects",inProject)}${projects.map(p=>opt(p,p,inProject)).join("")}</select>`:""}${worn.length?`<select id="ofbrand" data-k="ofbrand" aria-label="Brand">${opt("","All brands",wearing)}${worn.map(b=>opt(b.id,b.name,wearing)).join("")}</select>`:""}${orderPick("work",ORDERS)}</span></div>`
     +(inProject?projectHead():"")+(shown.length?`${inProject?"":`<h2 class="sr">What you made</h2>`}<div class="grid">${shown.map(x=>workTile(x)).join("")}</div>`:showing==="*"?`<p class="dust">No favourites yet. The three dots on a tile add one.</p>`:`<p class="dust">Nothing matches.</p>`));
   offerPicks(shown);
 }

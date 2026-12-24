@@ -71,7 +71,7 @@ def civitai_info(m, v):
     """A Civitai model as the UI shows it, with the details of one of its versions."""
     return {"site":"civitai","id":m["id"],"name":m["name"],"by":(m.get("creator") or {}).get("username",""),"about":plain(m.get("description")),
         "type":m["type"],"base":v.get("baseModel") or "","words":v.get("trainedWords") or [],"images":pictures(v),"ads":"Image" in (m.get("allowCommercialUse") or []),
-        "licence":"","downloads":(m.get("stats") or {}).get("downloadCount",0),"url":f"{CIVITAI}/models/{m['id']}?modelVersionId={v['id']}"}
+        "licence":"","downloads":(m.get("stats") or {}).get("downloadCount",0),"likes":(m.get("stats") or {}).get("thumbsUpCount",0),"at":v.get("publishedAt") or "","url":f"{CIVITAI}/models/{m['id']}?modelVersionId={v['id']}"}
 def civitai_versions(m):
     """The versions of a model that everybody may have and that have a usable file. of: the version as Civitai gives it."""
     versions=[]
@@ -108,7 +108,7 @@ def hugging_card(m, readme=""):
     word=c.get("instance_prompt")
     return {"site":"huggingface","id":m["id"],"name":m["id"].split("/")[-1],"by":m["id"].split("/")[0],"about":about,"type":"LORA" if "lora" in m.get("tags",[]) else m.get("pipeline_tag") or "",
         "base":next((b for rx,b in HF_BASES if re.search(rx,text(c.get("base_model")) or m["id"],re.I)),text(c.get("base_model"))),"words":[word] if word and isinstance(word,str) else [],
-        "images":images or [f"https://cdn-thumbnails.huggingface.co/social-thumbnails/models/{m['id']}.png"],"ads":ads,"licence":lic,"downloads":m.get("downloads",0),
+        "images":images or [f"https://cdn-thumbnails.huggingface.co/social-thumbnails/models/{m['id']}.png"],"ads":ads,"licence":lic,"downloads":m.get("downloads",0),"likes":m.get("likes",0),"at":m.get("createdAt") or "",  # downloads: of the last 30 days, Hugging Face does not say more in its lists
         "url":f"{HUGGING}/{m['id']}","gated":bool(m.get("gated"))}
 def hugging_info(repo):
     return hugging_card(fetch_json(f"{HUGGING}/api/models/{repo}")[0],hugging_readme(repo))
@@ -149,27 +149,30 @@ ANIMATES = "Wan Video 2.2 I2V-A14B"  # the kind that animate.py works with
 VIDEO_BASES = [ANIMATES,"Wan Video 2.2 T2V-A14B","Wan Video 2.2 TI2V-5B","Wan Video 14B i2v 720p","Wan Video 14B i2v 480p","Wan Video 14B t2v","LTXV 2.3","LTXV2","LTXV","Hunyuan Video","MiniMax H3"]  # as Civitai names them
 VIDEO = re.compile(r"wan[-_ ]?\d|wan[-_ ]?video|ltx|video|svd|minimax-h3(?!-image)",re.I)  # the same, in the names of repositories
 KINDS = {"picture":("Checkpoint","text-to-image"), "lora":("LORA",None), "video":("Checkpoint","image-to-video")}
-def search(site, q="", kind="picture", base="", cursor="", period=""):
-    """One page of results: {"items":[card], "next":cursor}. What fits this computer comes first.
-    Only for Civitai: base may be a list, and period says since when the downloads count ("Month")."""
+ORDERS = {"popular":("Most Downloaded","Month","downloads"),"downloads":("Most Downloaded","AllTime","downloads"),"likes":("Highest Rated","AllTime","likes"),"new":("Newest","AllTime","createdAt")}  # sort and period on Civitai, sort on Hugging Face
+def search(site, q="", kind="picture", base="", cursor="", order="popular"):
+    """One page of results: {"items":[card], "next":cursor}. What fits this computer comes first, and that in the order of the site.
+    Only for Civitai: base may be a list."""
     if site not in SITES: raise Problem("Unknown site.")
+    if order not in ORDERS: raise Problem("Unknown order.")
+    by,period,by_hugging=ORDERS[order]
     ctype,tag=KINDS.get(kind,KINDS["picture"])
     if site=="civitai":
-        p={"limit":30,"types":ctype,"nsfw":"false","sort":"Most Downloaded","period":period or ("AllTime" if q else "Year")}
+        p={"limit":30,"types":ctype,"nsfw":"false","sort":by,"period":"AllTime" if q else period}  # with words, Civitai finds next to nothing in a month
         if q: p["query"]=q
         if base or kind=="video": p["baseModels"]=base or VIDEO_BASES
         if cursor: p["cursor"]=cursor
         d,_=fetch_json(f"{CIVITAI}/api/v1/models?"+urlencode(p,doseq=True))
         items=[c for c in map(civitai_card,d["items"]) if c]; after=(d.get("metadata") or {}).get("nextCursor")
     else:
-        p={"limit":20 if kind=="lora" else 40,"full":"true","cardData":"true","sort":"downloads","filter":"lora" if kind=="lora" else "diffusion-single-file"}
+        p={"limit":20 if kind=="lora" else 40,"full":"true","cardData":"true","sort":by_hugging,"filter":"lora" if kind=="lora" else "diffusion-single-file"}
         if q or base: p["search"]=(q+" "+re.sub(r"^Wan Video (\S+) (\w+)-",r"Wan\1 \2 ",base)).strip()  # Civitai's "Wan Video 2.2 I2V-A14B" is called "Wan2.2-I2V-A14B" here
         if q and tag: del p["filter"]; p["pipeline_tag"]=tag
         if cursor: p["cursor"]=cursor
         d,head=fetch_json(f"{HUGGING}/api/models?"+urlencode(p)); m=re.search(r"[?&]cursor=([^&>]+)",head.get("Link") or ""); after=m and unquote(m[1])
         d=[m for m in d if "not-for-all-audiences" not in m.get("tags",[]) and not ADULT.search(m["id"]) and any(usable(s["rfilename"]) for s in m.get("siblings",[]))
            and (kind=="lora" or bool(VIDEO.search(m["id"]))==(kind=="video"))]
-        with ThreadPoolExecutor(16) as ex: sizes=ex.map(lambda m:best_fit(m["id"]),d); items=[{**hugging_card(m,text),"fit":f} for m,text,f in zip(d,ex.map(lambda m:hugging_readme(m["id"]),d),sizes)]
+        with ThreadPoolExecutor(16) as ex: sizes=ex.map(lambda m:smallest(m["id"],kind),d); items=[{**hugging_card(m,text),**f} for m,text,f in zip(d,ex.map(lambda m:hugging_readme(m["id"]),d),sizes)]
     hw=hardware()
     for c in items:
         for v in c.get("versions",[]):
@@ -177,7 +180,7 @@ def search(site, q="", kind="picture", base="", cursor="", period=""):
         if c.get("versions"): c["fit"]=min((f["fit"] for f in c["versions"][0]["files"] if not f["part"]),key=FITS.index)
         c["kind"]=kind
         c["works"]=c["type"]=="Checkpoint" and (c["base"] in BASES or c["base"]==ANIMATES and any(f.get("mate") for f in c["versions"][0]["files"]))
-    items.sort(key=lambda c:(FITS.index(c["fit"]) if c["fit"] else 0, not c["works"]))
+    items.sort(key=lambda c:(FITS.index(c["fit"]) if c["fit"] else 0,site=="civitai" and kind=="picture" and not c["works"]))  # what Slate cannot draw with comes after what it can
     return {"items":items,"next":str(after or "")}
 
 def hugging_files(repo, wanted=usable):
@@ -189,12 +192,14 @@ def hugging_files(repo, wanted=usable):
         if (h:=half(f["name"],repo)) and (o:=by.get(h[1].lower())): f["mate"]={"name":o["name"],"size":o["size"]}
     return files
 
-def best_fit(repo):
-    """How the smallest model in a repository would run here; None when that cannot be told. Text encoders and VAEs do not count."""
+PIECE = re.compile(r"(?<![a-z])(text_?enc|clip|vae|ae\b|audio|vision)",re.I)
+def smallest(repo, kind="lora"):
+    """The size of the smallest model in a repository, and how it would run here. Text encoders and VAEs do not count, nor do add-ons where a whole model is asked for."""
     try: files=hugging_files(repo)
-    except (OSError,ValueError,KeyError,Problem): return None
-    models=[f for f in files if not re.search(r"text_enc|clip|vae|lora|audio|vision",f["name"],re.I)] or files
-    return min((f["fit"] for f in models),key=FITS.index,default=None)
+    except (OSError,ValueError,KeyError,Problem): files=[]
+    models=[f for f in files if not PIECE.search(f["name"]) and (kind=="lora" or "lora" not in f["name"].lower())]
+    f=min(models,key=lambda f:f["size"],default=None)
+    return {"fit":f["fit"],"size":f["size"]+(f.get("mate") or {}).get("size",0)} if f else {"fit":None,"size":0}
 
 # ---------------- this computer ----------------
 def cards():
@@ -317,7 +322,7 @@ def installed():
     items=[]
     for rel,size in have.items():
         i=info.get(rel,{}); k=kind(rel,i)
-        items.append({"path":rel,"file":rel.rsplit("/",1)[-1],"kind":k,"size":size,"fit":fit(size,hw),"mine":rel in mine,"damaged":not whole(MODELS/rel),
+        items.append({"path":rel,"file":rel.rsplit("/",1)[-1],"kind":k,"size":size,"at":(MODELS/rel).stat().st_mtime,"fit":fit(size,hw),"mine":rel in mine,"damaged":not whole(MODELS/rel),
                       **{x:i.get(x) for x in ("name","by","about","base","words","images","ads","licence","url","site")}})
     items.sort(key=lambda i:(i["kind"],(i["name"] or i["file"]).lower()))
     start_scan(have,mine)
