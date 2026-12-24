@@ -243,7 +243,8 @@ def test_names():
             assert say(text,lang)==want,(text,say(text,lang))
         old=spoken.names(); refused([{"write":"x"}],"sounds"); refused([{"say":"x"}],"Which"); refused([{"write":"x","say":"y","lang":"xx"}],"language"); refused([{"write":"x","say":"y"}]*2,"twice"); refused([{"write":str(i),"say":"y"} for i in range(201)],"200"); assert spoken.names()==old
         spoken.keep([]); assert say("Slate")=="Slate"
-        (config.DATA/"names.json").write_text("{",encoding="utf-8"); assert say("Slate")=="Slate"; refused([{"write":"x","say":"y"}],"Repair"); assert (config.DATA/"names.json").read_text()=="{"
+        f=config.DATA/"names.json"; at=f.stat().st_mtime_ns; f.write_text("{ ",encoding="utf-8"); os.utime(f,ns=(at,at))  # as long and as old as the good one
+        assert say("Slate")=="Slate"; refused([{"write":"x","say":"y"}],"Repair"); assert f.read_text()=="{ "
     finally: config.DATA=was
 
 def test_spoken():

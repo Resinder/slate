@@ -11,7 +11,7 @@ def names():
     """[{write: the name as it stands in a text, say: as it sounds, lang: a key of LANG_NAMES, or "" for every language}]"""
     f=config.DATA/"names.json"
     with lock:
-        try: at=(str(f),f.stat().st_mtime_ns)
+        try: s=f.stat(); at=(str(f),s.st_mtime_ns,s.st_size)
         except OSError: return []
         if _read.get("at")!=at:
             try: _read.update(names=json.loads(f.read_text(encoding="utf-8")),at=at)
@@ -31,7 +31,7 @@ def keep(items):
         new.append({"write":write,"say":say,"lang":lang})
     if len(new)>MOST: raise ValueError(f"The list holds {MOST} names.")
     with lock:
-        names()  # a list that cannot be read is never written over
+        _read.clear(); names()  # a list that cannot be read is never written over; two changes within one tick of the clock have the same time
         config.DATA.mkdir(parents=True,exist_ok=True); tmp=config.DATA/"names.tmp"; tmp.write_text(json.dumps(new,ensure_ascii=False),encoding="utf-8"); os.replace(tmp,config.DATA/"names.json"); _read.clear()
 
 LETTER = r"[^\W\u3040-\u9fff]"  # Chinese and Japanese write no spaces between words
