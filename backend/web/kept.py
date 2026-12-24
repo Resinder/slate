@@ -68,14 +68,14 @@ def brand_page(url:str=Body(...,embed=True)):
     except ValueError as e: raise HTTPException(400,str(e))
 @router.post("/brands/{id}")
 def brand_change(id:str, change:dict=Body(...)):
-    """Change its name, line, colours or lettering; {"logo": false} takes the logo away."""
-    try: return brands.show(from_library(brands.put,id,False if change.get("logo") is False else None,**{k:v for k,v in change.items() if k in ("font",*brands.FIELDS,*poster.COLOURS)}))
+    """Change its name, line, colours, lettering or music; {"logo": false} takes the logo away. voice: an entry of the library, or "" for none."""
+    try: return brands.show(from_library(brands.put,id,False if change.get("logo") is False else None,**{k:v for k,v in change.items() if k in ("font","voice",*brands.FIELDS,*poster.COLOURS)}))
     except (TypeError,AttributeError): raise HTTPException(400,"unknown choice")
 @router.post("/brands/{id}/logo")
 def brand_logo(id:str, file:UploadFile=File(...)): return with_sign(file,lambda sign: brands.put(id,sign))
 @router.get("/brands/{id}/{name}")
 def brand_file(id:str, name:str, w:int=720):
-    """Its logo, or how it looks: poster.jpg or card.jpg (the end card of an ad), w pixels wide."""
+    """Its logo or its voice, or how it looks: poster.jpg or card.jpg (the end card of an ad), w pixels wide."""
     b=from_library(brands.get,id); w=max(120,min(1920,w))&~1; more={"headers":{"Cache-Control":"max-age=3600"}}
     if name=="poster.jpg": return Response(cv2.imencode(".jpg",brands.poster_sample(b,w),[cv2.IMWRITE_JPEG_QUALITY,90])[1].tobytes(),media_type="image/jpeg",**more)
     if name=="card.jpg": return Response(brands.card_sample(b,w,round(w*9/32)*2),media_type="image/jpeg",**more)

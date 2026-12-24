@@ -72,7 +72,7 @@ def from_film(ctx, cid="", name=""):
         try: eid=get(c.get("saved") or "")["id"]
         except KeyError: eid=""
         img=c["image"] and film.OUTDIR/c["image"]
-        if sample: sample={**{k:v for k,v in sample.items() if k!="saved"},"wav":film.OUTDIR/sample["wav"]}
+        if sample: sample={**{k:v for k,v in sample.items() if k not in ("saved","of")},"wav":film.OUTDIR/sample["wav"]}
         e=put(eid, img if img and img.is_file() else False, sample or False, name=(name.strip() or c["name"] or "Someone")[:60], **{k:c[k] for k in ("kind","look","speed","own")})
     if link: link["saved"]=e["id"]
     return e

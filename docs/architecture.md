@@ -86,8 +86,8 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
 - **screenplay.py**: a finished script divided into scenes and lines: a screenplay, names with colons, a table with picture and sound, or plain
   text for a narrator, also out of a Word file. No model takes part, so every word stays as it was written. `planner.plan_script` asks the writer
   only for what is seen, the people and the mood, and puts the lines back itself. shortcut: PDF and Final Draft files are not read; their text can be pasted.
-- **brands.py**: a logo, colours, a lettering and a line under a name, one folder each in `data/brands/`. `on_film` and `on_poster` put it on and copy
-  everything, so changing a brand never changes a film. The samples on its page are drawn by the same code as the films and posters.
+- **brands.py**: a logo, colours, a lettering, a line, a voice and a kind of music under a name, one folder each in `data/brands/`. `on_film` and `on_poster` put it on and copy
+  everything, so changing a brand never changes a film; `of` in the logo and the narrator of a film marks what a brand brought, and goes with it. The samples on its page are drawn by the same code as the films and posters.
 - **presets.py**: the look and settings of a film under a name, all in `data/presets.json`. What belongs to one film is left out
   (`MINE`; also its synopsis, scenes, cast, uploaded song and logo). A narrator's voice is kept as an entry of the library.
 - **api.py**: the public API under `/api/v1` ([api.md](api.md)), and `Gate`, the first middleware, which decides who gets in. The API

@@ -4,7 +4,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_film import *
 import cv2, numpy as np
 import planner, poster, webpage
-from test_library import fetch
+from test_library import fetch, form
 from test_logo import done, drawn, picture
 from test_poster import WORDS, cup, cv, many
 
@@ -51,6 +51,22 @@ def test_brands():
     v=api("POST",f+"/brand",{"brand":m["id"]}); assert v["settings"]["accent"]=="#8020a0" and "mor.com" in v["settings"]["card_text"] and "kadikoy" not in v["settings"]["card_text"] and v["brand"]["id"]==m["id"],v
     api("POST",f+"/brand",{"brand":nobody},404); v=api("POST",f+"/brand",{"brand":id}); api("DELETE",to); fetch(to+"/card.jpg",404)
     assert api("GET",f)["settings"]==v["settings"] and (OUT/v["logo"]["image"]).is_file(),"a film keeps what it wears"
+
+    # its voice is a copy of one from the library, and its music is told in words; in a film both are the narrator's and the film's
+    speech=media("me.wav","-f","lavfi","-i","sine=300:d=6"); e=form({"name":"Ayşe","kind":"voice"},recording=("me.wav",speech)); mute=form({"name":"Bo"}); h=new(name="Ses"); to="/brands/"+h["id"]; assert h["voice"] is None and h["music"]==""
+    api("POST",to,{"voice":"lib:"+nobody},404); api("POST",to,{"voice":mute["id"]},400); api("POST",to,{"voice":5},400); h=change(h,voice="lib:"+e["id"],music=" solo   piano ")
+    assert h["voice"]["name"]=="Ayşe" and h["music"]=="solo piano" and fetch(h["voice"]["wav"])[:4]==b"RIFF" and change(h,line="ses.com")["voice"]==h["voice"],h
+    api("DELETE","/library/"+e["id"]); fetch(h["voice"]["wav"]); assert next(b for b in api("GET","/models")["brands"] if b["id"]==h["id"])["voice"]=={"name":"Ayşe"}
+    film_=lambda **s: api("POST","/film",{"synopsis":"x","blank":True,"brand":h["id"],"settings":s}); wear=lambda v,b: api("POST",f"/film/{v['fid']}/brand",{"brand":b["id"]})
+    v=film_(); wav=v["narrator_file"]; assert v["narrator"]=="Ayşe" and (OUT/wav).read_bytes()==fetch(h["voice"]["wav"]) and v["settings"]["musicstyle"]=="solo piano" and not v["settings"]["voice"],v
+    assert wear(v,h)["narrator_file"]==wav,"the same voice again must not cost the narration"; bare=new(name="Boş"); x=wear(v,bare); assert not x["narrator"] and x["settings"]["musicstyle"]=="",x
+    x=wear(x,g:=many(f"/brands/{bare['id']}/logo",{"file":sign((30,150,20))})); assert x["logo"]; x=wear(x,h); assert not x["logo"] and x["narrator"]=="Ayşe","the logo of another company goes"
+    own=form({"name":"Can","kind":"voice"},recording=("me.wav",speech)); v=film_(voice="lib:"+own["id"],musicstyle="jazz trio"); assert v["narrator"]=="Can" and v["settings"]["musicstyle"]=="jazz trio","what was chosen for this film comes first"
+    x=wear(v,bare); assert x["narrator"]=="Can" and x["settings"]["musicstyle"]=="jazz trio","only what a brand brought goes with it"
+    x=wear(x,h); c=api("POST",f"/film/{x['fid']}/copy",{}); assert api("GET","/film/"+c["fid"])["narrator"]=="Ayşe",c
+    n=change(h,voice=""); assert n["voice"] is None and [f.name for f in (config.DATA/"brands"/h["id"]).iterdir()]==["brand.json"]
+    f=config.DATA/"brands"/h["id"]/"brand.json"; old=json.loads(f.read_text(encoding="utf-8")); [old.pop(k) for k in ("voice","music")]; f.write_text(json.dumps(old),encoding="utf-8"); assert next(b for b in listed() if b["id"]==h["id"])["music"]=="","one from before voices"
+    [api("DELETE","/brands/"+b["id"]) for b in (h,bare)]
 
     # posters: a new one, and an open one
     many(to+"/logo",{"file":sign((30,150,20))},404); g=new(name="Yeşil"); many(f"/brands/{g['id']}/logo",{"file":sign((30,150,20))}); g=change(g,font="Classic",line="yesil.com")

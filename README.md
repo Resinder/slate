@@ -57,7 +57,7 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
   With Drama 3 they really sob, gasp, cough, shout and laugh. Built with Fish Audio.
 - **Dubbing** — a video, a podcast or a radio spot in another language. Slate Studio writes down who says what, translates it, and says it in the voices of the same
   people; the music and sounds behind the voices stay. Every line can be corrected and said again. Only with voices you may use.
-- **Brands** — a logo, colours, lettering and a line in one place; films, ads and posters wear them. The colours come from your logo, and the name and logo from your website if you like. An SVG works wherever a picture does.
+- **Brands** — a logo, colours, lettering, a line, a voice and a kind of music in one place; films, ads and posters wear them. The colours come from your logo, and the name and logo from your website if you like. An SVG works wherever a picture does.
 - **Your own ComfyUI workflows** — export one from ComfyUI and Slate Studio makes a simple form of it. What it makes goes on into films, posters and the other rooms.
 - **API** — n8n, Make, scripts and other apps can order all of this, up to a whole film in one call: [docs/api.md](docs/api.md).
 - **AI assistants** — Claude, Cursor and others that speak MCP can use Slate Studio while you talk with them.
