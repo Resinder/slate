@@ -147,7 +147,7 @@ A video in another language, in the voices of the people who speak in it.
 3. **Confirm the voices.** Dub only voices you may use. <!-- [name=sure] -->
 4. **Listen and translate.** Slate Studio writes down who says what and translates it. Then you can correct every line. <!-- #dubform .submit -->
 
-Singing counts as a voice and is lost under the new lines. The lips do not follow the new language. Dubbing needs the model sets Dubbing and VoxCPM2 from the Models page.
+The example on this page is a short sketch in four languages: change the language while it plays. Singing counts as a voice and is lost under the new lines. The lips do not follow the new language. Dubbing needs the model sets Dubbing and VoxCPM2 from the Models page.
 
 ## An open dub
 <!-- lines #/make/dub -->

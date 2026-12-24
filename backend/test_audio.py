@@ -163,7 +163,7 @@ def test_voice_sample():
     class H(http.server.BaseHTTPRequestHandler):
         def do_POST(self):
             got.append(json.loads(self.rfile.read(int(self.headers["Content-Length"])))); self.path!="/tts" and got[-1].update({self.path.split("/")[1]:True}); sec=lengths.pop(0) if lengths else len(got[-1]["input"])/14
-            self.send_response(200); self.end_headers(); self.wfile.write(_mk(["-f","lavfi","-i",f"sine=f=400:d={sec}:r=48000","-af","volume=0.3"],OUT/"_t_said.wav").read_bytes())
+            self.send_response(200); self.end_headers(); self.wfile.write(_mk(["-f","lavfi","-i",f"sine=f=400:d={abs(sec)}:r=48000","-af","volume="+("0.3" if sec>0 else "0.0005")],OUT/"_t_said.wav").read_bytes())
         def log_message(self,*a): pass
     s=http.server.HTTPServer(("127.0.0.1",0),H); threading.Thread(target=s.serve_forever,daemon=True).start()
     real=server.release,server.VOICE,server.STEADY,server.ACTED; server.release=lambda e: None; server.VOICE=f"http://127.0.0.1:{s.server_port}"; server.STEADY=server.VOICE+"/steady"; server.ACTED=server.VOICE+"/acting"; files=[]
@@ -177,6 +177,10 @@ def test_voice_sample():
     fast=say(line,instruct="male, elderly",how="slow",speed=1.5); assert abs(normal/fast-1.5)<0.1,(normal,fast)
     lengths[:]=[40,0.2,3]; assert abs(say(line,seed=1)-3)<0.3 and [g["seed"] for g in got]==[1,2,3]  # it rambled, then said nothing
     lengths[:]=[40,30,50]; assert abs(say(line)-30)<0.3 and len(got)==3  # never right: the best one
+    lengths[:]=[-3,3]; say(line,seed=1); assert [g["seed"] for g in got]==[1,2] and abs(loud(files[-1])+18)<1.5  # a mute answer does not count
+    lengths[:]=[-3,-3,-3]
+    try: say(line); raise AssertionError("silence was taken for speech")
+    except RuntimeError as e: assert "silence" in str(e) and len(got)==3
     text=" ".join(f"This is sentence number {i} of a rather long story." for i in range(20)); say(text)
     assert len(got)>2 and " ".join(g["input"] for g in got)==text and all(len(g["input"])<=300 for g in got) and ["speaker_ref_b64" in g for g in got]==[False]+[True]*(len(got)-1)  # one voice all the way
     plain=say(line)

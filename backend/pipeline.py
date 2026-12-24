@@ -227,8 +227,10 @@ def _say(said, letters, like, seed, out, me="voice", lang=""):
     body={"input":said,**how,**({"lang":lang} if me=="acting" and lang or me=="steady" and lang in READS else {}),**({"speaker_ref_b64":base64.b64encode(Path(like).read_bytes()).decode()} if like else {})}; tries=[]
     for n in range(3):
         check_stop(); engines.ready(me,check_stop); out.write_bytes(post(url+"/tts",{**body,"seed":seed+n},300)); sec=ff_dur(out)
+        if loudest(out)<-35: continue  # for some descriptions of a voice, about one take in 16 of VoxCPM2 is mute
         tries.append((abs(sec-letters/14),n,out.read_bytes()))
         if letters/30<=sec<=most: break
+    if not tries: out.unlink(); raise RuntimeError("The speech engine only gave silence for this line. Try again, or describe the voice in other words.")
     out.write_bytes(min(tries)[2])
 
 # ---- ffmpeg helpers ----
@@ -237,6 +239,10 @@ def ff(*args):
     r=subprocess.run([FFMPEG,"-nostdin","-y",*map(str,args)],capture_output=True); said=r.stderr.decode("utf-8","replace")
     if r.returncode: raise RuntimeError("ffmpeg: "+said[-300:])
     return said
+
+def loudest(f):
+    """The highest peak of a sound file, in dB: 0 is as loud as a file can be, -91 is silence."""
+    return float(re.search(r"max_volume: (-?[\d.]+)",ff("-i",f,"-af","volumedetect","-f","null","-"))[1])
 
 def ff_dur(p):
     r=subprocess.run([FFMPEG,"-i",str(p)],capture_output=True)
@@ -303,7 +309,7 @@ def own_voice(src, out):
     """A sample to copy a voice from: the first minute. ValueError when there is too little to hear in it."""
     own_sound(src,out,60); sec=ff_dur(out)
     bad="Slate Studio needs at least two seconds of the voice." if sec<2 else "This recording is almost silent. Check the microphone, or choose a louder one." \
-        if float(re.search(r"max_volume: (-?[\d.]+)",ff("-i",out,"-af","volumedetect","-f","null","-"))[1])<-35 else ""
+        if loudest(out)<-35 else ""
     if bad: out.unlink(); raise ValueError(bad)
     return out
 
