@@ -3,7 +3,7 @@ import json, re, uuid, threading
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote
-import brands, film, logo, planner, poster, titles
+import brands, film, logo, planner, poster, titles, writer
 import models as M
 import pipeline as P
 from config import LANG_NAMES, OUTDIR
@@ -11,6 +11,7 @@ import cv2, numpy as np
 from fastapi import APIRouter, Form, Body, File, UploadFile, HTTPException
 from fastapi.responses import Response
 from web.common import from_library, inside, picture_in, swept
+from web.films import get_film, idle
 from web.jobs import running, start_job
 
 router=APIRouter()
@@ -42,6 +43,19 @@ def poster_picture(j, id, words, src, keep):
     P.check_stop(); film.put(OUTDIR/f"{id}.picture.png",Path(P.own_photo(pic,OUTDIR/f"{id}_whole.png")).read_bytes())
     if cut: film.put(OUTDIR/f"{id}.cut.png",Path(cut).read_bytes())
     else: (OUTDIR/f"{id}.cut.png").unlink(missing_ok=True)
+def lettered(d, words):
+    """The words in the chosen lettering, or in the first one that has all their letters."""
+    for f in dict.fromkeys((d["font"],*titles.LETTERING)):
+        try: return poster.bound({**d,**words,"font":f})
+        except ValueError as e: last=e
+    raise last
+def laid_out(j, id, d, worn, asked):
+    j["step"]="Laying it out"; pic,cut,s=stuff(id); d=brands.on_poster(d,worn) if worn else {**d,**poster.palettes(cut if cut is not None else pic,s)[0]}
+    keep_poster(id,d,{"asked":asked}); return f"{id}.png"
+def tidied(id):
+    swept(id)
+    if not (OUTDIR/f"{id}.json").is_file():  # stopped or failed: nothing that belongs to no poster stays
+        for f in OUTDIR.glob(f"{id}.*"): f.unlink(missing_ok=True)
 def keep_sign(id, src): film.put(OUTDIR/f"{id}.logo.png",logo.coded(poster.cleared(cv2.imdecode(np.fromfile(src,np.uint8),cv2.IMREAD_UNCHANGED))))
 
 @router.post("/poster")
@@ -66,22 +80,36 @@ def poster_new(topic:str=Form(""),head:str=Form(""),text:str=Form(""),call:str=F
         words=dict(own)
         if not own or draws and not picture:
             j["step"]="Writing the words"; P.release("comfy"); words="\n".join([topic,*own.values()]).strip(); ln=LANG_NAMES.get(planner.tongue(words) if worn and worn["about"] else "",planner.SAME); got=planner.poster(planner.for_brand(words,worn),ln); asked["picture"]=picture or got["picture"]
-            if not own:
-                words={k:got[k] for k in poster.TEXTS}
-                for f in dict.fromkeys((font,*titles.LETTERING)):  # a language whose letters the chosen lettering does not have
-                    try: d.update(poster.bound({**d,**words,"font":f})); break
-                    except ValueError as e: last=e
-                else: raise last
+            if not own: d.update(lettered(d,{k:got[k] for k in poster.TEXTS}))
         P.check_stop()
         if style!="words" or mine: poster_picture(j,jid,picture or asked.get("picture") or topic,src,keep)
         if sign: keep_sign(jid,sign)
         elif its is not None: film.put(OUTDIR/f"{jid}.logo.png",cv2.imencode(".png",its)[1].tobytes())
-        j["step"]="Laying it out"; pic,cut,s=stuff(jid); d.update(brands.on_poster(d,worn) if worn else poster.palettes(cut if cut is not None else pic,s)[0]); keep_poster(jid,d,{"asked":asked}); return f"{jid}.png"
-    def done():
-        swept(jid)
-        if not (OUTDIR/f"{jid}.json").is_file():  # stopped or failed: nothing that belongs to no poster stays
-            for f in OUTDIR.glob(f"{jid}.*"): f.unlink(missing_ok=True)
-    return start_job(jid,work,done=done,kind="poster")
+        return laid_out(j,jid,d,worn,asked)
+    return start_job(jid,work,done=lambda: tidied(jid),kind="poster")
+
+@router.post("/film/{fid}/poster")
+def poster_film(fid:str, scene:str=Body(...,embed=True), anew:bool=Body(False,embed=True)):
+    """A poster of a film: what one of its scenes shows, the words from its script, and its logo, lettering and brand. anew: the scene is drawn again for the poster instead of being taken as it is."""
+    idle(fid); ctx=get_film(fid); s=next((s for s in ctx["scenes"] if s["id"]==scene),None)
+    if not s: raise HTTPException(404,"There is no such scene.")
+    name=s["takes"][s["take"]]["thumb"] if s["take"] is not None else s["image"]; src=name and OUTDIR/name
+    if not src or not src.is_file(): raise HTTPException(400,"This scene has no picture yet.")
+    if anew and not M.has("references"): raise HTTPException(400,"Drawing the scene again needs FLUX.2 klein. You can download it on the Models page, or take the picture as it is.")
+    try: worn=brands.get((ctx.get("brand") or {}).get("id",""))
+    except KeyError: worn=None  # deleted since
+    sign=film.logo(ctx); st=ctx["settings"]; jid=uuid.uuid4().hex[:12]
+    asked={"topic":ctx["synopsis"][:2000],"picture":s["visual"][:1000],"brand":worn["id"] if worn else ""}
+    def work(j):
+        j["step"]="Writing the words"; P.release("comfy"); words=writer.poster(ctx,s); P.check_stop()
+        card=[l.strip() for l in st["card_text"].splitlines() if l.strip() and l.strip() not in (ctx["cta"].strip(),words["call"])]  # the end card of an ad often is the call itself
+        d=lettered({**poster.DEFAULTS,"font":st["lettering"]},{**words,"small":" · ".join(card) if ctx["mode"]=="ad" else ""})
+        poster_picture(j,jid,f"{s['visual'] or 'The scene from image 1'}. {ctx['style']}",src,not anew)
+        if sign and (OUTDIR/sign).is_file():
+            try: keep_sign(jid,OUTDIR/sign)
+            except RuntimeError: pass  # nothing is left of it without its ground: the poster goes without a logo
+        return laid_out(j,jid,d,worn,asked)
+    return start_job(jid,work,done=lambda: tidied(jid),kind="poster")
 
 @router.post("/poster/{id}/picture")
 def poster_redraw(id:str, picture:str=Form(""), keep:bool=Form(True), file:UploadFile=File(None)):
