@@ -1,10 +1,10 @@
 """Slate Studio — HTTP: what there is to choose from, and models from Civitai and Hugging Face."""
 from pathlib import Path
-import brands, draw, film, library, logo, planner, poster, stage, titles
+import animate, brands, draw, film, library, logo, planner, poster, stage, titles
 import models as M
 import pipeline as P
 from config import *
-from fastapi import APIRouter, Body
+from fastapi import APIRouter, Body, HTTPException
 from web.common import ask_site
 from web.jobs import JOBS
 
@@ -20,12 +20,15 @@ def options():
 
 @router.get("/models")
 def models():
-    return {"image_models":draw.usable(),"image_titles":draw.titles(),"loras":P.loras(),"voices":library.voices(),"brands":brands.listed(),"can":{k:M.has(k) for k in ("references","faces","lips","speech","music","effects","detail","dub","cutout","acting","pose","follow","solid")}}
+    return {"image_models":draw.usable(),"image_titles":draw.titles(),"video_models":animate.usable(),"video_titles":animate.titles(),"loras":P.loras(),"voices":library.voices(),"brands":brands.listed(),"can":{k:M.has(k) for k in ("references","faces","lips","speech","music","effects","detail","dub","cutout","acting","pose","follow","solid")}}
 
-def more_parts(path):
-    """Download the text encoders and the VAE that a picture model (its path in MODELS) still needs."""
+def more_parts(path, half=False):
+    """Download the text encoders, VAE and so on that a model (its path in MODELS) still needs; half: also the other half of a video model."""
     m=next((m for m in draw.all_models().values() if f"{m['folder']}/{m['file']}"==path),None)
     if m: M.fetch(Path(path).stem,[PARTS[p] for p in draw.missing(m)])
+    if n:=animate.of(path):
+        m=animate.all_models()[n]; M.fetch(Path(path).stem,animate.missing(n,m))
+        if half and m["other"]: M.other_half(path)
 M.busy=lambda: any(j["status"]=="running" for j in list(JOBS.values())); M.arrived=more_parts
 
 @router.get("/models/installed")
@@ -36,6 +39,14 @@ def models_installed():
     for i in r["items"]:
         m=mine.get(i["path"]); i["works"]=bool(m) or i["path"] in loras
         i["needs"]=[{"file":Path(PARTS[p][1]).name,"size":PARTS[p][3]} for p in (draw.missing(m) if m else [])]
+    by={i["path"]:i for i in r["items"]}
+    for n,m in animate.all_models().items():  # two files, shown as one model. pair: its name; other: the file of the half that is not here
+        both=[by[p] for p in animate.halves(m) if p in by]
+        if not both: continue
+        i=both[0]; told=next((x for x in both if x["name"]),i)
+        i|={**{k:told[k] for k in ("name","by","about","base","words","images","ads","licence","url","site")},"kind":"video","works":True,"pair":n,"other":m["other"].rsplit("/",1)[-1],"fast":animate.fast(n,m),
+            "halves":[{k:x[k] for k in ("path","file","size")} for x in both],"needs":[{"file":Path(f[1]).name,"size":f[3]} for f in animate.missing(n,m)],"size":sum(x["size"] for x in both),"fit":max((x["fit"] for x in both),key=M.FITS.index)}
+        for x in both[1:]: r["items"].remove(x)
     return {**r,"bases":[b for b,f in draw.OF_BASE.items() if f in fits]}
 @router.get("/models/search")
 def models_search(site:str="civitai", q:str="", kind:str="picture", base:str="", cursor:str=""): return ask_site(M.search,site,q.strip()[:200],kind,base,cursor)
@@ -45,13 +56,21 @@ def models_files(repo:str): return {"files":ask_site(M.hugging_files,repo)}
 def models_downloads(): return M.downloads()
 @router.post("/models/download")
 def models_download(site:str=Body(...), id:str|int=Body(...), file:str=Body("")):
-    if site=="parts": ask_site(more_parts,id); return M.downloads()
+    if site=="parts": ask_site(more_parts,id,True); return M.downloads()
     return ask_site(M.download,site,id,file)
 @router.post("/models/stop/{did}")
 def models_stop(did:str): M.stop(did); return M.downloads()
 @router.post("/models/again/{did}")
 def models_again(did:str): M.again(did); return M.downloads()
 @router.post("/models/delete")
-def models_delete(path:str=Body(...,embed=True)): ask_site(M.delete,path); return models_installed()
+def models_delete(path:str=Body(...,embed=True)):
+    n=animate.of(path)
+    for p in animate.halves(animate.all_models()[n]) if n else [path]: ask_site(M.delete,p)
+    return models_installed()
+@router.post("/models/fast")
+def models_fast(name:str=Body(...), on:bool=Body(...)):
+    """Say whether a video model has the speed-up built in."""
+    if name not in animate.all_models(): raise HTTPException(404,"This model is not installed any more.")
+    M.remember("fast:"+name,on); return models_installed()
 @router.post("/models/keys")
 def models_keys(keys:dict=Body(...)): ask_site(M.set_keys,keys); return M.has_keys()
