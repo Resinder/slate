@@ -106,7 +106,7 @@ def many(path, files, fail=None, **fields):
 
 def test_film_poster():
     """After test_order: its server and its picture models."""
-    writer.poster=lambda ctx,s: {"head":"Жук","text":"Her sabah.","call":"Al"}; f=api("POST","/film",{"synopsis":"x","mode":"ad","cta":"Hemen al"}); to=f"/film/{f['fid']}/poster"; one=f["scenes"][0]["id"]
+    planner.plan_ad=lambda *a,**k: planner.normalize_plan({"scenes":[{"visual":"a cup"}]}); writer.poster=lambda ctx,s: {"head":"Жук","text":"Her sabah.","call":"Al"}; f=api("POST","/film",{"synopsis":"x","mode":"ad","cta":"Hemen al"}); to=f"/film/{f['fid']}/poster"; one=f["scenes"][0]["id"]
     api("POST",to,{"scene":one},400); api("POST",to,{"scene":"nobody"},404); api("POST","/film/000000000000/poster",{"scene":one},404); f=run(edit(f,settings={"lettering":"Fashion","card_text":"Hemen al\nyesil.com\nAl"})); send(f"/film/{f['fid']}/upload",cv(cup()),use="logo")
     CALLS.clear(); id,j=done(api("POST",to,{"scene":one})); assert j["status"]=="done" and "klein" not in CALLS,(j,CALLS); v=api("GET","/poster/"+id)
     assert (v["head"],v["call"],v["small"])==("Жук","Al","yesil.com") and v["font"]!="Fashion" and set(v["has"])=={"picture","cut","logo"} and not list(OUT.glob(id+"_*")),v
