@@ -412,7 +412,7 @@ def work():
             d=next((d for d in DOWNLOADS.values() if d["status"]=="waiting"),None)
             if not d or hold: begin.working=False; return
             d["status"]="running"
-        try: d["status"]="done" if GET.get(d["how"],transfer)(d) else "stopped"
+        try: d["status"]="done" if GET.get(d["how"],transfer)(d) else "stopped" if d["stop"] else "waiting"
         except Problem as e: d["error"],d["status"]=str(e),"error"
         except Exception as e: print("download:",repr(e)[:300]); d["error"],d["status"]="The download failed. Try again: it goes on from where it stopped.","error"
         d["step"]=""
@@ -421,16 +421,17 @@ def work():
             try: arrived(f"{d['folder']}/{d['file']}")
             except Exception as e: print("arrived:",repr(e)[:200])
 
+def paused(d): return d["stop"] or hold and not d["how"]  # the next Slate goes on with a model; the parts of a program are finished first
 def transfer(d, place=None):
     """Download, check and put in its folder; or let place(file, d) put it there, when it is not a model.
-    False when the user stopped it; what arrived is kept for the next try."""
+    False when the user stopped it or Slate starts again; what arrived is kept for the next try."""
     MODELS.mkdir(parents=True,exist_ok=True); part=MODELS/f"slate_{d['id']}.part"; h=hashlib.sha256(); have=0; tries=0
     if part.is_file():
         with part.open("rb") as f:
             while b:=f.read(4<<20): h.update(b); have+=len(b)
     d["done"]=have
     while not have or have<d["size"]:
-        if d["stop"]: return False
+        if paused(d): return False
         try:
             with ask(d["url"],{"Range":f"bytes={have}-"} if have else {}) as r:
                 if "text/html" in (r.headers.get("Content-Type") or ""): raise closed(d)
@@ -438,8 +439,8 @@ def transfer(d, place=None):
                 d["size"]=have+int(r.headers.get("Content-Length") or 0) or d["size"]
                 if shutil.disk_usage(MODELS).free<d["size"]-have+5*GB: raise Problem(f"Not enough disk space: {d['size']/GB:.0f} GB are needed, and 5 GB should stay free.")
                 with part.open("ab" if have else "wb") as f:
-                    while not d["stop"] and (b:=r.read(1<<20)): f.write(b); h.update(b); have+=len(b); d["done"]=have; tries=0
-            if have<d["size"] and not d["stop"]: raise OSError("the connection closed early")
+                    while not paused(d) and (b:=r.read(1<<20)): f.write(b); h.update(b); have+=len(b); d["done"]=have; tries=0
+            if have<d["size"] and not paused(d): raise OSError("the connection closed early")
         except urllib.error.HTTPError as e:
             if d["how"] and e.code<500 and e.code!=416: raise Problem(f"The site does not give the file ({e.code}). Try again later.")
             if e.code in (401,403): raise closed(d)
@@ -451,12 +452,17 @@ def transfer(d, place=None):
             tries+=1  # a dropped connection
         if tries>=6: raise Problem("The connection keeps failing. Try again later: the download goes on from where it stopped.")
         if tries: time.sleep(min(30,2**tries))
-    if d["sha"] and h.hexdigest()!=d["sha"]: part.unlink(); raise Problem("The file arrived damaged and was deleted. Try again.")
+    if d["sha"] and h.hexdigest()!=d["sha"] or part.stat().st_size!=have: part.unlink(); raise Problem("The file arrived damaged and was deleted. Try again.")
     if place: place(part,d); part.unlink(); return True
     try: keys=[] if d["file"].endswith((".onnx",".gguf",".ckpt",".bin")) else header(part)[0]  # these only come from MODEL_SETS
     except ValueError: part.unlink(); raise Problem("This is not a valid safetensors file. It was deleted.")
     folder=d["folder"] or folder_of(keys); to=MODELS/folder/d["file"]; to.parent.mkdir(exist_ok=True)
     if to.exists(): to=to.with_name(f"{to.stem}-{d['id'][:6]}{to.suffix}")  # another model with the same file name
-    os.replace(part,to); d["file"],d["folder"]=to.name,folder
+    for n in range(60):  # Windows: a virus scanner reads a large new file for a while
+        try: os.replace(part,to); break
+        except PermissionError:
+            if n==59: raise
+            d["step"]="Another program is reading the file, for example a virus scanner"; time.sleep(1)
+    d["file"],d["folder"]=to.name,folder
     if d["info"]: remember(f"{folder}/{to.name}",d["info"])
     return True
