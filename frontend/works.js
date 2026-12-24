@@ -28,9 +28,14 @@ function paintAll(){
 const projectNames=()=>[...new Set(work.map(x=>x.project).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true,sensitivity:"base"}));
 function projectHead(){
   const ready=work.filter(x=>x.project===inProject&&kitOf(x));
-  return `<div class="shelf ofproject"><h2>${esc(inProject)}</h2><div class="btnrow"><button type="button" class="quiet" data-act="nameproject" data-k="nameproject">${icon("pen")}Rename</button>${ready.length?`<a class="btn" href="/works.zip?ids=${ready.map(x=>x.id)}" download>${icon("download")}Download the project</a>`:""}</div></div>`;
+  return `<div class="shelf ofproject"><h2>${esc(inProject)}</h2><div class="btnrow"><button type="button" class="quiet" data-act="nameproject" data-k="nameproject">${icon("pen")}Rename</button>${gathering===inProject?"":`<button type="button" data-act="gatherin" data-k="gatherin">${icon("plus")}Make something for it</button>`}${ready.length?`<a class="btn" href="/works.zip?ids=${ready.map(x=>x.id)}" download>${icon("download")}Download the project</a>`:""}</div></div>`;
 }
 function openProject(name){inProject=name; showing=seeking=wearing=""; go("#/work");}
+// Making something for a project: until the user stops it, everything new goes in. It holds for this tab.
+let gathering=""; try{gathering=sessionStorage.getItem("slate.project")||"";}catch{}
+function gatherFor(name){gathering=name; try{sessionStorage.setItem("slate.project",name);}catch{} paintGather();}
+function paintGather(){const html=gathering&&page!=="film"?`<span>Everything new goes into “${esc(gathering)}”.</span><button type="button" class="quiet" data-act="gatherend">Stop</button>`:""; put($("#gather"),html); $("#gather").hidden=!html;}
+const gather=id=>{if(gathering) api("/projects",{ids:[id],name:gathering}).catch(oops);};  // id: what was just ordered; it need not be ready yet
 let filing=[], filedIn="";               // what is on its way into a project, and the one that got something last
 async function projectDialog(ids){
   try{await loadWork();}catch(e){return oops(e);}
@@ -84,10 +89,12 @@ const worksActs={
   fileall:()=>projectDialog([...handful]),
   fileinto:async b=>{const name=b.dataset.v; await closed(); await fileInto(name);},
   seeproject:()=>{$("#toast").hidden=true; openProject(filedIn);},
+  gatherin:()=>{gatherFor(inProject); go("#/");},
+  gatherend:()=>{gatherFor(""); if(page==="work") paintAll(); intoPage();},
   nameproject:async()=>{
     const was=inProject, name=(await askText("Rename the project","","Rename",false,was))?.slice(0,60).trim(); if(!name||name===was) return;
     const other=projectNames().find(p=>p!==was&&folded(p)===folded(name)); if(other&&!await ask("Put both projects together?",`There is already a project “${other}”. All that is in “${was}” goes there.`,"Put together","Cancel","primary")) return;
-    try{inProject=(await api("/projects/name",{was,name:other||name})).name; await loadWork(); toast("Renamed."); paintAll();}catch(e){inProject=was; oops(e);}
+    try{inProject=(await api("/projects/name",{was,name:other||name})).name; if(gathering===was) gatherFor(inProject); await loadWork(); toast("Renamed."); paintAll();}catch(e){inProject=was; oops(e);}
   },
   removeall:async b=>{
     const ids=[...handful], done=[], at=page==="library"?"/library/":"/item/"; let error=null; b.disabled=true;

@@ -3,7 +3,7 @@ import json, re, uuid, threading
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote
-import brands, film, logo, planner, poster, titles, writer
+import brands, film, logo, planner, poster, projects, titles, writer
 import models as M
 import pipeline as P
 from config import LANG_NAMES, OUTDIR
@@ -105,7 +105,7 @@ def poster_film(fid:str, scene:str=Body(...,embed=True), anew:bool=Body(False,em
     try: worn=brands.get((ctx.get("brand") or {}).get("id",""))
     except KeyError: worn=None  # deleted since
     sign=film.logo(ctx); st=ctx["settings"]; jid=uuid.uuid4().hex[:12]
-    asked={"topic":ctx["synopsis"][:2000],"picture":s["visual"][:1000],"brand":worn["id"] if worn else "","film":fid}
+    asked={"topic":ctx["synopsis"][:2000],"picture":s["visual"][:1000],"brand":worn["id"] if worn else "","film":fid}; projects.follow(fid,jid)
     def work(j):
         j["step"]="Writing the words"; P.release("comfy"); words=writer.poster(ctx,s); P.check_stop()
         card=[l.strip() for l in st["card_text"].splitlines() if l.strip() and l.strip() not in (ctx["cta"].strip(),words["call"])]  # the end card of an ad often is the call itself

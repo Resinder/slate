@@ -69,7 +69,7 @@ const flowLeave=()=>{if(flow&&$("#flowform")) LEFT["flow"+flow.id]=flowTyped();}
 async function flowGo(form){
   const w=flow, values=flowTyped(), b=form.querySelector(".send .primary"), title=flow.fields.filter(f=>f.main&&f.kind==="words").map(f=>values[f.key].trim()).find(Boolean)||flow.name; b.disabled=true;
   const fd=new FormData(); fd.set("values",JSON.stringify(values)); for(const f of flow.fields){const file=form.elements[f.key]?.files?.[0]; if(file){fd.append("fields",f.key); fd.append("files",file);}}
-  try{for(let i=0;i<+form.elements.count.value;i++){const {job_id:id}=await api(`/flows/${w.id}/run`,fd); going.push({id,kind:"flow",flow:w.id,title:title.slice(0,80)}); watch();}}catch(e){oops(e);} b.disabled=false;
+  try{for(let i=0;i<+form.elements.count.value;i++){const {job_id:id}=await api(`/flows/${w.id}/run`,fd); going.push({id,kind:"flow",flow:w.id,title:title.slice(0,80)}); watch(); gather(id);}}catch(e){oops(e);} b.disabled=false;
   if(page!=="flow"||flow!==w) return;
   if(flowShown) location.hash="#/make/flow/"+w.id;  // the new one is shown when it is ready
   if(innerWidth<=900) $("#orders").scrollIntoView({block:"center"});

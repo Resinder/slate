@@ -2,7 +2,7 @@
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_film import *
-import cv2, numpy as np, re, solid
+import cv2, numpy as np, projects, re, solid
 from web import objects
 from test_library import fetch
 from test_logo import done, picture
@@ -82,7 +82,7 @@ def test_object():
 
     # the turntable video: from the side it is seen from, before a colour or a picture
     turn=lambda id,fail=None,file=None,**f: send(f"/object/{id}/turn",file,fail,**f)
-    t,j=done(turn(id)); assert j["status"]=="done" and files(t)==[t+".json",t+".mp4"] and turns[-1]==(id+".glb",6,(1920,1080),(1080,1920,3),[0xdc,0xe4,0xe8],-25),(j,turns)
+    projects.put([id],"Demirci"); t,j=done(turn(id)); assert projects.all_()[t]=="Demirci" and j["status"]=="done" and files(t)==[t+".json",t+".mp4"] and turns[-1]==(id+".glb",6,(1920,1080),(1080,1920,3),[0xdc,0xe4,0xe8],-25),(j,turns)
     v=api("GET","/gallery")["items"][0]; assert (v["id"],v["kind"],v["type"],v["title"])==(t,"video","video","a red cup."),v
     t,j=done(turn(id,file=cup(),shape="4:5",seconds="10",yaw="190.5")); assert j["status"]=="done" and files(t)==[t+".json",t+".mp4"] and turns[-1][1:4]==(10,(1080,1350),(1350,1080,3)) and min(turns[-1][4])>220 and turns[-1][5]==190.5,(j,turns)
     turn("0"*12,404); turn(t,404); turn(id,400,shape="2:1"); turn(id,400,seconds="60"); turn(id,400,ground="red"); turn(id,400,file=b"nothing"); assert len(turns)==2

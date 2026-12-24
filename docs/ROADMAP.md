@@ -33,7 +33,7 @@ Feature design docs live beside this file in `docs/`.
 - The writer keeps characters out of the style, so they no longer turn up in the wrong scenes
 - Cast: people, places and things keep their look in every scene (#31)
 - The finished scenes are compared: who or what looks different in one of them is shown side by side, and can be made to match
-- Projects: films, pictures, posters, music and voices of one client or campaign together, to open, rename and download as one
+- Projects: films, pictures, posters, music and voices of one client or campaign together, to open, rename and download as one; what is made for a project goes in by itself
 - One search for everything (Ctrl+K): work, projects, library, brands, presets, workflows, pages, settings, help, and the scenes of the open film
 - Direction by example: shot, angle, lens, light, look, camera moves, positions, last picture, transitions (#30)
 - Characters who speak, each with their own voice, and lips that follow the words

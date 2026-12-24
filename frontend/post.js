@@ -52,7 +52,7 @@ function billDialog(){
 }
 async function filmPoster(b){
   const d=$("#dialog"), {fid,title}=F, anew=!!$("#dialog [name=anew]")?.checked; d.querySelectorAll("[data-act=posterof]").forEach(x=>x.disabled=true);
-  try{await settle(); const {job_id:id}=await api(`/film/${fid}/poster`,{scene:b.dataset.id,anew}); going.push({id,kind:"poster",title}); watch(); if(d.open) await closed(); go("#/make/poster");}
+  try{await settle(); const {job_id:id}=await api(`/film/${fid}/poster`,{scene:b.dataset.id,anew}); going.push({id,kind:"poster",title}); watch(); gather(id); if(d.open) await closed(); go("#/make/poster");}
   catch(e){oops(e); d.querySelectorAll("[data-act=posterof]").forEach(x=>x.disabled=false);}
 }
 const coverTake=()=>new Promise((ok,no)=>{

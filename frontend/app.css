@@ -80,7 +80,7 @@ dialog.hunt{width:min(94vw,640px);padding:0;margin-top:min(12vh,110px);overflow:
 dialog.engines{width:min(94vw,800px)} .engines ul{list-style:none;padding:0;margin:18px 0} .engines li{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:baseline;padding:12px 0;border-top:1px solid var(--line)} .matters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:22px 36px;margin-top:22px;padding-top:20px;border-top:1px solid var(--line)} .matters section{display:grid;gap:4px;align-content:start;justify-items:start} .matters button{margin-top:8px} .engines pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}
 dialog.trash ul{list-style:none;padding:0;margin:14px 0 18px} .trash li{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)} .trash li div{flex:1;min-width:0;display:grid;gap:2px;overflow-wrap:anywhere}
 dialog.report{width:min(94vw,820px)} .report textarea{margin-top:14px;height:46vh;max-height:none;field-sizing:fixed;font:12px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap}
-#banner{background:var(--s2);border-left:3px solid var(--yellow);border-radius:var(--r);padding:10px 16px;margin:12px 18px;flex:none} .infilm #banner{margin-top:0}
+:is(#banner,#gather){background:var(--s2);border-left:3px solid var(--yellow);border-radius:var(--r);padding:10px 16px;margin:12px 18px;flex:none} .infilm #banner{margin-top:0} #gather:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:5px;overflow-wrap:anywhere} #gather button{flex:none}
 #slot{display:none}
 .infilm .lights span{font-size:0;gap:0} .infilm .brand{font-size:0;gap:0} .infilm .lights{gap:6px;padding:0 6px}
 .infilm #slot{display:flex;flex:1;min-width:0;align-items:center;gap:12px}
@@ -487,7 +487,7 @@ dialog li{margin:8px 0} dialog ul{list-style:none;padding:0;margin:0 0 16px}
   linear-gradient(var(--c) 0 0) 0 100%/var(--e) 3px,linear-gradient(var(--c) 0 0) 0 100%/3px var(--e),linear-gradient(var(--c) 0 0) 100% 100%/var(--e) 3px,linear-gradient(var(--c) 0 0) 100% 100%/3px var(--e);background-repeat:no-repeat}
 @keyframes findspot{from{opacity:0;transform:scale(1.14)} 65%{opacity:1;transform:scale(.985)}}
 @keyframes dimroom{0%,100%{box-shadow:0 0 0 100vmax #0000} 20%,60%{box-shadow:0 0 0 100vmax #0008}}
-@media (min-width:701px){body:not(.infilm) #banner{margin-right:70px}}
+@media (min-width:701px){body:not(.infilm) :is(#banner,#gather){margin-right:70px}}
 @media (min-width:701px) and (max-width:1640px){.page{padding-right:68px}}  /* wider windows have room for the button beside the page */
 @media (max-width:700px){
   #helpme{top:6px} #guide,#guide.left{top:auto;left:8px;right:8px;width:auto;bottom:calc(8px + env(safe-area-inset-bottom));max-height:46dvh} body:not(.infilm) #guide{bottom:calc(66px + env(safe-area-inset-bottom))}

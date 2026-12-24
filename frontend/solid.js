@@ -24,7 +24,7 @@ function turnDialog(x){ // it begins with the side on the screen
       <div class="end"><button value="">Cancel</button><button class="primary" value="yes">Make the video</button></div></form>`;
   d.onclose=async()=>{
     if(d.returnValue!=="yes") return; const fd=new FormData(d.querySelector(":scope>form")); if(!fd.get("file").size) fd.delete("file"); fd.set("yaw",yaw.toFixed(1));
-    try{const {job_id:id}=await api(`/object/${x.id}/turn`,fd); going.push({id,kind:"video",title:x.title}); watch(); go("#/make/video");}catch(e){oops(e);}
+    try{const {job_id:id}=await api(`/object/${x.id}/turn`,fd); going.push({id,kind:"video",title:x.title}); watch(); gather(id); go("#/make/video");}catch(e){oops(e);}
   };
   d.showModal();
 }

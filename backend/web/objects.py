@@ -1,7 +1,7 @@
 """Slate Studio — HTTP: 3D models."""
 import os, json, re, uuid
 from pathlib import Path
-import film, planner, solid
+import film, planner, projects, solid
 import models as M
 import pipeline as P
 from config import OUTDIR
@@ -51,4 +51,4 @@ def object_turn(id:str, shape:str=Form("16:9"), seconds:int=Form(6), ground:str=
         else: behind=np.full((h,w,3),[int(ground[i:i+2],16) for i in (5,3,1)],np.uint8)
         made=OUTDIR/f"{jid}_made.mp4"; solid.turn(glb,made,seconds,w,h,behind,yaw,lambda s: j.update(step=s)); P.check_stop()
         film.put(OUTDIR/f"{jid}.json",json.dumps({"title":note["title"],"kind":"video"}).encode()); os.replace(made,OUTDIR/f"{jid}.mp4"); return f"{jid}.mp4"
-    return start_job(jid,work,done=lambda: swept(jid),kind="video")
+    projects.follow(id,jid); return start_job(jid,work,done=lambda: swept(jid),kind="video")
