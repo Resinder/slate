@@ -246,7 +246,7 @@ const score=q=>q?`<span class="${q.match>=70?"good":q.match>=F.settings.qc_thres
 function paintInfo(){ // the selected scene's takes and actions
   const s=scene(), run=busy()?" disabled":"", x=heldTone(); if(x) return put($("#info"),toneInfo(x)); if(!s) return put($("#info"),`<div class="shead"><h2>${F.mode==="edit"?"Project":"Film"}</h2></div><div class="rail" role="group" aria-label="Film settings">${PANELS.filter(([v])=>v!=="story"||F.mode!=="edit").map(([v,pic,n])=>`<button data-act="panel" data-v="${v}" data-k="p${v}" aria-pressed="${panel===v}">${icon(pic)}${n}</button>`).join("")}</div>`);
   const tool=(act,pic,name,hint,more="")=>`<button class="tool" data-act="${act}" data-k="${act}"${run} title="${hint}"${more}>${icon(pic)}${name}</button>`;
-  const edit=F.mode==="edit", i=F.scenes.indexOf(s), t=current(s), chained=i&&s.continues, q=t?.qc, done=s.state!=="new", pic=next(s), seen=pic&&!old;
+  const edit=F.mode==="edit", i=F.scenes.indexOf(s), t=current(s), chained=i&&s.continues, q=t?.qc, done=s.state!=="new", pic=next(s), seen=pic&&!old, after=F.scenes[i+1]?.continues&&F.scenes[i+1].take!==null&&F.scenes[i+1];
   let h=`<div class="shead"><h2>${clipName(i)}</h2>
     <button class="quiet icon" data-act="left" data-k="left" title="Move earlier" aria-label="Move earlier"${i&&!run?"":" disabled"}>${icon("left")}</button><button class="quiet icon" data-act="right" data-k="right" title="Move later" aria-label="Move later"${i<F.scenes.length-1&&!run?"":" disabled"}>${icon("right")}</button>
     <button class="quiet icon" data-act="copy" data-k="copy" title="Duplicate" aria-label="Duplicate"${run}>${icon("copy")}</button><button class="quiet icon" data-act="drop" data-k="drop" title="Delete" aria-label="Delete"${run}>${icon("trash")}</button></div>`;
@@ -254,20 +254,22 @@ function paintInfo(){ // the selected scene's takes and actions
     +(pic?`<button class="take" data-act="next" data-k="next" aria-pressed="${seen}" title="The picture for the next take"><img src="${url(pic)}" alt=""><span>Next</span></button>`:"")+`</div>`;
   if(s.state==="stale"&&!s.photo) h+=`<div class="note warn">You changed this scene after take ${s.take+1}. Updating the film renders it again.<br><button data-act="keep" data-k="keep"${run}>Keep this take</button></div>`;
   if(done&&t?.small&&!pic) h+=`<div class="note warn">The lips do not move in this take: the speaker is too small in the picture. For moving lips choose a closer shot, such as Medium or Close-up.</div>`;
-  if(s.broken) h+=`<div class="note bad">${ends(t)[0]?`The start of this take is left out, so it does not go on from scene ${i}`:`Scene ${i} has changed`}, so there is a jump where this scene starts.<br><button data-act="rest" data-k="rest"${run}>${F.scenes[i+1]?.continues?"Redo from here to the end of the shot":"Redo this scene"}</button></div>`;
+  if(s.broken) h+=`<div class="note bad">${ends(t)[0]?`The start of this take is left out, so it does not go on from scene ${i}`:`Scene ${i} has changed`}, so there is a jump where this scene starts.<br><button data-act="rest" data-k="rest"${run}>${F.scenes[i+1]?.continues?"Redo from here to the end of the shot":"Redo this scene"}</button>${F.scenes[i-1].meets?`<button data-act="meet" data-k="meet"${run} title="A new take of scene ${i} that ends on the first picture of this one, which stays">Redo scene ${i} to end here</button>`:""}</div>`;
   if(done&&q&&(q.match<70||(q.issues&&!/^none\b/i.test(q.issues)))) h+=`<div class="note ${q.match<F.settings.qc_threshold?"bad":""}"><b>${q.match}% match.</b> ${esc(/^none\b/i.test(q.issues)?q.depicts:q.issues||q.depicts)}</div>`;
   if(s.strangers?.length) h+=`<div class="note">${esc(s.strangers.join(" and "))} may look like somebody else in this picture. A new picture often helps, or a photo with the face large and in even light.</div>`;
   const main=(act,name,on,hint="")=>`<button class="wide${on?" primary":""}" data-act="${act}" data-k="${act}"${run} title="${hint}">${icon(done&&!pic?"redo":"motion")}${name}</button>`;
   const ai=edit&&(s.photo||t?.source); if(ai) h+=`<button class="wide fold" data-act="aitools" data-k="aitools" aria-expanded="${aiOpen}">${icon("spark")}Change it with AI</button>`;
-  if(!ai||aiOpen) h+=`<div class="do">`+(s.photo?"":pic?main("animate","Render with this picture",true):done?main("retake",t.source&&!t.changed?"Make an AI version":"New take",s.state==="stale"||(q&&q.match<F.settings.qc_threshold),chained?"New movement from the last frame of the previous scene":s.own?"New movement from your picture":"A new picture and new movement")
+  if(!ai||aiOpen) h+=`<div class="do">`+(s.photo?"":pic?main("animate","Render with this picture",true):done?main("retake",t.source&&!t.changed?"Make an AI version":"New take",s.state==="stale"||(q&&q.match<F.settings.qc_threshold),chained?s.meets?"New movement between the scene before and the scene after":"New movement from the last frame of the previous scene":s.own?"New movement from your picture":"A new picture and new movement")
     :main("animate",t?.source?"Make an AI version":"Render this scene"))
     +(!pic&&done&&!chained&&!s.own&&!s.photo&&!t.source?tool("animate","motion","New motion","Keep the first picture, only the movement changes"):"")
     +tool("image","picture",s.image||done?"New picture":"Draw picture","Only draw a new first picture; quick")+tool("upload","upload","Use my file","Start from your own picture, or use your own video",` data-use="picture"`)
     +(s.own&&!(t?.source&&s.image===t.image)?tool("disown","x","Remove mine","Remove your picture from this scene"):"")
     +(thumb(s)&&!chained&&!t?.source&&can("references")?tool("retouch","pen","Change picture","Say what should be different; the rest stays"):"")
     +(done&&!pic&&!s.photo?tool("change","look","Change video","Another look, light or person; the movement stays"):"")
+    +(done&&!pic&&after&&!s.broken?tool("rest","join","Redo the shot from here","This scene and those that go on from it, one after the other"):"")
     +tool("rewrite","spark","Ask the writer","Say what should be different in this scene; the writer changes the words")+tool("between","plus","Add scene after","The writer adds a scene that fits between this one and the next")+`</div>`;
-  if(chained) h+=`<p class="note small">One shot with scene ${i}: it starts from that scene's last frame. A picture of its own turns it into a cut.</p>`;
+  const ending=!after||!done?"":s.meets?`Scene ${i+2} goes on from this one: a new take ends on its first picture, so that the two still fit.`:after.state!=="ok"||s.photo||t.source?"":`Scene ${i+2} goes on from this one. A new take ${s.talks?"in which the lips move cannot end on its first picture":s.follow?"that follows your video cannot end on its first picture":"ends the way you chose"}, so scene ${i+2} has to be made again after it.`;
+  if(chained||ending) h+=`<p class="note small">${[chained?`One shot with scene ${i}: it starts from that scene's last frame. A picture of its own turns it into a cut.`:"",ending].filter(Boolean).join("<br>")}</p>`;
   put($("#info"),h+`<div class="seg" role="group" aria-label="Scene settings">${sidesOf(s).map(([v,n])=>`<button data-act="side" data-v="${v}" data-k="s${v}" aria-pressed="${sideOf(s)===v}">${n}</button>`).join("")}</div>`);
 }
 let aiOpen=false;                    // the AI tools for a clip of the user's own
@@ -295,7 +297,7 @@ function flush(){
     v.scenes.forEach((n,i)=>{const s=f.scenes.find(x=>x.id===n.id); if(!s) return; delete s.like;
       if(s.take===sent.scenes[i].take) s.take=n.take;
       const cut=trims(s), moved=cut+""!==sent.scenes[i].trims+"";  // trimmed again since then
-      for(const k of ["takes","stale","state","broken","lost","image","own","end","end_own","follow","line","effect","talks","still","recording","whole"]) s[k]=n[k];
+      for(const k of ["takes","stale","state","broken","meets","lost","image","own","end","end_own","follow","line","effect","talks","still","recording","whole"]) s[k]=n[k];
       if(moved) setTrims(s,cut);});
     if(!pending&&!grab?.on) f.sounds=v.sounds;
     drawn++; if(F===f){if(!pending) ahead=false; paint(); samples();}
@@ -367,7 +369,7 @@ const together=(...parts)=>parts.reduce((all,p)=>{for(const k in p){if(k in all)
 const acts=together(craftActs,panelActs,homeActs,quickActs,logoActs,posterActs,brandActs,solidActs,dubActs,flowActs,libraryActs,trimActs,toneActs,timelineActs,writerActs,presetActs,namesActs,pictureActs,castActs,scriptActs,exportActs,postActs,fileActs,parcelActs,stageActs,tellActs,trashActs,{
   skip:intoPage, tryagain:()=>route(), example:b=>{DRAFT.synopsis=b.textContent.trim(); paintBrief(); $("#synopsis").focus();}, blank:()=>DRAFT.mode==="edit"?startEdit([]):newFilm(true),
   pick:b=>pick(b.dataset.id), film:()=>render("film"), stills:()=>render("stills"),
-  rest:()=>render("rest",sel), repair:()=>{const s=F.scenes.find(s=>s.broken); if(s){pick(s.id); render("rest",s.id);}},
+  rest:()=>render("rest",sel), meet:()=>{const s=F.scenes[F.scenes.indexOf(scene())-1]; pick(s.id); render("animate",s.id);}, repair:()=>{const s=F.scenes.find(s=>s.broken); if(s){pick(s.id); render("rest",s.id);}},
   retake:()=>render("take",sel), animate:()=>render("animate",sel), image:()=>render("image",sel), upload:b=>choose(b.dataset.use,b.dataset.id),
   unuse:b=>{const u=b.dataset.use; change(()=>{if(u==="recording") scene().recording=false; else F[{music:"song",logo:"logo"}[u]||"narrator"]=false;}); past.pop();},
   stop:async()=>{stopping=true; paint(); try{await api("/cancel/"+F.fid,{});}catch(e){oops(e);}},
@@ -392,7 +394,7 @@ const newId=()=>[...crypto.getRandomValues(new Uint8Array(3))].map(b=>b.toString
 // everything the user says about a scene; its files and takes are the server's
 const WORDS={visual:"",motion:"static",narration:"",how:"",replies:[],music_mood:"",sound:"",shot:"",angle:"",lens:"",light:"",enter:"",enter_sec:.6,blocking:"",ending:"",speaker:"",lips:false,photo:false,cast:[],stage:[],stage_end:[],vol:100,fit:"",text:"",text_at:"bottom",text_size:"medium"};
 const words=s=>Object.fromEntries(Object.keys(WORDS).map(k=>[k,structuredClone(s[k])]));
-const blankScene=f=>({...words(WORDS),seconds:5,continues:false,...f,id:newId(),takes:[],take:null,stale:false,state:"new",broken:false,image:null,own:false,end:null,end_own:false,follow:null,line:null,effect:null});
+const blankScene=f=>({...words(WORDS),seconds:5,continues:false,...f,id:newId(),takes:[],take:null,stale:false,state:"new",broken:false,meets:false,image:null,own:false,end:null,end_own:false,follow:null,line:null,effect:null});
 
 document.addEventListener("click",e=>{const b=e.target.closest("[data-act]"); if(b&&!b.disabled) acts[b.dataset.act](b,e);});
 document.addEventListener("submit",e=>{if(e.target.method==="dialog") return; e.preventDefault(); ({brief:()=>newFilm(false),quick:quickGo,dubform:dubGo,flowadd:flowAdd,flowform:flowGo,find:()=>find(),keys:saveKeys,unlock:saveKeys,places:savePlaces,entry:saveEntry,pageform:usePage,siteform:useSite,helpform:askSlate,namesform:keepNames})[e.target.id](e.target);});

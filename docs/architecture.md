@@ -166,8 +166,11 @@ memory.
   - `speed`, `fit`: an uploaded clip faster or slower (0.25 to 8 times), or placed in the frame another way. Both are new takes cut from its `source`
 - **Checking**: a new start picture is checked and redrawn before it is animated, then the clip is checked. A picture
   the user has already seen (previewed or uploaded) is never replaced.
-- **Continuous shots**: a take records which clip it follows. When that clip is replaced, the join is *broken* and the
-  UI offers a repair.
+- **Continuous shots**: a take records which clip it follows (`follows`). A scene made again between two that stay starts from the
+  last frame of the one before and arrives at the first picture of the one after; the take records that one in `leads`. The video model
+  takes a last picture only in clips without moving lips and without a led movement, and an ending the user has changed since goes
+  first. In these cases the join is *broken* and the UI offers a repair: the scenes after it (`rest`), or the one before.
+  The sway of a hand-held camera grows out of a joined picture and dies away towards one (`pipeline.handheld`).
 - **Changing a video** (`change`, Bernini-R): the scene's clip and the words go in, with pictures of cast members if chosen, and a
   new take comes out; the old take stays. The clip is worked on at 16 pictures per second and about 832x480, then brought back to
   its own size, speed and length. Longer clips are changed in pieces: each piece gets the last picture of the one before as an

@@ -101,8 +101,8 @@ def test_film():
     v=run(v,"sound",c["id"]); assert CALLS==["sfx"] and v["scenes"][2]["effect"]["wav"]!=new["wav"] and not (OUT/new["wav"]).exists() and v["status"]=="changed", (CALLS,v)
     has=models.has; models.has=lambda sid: sid in HAVE; api("POST",f"/film/{fid}/render",{"what":"film"},400); api("POST",f"/film/{fid}/render",{"what":"sound","scene":c["id"]},400); models.has=has
     v=run(v); assert not CALLS and v["status"]=="done", CALLS
-    v=run(v,"take",a["id"]); assert [s["broken"] for s in v["scenes"]]==[False,True,False], v   # scene 2 continued the old take
-    # picking another take
+    # scene 2 goes on from scene 1 and stays as it is: a new take of scene 1 ends on its first picture. Both takes fit
+    assert [s["meets"] for s in v["scenes"]]==[True,False,False], v; v=run(v,"take",a["id"]); assert not any(s["broken"] for s in v["scenes"]) and ASKED[0][1] and len(clips())==1 and v["scenes"][0]["takes"][1]["leads"]==[b["takes"][0]["clip"],0] and v["scenes"][1]["take"]==0, (v,ASKED)
     s=v["scenes"]; s[0]["take"]=0; v=edit(v,scenes=s); assert v["status"]=="changed" and not v["scenes"][1]["broken"], v
     v=run(v); assert v["status"]=="done" and not clips(), CALLS
     # without a chosen voice, later narration copies the voice of the first one
@@ -166,6 +166,34 @@ def test_film():
     b=api("POST","/film",{"blank":True}); assert len(b["scenes"])==1; api("POST",f"/film/{b['fid']}/render",{},fail=400)
     assert {x["fid"] for x in api("GET","/films")["items"]}=={fid,b["fid"]}
     assert api("DELETE",f"/item/{fid}")["ok"] and not list(OUT.glob(f"{fid}*")), list(OUT.glob(f"{fid}*"))
+
+def test_between():
+    """A scene made again between two that stay starts where the one before ends and ends where the next one starts."""
+    small={"fmt":"Custom","cw":64,"ch":64,"sfx":False,"music":False,"narrate":False}; at=[]; frame=P.last_frame_to_input
+    P.last_frame_to_input=lambda f,tag,n=None: at.append((Path(f).name,n)) or frame(f,tag,n)
+    v=api("POST","/film",{"synopsis":"a robot","settings":small}); s=v["scenes"]; s[2]["continues"]=True; v=run(edit(v,scenes=s)); a,b,c=(x["takes"][0]["clip"] for x in v["scenes"]); mid=v["scenes"][1]["id"]
+    broken=lambda v: [x["broken"] for x in v["scenes"]]; assert not any(broken(v)) and all("leads" not in x["takes"][0] for x in v["scenes"]) and not any(e for _,e in ASKED), v
+    # an edited scene in the middle: only it is made, from the picture before it to the picture after it
+    s=v["scenes"]; s[1]["visual"]="rain"; v=edit(v,scenes=s); assert v["scenes"][1]["meets"]; at.clear(); v=run(v); t=v["scenes"][1]["takes"][-1]
+    assert at==[(a,None),(c,0)] and len(clips())==1 and ASKED[0][1] and (t["follows"],t["leads"])==(a,[c,0]) and broken(v)==[False]*3 and v["status"]=="done", (at,v)
+    # the copy of the film and the one from a file know it too
+    w=api("POST",f"/film/{v['fid']}/copy",{}); assert broken(w)==[False]*3 and w["scenes"][1]["takes"][1]["leads"][0]==w["scenes"][2]["takes"][0]["clip"]!=c, w; api("DELETE",f"/item/{w['fid']}")
+    # a low score: it is only animated again, and still fits
+    s=v["scenes"]; s[1]["visual"]="snow"; SCORES[:]=[20,90]; v=run(edit(v,scenes=s,settings={"qc_threshold":60,"qc_retries":1})); assert len(clips())==2 and "image" not in CALLS and not SCORES and v["scenes"][1]["continues"] and broken(v)==[False]*3, (CALLS,v)
+    # the end of the scene left out, or the start of the next: no longer one movement, until a new take ends at what is shown
+    cut=lambda v,i,*ends: edit(v,scenes=[{**x,"trims":[ends if n==x["take"] else [0,0] for n in range(len(x["takes"]))]} if k==i else x for k,x in enumerate(v["scenes"])])
+    v=cut(v,1,0,.5); assert broken(v)==[False,False,True]; v=cut(v,1,0,0); assert not any(broken(v))
+    v=cut(v,2,.5,0); assert broken(v)==[False,False,True]; at.clear(); v=run(v,"animate",mid); assert at[1]==(c,round(v["scenes"][2]["takes"][0]["fps"]*.5)) and broken(v)==[False]*3, (at,v)
+    v=cut(v,2,0,0); assert broken(v)==[False,False,True]
+    # the shot from here on: nothing to arrive at, the next scene follows
+    v=run(v,"rest",mid); assert len(clips())==2 and not any(e for _,e in ASKED) and broken(v)==[False]*3 and "leads" not in v["scenes"][1]["takes"][-1], (ASKED,v)
+    # how the scene ends was changed: that comes first. Made once, the next take fits the scene after it again
+    has=models.has; models.has=lambda sid: sid=="references" or has(sid); s=v["scenes"]; s[1]["ending"]="The door is open"; v=edit(v,scenes=s); assert not v["scenes"][1]["meets"]
+    v=run(v); assert [e for p,e in ASKED if "door is open" in p] and "klein" in CALLS and "leads" not in v["scenes"][1]["takes"][-1] and broken(v)==[False,False,True] and v["scenes"][1]["meets"], v; v=run(v,"animate",mid); assert v["scenes"][1]["takes"][-1]["leads"] and not any(broken(v)), v
+    models.has=has
+    # a next scene that is a cut, or is made again itself, is nothing to arrive at
+    s=v["scenes"]; s[2]["visual"]="fog"; v=edit(v,scenes=s); assert not v["scenes"][1]["meets"]; s=v["scenes"]; s[2]["keep"]=True; s[2]["continues"]=False; v=edit(v,scenes=s); assert not v["scenes"][1]["meets"], v
+    P.last_frame_to_input=frame; assert api("DELETE",f"/item/{v['fid']}")["ok"] and not list(OUT.glob(f"{v['fid']}*"))
 
 def test_uploads():
     """A film made from the user's own video, picture, narration, voice and music."""
@@ -479,4 +507,4 @@ def test_talk():
     v=edit(v,cast=[c for c in v["cast"] if c["id"]!=tom]); assert v["scenes"][0]["replies"][0]["speaker"]=="" and not v["scenes"][0]["line"]["fresh"], v
 
 if __name__ == "__main__":
-    test_film(); test_uploads(); test_direction(); test_talk(); test_called(); test_trim(); test_match(); test_leftovers(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")
+    test_film(); test_between(); test_uploads(); test_direction(); test_talk(); test_called(); test_trim(); test_match(); test_leftovers(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")
