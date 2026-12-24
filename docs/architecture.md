@@ -2,8 +2,8 @@
 
 ## Layout
 ```
-backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, posed.py, logo.py, poster.py, brands.py, solid.py, filmfile.py, dub.py, split.py, spoken.py, fresh.py, library.py, presets.py, models.py, setup.py, help.py, api.py, server.py, fonts/, test_*.py (with scratch.py for their folders)
-frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, library.js, writer.js, presets.js, pictures.js, export.js, filmfile.js, stage.js, models.js, setup.js, connect.js, help.js, icons.js, app.css, fonts/, examples/, viewer/ (model-viewer)
+backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, posed.py, logo.py, poster.py, brands.py, solid.py, filmfile.py, dub.py, split.py, spoken.py, fresh.py, library.py, presets.py, models.py, setup.py, help.py, flow.py, api.py, mcp.py, server.py, fonts/, test_*.py (with scratch.py for their folders)
+frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, flow.js, library.js, writer.js, presets.js, pictures.js, export.js, filmfile.js, stage.js, models.js, setup.js, connect.js, help.js, icons.js, app.css, fonts/, examples/, viewer/ (model-viewer)
             (plain JavaScript, no build step)
 docs/       roadmap, needs analysis and design docs; help.md, which the program shows to its users
 ```
@@ -87,6 +87,9 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   after a restart from the files in `outputs/`. By default the server listens on 127.0.0.1 and `Gate` only checks the Host. With `api_open`
   in `data/settings.json` it listens on the network, and whatever is not plainly this computer (another peer address, another Host, a
   forwarding header) gets only `/api/v1` with a valid key; the rest is refused before the body is read. `setup.py` keeps the keys as hashes.
+- **mcp.py**: the same API as tools for AI assistants, at `/api/v1/mcp`. A tool is a model and a function of `api.py`, so a new field or kind of
+  job shows up by itself. It is stateless and written by hand, because it needs only a few messages of the protocol: `modern()` tells the version of
+  2026-07-28 from the ones before it. shortcut: it answers with plain JSON, not with a stream; use a stream when assistants shall see the progress.
 - **Low memory**: `watch_memory` in `server.py` looks at the free memory every second while a job runs. When less than `MIN_FREE_RAM` is
   left, `comfy_run` interrupts its graph, lets ComfyUI give everything back and runs the same graph once more, so every kind of job
   profits. When that does not help, or no graph is running, the job stops and says which programs use the memory.

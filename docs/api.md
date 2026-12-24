@@ -16,6 +16,7 @@ or `/api/v1/openapi.json` for a program.
 | `GET /files/{name}` | downloads a result, by its name or the id of its job |
 | `GET /options` | every value a job may have, and which models are missing |
 | `GET /workflows/{id}` | the fields of one of your ComfyUI workflows |
+| `POST /mcp` | the same for [Claude, Cursor and other assistants](#claude-cursor-and-other-assistants) |
 
 ## First call
 ```
@@ -112,19 +113,42 @@ Add it once on the page Workflow. `/options` then lists it under `workflows`, an
 {"kind": "workflow", "workflow": "<its id>", "values": {"6.text": "a red fox in the snow", "3.steps": 30}, "files": {"10.image": "b81e5c0f7a36"}}
 ```
 Give only what should differ. A seed is a new one each time unless you give it. A field for a picture, a video or a sound always needs a file:
-the id of one you uploaded ([below](#your-own-files)). The job has every file that the run made; a video comes before pictures, and pictures before sound. A workflow that takes a 3D model runs on the page only.
+the id of a file ([below](#your-own-files)). The job has every file that the run made; a video comes before pictures, and pictures before sound. A workflow that takes a 3D model runs on the page only.
 
 ## Your own files
 ```
 curl http://127.0.0.1:7860/api/v1/files -F "file=@cup.jpg"
 ```
-answers `{"id": "b81e5c0f7a36", "kind": "image"}`; a video or sound also has `seconds`. Use the id in a job:
+answers `{"id": "b81e5c0f7a36", "kind": "image"}`; a video or sound also has `seconds`. What Slate Studio made itself needs no upload: the id of
+a finished job is the id of its first file. Use the id in a job:
 
 - `start`: the picture to redraw (`image`; `change` from 0 to 1 says how far) or to animate (`video`), the video to add sound to, or the
   song to remix (`music`). `"restyle": true` changes a video as the prompt says.
 - `refs`: up to 4 pictures, called `image 1`, `image 2`, … in the prompt.
 
 An upload may have 2 GB. It is removed a day after it was last used.
+
+## Claude, Cursor and other assistants
+An assistant that speaks MCP (Model Context Protocol) can order all of this while you talk with it: “make a poster for Saturday, and then a ten second video of it”.
+The address is `http://127.0.0.1:7860/api/v1/mcp`, transport HTTP. For Claude Code:
+```
+claude mcp add --transport http slate-studio http://127.0.0.1:7860/api/v1/mcp
+```
+Other programs take it in a file such as `.cursor/mcp.json` or `.mcp.json`:
+```json
+{"mcpServers": {"slate-studio": {"type": "http", "url": "http://127.0.0.1:7860/api/v1/mcp"}}}
+```
+[From another computer](#from-another-computer) it needs a key too: `--header "Authorization: Bearer slate_…"`, or `"headers": {"Authorization": "Bearer slate_…"}`.
+
+| Tool | What it does |
+|---|---|
+| `make_clip`, `make_logo`, `make_poster`, `make_object`, `make_turntable`, `make_film`, `make_dub`, `run_workflow` | order a job, with the fields described above |
+| `get_job` | how far it is, waiting up to 45 seconds; for a finished picture, logo, poster or 3D model also a small view, so that the assistant sees what it made |
+| `list_jobs`, `stop_job` | as above |
+| `get_options`, `get_workflow` | what can be given |
+
+The assistant sends what you ask for and gets small pictures back. When it runs in the cloud, they go there; Slate Studio itself sends nothing. It uploads your own
+files with `POST /files`, so it has to be one that can run commands; otherwise start from something made in Slate Studio. Assistants on a website cannot reach your computer.
 
 ## n8n
 **HTTP Request** node: Method `POST`, URL `http://127.0.0.1:7860/api/v1/jobs`, Send Body on, Body Content Type `JSON`, and this body:
