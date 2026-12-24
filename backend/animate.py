@@ -1,0 +1,59 @@
+"""Slate Studio — animate: the user's own Wan 2.2 image-to-video models. Such a model is two files, one for the strong noise (high) and one
+for the rest (low). Tells from the files which belong together and what they still need; the graph itself is in pipeline.py."""
+import re
+from functools import lru_cache
+from pathlib import Path
+from config import *
+import draw, models
+
+SET = next(s for s in MODEL_SETS if s["id"]=="video")
+OWN = {Path(p).name for s in MODEL_SETS for _,p,folder,_ in s["files"] if folder in models.MAIN}  # Slate's own; they have their place in the sets
+FAST = re.compile(r"distill|lightx2v|light(ning|speed)|(?<!\d)[48][ _-]?steps?|rapid|turbo",re.I)
+
+@lru_cache(4096)
+def _wan(path, size, at):  # size and at: a changed file is looked at again
+    """Takes noise, a mask and a picture (36 channels), and no separate look at the picture as Wan 2.1 does: half of Wan 2.2 image to video."""
+    try: s={k.removeprefix("model.diffusion_model."):v for k,v in models.header(path)[0].items()}
+    except (OSError,ValueError): return False
+    return s.get("patch_embedding.weight",[])[:2]==[5120,36] and not any(k.startswith("img_emb.") for k in s)
+
+def all_models():
+    """{name: {high, low: (folder, path in it) or None, other: the path of a half that is not here}}. name: the high half's path without the extension, as films store it."""
+    found={"high":{},"low":{}}; out={}
+    for folder,rel,f in draw.files("diffusion_models","unet"):
+        st=f.stat()
+        if f.name in OWN or not _wan(str(f),st.st_size,st.st_mtime_ns) or not (h:=models.half(rel,"wan2.2")): continue  # high and low look the same inside: only names tell
+        found[h[0]].setdefault(rel.lower(),((folder,rel),h[1]))
+    for own,other in found["high"].values():
+        low=found["low"].pop(other.lower(),None); out[draw.plain(own[1])]={"high":own,"low":low and low[0],"other":"" if low else other}
+    for own,other in found["low"].values(): out[draw.plain(other)]={"high":None,"low":own,"other":other}
+    return out
+
+def halves(m): return [f"{x[0]}/{x[1]}" for x in (m["high"],m["low"]) if x]  # their paths in MODELS
+def of(path): return next((n for n,m in all_models().items() if path in halves(m)),None)
+def about(m): return next((i for p in halves(m) if (i:=models.known(p.split("/",1)[1]))),{})
+
+def fast(name, m):
+    """Is the speed-up built in (4 steps)? The user knows best; until they say so, the name tells."""
+    said=models.stored("models.json").get("fast:"+name)
+    return bool(FAST.search(f"{name} {about(m).get('name') or ''}")) if said is None else said
+def missing(name, m):
+    """What it still needs besides its two halves, as MODEL_SETS lists files."""
+    return [f for f in SET["files"] if f[2] not in models.MAIN and not (f[2]=="loras" and fast(name,m)) and not (MODELS/f[2]/Path(f[1]).name).is_file()]
+
+def usable(): return [n for n,m in all_models().items() if m["high"] and m["low"] and not missing(n,m)]
+def titles():
+    """{name: how people know that model}; its file name when two models would be called the same."""
+    all_=all_models(); out={n:about(all_[n]).get("name") or n for n in usable()}; names=list(out.values())
+    return {n:t if names.count(t)==1 else n for n,t in out.items()}
+
+def pick(model="auto"):
+    """The files to animate with: {high, low, fast}, or None for Slate's own. auto: Slate's own, or without it a model of the user."""
+    if model in ("","auto"):
+        if models.has("video") or not (own:=usable()): return None
+        model=own[0]
+    m=all_models().get(model)
+    if not m: raise RuntimeError(f"The video model “{model}” is not installed. Choose another one, or download it on the Models page.")
+    if lack:=([m["other"]] if m["other"] else [])+[Path(f[1]).name for f in missing(model,m)]:
+        raise RuntimeError(f"The video model “{model}” still needs {', '.join(lack)}. Download it on the Models page.")
+    return {"high":m["high"][1],"low":m["low"][1],"fast":fast(model,m)}

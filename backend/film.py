@@ -9,7 +9,7 @@ import faces, grade, models, planner, reviewer, stage, titles
 import pipeline as P
 from config import *
 
-DEFAULTS = {"fmt":"YouTube 16:9 (832×480)","cw":832,"ch":480,"imgmodel":"auto","lora":"","lora_weight":0.8,"upscale":"None","detail":False,"lang":"en",
+DEFAULTS = {"fmt":"YouTube 16:9 (832×480)","cw":832,"ch":480,"imgmodel":"auto","vidmodel":"auto","lora":"","lora_weight":0.8,"upscale":"None","detail":False,"lang":"en",
     "fps":24,"consistent":True,"dialogue":False,"narrate":True,"voice":"","speed":1.0,"voice_effect":"","sfx":False,
     "music":True,"musicstyle":"","remix":0.0,"tempo":0,"key":"","beat":"4","lyrics":"","lyrics_lang":"en",
     "vol_voice":100,"vol_music":100,"vol_sfx":100,"fade":False,"match":True,"match_by":70,
@@ -784,7 +784,7 @@ def new_take(j, ctx, i, chain=True):
         if glides(s): P.glide(clip,s["motion"])
     if not clip:
         end=end_picture(j,ctx,s,COMFY_IN/start); end=end and P.to_input(end,name); t0=time.time()
-        clip=_retry(lambda: P.render_one_scene(prompt(ctx,s), frames, start, w, h, name, step, fps, end, prompt(ctx,s,before=True)))
+        clip=_retry(lambda: P.render_one_scene(prompt(ctx,s), frames, start, w, h, name, step, fps, end, prompt(ctx,s,before=True), ctx["settings"]["vidmodel"]))
         RATE=(time.time()-t0)/(frames*w*h/1e6)
     if s["motion"]=="handheld" and not still: P.handheld(clip)
     sec=P.ff_dur(clip); thumb=P.frame_at(clip, sec/2, OUTDIR/f"{name}.jpg")
