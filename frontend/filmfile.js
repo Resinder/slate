@@ -7,7 +7,9 @@ async function copyDialog(){
   const d=$("#dialog"), off=busy(), name=(F.title.replace(/[^\p{L}\p{N} -]+/gu,"").trim()||"Film")+".slate"; d.className="export"; d.onclose=()=>{d.innerHTML="";};
   d.innerHTML=`<div class="shead"><h2>Copy or save</h2><form method="dialog"><button class="icon quiet" aria-label="Close">${icon("x")}</button></form></div>
     ${off?`<p class="note warn">This works when the film is not rendering.</p>`:""}
-    <h3>Make a copy</h3><p class="dust">A second film with the same scenes, takes, voices and music. Change its format, its language or its story: this one stays as it is.</p>
+    <h3>Make a copy</h3><p class="dust">A second film with the same scenes, takes, voices and music. Change its format or its story: this one stays as it is.</p>
+    <div class="field"><label for="copylang">Language</label><select id="copylang"${off?" disabled":""}><option value="">As in this film (${esc(tongue(F.settings.lang))})</option>${Object.keys(O.langs).filter(k=>k!==F.settings.lang).map(k=>opt(k,tongue(k),"")).join("")}</select></div>
+    <p class="dust small">In another language, the writer translates what is said and what is written on the picture. You can read it before anything is spoken.</p>
     <button type="button" data-act="copyfilm"${off?" disabled":""}>${icon("copy")}Make a copy</button>
     <h3>Save as a file</h3><p class="dust">One file with everything in this film, as a backup or for another computer. To open it, drop it on any page or choose “Start from a file”.</p>
     ${off?`<button type="button" disabled>${icon("download")}Save the file</button>`:`<a class="btn" href="/film/${F.fid}/file" download="${esc(name)}">${icon("download")}Save the file</a>`}`;
@@ -17,7 +19,15 @@ async function openFilm(file){
   lasting(`Opening “${file.name}”…`); const fd=new FormData(); fd.set("file",file);
   try{const v=await api("/film/open",fd); toast(`“${v.title}” is open.`); go("#/film/"+v.fid);}catch(e){oops(e);}
 }
+let copied="";  // the last copy, for the button in the message
 const fileActs={
+  opencopy:()=>go("#/film/"+copied),
   copydialog:copyDialog,
-  copyfilm:async b=>{b.disabled=true; lasting("Copying the film…"); try{const v=await api(`/film/${F.fid}/copy`,{}); await closed(); toast("This is the copy."); go("#/film/"+v.fid);}catch(e){b.disabled=false; oops(e);}},
+  copyfilm:async b=>{
+    const lang=$("#copylang").value, d=$("#dialog"); b.disabled=true; lasting(lang?"Translating the film. You can go on meanwhile…":"Copying the film…");
+    try{let v=await api(`/film/${F.fid}/copy`,{lang}); if(lang) v=await jobDone(v); copied=v.fid;
+      const said=lang?`The ${tongue(lang)} copy is ready. Read its lines, then update the film.${v.recordings?" Your own recordings are still in the old language.":""}`:"This is the copy.";
+      if(lang&&!b.isConnected) return toast(said,"opencopy","Open");  // the dialog was closed meanwhile: whoever works on something else stays there
+      if(d.open) await closed(); toast(said); go("#/film/"+v.fid);
+    }catch(e){b.disabled=false; oops(e);}},
 };

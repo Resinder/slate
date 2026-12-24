@@ -1,8 +1,9 @@
 """Slate Studio — the writer works on a storyboard that exists: changes a scene, adds one, or goes through the whole script.
 Nothing here touches the film: rewrite() says what would be different, and the UI puts that in like any other edit.
-So undo, saving and what is out of date work as they do for an edit by hand."""
+So undo, saving and what is out of date work as they do for an edit by hand. Only translate() writes into the film it gets: that one becomes a copy."""
 import json, re
-import planner
+import dub, film, planner
+import pipeline as P
 from config import *
 
 TABLES = {"shot":SHOTS,"angle":ANGLES,"lens":LENSES,"light":LIGHTS,"motion":MOTION_EN}
@@ -126,3 +127,25 @@ def rewrite(ctx, wish, sid="", add=False):
         "It keeps its own place, people and action unless the instruction is about them. Its line stays word for word unless the instruction is about what is said or the line would be wrong now.\n"
         f'Return a JSON object with "plan" first, then only the fields of this scene that change: {{"plan":"in English: what the instruction asks for, which fields that touches, what stays",{fields(ctx)}}}',
         lambda said: really(same[:i]+[{**same[i],"set":changes(ctx,old[i],said)}]+same[i+1:]))
+
+# ---------------- the whole film in another language ----------------
+def translate(ctx, lang, tell=lambda t:None):
+    """What is said and what is written on the picture, in another language. A line gets the room its take has: one that is longer would have the scene animated again."""
+    st=ctx["settings"]; pace=dub.LETTERS.get(st["lang"],14); names={c["id"]:c["name"] for c in ctx["cast"]}; rows=[]  # [the scene or the answer the line is in, who, words, most letters]
+    for s in ctx["scenes"]:
+        said=[x for x in (s,*s["replies"]) if x["narration"].strip()]; t=film.take(ctx,s); whole=sum(len(x["narration"]) for x in said)
+        if film.recording(s): continue  # the user's own voice stays
+        sec=(film.length(t) if t else max(s["seconds"],whole/pace+1))-.5-film.ANSWER*(len(said)-1)  # a scene without a take still grows with its words
+        rows+=[(x,names.get(x["speaker"]) or "Narrator",x["narration"],max(6,round(sec*dub.LETTERS.get(lang,14)*len(x["narration"])/whole))) for x in said]
+    for n in range(0,len(rows),25):
+        tell(f"Translating, line {n+1} of {len(rows)}"); P.check_stop(); some=rows[n:n+25]; new=planner.dub([r[1:] for r in some],LANG_NAMES[lang])
+        if long:=[i for i,r in enumerate(some) if len(new[i])>r[3]*1.1]:
+            for i,x in zip(long,planner.dub([(some[i][1],new[i],some[i][3]) for i in long],LANG_NAMES[lang],shorter=True)): new[i]=min(new[i],x,key=len)
+        for r,x in zip(some,new): r[0]["narration"]=x[:1000]
+    seen=[(st,k) for k in ("title_text","card_text")]+[(s,"text") for s in ctx["scenes"]]; words=list(dict.fromkeys(x[k] for x,k in seen if x[k].strip()))
+    if words:
+        tell("Translating the words on the picture"); P.check_stop(); new=planner.translate(words,LANG_NAMES[lang])
+        if not new: raise RuntimeError("The writer did not answer. Is Ollama running? Nothing is lost.")
+        for x,k in seen: x[k]=(new.get(x[k]) or x[k])[:300]
+    st["lang"]=lang
+    if st["captions_lang"]==lang: st["captions_lang"]=""

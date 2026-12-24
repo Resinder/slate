@@ -58,8 +58,8 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   are sharp in every size. `film.mix` keeps what is said when in the manifest (`said`); word times are estimated from the
   length of the words. The pictures in the Text panel (`/film/{fid}/text/{part}.jpg`) come from the same code. The fonts in
   `fonts/` are under the SIL Open Font License; for other scripts libass takes a font of the system.
-- **export.py**: `POST /film/{id}/export`, only for a film that is up to date; nothing is rendered again. A film keeps its last
-  export. The timing is the film's own: `film.lay`, `film.join` and `film.tracks` do the work for `film.mix` too.
+- **export.py**: `POST /film/{id}/export`, only for a film that is up to date; nothing is rendered again. One order can name
+  several platforms; a film keeps one version for each (`exports`) until it is mixed again. The timing is the film's own: `film.lay`, `film.join` and `film.tracks` do the work for `film.mix` too.
   - `editor`: a zip with the whole takes on the first video track, where the timeline leaves out what is trimmed; matched colours are in the pictures. Transitions, fades and the end card are cut out of the joined
     film and lie on the second track, because a take that is not trimmed has no pictures left after its end to blend with. The timeline is
     Final Cut Pro 7 XML (`film.xml`). `test_export.py` plays it back and compares every picture with the film.
@@ -69,6 +69,7 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   the film's id, so with a new id in the names and the manifest the film stays finished. A `.slate` file may come from a stranger: only flat names with known
   endings are unpacked, text that is not the user's own words may hold no sign that means something in a page or a path (`checked`; a new manifest field
   with free text belongs in `WORDS`), and `film.edit` puts every setting in its bounds. Raise `KNOWN` when an older Slate Studio could not work with new files.
+  `POST /film/{fid}/copy` with `lang` is a job: `writer.translate` gives every line the room its take has, so most takes stay.
 - **dub.py**: a video in another language, see [Dubbing](#dubbing). `split.py` takes the voices out of a sound; ComfyUI's Python runs it.
 - **library.py**: people, places, things and voices for every film, one folder each in `data/library/`, shaped like cast
   members. A film gets copies (`to_film`), so the library can change without changing a film. `lib:<id>` is a voice id

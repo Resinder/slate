@@ -7,7 +7,7 @@ from config import *
 
 KNOWN = 1  # raise it when an older Slate Studio could not work with the file
 ENDS = "mp4|webm|wav|flac|mp3|png|jpe?g|webp"  # nothing that a browser would run
-LEFT = ("removed","removed_sounds","removed_cast","error","failed","export")  # what only undo and the last job need
+LEFT = ("removed","removed_sounds","removed_cast","error","failed","export","exports")  # what only undo and the last job need
 # What people and the writer wrote. The page escapes these; nothing else can hold a sign that means something in a page or in a path.
 WORDS = {"title","style","synopsis","cta","name","own","look","text","visual","narration","how","blocking","ending","sound","music_mood","changed","depicts","issues","title_text","card_text",
          "lyrics","musicstyle","fmt","imgmodel","lora","auto_model","built","key","endkey","tags","of","said","words","translated","line"}
@@ -37,12 +37,12 @@ def renamed(x, old, new):
 def clear(fid):
     for f in OUTDIR.glob(f"{fid}*"): film.discard(f.name)
 
-def copy(ctx):
-    """A second film with files of its own. Returns its id."""
+def copy(ctx, kind="copy"):
+    """A second film with files of its own. kind: what its title says behind the old one. Returns its id."""
     old,new=ctx["fid"],uuid.uuid4().hex[:12]; ctx={k:v for k,v in ctx.items() if k not in LEFT}; all_=files(ctx); room(sum(f.stat().st_size for f in all_))
     try:
         for f in all_: shutil.copy(f,OUTDIR/f.name.replace(old,new,1))
-        film.save({**renamed(ctx,old,new),"title":ctx["title"][:110]+" copy"})
+        film.save({**renamed(ctx,old,new),"title":f"{ctx['title'][:100]} {kind}"})
     except BaseException: clear(new); raise
     return new
 

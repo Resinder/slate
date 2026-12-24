@@ -287,7 +287,7 @@ dialog.vox,dialog.turning{width:min(94vw,640px);max-height:92vh;overflow-y:auto}
 /* ---- export ---- */
 dialog.export{width:min(94vw,640px);max-height:92vh;overflow-y:auto} dialog.export h3{font-size:16px;margin:0 0 4px} dialog.export p{margin:0} dialog.export .note{margin:14px 0 0}
 dialog.export section{display:flex;align-items:center;gap:14px;padding:12px 14px;background:var(--s2);border-radius:14px;margin-bottom:8px} dialog.export section>div{flex:1;min-width:0}
-dialog.export>h3{margin-top:26px} dialog.export .shapes{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));margin:10px 0 14px} dialog.export .seg{margin-bottom:8px} dialog.export .btnrow,dialog.export>:is(button,.btn){margin-top:14px}
+dialog.export>h3{margin-top:26px} dialog.export>.field{margin:14px 0 8px} dialog.export .shapes{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));margin:10px 0 14px} dialog.export .seg{margin-bottom:8px} dialog.export .btnrow,dialog.export>:is(button,.btn){margin-top:14px}
 
 /* ---- library ---- */
 .grid.kept{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))} #kept .chips{margin-bottom:22px} .kept .pic{aspect-ratio:1} .kept .tile{display:block}

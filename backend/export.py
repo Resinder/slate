@@ -10,13 +10,18 @@ from config import *
 LOOKS_AT = (.1,.5,.9)  # where in a clip faces are looked for
 
 def make(j, ctx, to, look):
-    """to: "editor", or one of PLATFORMS; look: fill the frame, or fit into it. A film keeps its last export."""
+    """to: "editor" and any of PLATFORMS, made one after the other; look: fill the frame, or fit into it. A film keeps the last export of each until it changes.
+    What is finished stays when a later one fails or is stopped."""
+    for n,k in enumerate(to,1): j["part"]=f"{names(k)} ({n} of {len(to)})" if len(to)>1 else ""; version(j,ctx,k,look)
+def names(to): return "Video editor" if to=="editor" else PLATFORMS[to]["name"]
+def version(j, ctx, to, look):
+    P.check_stop()
     with tempfile.TemporaryDirectory(prefix="slate_",ignore_cleanup_errors=True) as tmp:
         made=for_editor(j,ctx,Path(tmp)) if to=="editor" else for_platform(j,ctx,Path(tmp),PLATFORMS[to],look)
         dst=OUTDIR/f"{ctx['fid']}_export{uuid.uuid4().hex[:8]}{made.suffix}"; shutil.move(made,dst)
-    old=ctx.get("export"); ctx["export"]={"to":to,"look":look,"file":dst.name,"film":ctx["file"]}; film.save(ctx)
-    if old: film.discard(old["file"])
-    return dst.name
+    old=ctx["exports"]; ctx["exports"]=[x for x in old if x["film"]==ctx["file"] and x["to"]!=to]+[{"to":to,"look":look,"file":dst.name,"film":ctx["file"]}]; film.save(ctx)
+    for x in old:
+        if x not in ctx["exports"]: film.discard(x["file"])
 
 # ---------------- for a video editor ----------------
 README = """{title}

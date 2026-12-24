@@ -10,7 +10,7 @@ and a graphics studio, and to be used by other programs as well:
 
 | Studio | Covered | Next |
 |---|---|---|
-| Film and ads | See the table below; own videos, photos, music and sounds on a timeline, words and speed of a clip, transitions by sliding clips | Freeze frames (#87) |
+| Film and ads | See the table below; own videos, photos, music and sounds on a timeline, words and speed of a clip, transitions by sliding clips, freeze frames | |
 | Voice-over | Voices designed or copied, how a line is said, moving lips, a video in another language with the sounds behind the voices kept | Lips that follow the dubbed words |
 | Music | Songs and scores in versions, sound effects | |
 | Graphics | Pictures from words or from your own, with people and products that stay the same; pictures without their background; logos with real lettering, as SVG and PNG; posters and social pictures, one design in six sizes; brands that films, ads and posters share | |
@@ -53,7 +53,7 @@ the material to someone else. From that follows what matters most, in this order
 | Checking | Score per scene, automatic redo, keep the best take, the picture is checked before it is animated | None known. A check of the joins was measured on 20 real cuts and dropped: no two pictures were too alike, and low likeness of faces came from small or turned faces |
 | Voice | 12 languages, a voice made from a description and tried first, saved voices, characters with their own voice and moving lips, own recording or voice sample, how each line is said, several people who answer each other in one scene, a licence for commercial use | Moving lips when several people talk in one scene |
 | Music and effects | Genre, tempo, key, time and lyrics, versions to compare, your own song, effects from a description that can be tried first, volumes, ducking (also under speech in an uploaded video), loudness | |
-| Publishing | 16:9, 9:16, 1:1, 21:9, 1080p and 4K, with detail drawn by AI, subtitles, end card and logo, export for platforms and for a video editor | |
+| Publishing | 16:9, 9:16, 1:1, 21:9, 1080p and 4K, with detail drawn by AI, subtitles, end card and logo, export for several platforms at once and for a video editor, a copy of a film in another language | |
 | Running it | Survives restarts and failures, clear engine status, stop and continue, time estimate, a setup page that installs what is missing, no leftovers on the disk, automatic tests on Windows and Linux | |
 
 ## The most important findings

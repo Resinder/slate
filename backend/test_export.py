@@ -19,7 +19,7 @@ def make(v, to, look="fill"): api("POST",f"/film/{v['fid']}/export",{"to":to,"lo
 
 def played(v):
     """Unpack a film's zip and check that its timeline shows the film, picture by picture. Returns the folder and the names on the second video track."""
-    d=TMP/uuid.uuid4().hex; zipfile.ZipFile(OUT/v["export"]["file"]).extractall(d); seq=ET.parse(d/"film.xml").getroot().find("sequence"); num=lambda e,k: int(e.find(k).text)
+    d=TMP/uuid.uuid4().hex; zipfile.ZipFile(OUT/v["exports"][-1]["file"]).extractall(d); seq=ET.parse(d/"film.xml").getroot().find("sequence"); num=lambda e,k: int(e.find(k).text)
     fps=v["settings"]["fps"]; real=pictures(OUT/v["file"],fps); total=num(seq,"duration"); assert total==len(real) and num(seq,"rate/timebase")==fps, (total,len(real))
     files={f.get("id"):f.find("pathurl").text for f in seq.iter("file") if len(f)}; assert all((d/x).is_file() for x in files.values()) and {f.get("id") for f in seq.iter("file")}==set(files), files
     shown=[None]*total; tracks=seq.findall("media/video/track")
@@ -39,13 +39,13 @@ def test_editor():
         try: api("GET","/films"); break
         except OSError: time.sleep(0.2)
     v=api("POST","/film",{"synopsis":"x","settings":{"fmt":"Custom","cw":320,"ch":192,"sfx":True,"match":False}}); fid=v["fid"]
-    api("POST",f"/film/{fid}/export",{"to":"editor"},fail=400); assert v["export"] is None   # nothing to export yet
+    api("POST",f"/film/{fid}/export",{"to":"editor"},fail=400); assert v["exports"]==[]   # nothing to export yet
     v=run(edit(v,title="A & <B> \x07")); assert v["status"]=="done"
-    for bad in ({"to":"../x"},{"to":"tiktok","look":"stretch"}): api("POST",f"/film/{fid}/export",bad,fail=400)
+    for bad in ({"to":"../x"},{"to":[]},{"to":["tiktok","../x"]},{"to":"tiktok","look":"stretch"}): api("POST",f"/film/{fid}/export",bad,fail=400)
     api("POST","/film/f_nothing/export",{"to":"editor"},fail=404)
 
     # only cuts: the scenes themselves, untouched, and nothing above them
-    CALLS.clear(); v=make(v,"editor"); assert not CALLS and v["status"]=="done" and v["export"]["to"]=="editor", CALLS
+    CALLS.clear(); v=make(v,"editor"); assert not CALLS and v["status"]=="done" and [x["to"] for x in v["exports"]]==["editor"], CALLS
     d,above=played(v); assert not above and sorted(x.name for x in d.iterdir())==["effects.wav","film.xml","music.wav","read me.txt","scene-01.mp4","scene-02.mp4","scene-03.mp4","subtitles.srt","voice.wav"]
     ctx=film.load(fid); assert all((d/f"scene-{i+1:02}.mp4").read_bytes()==(OUT/film.take(ctx,s)["clip"]).read_bytes() for i,s in enumerate(ctx["scenes"]))
     at,sec,_=ctx["said"][0]; vol=lambda a,b: loud(d/"voice.wav",a,b); assert vol(0,at-.05)<-60<-30<vol(at,at+sec) and vol(at+sec+.1,6)<-60, (vol(0,at-.05),vol(at,at+sec))
@@ -54,13 +54,13 @@ def test_editor():
     v=run(edit(v,scenes=[{**s,"trims":[[.5,.25] if i<2 else [0,.5]]} for i,s in enumerate(v["scenes"])],settings={"match":True,"match_by":100})); assert v["scenes"][0]["takes"][0]["trim"], v
     whole=sum(t["sec"] for t in (s["takes"][0] for s in v["scenes"])); assert abs(P.ff_dur(OUT/v["file"])-(whole-2-2/24))<.05
     v=make(v,"editor"); d,above=played(v); assert not above and abs(P.ff_dur(d/"scene-01.mp4")-v["scenes"][0]["takes"][0]["sec"])<.05
-    v=make(v,"square"); assert abs(P.ff_dur(OUT/v["export"]["file"])-P.ff_dur(OUT/v["file"]))<.05
+    v=make(v,"square"); assert abs(P.ff_dur(OUT/v["exports"][-1]["file"])-P.ff_dur(OUT/v["file"]))<.05
     v=run(edit(v,scenes=[{**s,"trims":[[0,0]]} for s in v["scenes"]],settings={"match":False})); v=make(v,"editor")
 
     # a transition, fades and an end card: they are on the second track, and the timeline is still the film
-    old=OUT/v["export"]["file"]; v=edit(v,scenes=[{**s,"enter":["","","dissolve"][i],"enter_sec":1} for i,s in enumerate(v["scenes"])],settings={"fade":True})
-    api("POST",f"/film/{fid}/export",{"to":"editor"},fail=400); v=run(v); assert v["export"] is None and v["status"]=="done"
-    v=make(v,"editor"); assert not old.exists() and played(v)[1]==["fade-in","scene-03-dissolve","fade-out"]
+    old=OUT/v["exports"][0]["file"]; v=edit(v,scenes=[{**s,"enter":["","","dissolve"][i],"enter_sec":1} for i,s in enumerate(v["scenes"])],settings={"fade":True})
+    api("POST",f"/film/{fid}/export",{"to":"editor"},fail=400); v=run(v); assert v["exports"]==[] and v["status"]=="done" and not old.exists()
+    v=make(v,"editor"); assert played(v)[1]==["fade-in","scene-03-dissolve","fade-out"]
     v=run(edit(v,settings={"card":True,"card_sec":2,"card_text":"The end","music":False,"sfx":False,"upscale":"1080p"})); v=make(v,"editor")
     d,above=played(v); assert above==["fade-in","scene-03-dissolve","end-card"] and not (d/"music.wav").exists() and not (d/"effects.wav").exists() and P.ff_size(d/"end-card.mp4")==(320,192), above
     return v
@@ -69,11 +69,22 @@ def test_platform(v):
     # every shape: as long as the film, with its sound, and the text drawn for the new frame
     keep=TMP/"film.mp4"; shutil.copy(OUT/v["file"],keep); dur=P.ff_dur(keep); CALLS.clear()
     for to,look in (("tiktok","fill"),("feed","fit"),("youtube","fit"),("square","fill")):
-        v=make(v,to,look); f=OUT/v["export"]["file"]; p=config.PLATFORMS[to]
-        assert v["export"]["to"]==to and P.ff_size(f)==(p["w"],p["h"]) and abs(P.ff_dur(f)-dur)<.05 and abs(loud(f,0,dur)-loud(keep,0,dur))<1.5, (to,P.ff_size(f),P.ff_dur(f),dur)
-    assert not CALLS and v["status"]=="done" and len(list(OUT.glob(f"{v['fid']}_export*")))==1, CALLS
-    v=make(run(edit(v,settings={"card":False,"fade":False})),"tiktok"); plain=TMP/"plain.mp4"; shutil.copy(OUT/v["export"]["file"],plain); at=film.load(v["fid"])["said"][0][0]+.3
-    v=make(run(edit(v,settings={"captions":"Box"})),"tiktok"); P.frame_at(plain,at,TMP/"a.png"); P.frame_at(OUT/v["export"]["file"],at,TMP/"b.png")
+        v=make(v,to,look); f=OUT/v["exports"][-1]["file"]; p=config.PLATFORMS[to]
+        assert v["exports"][-1]["to"]==to and v["exports"][-1]["look"]==look and P.ff_size(f)==(p["w"],p["h"]) and abs(P.ff_dur(f)-dur)<.05 and abs(loud(f,0,dur)-loud(keep,0,dur))<1.5, (to,P.ff_size(f),P.ff_dur(f),dur)
+    files=lambda: {x.name for x in OUT.glob(f"{v['fid']}_export*")}; assert not CALLS and v["status"]=="done" and [x["to"] for x in v["exports"]]==["editor","tiktok","feed","youtube","square"] and files()=={x["file"] for x in v["exports"]}, (CALLS,files())
+    # several at once, each once; one that is made again takes the place of the old one. What is finished stays when a later one fails, and no file is left behind
+    v=make(v,["square","feed","square"],"fit"); assert [(x["to"],x["look"]) for x in v["exports"]]==[("editor","fill"),("tiktok","fill"),("youtube","fit"),("square","fit"),("feed","fit")] and files()=={x["file"] for x in v["exports"]}, v["exports"]
+    was=export.for_platform; parts=[]
+    def breaks(j,ctx,tmp,p,look):
+        parts.append(film.view(ctx,j)["job"]["part"])
+        if p["name"]=="Reels": raise RuntimeError("no space")
+        return was(j,ctx,tmp,p,look)
+    export.for_platform=breaks; api("POST",f"/film/{v['fid']}/export",{"to":["shorts","reels","tiktok"]}); v=wait(v["fid"],ok=False); export.for_platform=was
+    assert "no space" in v["error"] and v["exports"][-1]["to"]=="shorts" and "tiktok" in [x["to"] for x in v["exports"]] and parts==["Shorts (1 of 3)","Reels (2 of 3)"] and files()=={x["file"] for x in v["exports"]}, (v,parts)
+    # a film from before that kept one
+    ctx=film.load(v["fid"]); ctx["export"]=ctx.pop("exports")[0]; film.save(ctx); assert [x["to"] for x in api("GET",f"/film/{v['fid']}")["exports"]]==["editor"]
+    v=make(run(edit(v,settings={"card":False,"fade":False})),"tiktok"); plain=TMP/"plain.mp4"; shutil.copy(OUT/v["exports"][-1]["file"],plain); at=film.load(v["fid"])["said"][0][0]+.3
+    v=make(run(edit(v,settings={"captions":"Box"})),"tiktok"); P.frame_at(plain,at,TMP/"a.png"); P.frame_at(OUT/v["exports"][-1]["file"],at,TMP/"b.png")
     P.ff("-i",TMP/"a.png","-i",TMP/"b.png","-filter_complex","blend=all_mode=difference",TMP/"c.png")
     assert grey(TMP/"c.png",0,"iw*0.3:ih*0.05:iw*0.35:ih*0.75")>25 and grey(TMP/"c.png",0,"iw:ih*0.7:0:0")<3, "the caption belongs low in the middle of the new frame"
 

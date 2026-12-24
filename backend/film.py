@@ -49,6 +49,7 @@ def load(fid):
 def complete(ctx):
     """Give a film from before some feature what it does not have yet, so that it stays as it was made."""
     for k,v in {**DEFAULTS,"fps":32,"match":False}.items(): ctx["settings"].setdefault(k,v)
+    x=ctx.pop("export",None); ctx.setdefault("exports",[x] if x else [])  # before 2026-12-24 a film kept one
     ctx.setdefault("cast",[]); ctx.setdefault("tunes",[ctx["score"]] if ctx.get("score") else [])
     for s in ctx["scenes"]+ctx.get("removed",[]):
         for k,v in new_scene().items(): s.setdefault(k,v)
@@ -92,7 +93,7 @@ def twin(s, sid):
     return s
 
 def create(synopsis, mode, cta, settings, plan):
-    ctx={"fid":uuid.uuid4().hex[:12],"title":plan.get("title") or synopsis[:60] or "Untitled","synopsis":synopsis,"mode":mode,"cta":cta,
+    ctx={"fid":uuid.uuid4().hex[:12],"title":plan.get("title") or called(synopsis) or "Untitled","synopsis":synopsis,"mode":mode,"cta":cta,
          "style":plan.get("style",""),"settings":dict(DEFAULTS),"cast":[new_member(**c) for c in plan.get("cast",[])],"tunes":[],"scenes":[new_scene(**s) for s in plan["scenes"]]}
     card={"card":True,"card_text":cta} if mode=="ad" and cta.strip() else {}  # an ad ends on what to do
     return edit(ctx, {"settings":{**(EDIT if mode=="edit" else card),**settings}})
@@ -133,7 +134,7 @@ def migrate(old):
     for a,b in zip(scenes,scenes[1:]):  # the old renderer always chained; do not report those seams as broken
         if a["take"] is not None and b["take"] is not None: b["takes"][b["take"]]["follows"]=a["takes"][a["take"]]["clip"]
     keep={k:old[k] for k in ("music","sfx","upscale","narrate","lang","qc_check","autofix","qc_threshold","qc_retries") if k in old}
-    ctx={"fid":fid,"title":old["synopsis"][:60],"synopsis":old["synopsis"],"mode":"film","cta":"","style":styles[0] if styles else "",
+    ctx={"fid":fid,"title":called(old["synopsis"]),"synopsis":old["synopsis"],"mode":"film","cta":"","style":styles[0] if styles else "",
          "settings":{**DEFAULTS,"fmt":fmt,"cw":old["w"],"ch":old["h"],"imgmodel":old.get("mdl","auto"),"musicstyle":old.get("music_prompt",""),**keep,"fps":32,"match":False},"cast":[],"scenes":scenes}
     f=OUTDIR/f"{fid}.mp4"
     if f.is_file():
@@ -250,6 +251,9 @@ def trim(t, ends):
     most=max(0,int((t["sec"]-KEEP)*fps)); a=min(most,round(max(0,min(a,t["sec"]))*fps)); b=min(most-a,round(max(0,min(b,t["sec"]))*fps))
     if a or b: t["trim"]=[round(a/fps,4),round(b/fps,4)]
 def ends(t): return t.get("trim") or [0,0]
+def called(text):
+    """A title from the first words of a story."""
+    t=" ".join(text.split()); return t if len(t)<=60 else t[:60].rsplit(" ",1)[0].rstrip(" ,;:-")+"…"
 def length(t): return t["sec"]-sum(ends(t))
 def shown_whole(ctx, want, shape):
     """Whether a photo or video of the user's own is seen whole, before a blurred copy of itself. want: fill, whole or "": whole in the Edit room, when more than a third would be cut away. shape: width / height."""
@@ -451,10 +455,10 @@ def view(ctx, job=None):
     states=[s["state"] for s in scenes]; f=ctx.get("file"); f=f if f and (OUTDIR/f).is_file() else None
     status=("running" if job else "done" if f and set(states)<={"ok"} and ctx.get("built")==signature(ctx)
             else "changed" if f else "partial" if set(states)-{"new"} else "draft")
-    return {**{k:ctx.get(k) for k in ("fid","title","synopsis","mode","cta","style","settings","error","failed","brand")},"sounds":ctx.get("sounds",[]),**{k:(ctx.get(k) or {}).get("name") for k in ("song","narrator")},"narrator_file":(ctx.get("narrator") or {}).get("wav"),"logo":ctx.get("logo"),"music":(m if (m:=ctx.get("score")) and m["tags"]==music_key(ctx) else None) or ctx.get("song"),"subtitles":bool(f and ctx.get("said")),"file":f,"export":x if f and (x:=ctx.get("export")) and x["film"]==f else None,"status":status,
+    return {**{k:ctx.get(k) for k in ("fid","title","synopsis","mode","cta","style","settings","error","failed","brand")},"sounds":ctx.get("sounds",[]),**{k:(ctx.get(k) or {}).get("name") for k in ("song","narrator")},"narrator_file":(ctx.get("narrator") or {}).get("wav"),"logo":ctx.get("logo"),"music":(m if (m:=ctx.get("score")) and m["tags"]==music_key(ctx) else None) or ctx.get("song"),"subtitles":bool(f and ctx.get("said")),"file":f,"exports":[x for x in ctx.get("exports",[]) if x["film"]==f],"status":status,
             "cast":ctx["cast"],"tunes":[{"wav":t["wav"],"sec":t["sec"],"used":t["wav"]==(ctx.get("score") or {}).get("wav")} for t in ctx["tunes"]],"references":with_klein(ctx),
             "size":frame_size(ctx),"change_time":round(change_time(ctx)),"estimate":round(estimate(ctx)),"scenes":scenes,
-            "job":job and {"what":job.get("what"),"step":job["step"],"scene":job.get("scene"),"eta":left(ctx,job)}}
+            "job":job and {"what":job.get("what"),"part":job.get("part"),"step":job["step"],"scene":job.get("scene"),"eta":left(ctx,job)}}
 def left(ctx, job):
     """Seconds until the job is done. A film is saved after every step, so what is missing and the time of the last save tell it."""
     if job.get("what")!="film": return max(0,round(job.get("eta",0)-time.time()))
@@ -997,7 +1001,7 @@ def mix(j, ctx):
     if titles.key(st,logo(ctx),written(ctx)): j["step"]="Adding the text"; titles.finish(mixed, final, short, st, lang, said, pic, st["fps"], st["fade"], words)
     elif short and min(P.ff_size(mixed))!=short: j["step"]=f"Upscaling to {st['upscale']}"; P.upscale_video(mixed, final, short)
     else: shutil.copy(mixed, final)
-    old=ctx.get("file"); ctx["file"]=final.name; ctx["said"]=said; ctx["words"]=words; ctx["built"]=signature(ctx); save(ctx)
-    for f in tmp+([OUTDIR/old] if old else []):
+    old=[ctx.get("file"),*(x["file"] for x in ctx.get("exports",[]))]; ctx["file"]=final.name; ctx["exports"]=[]; ctx["said"]=said; ctx["words"]=words; ctx["built"]=signature(ctx); save(ctx)
+    for f in tmp+[OUTDIR/x for x in old if x]:
         try: f.unlink(missing_ok=True)
         except OSError: pass  # still open in a player; removed with the film
