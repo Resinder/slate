@@ -330,7 +330,9 @@ Open a finished film and press Export. You can download the film as it is, make 
 
 Under Subtitles in the same window you get what is said as a file (SRT) for YouTube or a player. Choose more languages and the writer translates it; the film itself stays as it is.
 
-“Title, text and tags” in the same window has the writer write what stands beside the film on YouTube, TikTok or Instagram, in the language of the film; change it and copy it. “Cover picture” takes a picture out of the film: stop where it looks best, then save it, or make a poster with words of it. “Poster” makes one for you: choose a scene, and it gets the words from your script and the logo, lettering and brand of the film; the poster opens in the Poster room, where you can change it. A video from the Video room has the same button, “Take a picture from it”. Slate Studio does not upload anything for you.
+“Title, text and tags” in the same window has the writer write what stands beside the film on YouTube, TikTok or Instagram, in the language of the film; change it and copy it. “Cover picture” takes a picture out of the film: stop where it looks best, then save it, or make a poster with words of it. The text and the cover stay with the film. “Poster” makes one for you: choose a scene, and it gets the words from your script and the logo, lettering and brand of the film; the poster opens in the Poster room, where you can change it. A video from the Video room has the same button, “Take a picture from it”. Slate Studio does not upload anything for you.
+
+“Everything in one zip” in the same window is for a client or your archive: the film, its versions for the platforms, the subtitles, the text for the post, the cover and the posters, in folders. Shorter versions, other openings and languages of the film can go in too, each in its own folder. A version with changes must be updated first. A plain copy is a film of its own and is not in the list.
 
 Everything else has a download button under its result, and it is also under Your work.
 

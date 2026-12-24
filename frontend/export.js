@@ -30,7 +30,7 @@ function paintExport(){
     ${F.subtitles.length<Object.keys(O.langs).length?`<span class="lab" id="moresubs">More languages</span><div class="chips" role="group" aria-labelledby="moresubs">${Object.keys(O.langs).filter(k=>!F.subtitles.includes(k)).map(k=>`<button type="button" class="chip" ${pressed("subs",k)}>${esc(tongue(k))}</button>`).join("")}</div>
     <button type="button" data-act="moresubs"${subs.length?off:" disabled"}>${icon("globe")}${subs.length>1?`Translate into ${subs.length} languages`:subs.length?`Translate into ${esc(tongue(subs[0]))}`:"Choose more languages"}</button>`:""}`:""}
     <h3>For a video editor</h3><p class="dust">A zip for DaVinci Resolve or Premiere Pro: every scene as its own clip, voice, music and effects on separate tracks, the subtitles, and a timeline with the same cuts and transitions.</p>
-    <button type="button" data-act="export" data-v="editor"${off}>Make the zip</button>${postPart()}`;
+    <button type="button" data-act="export" data-v="editor"${off}>Make the zip</button>${postPart()}${parcelPart()}`;
 }
 async function startExport(what,body){
   try{await settle(); F=await api(`/film/${F.fid}/${what}`,body); forget(); stopping=false; goal="export"; $("#dialog").close(); paint(); paintFields(); poll();}catch(e){oops(e);}

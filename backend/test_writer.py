@@ -131,6 +131,10 @@ def test_api():
     answers({"title":"Look","words":"A door.","tags":["door"]}); r=api("POST",f"/film/{v['fid']}/post",{})
     while (j:=api("GET",f"/status/{r['job_id']}"))["status"]=="running": time.sleep(0.05)
     assert j["result"]["post"]=={"title":"Look","words":"A door.","tags":"#door"}, j
+    # it is kept with the film, also as the user changed it, and the film stays finished
+    kept=lambda: api("GET",f"/film/{v['fid']}"); assert kept()["post"]==j["result"]["post"] and w["post"] is None
+    api("POST",f"/film/{v['fid']}/post",{"post":{"title":"t"*200,"words":"Kapı","more":"x"}}); assert kept()["post"]=={"title":"t"*100,"words":"Kapı","tags":""} and kept()["status"]==w["status"]
+    api("POST",f"/film/{v['fid']}/post",{"post":{"title":" "}}); assert kept()["post"] is None; api("POST",f"/film/{'0'*12}/post",{"post":{"title":"x"}},fail=404)
     asks(v,400,wish=" "); asks(v,404,wish="x",scene="../x"); asks(v,404,add=True)
 
 def test_shorter():

@@ -5,7 +5,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I/embedded py
 import api, engines, mcp, report, trash
 import models as M
 from config import FRONTEND, INDEX_HTML, SETTINGS
-from web import dubs, files, films, flows, jobs, kept, logos, objects, posters, quick, stages, store, studio
+from web import dubs, files, films, flows, jobs, kept, logos, objects, packages, posters, quick, stages, store, studio
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -30,7 +30,7 @@ app.mount("/static", StaticFiles(directory=FRONTEND))
 @app.get("/", response_class=HTMLResponse)
 def index(): return INDEX_HTML.read_text(encoding="utf-8")
 
-for m in (jobs,quick,logos,objects,flows,posters,files,dubs,films,kept,stages,store,studio,api,mcp): app.include_router(m.router)
+for m in (jobs,quick,logos,objects,flows,posters,files,dubs,films,packages,kept,stages,store,studio,api,mcp): app.include_router(m.router)
 for e in (StarletteHTTPException,RequestValidationError,Exception): app.add_exception_handler(e,api.failed)
 
 if __name__=="__main__":
