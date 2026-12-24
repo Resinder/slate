@@ -221,7 +221,7 @@ def make_clip(c):
     try:
         for i in filter(None,(c.start,*c.refs)): files.append(UploadFile(upload(i).open("rb"),filename=i))
         said=c.model_dump(exclude={"prompt","start","refs","seconds","callback"})
-        return generate(topic=c.prompt,file=files[0] if c.start else None,refs=files[bool(c.start):],seconds=c.seconds or 5,musicseconds=c.seconds or 30,**said)["job_id"]
+        return generate(topic=c.prompt,file=files[0] if c.start else None,refs=files[bool(c.start):],seconds=c.seconds or 5,musicseconds=c.seconds or 30,take=0,**said)["job_id"]
     finally:
         for f in files: f.file.close()
 

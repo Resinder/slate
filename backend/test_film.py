@@ -479,6 +479,7 @@ def test_quick():
     name=lambda id,title,fail=None: api("POST",f"/item/{id}/name",{"title":title},fail=fail); item=lambda f: next(g for g in api("GET","/gallery")["items"] if g["file"]==f)
     assert name(out[:12],"  My \n dog ")=={"title":"My dog"}; h=item(out); assert (h["title"],h["named"],h["asked"],h["kind"],h["at"])==("My dog",True,None,"voice",g["at"]), h
     long="a dog that runs along the beach in the evening while the sun goes down behind the hills"; two=quick(None,topic=long,kind="voice"); g=item(two); assert g["title"]=="a dog that runs along the beach in the evening while the…" and g["asked"]["topic"]==long, g
+    g=item(quick(None,topic=long,kind="voice",take=2)); assert g["title"].endswith("while the… (2)") and "take" not in g["asked"], g
     name(two[:12],"Beach"); g=item(two); assert g["title"]=="Beach" and g["asked"]["topic"]==long; (OUT/(two[:12]+".json")).write_text(json.dumps({"title":long})); name(two[:12],"Beach"); assert item(two)["asked"]=={"topic":long}, item(two)
     # favourites, several things in one zip, and what has no copy
     fav=lambda ids,on=True,fail=None: api("POST","/favourites",{"ids":ids,"on":on},fail=fail); assert not item(out)["starred"]; fav([out[:12],two[:12]]); fav([two[:12]],False); assert item(out)["starred"] and not item(two)["starred"]; fav(["../x"],True,400)

@@ -81,7 +81,7 @@ function paintDubNow(){
 async function dubPoll(){
   clearTimeout(pollTimer); const id=dub.id, had=dub.at; let d=null; try{d=await api("/dub/"+id);}catch(e){if(e.status===404) location.hash="#/make/dub";}
   if(page!=="dub"||dub?.id!==id) return;
-  if(d){dub=d; paintDub(); if(d.step===null){if(d.file&&d.at!==had) dubShow(true); if(!d.error) toast("Ready.");}}
+  if(d){dub=d; paintDub(); if(d.step===null){if(d.file&&d.at!==had) dubShow(true); if(!d.error) aloud("Ready.");}}
   if(dub.step!==null) pollTimer=setTimeout(dubPoll,1500);
 }
 async function dubStart(body){

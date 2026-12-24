@@ -53,7 +53,7 @@ def test_jobs():
     photo=media("a.jpg","-f","lavfi","-i","testsrc=s=128x96","-frames:v","1"); song=media("a.wav","-f","lavfi","-i","sine=d=3")
     movie=media("a.mp4","-f","lavfi","-i","testsrc=s=64x64:d=2:r=24","-f","lavfi","-i","sine=d=2","-pix_fmt","yuv420p","-shortest")
     # everything the page can ask for can be asked for here
-    assert set(inspect.signature(quick.generate).parameters)-{"topic","file","musicseconds"}==set(A.Clip.model_fields)-{"prompt","start","callback"}
+    assert set(inspect.signature(quick.generate).parameters)-{"topic","file","musicseconds","take"}==set(A.Clip.model_fields)-{"prompt","start","callback"}
 
     up=send(V+"/files",movie); assert up["kind"]=="video" and 1.9<up["seconds"]<2.2,up
     pic=send(V+"/files",photo); assert set(pic)=={"id","kind"} and pic["kind"]=="image",pic

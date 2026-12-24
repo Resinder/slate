@@ -33,7 +33,7 @@ def about(f):
     try: d=json.loads(f.with_suffix(".json").read_text(encoding="utf-8"))
     except (OSError,ValueError): d={}  # made before notes were kept
     title=d.get("title",""); named=bool(d.get("named")); asked=d.get("asked") or ({"topic":title} if title and not named else None)
-    return {"title":title if named else film.called(title),"named":named,"kind":d.get("kind") or {"audio":"voice" if f.suffix==".wav" else "music"}.get(t:=KINDS[f.suffix[1:].lower()],t),"asked":asked,"brand":d.get("brand") or (asked or {}).get("brand",""),**{k:d[k] for k in ("yaw","made") if k in d}}
+    return {"title":title if named else film.called(title)+(f" ({d['take']})" if title and d.get("take") else ""),"named":named,"kind":d.get("kind") or {"audio":"voice" if f.suffix==".wav" else "music"}.get(t:=KINDS[f.suffix[1:].lower()],t),"asked":asked,"brand":d.get("brand") or (asked or {}).get("brand",""),**{k:d[k] for k in ("yaw","made") if k in d}}
 
 def from_library(fn, *args, **more):
     try: return fn(*args,**more)
