@@ -391,7 +391,7 @@ document.addEventListener("input",e=>{
   else if(d.s){if(el.type==="number"&&(!el.value&&!d.auto||!el.checkValidity())) return; F.settings[d.s]=v; dirty(); if(el.type==="checkbox"||d.s==="lora"||d.s==="upscale"){paintFields(); $(`[data-s="${d.s}"]`).focus();}}
 });
 document.addEventListener("change",e=>{ // a number outside its limits goes to the nearest limit
-  const el=e.target; if(el.type==="file"&&el.dataset.b) return el.files.length&&posterTook(el.dataset.b,el.files[0]); if(el.closest(".dropzone")) return showFile(el);
+  const el=e.target; if(el.type==="file"&&el.dataset.b) return el.files.length&&posterTook(el.dataset.b,el.files[0]); if(el.id==="posephoto") return el.files.length&&poseTook(el); if(el.closest(".dropzone")) return showFile(el);
   if(el.dataset.dub) return dubLeft(el);
   if(el.type!=="number"||el.checkValidity()&&(el.value||el.dataset.auto)) return;
   el.value=el.value?Math.max(+el.min,Math.min(+el.max,el.step==="any"?+(+el.value).toFixed(2):Math.round(+el.value))):el.defaultValue; if(!el.checkValidity()) el.value=el.defaultValue;

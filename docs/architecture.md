@@ -2,7 +2,7 @@
 
 ## Layout
 ```
-backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, logo.py, poster.py, dub.py, split.py, spoken.py, library.py, presets.py, models.py, setup.py, help.py, api.py, server.py, fonts/, test_*.py (with scratch.py for their folders)
+backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, posed.py, logo.py, poster.py, dub.py, split.py, spoken.py, library.py, presets.py, models.py, setup.py, help.py, api.py, server.py, fonts/, test_*.py (with scratch.py for their folders)
 frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, quick.js, logo.js, poster.js, dub.js, library.js, writer.js, presets.js, pictures.js, export.js, stage.js, models.js, setup.js, connect.js, help.js, icons.js, app.css, fonts/, examples/
             (plain JavaScript, no build step)
 docs/       roadmap, needs analysis and design docs; help.md, which the program shows to its users
@@ -186,8 +186,15 @@ Z-Image follow a pose more exactly, but do not know the cast's faces, and klein 
 of the nearest person; who stays comes from the first picture. A clip in several pieces is told about the end only in its last one,
 else it happens twice.
 
-Limits: after an orbit the end is told in words only, because the picture model cannot draw a place from its other side. Single limbs cannot be
-moved, only whole poses chosen.
+**Changed poses.** Somebody may have `limbs` besides `pose`: the directions that differ from the file, in the same form, and `twist` (degrees the chest is turned against the hips). They come from two places:
+
+- The dots in the picture of the camera. `POST /stage/pull` gets a joint and a point of the picture; `stage.pull` turns the bones so that the joint lies there. An elbow, a knee and the neck
+  move around the joint before them, a hand and a foot take the whole arm or leg along. What the picture cannot tell, nearer or farther, has its own buttons.
+- A photo. `posed.py` reads it with two small models on the processor (MediaPipe's person and pose models, Apache 2.0) and keeps only the limbs that are in the picture. The photo is not kept.
+
+`stage.held` says in words only what was moved well away from the pose, so the text and the mannequin agree here too.
+
+Limits: after an orbit the end is told in words only, because the picture model cannot draw a place from its other side. From a photo with several people the largest is read.
 
 ## Dubbing
 One dub is `outputs/<id>_dub.json` with its files beside it: the uploaded video, the voices alone, a sample of each speaker and one sound per
@@ -228,7 +235,7 @@ Somebody who says only a few words gets a voice that is less like theirs. The so
 - `presets.js`: saving a film's settings, and using them in a new film or, as an edit that can be undone, in the open one.
 - `pictures.js`: the pictures in the brief of a new film (`POST /film/pictures`, a job: look at each, write, save the film).
 - `export.js`: the Export dialog.
-- `stage.js`: placing people: what the camera sees, a plan from above to drag them on, and the poses. The server draws and calculates (`POST /stage`).
+- `stage.js`: placing people: what the camera sees, a plan from above to drag them on, and the poses. The server draws and calculates (`POST /stage`, `/stage/pull`, `/stage/photo`).
 - `home.js`: `#/`, the doors to the rooms, and `#/work`, everything that was made. `ROOMS` lists the kinds of work: the menu, the doors, the filters
   and the addresses `#/make/<room>` come from it. `USES` says what a file can be used for. The same list serves a result ("Make it move") and the user's own
   file dropped on the page. `carry()` takes the file to the room and `unpack()` puts it in that room's form; a use with `now` is ordered at once.

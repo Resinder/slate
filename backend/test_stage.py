@@ -2,7 +2,7 @@
 import math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
-import config, stage
+import config, posed, stage
 
 W,H=832,480
 def seen(end=False, **k): s={**k,"stage":stage.checked(k.get("stage")),"stage_end":stage.checked(k.get("stage_end"))}; return (*stage.setting(s,W,H,end),s)
@@ -55,6 +55,34 @@ bodies,cam,_=seen(stage=pair,shot="full"); m=stage.outline(bodies[:1],cam,W*2,H*
 bodies,cam,_=seen(stage=two,shot="full"); im=stage.picture(bodies,cam); assert im.shape==(H,W,3)
 for n,(_,colour) in enumerate(stage.COLOURS[:2]):
     x,y,_=stage.project(cam,(bodies[n].J["pelvis"]+bodies[n].J["chest"])/2); got=im[int(y),int(x)].astype(float); assert np.argmax(got)==np.argmax(colour),(n,got)
-jpg,cam,out=stage.preview(s,480,832); assert jpg[:2]==b"\xff\xd8" and set(cam)=={"at","to","high","half"} and set(out)<={p["id"] for p in s["stage"]}
+jpg,cam,out=stage.preview(s,480,832); assert jpg[:2]==b"\xff\xd8" and set(cam)=={"at","to","high","half","grips"} and set(out)<={p["id"] for p in s["stage"]}
 far={"shot":"close-up","stage":stage.checked([{"id":"a","pose":"stand"},{"id":"b","pose":"stand","x":7}])}; assert stage.preview(far,832,480)[2]==["b"]  # the page says who a close-up leaves out
+# limbs moved by hand: only real directions get in, the rest stays as the pose has it
+bent=stage.checked([{"id":"a","pose":"sit","limbs":{"larm":[0,3,0],"rarm":[0,0,0],"lfore":["x",1,2],"twist":float("nan"),"tail":[0,1,0]}},{"id":"b","pose":"stand","limbs":{}},{"id":"c","pose":next(n for n,p in stage.POSES.items() if "thing" in p),"limbs":{"larm":[0,1,0]}}])
+assert bent[0]["limbs"]=={"larm":[0,1,0]} and all("limbs" not in p for p in bent[1:]) and stage.checked(bent)==bent and stage.posture(bent[0])["seat"]==stage.POSES["sit"]["seat"]
+up={"larm":[0,1,0],"lfore":[0,1,0]}; one=stage.checked([{"id":"a","pose":"stand"}]); raised=stage.checked([{"id":"a","pose":"stand","limbs":up}])
+assert stage.held(one[0])==stage.POSES["stand"]["words"] and "the left arm is raised high above the head" in stage.held(raised[0]) and "the right" not in stage.held(raised[0])
+assert "raised high" in stage.moves({"stage":one,"stage_end":raised}) and not stage.moves({"stage":raised,"stage_end":raised})
+LIMB=("spine","larm","rarm","lfore","rfore","lthigh","rthigh","lshin","rshin"); people=[p for p in stage.POSES.values() if "thing" not in p]
+assert all(max(stage.apart(p,stage.POSES[stage.nearest(p)],k) for k in LIMB)<1 for p in people)
+# a joint goes where the pointer is, from every side, and its bones keep their lengths
+for turn in (0,70,180,-120):
+    for angle in ("","high","low"):
+        w=stage.checked([{"id":"a","pose":"stand","turn":turn}])[0]; cam=stage.setting({"stage":[w],"shot":"full","angle":angle},W,H)[1]; was=stage.Body(w).J
+        for grip,dx,dy in (("lwri",.03,-.25),("rwri",-.03,-.1),("lelb",.01,-.03),("rank",.02,-.05),("neck",.01,0)):
+            a,b,_=stage.GRIPS[grip]; x,y,_=stage.project(cam,was[grip]); to=(x/W+dx,y/H+dy); J=stage.Body({**w,"limbs":stage.pull(w,cam,grip,*to)}).J; long=lambda J: np.linalg.norm(J[grip]-J[b or a]); x,y,_=stage.project(cam,J[grip])
+            assert abs(long(J)-long(was))<.01 and (grip in ("lelb","neck") or math.hypot(x/W-to[0],y/H-to[1])<.01),(turn,angle,grip,(x/W,y/H),to)
+far=lambda J: np.linalg.norm(J["rwri"]-cam["pos"]); assert far(stage.Body({**w,"limbs":stage.pull(w,cam,"rwri",near=.2)}).J)<far(was)-.1
+# a photo of a pose gives the pose back: what the reader would say about a body, instead of the models
+SEES={11:"lsho",12:"rsho",13:"lelb",14:"relb",15:"lwri",16:"rwri",23:"lhip",24:"rhip",25:"lkne",26:"rkne",27:"lank",28:"rank",31:"ltoe",32:"rtoe"}
+def photo(pose, turn, hidden=()):
+    w=stage.checked([{"pose":pose,"turn":turn}]); cam=stage.setting({"stage":w,"shot":"full"},W,H)[1]; J=stage.Body(w[0]).J; P=np.zeros((33,3)); here=np.zeros(33,bool)
+    for n,j in SEES.items(): v=J[j]-J["pelvis"]; P[n]=v@cam["right"],v@cam["up"],-(v@cam["f"]); here[n]=j not in hidden
+    posed.people=lambda im: [(0,0)]; posed.look=lambda im,mid,far: (1,P,here,(0,0)); return posed.read(None)
+for p in people:
+    for turn in (0,50,-120):
+        got=photo(p["name"],turn); off={k:stage.apart(p,got["limbs"],k) for k in LIMB if k!="spine"}
+        assert max(off.values())<25 and abs((got["turn"]-turn+180)%360-180)<=40,(p["name"],turn,got["turn"],off)
+got=photo("stand",0,("lhip","rhip","lkne","rkne","lank","rank","ltoe","rtoe","lwri")); assert set(got["limbs"])=={"larm","rarm","rfore"},got
+posed.people=lambda im: []; assert posed.read(None) is None
 print("stage self-check OK")

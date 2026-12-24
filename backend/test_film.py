@@ -1,5 +1,5 @@
 """Self-check for film projects through the HTTP API, with fake engines and real ffmpeg clips. Run: python test_film.py"""
-import sys, os, json, shutil, socket, subprocess, threading, time, urllib.request, urllib.error
+import sys, os, base64, json, shutil, socket, subprocess, threading, time, urllib.request, urllib.error
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config, scratch
@@ -288,6 +288,14 @@ def test_direction():
     c=film.load(fid); one=c["scenes"][1]; ASKED.clear(); P.render_one_scene(film.prompt(c,one),113,P.to_input(OUT/one["image"],"film_two"),64,64,"two",end="last.png",before=film.prompt(c,one,before=True)).unlink()
     assert ["in the end: Mara kneels" in x[0] for x in ASKED]==[False,True] and [x[1] for x in ASKED]==[None,"last.png"], ASKED  # two pieces: they kneel once, in the last one
     seen=api("POST","/stage",{"scene":v["scenes"][1],"w":480,"h":832}); assert seen["start"]["image"].startswith("data:image/jpeg") and set(seen)=={"stage","stage_end","start","end"} and api("POST","/stage",{"scene":{}})=={"stage":[],"stage_end":[]}
+    # a hand pulled in the picture of the camera, and a pose from a photo; neither is saved by asking
+    ask={"scene":v["scenes"][1],"w":480,"h":832,"id":"a"}; x,y=seen["start"]["camera"]["grips"]["a"]["lwri"]; got=api("POST","/stage/pull",{**ask,"grip":"lwri","x":x,"y":y-.1}); assert set(got["limbs"])=={"larm","lfore"} and got["image"].startswith("data:image/jpeg"), got
+    at=got["camera"]["grips"]["a"]["lwri"]; assert abs(at[0]-x)<.02 and abs(at[1]-y+.1)<.02 and "limbs" not in api("GET",f"/film/{fid}")["scenes"][1]["stage"][0], (x,y,at)
+    for wrong in ({"grip":"nose"},{"grip":"lwri","id":"z"},{"grip":"lwri","x":.5},{"grip":"lwri","near":1e9}): api("POST","/stage/pull",{**ask,**wrong},fail=400)
+    jpg=base64.b64decode(seen["start"]["image"].split(",")[1]); read=server.posed.read; HAVE.discard("pose"); send("/stage/photo",jpg,400); HAVE.add("pose")
+    server.posed.read=lambda im: None; send("/stage/photo",jpg,422); send("/stage/photo",b"no picture",400)
+    server.posed.read=lambda im: {"pose":"wave","limbs":{"larm":[0,2,0],"tail":[1,0,0]},"turn":30}; got=send("/stage/photo",jpg); assert got["pose"]=="wave" and got["turn"]==30 and got["limbs"]=={"larm":[0,1,0]}, got
+    server.posed.read=read; HAVE.discard("pose"); assert not list(OUT.glob("pose_*")), list(OUT.glob("pose_*"))
     s=v["scenes"]; s[1].update(stage=[],stage_end=[],blocking="",cast=[attic["id"]]); v=edit(v,scenes=s); assert v["scenes"][1]["end"] is None; v=run(v); assert v["status"]=="done"
 
     # how scenes join, how loud the parts are and how the film ends need a new mix only

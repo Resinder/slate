@@ -76,6 +76,9 @@ MODEL_SETS = [  # what Slate itself works with. about: the repository that descr
     {"id":"faces","name":"Face check","job":"Compares every face with the cast, and draws it again when it looks like somebody else","about":_CV,"ads":True,"licence":"MIT and Apache 2.0","files":[  # in the order faces.py loads them
         ("opencv/face_detection_yunet","face_detection_yunet_2023mar.onnx","faces",232589),
         (_CV,"face_recognition_sface_2021dec.onnx","faces",38696353)]},
+    {"id":"pose","name":"Pose from a photo","job":"Reads how somebody in a photo holds their body, for the people on the stage","about":"opencv/pose_estimation_mediapipe","ads":True,"licence":"Apache 2.0","files":[  # in the order posed.py loads them
+        ("opencv/person_detection_mediapipe","person_detection_mediapipe_2023mar.onnx","poses",11990159),
+        ("opencv/pose_estimation_mediapipe","pose_estimation_mediapipe_2023mar.onnx","poses",5557238)]},
     {"id":"video","name":"Wan 2.2 image to video","job":"Brings the pictures to life","about":"Wan-AI/Wan2.2-I2V-A14B","files":[
         (_WAN,"split_files/diffusion_models/wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors","diffusion_models",14294742832),
         (_WAN,"split_files/diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors","diffusion_models",14294742832),
