@@ -1,12 +1,12 @@
 """Slate Studio — HTTP: what there is to choose from, and models from Civitai and Hugging Face."""
 from pathlib import Path
-import animate, brands, draw, film, finds, library, logo, planner, poster, stage, titles
+import animate, brands, draw, film, finds, library, logo, planner, poster, room, stage, titles
 import models as M
 import pipeline as P
 from config import *
 from fastapi import APIRouter, Body, HTTPException
 from web.common import ask_site
-from web.jobs import JOBS
+from web.jobs import GPU, JOBS, no_job
 
 router=APIRouter()
 
@@ -54,7 +54,7 @@ def models_installed():
         i|={**{k:told[k] for k in ("name","by","about","base","words","images","ads","licence","url","site")},"kind":"video","works":True,"pair":n,"other":m["other"].rsplit("/",1)[-1],"fast":animate.fast(n,m),
             "halves":[{k:x[k] for k in ("path","file","size")} for x in both],"needs":[{"file":Path(f[1]).name,"size":f[3]} for f in animate.missing(n,m)],"size":sum(x["size"] for x in both),"fit":max((x["fit"] for x in both),key=M.FITS.index)}
         for x in both[1:]: r["items"].remove(x)
-    return {**r,"bases":bases(),"own":finds.here()}
+    return {**r,"bases":bases(),"own":finds.here(),"rows":room.rows(r)}
 @router.get("/models/search")
 def models_search(site:str="civitai", q:str="", kind:str="picture", base:str="", cursor:str="", order:str="popular"): return ask_site(M.search,site,q.strip()[:200],kind,base,cursor,order)
 @router.get("/models/files")
@@ -71,9 +71,12 @@ def models_stop(did:str): M.stop(did); return M.downloads()
 @router.post("/models/again/{did}")
 def models_again(did:str): M.again(did); return M.downloads()
 @router.post("/models/delete")
-def models_delete(path:str=Body(...,embed=True)):
-    n=animate.of(path)
-    for p in animate.halves(animate.all_models()[n]) if n else [path]: ask_site(M.delete,p)
+def models_delete(what:list[str]=Body(...,embed=True)):
+    """what: ids of the rows of /models/installed."""
+    no_job("Delete models")
+    if not GPU.acquire(blocking=False): no_job("Delete models"); raise HTTPException(409,"Something is being made. Try again in a moment.")
+    try: ask_site(room.clear,what,models_installed())
+    finally: GPU.release()
     return models_installed()
 @router.post("/models/fast")
 def models_fast(name:str=Body(...), on:bool=Body(...)):

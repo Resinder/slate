@@ -325,17 +325,17 @@ def installed():
         items.append({"path":rel,"file":rel.rsplit("/",1)[-1],"kind":k,"size":size,"at":(MODELS/rel).stat().st_mtime,"fit":fit(size,hw),"mine":rel in mine,"damaged":not whole(MODELS/rel),
                       **{x:i.get(x) for x in ("name","by","about","base","words","images","ads","licence","url","site")}})
     items.sort(key=lambda i:(i["kind"],(i["name"] or i["file"]).lower()))
-    start_scan(have,mine)
-    return {"hardware":{**hw,"free":shutil.disk_usage(MODELS).free if MODELS.is_dir() else 0},"sets":sets,"items":items,"scanning":scan.now,"keys":has_keys(),"folder":str(MODELS)}
+    start_scan(have,mine); disk=shutil.disk_usage(MODELS) if MODELS.is_dir() else None
+    return {"hardware":{**hw,"free":disk.free if disk else 0,"disk":disk.total if disk else 0},"sets":sets,"items":items,"scanning":scan.now,"keys":has_keys(),"folder":str(MODELS)}
 
-def delete(path):
-    """Delete a model the user added. Not Slate's own models, and not parts: other models may need those."""
-    item=next((i for i in installed()["items"] if i["path"]==path),None)
-    if not item or item["mine"] or item["kind"]=="part" and not item["damaged"]: raise Problem("Slate Studio cannot delete this file.")
-    if busy(): raise Problem("A render is running and may need this model. Try again when it is finished.")
-    try: (MODELS/path).unlink()
-    except OSError: raise Problem("The file is in use. Click the engine lights (Picture, Voice, Writer), stop the engines, then try again.")
-    with lock: d=stored("models.json"); d.pop(path,None); store("models.json",d)
+def forget(paths):
+    """These files are deleted (room.py): what was known of them goes, and their finished downloads leave the list."""
+    with lock:
+        for id,d in list(DOWNLOADS.items()):
+            if d["status"]=="done" and any(Path(p).name==d["file"] for p in paths): DOWNLOADS.pop(id)
+        d=stored("models.json")
+        try: any(p in d for p in paths) and store("models.json",{k:v for k,v in d.items() if k not in paths})
+        except OSError as e: print("models:",e)  # it only knows of a file that is not there
 
 def hashes(path):
     """SHA256 of the file, and of its tensors only: SwarmUI writes a title into files, which changes the first one."""
