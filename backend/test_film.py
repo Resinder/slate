@@ -517,6 +517,13 @@ def test_quick():
     # what lies hidden under clear ground is never shown to a model; a logo keeps its clear ground
     hid=TMP/"hid.png"; cv2.imencode(".png",np.full((40,40,4),(0,0,255,0),np.uint8))[1].tofile(hid)
     assert cv2.imread(str(P.own_photo(hid,TMP/"w.png")),cv2.IMREAD_UNCHANGED).min()>250 and cv2.imread(str(P.own_photo(hid,TMP/"w.png",clear=True)),cv2.IMREAD_UNCHANGED).shape[2]==4
+    # said now, not after a wait; and what fails in the middle leaves nothing behind that a list could show
+    quick(None,400,kind="film"); have=P.image_models
+    def none(lora=""): raise RuntimeError("No picture model is installed yet.")
+    P.image_models=none; quick(None,400,kind="image"); quick(None,400,kind="video"); quick(photo,kind="video",seconds=1); P.image_models=have
+    big=P.upscale_video; before={f.name for f in OUT.iterdir()}
+    def half(src,out,short): out.write_bytes(b"half a film"); raise RuntimeError("The disk is full.")
+    P.upscale_video=half; assert "disk is full" in quick(photo,kind="video",seconds=1,upscale="1080p"); P.upscale_video=big; assert {f.name for f in OUT.iterdir()}==before, {f.name for f in OUT.iterdir()}-before
     quick(None,400,kind="image",refs=[b"nothing"]); quick(None,400,kind="video",fps=7); quick(None,400,kind="voice",effect="evil"); assert not list(OUT.glob("*_upload")); HAVE.clear()
 
 def test_migrate():
