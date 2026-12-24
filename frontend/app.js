@@ -32,8 +32,14 @@ function put(el,html){
   el.querySelectorAll("video[data-near]").forEach(v=>near.observe(v));
   if(k) el.querySelector(`[data-k="${k}"]`)?.focus();
 }
-// A screen reader says what a dialog is about when it opens: its heading.
-new MutationObserver(()=>{const d=$("#dialog"); if(d.open) d.setAttribute("aria-label",d.querySelector("h2")?.textContent||"");}).observe($("#dialog"),{attributes:true,attributeFilter:["open"]});
+// A screen reader says what a dialog is about when it opens: its heading. When it closes, the browser gives the focus back,
+// unless a refresh has replaced the button that opened it: then the new one gets it.
+let opener=null;
+document.addEventListener("focusin",e=>{if(!$("#dialog").contains(e.target)) opener=e.target;});
+new MutationObserver(()=>{const d=$("#dialog"), k=opener?.dataset.k, a=document.activeElement;
+  if(d.open) d.setAttribute("aria-label",d.querySelector("h2")?.textContent||"");
+  else if(k&&!opener.isConnected&&(a===document.body||d.contains(a))) document.querySelector(`[data-k="${CSS.escape(k)}"]`)?.focus();
+}).observe($("#dialog"),{attributes:true,attributeFilter:["open"]});
 let toastTimer=0;
 function toast(msg,act,label){
   const t=$("#toast"); t.innerHTML=`<span>${esc(msg)}</span>`+(act?`<button data-act="${act}">${label}</button>`:""); t.hidden=false; t.hidePopover(); t.showPopover();  // above an open dialog
