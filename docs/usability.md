@@ -25,8 +25,7 @@ What a person expects to be able to do with anything they made or keep, whatever
 
 ## To do
 
-- A title made from a synopsis is cut in the middle of a word.
-- Words: "the lights at the top right" (they are at the bottom of the menu on a computer), names of model files where a person should read a model's name.
+- Favourites are not in the backup.
 
 ## Rules that came out of it
 
@@ -34,4 +33,11 @@ What a person expects to be able to do with anything they made or keep, whatever
 - Never say that there is nothing more when nobody has looked.
 - A key, a folder or an account is set on Setup, and the place that needs it leads there.
 - A question about unsaved work stands in the same dialog, with what was typed still there; never in the browser's own window.
+- The same choice looks the same everywhere: the format of a film and of a single video are the same drawn tiles.
+- A field that has no effect at the moment is not shown: a voice from the library needs no gender, age or tone.
+- What a page promises ("also with your own voice") can be done from that page.
+- A place in the window is named by what stands there, not by a corner: the corner is another one on a phone.
+- A new page starts at its top; Back returns to where one was.
+- A name has two lines before it is cut: on a phone, one line hides what tells two things apart.
+- What cannot be used here is folded away, with its size, and does not stand between the things that can.
 - What is chosen is always visible: changing a filter takes hidden things out of the choice, so nothing is deleted unseen.

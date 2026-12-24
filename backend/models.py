@@ -329,7 +329,7 @@ def delete(path):
     if not item or item["mine"] or item["kind"]=="part" and not item["damaged"]: raise Problem("Slate Studio cannot delete this file.")
     if busy(): raise Problem("A render is running and may need this model. Try again when it is finished.")
     try: (MODELS/path).unlink()
-    except OSError: raise Problem("The file is in use. Stop the engines (the lights at the top right), then try again.")
+    except OSError: raise Problem("The file is in use. Click the engine lights (Picture, Voice, Writer), stop the engines, then try again.")
     with lock: d=stored("models.json"); d.pop(path,None); store("models.json",d)
 
 def hashes(path):

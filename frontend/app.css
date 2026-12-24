@@ -130,7 +130,7 @@ main:has(.page){overflow:clip auto;z-index:0;position:relative}
 img.stood{object-fit:contain;object-position:50% 50%;background:var(--plinth)} .door>.stood{object-fit:contain;object-position:50% 50%;padding:0 0 22px 34%}
 img.clear{background:repeating-conic-gradient(#d9d9dc 0 25%,#fff 0 50%) 0 0/22px 22px!important} .pic img.clear{object-fit:contain}
 .pic>.i{width:34px;height:34px;stroke-width:1.25;color:#ffffff40}
-.tile :is(h2,h3){font-size:15px;font-stretch:100%;letter-spacing:0;font-weight:600;margin-top:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile :is(h2,h3){font-size:15px;font-stretch:100%;letter-spacing:0;font-weight:600;line-height:1.35;margin-top:11px;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .tile>.icon{position:absolute;z-index:1;top:8px;right:8px;width:34px;min-height:34px;background:#000a;border-color:transparent;opacity:0} .tile:hover>.icon,.tile>.icon:is(:focus-visible,[data-open]){opacity:1}
 @media (hover:none){.tile>.icon{opacity:1}}
 /* ---- on a tile: listen, favourite, choose ---- */
@@ -321,7 +321,7 @@ dialog.entry .end .quiet{margin-right:auto} dialog.entry .check{margin-top:18px}
 .quick{display:grid;grid-template-columns:380px minmax(0,1fr);gap:28px;align-items:start}
 #quick,#flowadd,#flowform{background:var(--s1);border-radius:20px;padding:18px} :is(#quick,#flowadd,#flowform) h1{font-size:26px;margin-bottom:16px}
 #flowadd .submit{width:100%;min-height:46px} .steps{padding-left:30px;display:grid;gap:4px;margin:16px 0 12px} #flowlist .shelf{margin-top:0} #flowlist .empty{padding-top:8vh} #flowlist .empty p{max-width:52ch}
-#flowform>.btn{margin:-6px 0 6px -10px} .asked{margin:4px 0 16px} .flowname{display:flex;align-items:center;justify-content:space-between;gap:8px} .flowname :is(h1,h2){overflow-wrap:anywhere;line-height:1.15} .ofnode{border:0;padding:0;margin:0;min-width:0;display:grid;grid-template-columns:1fr 1fr;gap:0 12px;align-items:end} .ofnode>*{grid-column:span 2;min-width:0} .ofnode>.field:has(>input[type=number]){grid-column:span 1} .ofnode legend{padding:0;margin-bottom:8px;color:var(--dust);font-size:13px;overflow-wrap:anywhere} #flowform input[type=color]{height:42px;padding:4px}
+#flowform>.btn{margin:-6px 0 6px -10px} .asked{margin:4px 0 16px} .flowname{display:flex;align-items:center;gap:8px} #quick:has([name=voice] option:checked:not([value=""])) .designed{display:none} .flowname :is(h1,h2){overflow-wrap:anywhere;line-height:1.15} .ofnode{border:0;padding:0;margin:0;min-width:0;display:grid;grid-template-columns:1fr 1fr;gap:0 12px;align-items:end} .ofnode>*{grid-column:span 2;min-width:0} .ofnode>.field:has(>input[type=number]){grid-column:span 1} .ofnode legend{padding:0;margin-bottom:8px;color:var(--dust);font-size:13px;overflow-wrap:anywhere} #flowform input[type=color]{height:42px;padding:4px}
 #quick:has([name=upscale] option[value=None]:checked) #fine{display:none}
 .send{position:sticky;bottom:14px;z-index:2;display:flex;gap:8px;background:var(--s1);box-shadow:0 0 0 14px var(--s1)} .send .primary{flex:1;min-height:46px} .send .pill{margin:0;min-height:46px;flex:none}
 #orders{display:grid;gap:8px} #orders>*{display:flex;flex-wrap:nowrap;align-items:center;gap:14px} #orders:not(:empty){margin-bottom:18px} .now .what{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .fail>span{flex:1}
@@ -353,7 +353,7 @@ dialog.logos{width:min(94vw,640px);max-height:90vh;overflow-y:auto} dialog.logos
 .dropzone{position:relative;display:flex;align-items:center;gap:12px;border:1px dashed var(--line2);border-radius:var(--r);padding:12px 14px;color:var(--dust);font-size:14px} .dropzone:hover,.dropzone:focus-within{border-color:var(--yellow);color:var(--chalk)}
 .dropzone input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer} .dropzone>img{width:44px;height:44px;object-fit:cover;border-radius:7px;margin:-6px 0} .dropzone.full{border-style:solid;color:var(--chalk)} .dropzone .icon{position:relative;margin:-8px -8px -8px 0;flex:none} .dropzone:not(.full) .icon,.entrypic .dropzone .icon{display:none} .dropzone span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis} .dropzone.full span{white-space:nowrap}
 .empty{display:grid;justify-items:center;gap:8px;text-align:center;padding:12vh 20px;color:var(--dust)} .empty>.i{width:40px;height:40px;stroke-width:1.25;color:#ffffff40} .empty h2{color:var(--chalk);font-size:24px}
-details{border-top:1px solid var(--line);padding:6px 0 14px} details:not([open]){padding-bottom:6px} #where .btnrow{margin-bottom:14px} summary{cursor:pointer;padding:8px 0;margin-bottom:4px;font-weight:500} details:not([open])>summary{margin:0}
+details{border-top:1px solid var(--line);padding:6px 0 14px} details:not([open]){padding-bottom:6px} #ondesk .btnrow{margin-top:18px} summary{cursor:pointer;padding:8px 0;margin-bottom:4px;font-weight:500} details:not([open])>summary{margin:0}
 
 /* ---- dubbing ---- */
 #dublist .empty{padding:20px 20px 44px} #dubshown{max-width:640px} #dubshown video{display:block;width:100%;aspect-ratio:26/15;background:#000;border-radius:var(--R);margin-bottom:12px} #dubshown .seg{margin-bottom:12px}
@@ -452,11 +452,12 @@ dialog li{margin:8px 0} dialog ul{list-style:none;padding:0;margin:0 0 16px}
 }
 @media (max-width:600px){
   #keys{grid-template-columns:minmax(0,1fr)} .fitshead{flex-direction:column} .want .have{justify-content:flex-start} .newer{grid-template-columns:1fr} .sheet>li{grid-template-columns:34px minmax(0,1fr)} .sheet .num{font-size:26px} .sheet .state,.sets{grid-column:2} .sets .check,.sets .row{grid-template-columns:38px minmax(0,1fr) 56px;gap:4px 12px} .sets .tags{grid-row:2;grid-column:2/-1;justify-content:flex-start} .total button,.total .btn{width:100%}
-  .entrypic{grid-template-columns:96px minmax(0,1fr)} .read{font-size:18px} :is(.grid.kept,dialog.choices .grid){grid-template-columns:repeat(2,minmax(0,1fr))}
+  .entrypic{grid-template-columns:96px minmax(0,1fr)} .read{font-size:18px} :is(.grid.kept,dialog.choices .grid,.out .grid){grid-template-columns:repeat(2,minmax(0,1fr))}
   #picked :is(button,.btn):not(.quiet){font-size:0;gap:0;padding-inline:14px} #picked:not(:empty){padding:8px 10px;gap:6px} #picked b{margin-left:6px} #picked .gap{flex:0 0 100%} #picked .gap~*{flex:1} body:has(#picked:not(:empty)) #toast{bottom:200px}
   .shelf{flex-direction:column;gap:2px}
   .mhead .btnrow>button{width:auto;flex:1 1 auto} .mhead .btnrow>[data-act=trash]{flex:none} .mhead .btnrow:has(>:nth-child(3))>[data-act=trash]{font-size:0;gap:0;padding-inline:12px} .mhead .btnrow:has(>:nth-child(3)){flex-wrap:wrap} .mhead .btnrow>input[type=search]{flex:9 1 0;min-width:0} /* three do not fit beside each other: of "Recently deleted" only its picture */
   .page{padding:16px 14px 60px} .top{gap:10px;padding:0 12px} .lights span{font-size:0;gap:0} .lights{gap:6px;padding:0 4px}
+  .infilm #title{min-width:0} .infilm #state{order:2;flex:1 0 100%;margin-top:-8px;padding-left:63px} .infilm #state:empty{display:none} #rooms a{white-space:nowrap;font-size:11px}
   .bar .gap{display:none} .pill{flex:1 1 40%;max-width:none} .pill select{flex:1} .bar>button{flex:1} .stages{display:none} .grid{grid-template-columns:1fr 1fr;gap:20px 12px}
 }
 

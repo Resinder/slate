@@ -58,6 +58,8 @@ def load(fid):
 def complete(ctx):
     """Give a film from before some feature what it does not have yet, so that it stays as it was made."""
     for k,v in {**DEFAULTS,"fps":32,"match":False}.items(): ctx["settings"].setdefault(k,v)
+    t,s=ctx.get("title",""),ctx.get("synopsis","")  # before 2026-12-24 a title from the synopsis was cut after 60 letters, also inside a word
+    if len(t)==60 and (s:=" ".join(s.split())).startswith(t) and s[60:61].strip(): ctx["title"]=called(s)
     x=ctx.pop("export",None); ctx.setdefault("exports",[x] if x else [])  # before 2026-12-24 a film kept one
     ctx.setdefault("cast",[]); ctx.setdefault("tunes",[ctx["score"]] if ctx.get("score") else [])
     for s in ctx["scenes"]+ctx.get("removed",[]):
@@ -260,9 +262,7 @@ def trim(t, ends):
     most=max(0,int((t["sec"]-KEEP)*fps)); a=min(most,round(max(0,min(a,t["sec"]))*fps)); b=min(most-a,round(max(0,min(b,t["sec"]))*fps))
     if a or b: t["trim"]=[round(a/fps,4),round(b/fps,4)]
 def ends(t): return t.get("trim") or [0,0]
-def called(text):
-    """A title from the first words of a story."""
-    t=" ".join(text.split()); return t if len(t)<=60 else t[:60].rsplit(" ",1)[0].rstrip(" ,;:-")+"…"
+called=planner.called
 def length(t): return t["sec"]-sum(ends(t))
 def shown_whole(ctx, want, shape):
     """Whether a photo or video of the user's own is seen whole, before a blurred copy of itself. want: fill, whole or "": whole in the Edit room, when more than a third would be cut away. shape: width / height."""

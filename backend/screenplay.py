@@ -3,7 +3,7 @@ Reads text, or a Word document, with screenplays (also Fountain), â€œName: lineâ
 import io, re, zipfile, zlib
 import xml.etree.ElementTree as ET
 from collections import Counter
-from planner import REPLIES_MAX
+from planner import REPLIES_MAX, called as shortened
 
 SCENES_MAX = 48     # the writer finds the pictures for a dozen at a time, see planner.plan_script
 LETTERS_MAX = 40000
@@ -205,4 +205,4 @@ def read(text):
     else: raise Problem(f"This script needs {len(scenes)} scenes, and a film can start with {SCENES_MAX}. Make two films of it, or put more into one scene.")
     if not scenes: raise Problem("There is nothing in this script to see or to say.")
     for s in scenes: n=sum(words(x["narration"]) for x in s["lines"]); s["seconds"]=max(2,min(30,round(n/2.3+.6))) if n else 0
-    return {"title":title[:80],"scenes":scenes}
+    return {"title":shortened(title,80),"scenes":scenes}

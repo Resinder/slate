@@ -16,13 +16,17 @@ function roomPage(room,id=""){
   paintOrders(); paintLibrary().then(()=>{if(!id) return; innerWidth<=900?$("#result")?.scrollIntoView():$("main").scrollTo(0,0);}); unpack();
 }
 // ---- the form: each room keeps what was typed while another one is open; files cannot be kept ----
+function pickShape(form,v){
+  const all=[...form.querySelectorAll("[data-act=fmt]")]; if(!all.some(b=>b.dataset.v===v)) return;  // a size that has no tile
+  form.elements.fmt.value=v; all.forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===v));
+}
 const picks=o=>Object.fromEntries(Object.keys(CHOICES).filter(k=>o[k]).map(k=>[k,o[k]]));
 const typedIn=()=>({...Object.fromEntries([...new FormData($("#quick"))].filter(([,v])=>typeof v==="string")),...picks(Q)});
 function openRoom(kind,v=LEFT[kind]||{}){for(const k in CHOICES) delete Q[k]; Object.assign(Q,{kind,topic:v.topic||"",...picks(v)}); paintQuick(); fillForm(v);}
 function fillForm(v){
   const form=$("#quick"), usual=el=>el.type==="checkbox"?el.defaultChecked:el.tagName==="SELECT"?([...el.options].find(o=>o.defaultSelected)||el.options[0])?.value:el.defaultValue;
   for(const el of form.elements){
-    if(!(el.name in v)||el.type==="file") continue; const x=String(v[el.name]);
+    if(!(el.name in v)||el.type==="file") continue; const x=String(v[el.name]); if(el.name==="fmt"){pickShape(form,x); continue;}
     if(el.type==="checkbox") el.checked=!!v[el.name]; else if(el.tagName!=="SELECT"||[...el.options].some(o=>o.value===x)) el.value=x;
     if(el.type==="range") el.previousElementSibling.textContent=x+el.dataset.unit;
   }
@@ -41,12 +45,12 @@ function showFile(el){ // what a drop zone holds
 }
 const songFields=d=>`<div class="pair">${field("Tempo (BPM)",`<input type="number" name="tempo" data-auto="1" min="40" max="220" placeholder="Automatic">`)}${field("Time",`<select name="beat">${beats("4")}</select>`)}</div>${field("Key: major sounds bright, minor sad",`<select name="key">${keys("")}</select>`)}`
   +field("Lyrics",`<textarea name="lyrics" placeholder="Leave empty for music without singing."></textarea>`)+field("They sing in",`<select name="lyrics_lang">${langs(d.lang)}</select>`);
-const speechFields=d=>`${can("speech")?"":needs("Speech","VoxCPM2")}${field("Voice from your library",`<select name="voice">${voices("")}</select>`)}
-  <div class="pair">${["gender","age","pitch","style"].map(k=>field({gender:"Voice",age:"Age",pitch:"Tone",style:"Manner"}[k],`<select name="v_${k}">${opt("",k==="style"?"Normal":"Any","")}${O.voice_design[k].map(w=>opt(w,plain(w),"")).join("")}</select>`)).join("")}</div>
-  ${field("Or describe the voice in your own words",`<input type="text" name="v_own" maxlength="200" placeholder="An old sailor, tired and hoarse">`)}
+const speechFields=d=>`${can("speech")?"":needs("Speech","VoxCPM2")}${field("Voice from your library",`<select name="voice">${voices("")}</select>`)}<div class="tools"><button type="button" data-act="ownvoice">${icon("voice")}Use your own voice</button></div>
+  <div class="designed"><div class="pair">${["gender","age","pitch","accent"].map(k=>field({gender:"Gender",age:"Age",pitch:"Tone",accent:"Accent, for English"}[k],`<select name="v_${k}">${opt("","Any","")}${O.voice_design[k].map(w=>opt(w,plain(w),"")).join("")}</select>`)).join("")}</div>
+  ${field("Or describe the voice in your own words",`<input type="text" name="v_own" maxlength="200" placeholder="An old sailor, tired and hoarse">`)}</div>
   ${field("How it is said",`<input type="text" name="how" maxlength="120" placeholder="Normally, or: tired but relieved">`)}<div class="manners"></div>
-  ${field("Accent, for English",`<select name="v_accent">${opt("","Any","")}${O.voice_design.accent.map(w=>opt(w,plain(w),"")).join("")}</select>`)}
   <div class="pair">${field("Sound of the recording",`<select name="effect">${opt("","Clean","")}${O.voice_effects.map(e=>opt(e,cap(e),"")).join("")}</select>`)}${slide(`name="speed"`,"Pace",1,.5,1.5,.05,"×")}</div><div class="tools">${namesButton()}</div>`;
+const voiceArrived=e=>{const el=$("#quick [name=voice]"); if(el&&e.sample) el.innerHTML=voices("lib:"+e.id);};  // kept while a room is open: the room uses it
 function paintQuick(){
   const k=Q.kind, d=O.defaults, [ask,hint]=QUICK[k], r=roomOf(k);
   const crafts=list=>`<div class="choices4">${list.map(c=>choice(c,Q[c]||(c==="motion"?"static":""))).join("")}</div>`, change=field("How much AI may change it",`<select name="change">${REMIX.slice(1).map(([v,n])=>opt(v,n,.5)).join("")}</select>`);
@@ -59,7 +63,7 @@ function paintQuick(){
         +`<div class="field"><span class="lab">Start from your own (optional)</span>${drop("file","A picture or video: drop it here or click",ACCEPT.picture)}</div><p class="note small">A picture is animated. A video stays as it is and gets the voice, music and effects you choose below.</p>`
         +`<details><summary>Change my video</summary>${can("change")?check(`name="restyle"`,false,"Change it as I described above","For example: “make it night”, or “replace the man with the woman from image 1”. The movement stays.")+`<div class="field"><span class="lab">Put these in the video (optional, up to 4)</span>${drop("refs","People, products, places: drop them here or click",ACCEPT.image," multiple")}</div>`:needs("Changing a video","Bernini-R")}</details>`
         +`<div class="pair">${field("Seconds",`<input type="number" name="seconds" min="1" max="60" value="5">`)}${field("Pictures per second",`<select name="fps">${O.fps.map(f=>opt(f.fps,f.fps+(f.fps===d.fps?", cinema":""),d.fps)).join("")}</select>`)}</div>`
-        +`${field("Format",`<select name="fmt">${opts(O.formats.map(f=>f.name),d.fmt)}</select>`)}${field("Enlarge to",`<select name="upscale">${O.upscales.map(u=>opt(u,u==="None"?"Original size":u,"")).join("")}</select>`)}<div id="fine">${fineDetail(`name="detail"`,false)}</div>`+pictures+animator(`name="vidmodel"`,"auto")
+        +`<div class="field"><span class="lab">Format</span><input type="hidden" name="fmt" value="${esc(d.fmt)}">${shapes(d.fmt)}</div>${field("Enlarge to",`<select name="upscale">${O.upscales.map(u=>opt(u,u==="None"?"Original size":u,"")).join("")}</select>`)}<div id="fine">${fineDetail(`name="detail"`,false)}</div>`+pictures+animator(`name="vidmodel"`,"auto")
         +`<details><summary>Voice</summary>${field("What is said",`<textarea name="voicetext" placeholder="The video gets longer when the words need it."></textarea>`)}${can("lips")?check(`name="lips"`,false,"The person in my picture says it","The lips move with the words. Start from a picture with a clear face."):needs("A talking picture","LTX-2")}${speechFields(d)}</details>
         <details><summary>Music and effects</summary>${can("effects")?check(`name="sfx"`,false,"Sound effects"):needs("Sound effects","Stable Audio 3")}${check(`name="music"`,false,"Music")}${field("What it should sound like",`<input type="text" name="musicstyle" placeholder="From the description">`)}${songFields(d)}</details>`,
       image:()=>crafts(["look","shot","angle","light","lens"])
@@ -103,7 +107,7 @@ async function quickGo(form){
   const refs=fd.getAll("refs").filter(f=>f.size); fd.delete("refs"); if(refs.length>4) return toast("Choose up to four pictures."); refs.forEach(f=>fd.append("refs",f));
   if(size){const [w,h]=size.split("x"); fd.set("fmt","Custom"); fd.set("cw",w); fd.set("ch",h);}
   if(kind==="video"||kind==="image") for(const k in CHOICES) if(Q[k]&&k!=="enter") fd.set(k,Q[k]);
-  fd.set("instruct",instruct(Object.fromEntries(["gender","age","pitch","accent","style","own"].map(k=>[k,fd.get("v_"+k)||""])))); if(!fd.get("tempo")) fd.delete("tempo");
+  fd.set("instruct",instruct(Object.fromEntries(["gender","age","pitch","accent","own"].map(k=>[k,fd.get("v_"+k)||""])))); if(!fd.get("tempo")) fd.delete("tempo");
   if(fd.get("lips")&&!(fd.get("file")&&fd.get("voicetext").trim())) return toast("A talking picture needs a picture and something to say.");
   if(fd.get("restyle")&&!fd.get("file")) return toast("Choose the video that should be changed.");
   const b=form.querySelector(".send .primary"); b.disabled=true;  // a large file takes a while to arrive
@@ -158,6 +162,7 @@ function paintResult(){
 document.addEventListener("timeupdate",e=>{const w=e.target.previousElementSibling; if(w?.matches(".sounding")) w.style.setProperty("--at",e.target.currentTime/(e.target.duration||1));},true);
 document.addEventListener("click",e=>{const w=e.target.closest(".sounding"), a=w?.nextElementSibling; if(!a?.duration) return; const box=w.getBoundingClientRect(); a.currentTime=a.duration*(e.clientX-box.x)/box.width; a.play();});
 const quickActs={
+  ownvoice:()=>{openEntry(); E.kind="voice"; paintEntry(); $("#dialog [data-l=name]").focus();},
   idea:b=>{Q.topic=$("#quick [name=topic]").value=b.textContent.trim(); $("#quick [name=topic]").focus();},
   nofile:b=>{const el=b.previousElementSibling; el.value=""; showFile(el); el.focus();},
   qstop:b=>api("/cancel/"+b.dataset.id,{}).catch(oops), qdrop:b=>{going=going.filter(g=>g.id!==b.dataset.id); watch();},

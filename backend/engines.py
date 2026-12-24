@@ -139,7 +139,7 @@ def ready(id, check=lambda: None):
         if e.state=="missing": raise RuntimeError(MISSING[id])
         if e.state=="failed": raise RuntimeError(f"{e.name} does not start. Its last words: {e.error or 'none'}")
         time.sleep(0.5)
-    raise RuntimeError(f"{e.name} did not answer within {WAIT//60} minutes. Stop the engines (the lights at the top right) and start them again. If that does not help, look in {e.log}.")
+    raise RuntimeError(f"{e.name} did not answer within {WAIT//60} minutes. Click the engine lights (Picture, Voice, Writer), stop the engines and start them again. If that does not help, look in {e.log}.")
 
 def states():
     """{engine: {name, state, error}}. state: ready, starting, stopped, resting (it starts with the next job), missing or failed."""

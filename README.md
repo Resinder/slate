@@ -129,13 +129,13 @@ pip install -r requirements.txt
 python backend/server.py --open
 ```
 
-To end Slate Studio, click the lights at the top right and choose “Shut down Slate Studio”, or close its window.
+To end Slate Studio, click the engine lights at the bottom of the menu (Picture, Voice, Writer) and choose “Shut down Slate Studio”, or close its window.
 
 To update, open Setup in Slate Studio: it says when there is a new version, and gets it. What you made and your settings stay.
 
 To remove it, delete its folder, the shortcuts, and the folder of the models if you chose another one. Your films are in `backend/outputs`: keep that folder if you want them.
 
-The lights at the top right show the engines. Click them to stop the engines when you need the memory for something else.
+Those lights show the engines; on a phone and in an open film they are at the top. Click them to stop the engines when you need the memory for something else.
 
 ## Roadmap
 
