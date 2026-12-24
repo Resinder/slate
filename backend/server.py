@@ -5,7 +5,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I/embedded py
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote
-import api, brands, draw, dub, engines, export, film, help, library, logo, planner, posed, poster, presets, reviewer, setup, stage, titles, writer
+import api, brands, draw, dub, engines, export, film, fresh, help, library, logo, planner, posed, poster, presets, reviewer, setup, stage, titles, writer
 import models as M
 import pipeline as P
 from config import *
@@ -977,6 +977,14 @@ def setup_get(what:str=Body(...,embed=True)): ask_site(setup.get,what); return M
 def setup_folders(folders:dict=Body(...)): ask_site(setup.set_folders,folders); return health()
 @app.post("/setup/restart")
 def setup_restart(): restart(); return health()
+@app.get("/setup/version")
+def setup_version(): return ask_site(fresh.news)
+@app.post("/setup/version")
+def setup_update():
+    """Update Slate itself. A job like any other, so nothing renders in the meantime; then Slate starts again."""
+    no_job("Update Slate Studio")
+    def work(j): fresh.get(lambda s: j.update(step=s)); restart()
+    return start_job(uuid.uuid4().hex[:12],work)
 @app.get("/setup/api")
 def setup_api(): return setup.api_status()
 @app.post("/setup/api")
@@ -1005,13 +1013,18 @@ def engines_do(what:str):
     else: raise HTTPException(404,"not found")
     return health()
 
+RUNS=fresh.version()[0]; SINCE=time.time()  # what this program is, whatever happens to its files
+def outdated():
+    """Whether the program on the disk is newer than the one that runs."""
+    return any(f.name.endswith(".py") and not f.name.startswith("test_") and f.stat().st_mtime>SINCE for f in os.scandir(HERE))
+
 @app.get("/health")
 def health():
     s=engines.states()  # a dead port takes seconds to refuse on Windows; the engines are watched in the background
     w=setup.writer()
     voice=next((s[v] for v in engines.VOICES if s[v]["state"] in ("ready","starting","failed")),s["voice"])
     return {"engine":s["comfy"],"voice":voice,"writer":{"name":"Ollama","state":"ready" if w["running"] else "stopped","error":"" if w["has"] or not w["running"] else f"Its model {w['model']} is not on this computer yet."},
-            "needs":setup.needs(),"restarting":restart.on}
+            "needs":setup.needs(),"restarting":restart.on,"runs":RUNS,"outdated":outdated()}
 
 @app.get("/disk")
 def disk():

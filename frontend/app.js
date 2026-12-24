@@ -50,14 +50,15 @@ function askText(title,text,yes,free=false){ // -> what was typed, or null when 
 }
 
 // ================= engines =================
-let H, met=false, seen="", again=false, healthTimer=0;  // H is null when Slate does not answer; met: it has answered once; again: it said that it starts again
+let H, met=false, seen="", again=false, runs="", healthTimer=0;  // H is null when Slate does not answer; met: it has answered once; again: it said that it starts again; runs: another version than the one this page came with
 // what the server says about an engine: {name, state, error}. A stopped one is started by the first job that needs it.
 const light=e=>`<i class="lamp ${{ready:"on",starting:"wait",stopped:"",resting:"rest"}[e?.state]??"off"}"></i>`;
 async function health(){
   clearTimeout(healthTimer);
   let h=null; try{h=await (await fetch("/health",{signal:AbortSignal.timeout(12000)})).json();}catch{}
   if(h&&!met){met=true; if(h.needs.length&&!location.hash) location.hash="#/setup";}  // the first thing a new user needs
-  H=h; if(h) again=h.restarting;
+  if(h&&H?.runs&&h.runs!==H.runs) runs=h.runs; H=h; if(h) again=h.restarting;
+  if(runs&&h&&!again&&page==="setup") return location.reload();  // elsewhere the banner asks: there may be typed words
   const lamp=(e,name)=>`<span>${light(e)}${name}</span>`, now=h&&!h.restarting?`${h.engine.state} ${h.voice.state==="missing"}`:"";
   document.querySelectorAll(".lights").forEach(l=>put(l,lamp(h?.engine,"Picture")+lamp(h?.voice,"Voice")+lamp(h?.writer,"Writer"))); if(enginesOpen()) paintEngines();
   const msg=banner();
@@ -71,6 +72,8 @@ function banner(){
     :`<b>The ${name} does not start.</b> <button class="quiet" data-act="settings">Show details</button>`;};
   const msg=again?"<b>Slate Studio starts again</b> to use what is new. If a render is running, it finishes first."
     :!h?"<b>Slate Studio has stopped.</b> Start Slate Studio from your desktop. This page reconnects by itself and then saves what you typed."
+    :runs?`<b>Slate Studio was updated.</b> This page still belongs to the version before. <button class="quiet" data-act="reload">Load the new one</button>`
+    :h.outdated?`<b>Slate Studio was updated.</b> It has to start again to use what is new. <button class="quiet" data-act="anew">Start again</button>`
     :h.needs.length?here?"":`<b>Slate Studio is not ready to make films yet.</b> Something it needs is missing. ${set}`
     :trouble("engine","picture engine","You can write and edit in the meantime.")||trouble("voice","voice engine","")
     ||(here?"":h.writer.state!=="ready"?"<b>The writer (Ollama) is not running.</b> Open it when you want storyboards, translations or checked pictures. Everything else works without it.":h.writer.error?`<b>The writer has no model yet.</b> ${esc(h.writer.error)} ${set}`:"");
@@ -357,6 +360,8 @@ const acts=together(craftActs,panelActs,homeActs,quickActs,logoActs,posterActs,b
     try{const r=await api("/item/"+id,undefined,"DELETE"); if(!r.ok) toast("Some files are open in another program and could not be deleted.");}catch(e){oops(e);} page==="films"?paintShelf():page==="quick"?paintLibrary():page==="dubs"?paintDubs():paintWork();},
   settings,
   shut:()=>$("#dialog").close(),
+  reload:async()=>{try{if(F) await settle();}catch(e){return oops(e);} location.reload();},
+  anew:async()=>{try{H=await api("/setup/restart",{});}catch(e){oops(e);} health();},
   engines:async b=>{b.disabled=true; try{H=await api("/engines/"+b.dataset.v,{});}catch(e){oops(e);} health();},
   update:async()=>{if(!await ask("Update ComfyUI?","It stops, is updated and starts again. You cannot render for a few minutes.","Update")) return;
     try{const j=await api("/update",{}); toast("The update has started."); await jobDone(j); toast("ComfyUI is up to date and starts again.");}catch(e){oops(e);} health();},

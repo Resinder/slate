@@ -202,7 +202,13 @@ What Slate Studio needs to work: the picture engine (ComfyUI), models, and the w
 2. **Use another disk.** If the programs or models are somewhere else, or should go there, enter the folder here. <!-- #where -->
 3. **Connect other tools.** n8n, Make or your own scripts can order videos and films. Other computers have no access until you allow it. <!-- #connect -->
 
-The models that every film needs take about 80 GB, all of them about 150 GB.
+The models that every film needs take about 80 GB, all of them about 215 GB.
+
+## Updating Slate Studio
+<!-- renew #/setup -->
+Open Setup. When there is a new version, a yellow frame at the top says what has changed: press “Update Slate Studio”. It gets the new version from GitHub and starts again. Other pages that are open then offer to load the new version. Films, files, models and settings stay as they are. While something renders, it waits: update when it is done. Slate Studio asks GitHub only when you open Setup.
+
+If a line says “Slate Studio was updated. It has to start again”, press “Start again”.
 
 ## How long it takes, and waiting
 <!-- waiting #/work -->
