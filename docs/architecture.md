@@ -2,7 +2,7 @@
 
 ## Layout
 ```
-backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, posed.py, logo.py, poster.py, brands.py, dub.py, split.py, spoken.py, library.py, presets.py, models.py, setup.py, help.py, api.py, server.py, fonts/, test_*.py (with scratch.py for their folders)
+backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, posed.py, logo.py, poster.py, brands.py, dub.py, split.py, spoken.py, fresh.py, library.py, presets.py, models.py, setup.py, help.py, api.py, server.py, fonts/, test_*.py (with scratch.py for their folders)
 frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, library.js, writer.js, presets.js, pictures.js, export.js, stage.js, models.js, setup.js, connect.js, help.js, icons.js, app.css, fonts/, examples/, viewer/ (model-viewer)
             (plain JavaScript, no build step)
 docs/       roadmap, needs analysis and design docs; help.md, which the program shows to its users
@@ -45,6 +45,7 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
 - **help.py**: reads `docs/help.md`, the one text behind the guides and "Ask Slate". `answer` gives the writer the whole text and the question, and
   takes only an answer, whether the help knew it, and the id of a part from it: the link on the page never comes from the model. While a job runs or
   without a writer, `matching` finds the parts with the same words instead, so a question never takes the graphics card from a render.
+- **fresh.py**: updates of Slate itself, with git or, in a copy from a ZIP file, by replacing the files. `/health` says which commit runs (an open page of another version offers to reload) and whether the files are newer.
 - **setup.py**: the setup page. What is missing (`needs`: without it no film is made), and getting it through the same
   list: ComfyUI's portable release for this graphics card, the writer's model
   through Ollama. Folders go to `data/settings.json`. Slate finds programs only when it starts, so `changed` makes

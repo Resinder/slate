@@ -2,3 +2,5 @@
 *.bat text eol=crlf
 # other people's files stay as they are
 frontend/viewer/* -text linguist-vendored
+# GitHub writes the commit into its ZIP files
+backend/version.txt export-subst

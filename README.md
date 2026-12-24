@@ -116,6 +116,8 @@ pip install -r requirements.txt
 python backend/server.py --open
 ```
 
+To update, open Setup in Slate Studio: it says when there is a new version, and gets it. What you made and your settings stay.
+
 The lights at the top right show the engines. Click them to stop the engines when you need the memory for something else.
 
 ## Roadmap

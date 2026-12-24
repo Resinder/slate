@@ -7,8 +7,8 @@ let adding=false, sought=false;      // adding: the button was pressed; sought: 
 
 function setupPage(){
   page="setup"; document.title="Setup · Slate Studio";
-  app.innerHTML=`<div class="page"><div class="mhead"><h1>Setup</h1></div><p id="pc" class="dust">Looking at what this computer has…</p><div id="locked"></div><div id="loads" aria-live="polite"></div><div id="sheet"></div><div id="where"></div><div id="connect"></div></div>`;
-  loadSetup(true); watchLoads();
+  app.innerHTML=`<div class="page"><div class="mhead"><h1>Setup</h1></div><p id="pc" class="dust">Looking at what this computer has…</p><div id="locked"></div><div id="version"></div><div id="loads" aria-live="polite"></div><div id="sheet"></div><div id="where"></div><div id="connect"></div></div>`;
+  loadSetup(true); watchLoads(); loadVersion();
 }
 async function loadSetup(all){
   clearTimeout(setupTimer);
@@ -18,6 +18,13 @@ async function loadSetup(all){
   paintSetup(); if(all&&!$("#where").contains(document.activeElement)) paintPlaces(); if(all) loadConnect();
   if(S.found&&!sought){sought=true; toast("Slate Studio found a program that you installed, and starts again to use it."); H=await api("/setup/restart",{}).catch(()=>H); health();}
   setupTimer=setTimeout(loadSetup,5000);  // the user installs Ollama in the meantime
+}
+async function loadVersion(){ // asks GitHub, only when this page is opened
+  let v; try{v=await api("/setup/version");}catch(e){v={note:e.message,new:[]};} if(page!=="setup") return;
+  const made=v.date&&new Date(v.date).toLocaleDateString("en",{day:"numeric",month:"long",year:"numeric"}), n=v.new.length;
+  put($("#version"),n&&!v.note?`<section class="newer"><div><h2>A new version of Slate Studio is here</h2><p class="dust">Yours is from ${made}. Your films, files and settings stay as they are.</p></div><button type="button" class="primary" data-act="renew">${icon("download")}Update Slate Studio</button>
+      <details><summary>${n===1?"One change":n+" changes"}</summary><ul>${v.new.map(t=>`<li>${esc(t)}</li>`).join("")}</ul></details></section>`
+    :`<p class="dust small">${n?"A new version is on GitHub. "+esc(v.note):v.note?esc(v.note):`Slate Studio is up to date. This version is from ${made}.`}${v.note&&v.source?` <a href="${esc(v.source)}" target="_blank" rel="noopener noreferrer">Open GitHub</a>`:""}</p>`);
 }
 const onWay=how=>loads.some(d=>d.how===how&&(d.status==="waiting"||d.status==="running"));
 // what the button gets: [what to ask the server for, bytes]
@@ -60,5 +67,7 @@ Object.assign(acts,together(acts,{
   getall:async()=>{const list=toGet(); adding=true; paintSetup();
     for(const [to,body] of list) try{got(await api(to,body));}catch(e){oops(e);}
     adding=false; paintSetup(); $("#loads")?.scrollIntoView({block:"center"});},  // the button is far below the progress
+  renew:async b=>{if(!await ask("Update Slate Studio?","It gets the new version and starts again. You cannot render for a few minutes.","Update")) return; b.disabled=true;
+    try{const j=await api("/setup/version",{}); toast("The update has started."); await jobDone(j);}catch(e){oops(e); b.disabled=false;} health();},
   drive:b=>{$("#places [name=models]").value=b.dataset.v;},
 }));

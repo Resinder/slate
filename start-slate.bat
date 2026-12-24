@@ -40,8 +40,9 @@ if errorlevel 1 (
 )
 
 :run
-"%PY%" -I -s -X utf8 backend\server.py %OPEN%
-if not errorlevel 1 exit /b 0
+"%PY%" -I -s -X utf8 backend\server.py %OPEN% && exit /b 0 || goto again
+:again
+rem one line and then a label: cmd reads on at the same place of the file, and an update may have replaced it in the meantime
 set "OPEN="
 echo Slate Studio ended with an error and starts again in 5 seconds. Close this window to end it.
 rem not timeout.exe: it does not wait without a console
