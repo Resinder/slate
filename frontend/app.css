@@ -339,9 +339,9 @@ details{border-top:1px solid var(--line);padding:14px 0} summary{cursor:pointer;
 .dubside{display:grid;gap:16px} .dubside h1{font-size:26px;margin:8px 0 2px;overflow-wrap:anywhere} .dubside .quiet{margin-left:-14px} .dubside video{width:100%;max-height:46vh;background:#000;border-radius:var(--R)} #dubnow{display:grid;gap:10px} #dubtabs:empty{display:none}
 #dubmore h2{font-size:18px;margin-bottom:10px} #dubmore>input{margin-bottom:8px} #dubmore details:first-of-type{margin-top:14px}
 #dublines ol{list-style:none;padding:0} #dublines li{padding:0 0 18px;margin-bottom:18px;border-bottom:1px solid var(--line)} #dublines .pair button{padding:4px 12px;font-size:13px;min-height:36px}
-.dubhead{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px} .dubhead select{width:auto;max-width:200px} .dubhead label{display:flex;align-items:center;gap:8px;margin:0} .dubhead input{width:92px} .dubhead .says{margin-left:auto;color:var(--yellow)}
+.dubhead{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px} .dubhead select{width:auto;max-width:200px} .dubhead label{display:flex;align-items:center;gap:8px;margin:0} .dubhead input{width:92px} .dubhead .says{margin-left:auto;color:var(--yellow)} .shapers{display:flex;gap:2px} .dubside audio{width:100%} #dubmore>.btnrow{margin-bottom:18px}
 @media (min-width:901px){.dubside{position:sticky;top:0;max-height:calc(100vh - 80px);overflow-y:auto;padding:2px 6px 2px 14px;margin-left:-14px}}
-@media (max-width:600px){#dublines .pair{grid-template-columns:1fr;gap:6px} .dubhead select{max-width:none;width:100%} .dubhead .says{margin-left:0;width:100%}}
+@media (max-width:600px){#dublines .pair{grid-template-columns:1fr;gap:6px} .dubhead select{max-width:none;width:100%} .dubhead .says{margin-left:0;flex:1}}
 
 /* ---- models ---- */
 .mhead{display:flex;align-items:center;justify-content:space-between;gap:12px 24px;flex-wrap:wrap} .mhead h1{font-size:38px;line-height:1.1;font-stretch:78%}
@@ -391,7 +391,7 @@ dialog.onstage{width:min(96vw,1180px);max-height:94vh;padding:0;overflow:hidden}
 .poses button[aria-pressed=true]{border-color:var(--yellow);color:var(--yellow)} #poses h3{font-size:14px;margin:16px 0 8px} #person .find{display:flex;gap:6px;position:sticky;top:0;background:var(--s1);padding-bottom:8px;z-index:1}
 
 /* ---- toast, dialog ---- */
-#toast{position:fixed;inset:auto auto 26px 50%;margin:0;border:0;transform:translateX(-50%);background:var(--chalk);color:var(--ink);border-radius:12px;padding:11px 18px;display:flex;gap:14px;align-items:center;max-width:min(92vw,640px);box-shadow:0 12px 40px #000a;overflow-wrap:anywhere;font-weight:500;animation:pop .2s}
+#toast{position:fixed;inset:auto auto 26px 50%;margin:0;border:0;transform:translateX(-50%);background:var(--chalk);color:var(--ink);border-radius:12px;padding:11px 18px;display:flex;gap:14px;align-items:center;width:max-content;max-width:min(92vw,640px);box-shadow:0 12px 40px #000a;overflow-wrap:anywhere;font-weight:500;animation:pop .2s}
 @media (min-width:901px){.infilm #toast{inset:72px auto auto 50%}}  /* the timeline is at the bottom of a film */
 @keyframes pop{from{opacity:0;transform:translate(-50%,10px)}}
 #toast button{background:var(--ink);color:var(--chalk);border:0;min-height:32px;padding:2px 12px}
