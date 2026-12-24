@@ -6,6 +6,7 @@ config.DATA=scratch.folder()/"data"
 from test_film import *
 import re, struct, urllib.error, zlib
 import cv2, numpy as np, engines, flow, solid
+from web import jobs
 
 COMBO=lambda *o,**more: ["COMBO",{"options":list(o),**more}]
 NODES={  # as ComfyUI describes them
@@ -123,7 +124,7 @@ def test_run():
     job=lambda **k: {"kind":"workflow","workflow":id,"values":{"1.ckpt_name":"real.safetensors","4.steps":4},"files":{"7.image":up},**k}; r=api("POST",V+"/jobs",job()); over(r["id"]); assert sent[-1]["4"]["inputs"]["steps"]==4
     for _ in range(2):
         v=api("GET",f"{V}/jobs/{r['id']}"); assert v["status"]=="done" and v["kind"]=="workflow" and [f["name"].rsplit(".",1)[1] for f in v["files"]]==["mp4","png"],v
-        server.JOBS.clear()  # as after a restart
+        jobs.JOBS.clear()  # as after a restart
     api("POST",V+"/jobs",job(files={}),400); api("POST",V+"/jobs",job(workflow="x"),404)
     # ComfyUI is not there; a workflow that is deleted leaves its works
     real=P.jget

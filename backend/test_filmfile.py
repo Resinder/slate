@@ -4,6 +4,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_film import *
 import io, zipfile
 import filmfile
+from web import jobs
 from test_library import fetch
 
 NAMES=lambda fid: sorted(f.name[12:] for f in OUT.glob(f"{fid}*"))
@@ -70,9 +71,9 @@ def test_filmfile():
     finally: shutil.disk_usage=real
     assert sorted(f.name for f in OUT.iterdir())==before
     # not in the middle of a render
-    server.JOBS[new]={"status":"running","step":"","kind":"film"}
+    jobs.JOBS[new]={"status":"running","step":"","kind":"film"}
     try: api("POST",f"/film/{new}/copy",fail=409); fetch(f"/film/{new}/file",409)
-    finally: del server.JOBS[new]
+    finally: del jobs.JOBS[new]
     # an empty storyboard and a file of an older film without some fields
     v=api("POST","/film",{"synopsis":"x","settings":{"fmt":"Custom","cw":64,"ch":64}}); y=send("/film/open",again(fetch(f"/film/{v['fid']}/file"),lambda d:[d["film"]["scenes"][0].pop(k) for k in ("replies","fit")])); assert y["status"]=="draft" and len(y["scenes"])==3, y
 def problem(fn):
