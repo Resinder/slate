@@ -87,6 +87,33 @@ def main():
     assert any(s[0]=="/api/download/lora" and s[2]=="Bearer secret" for s in seen)
     assert get(1,"lora")["file"]!="lora.safetensors" and f.read_bytes()==LORA  # the same name again does not overwrite
 
+    # Slate starts again in the middle of a download: it lets go of the file, and the next Slate goes on. Two that write into one file spoil it, whatever each of them counted
+    f.unlink(); real_ask=M.ask; part=lambda: next(config.MODELS.glob("slate_*.part"))
+    def restarts(url,*a,**k):
+        if "Range" in (a[0] if a else {}): M.hold=True
+        return real_ask(url,*a,**k)
+    cut[0]=True; M.ask=restarts; M.DOWNLOADS.clear(); M.download("civitai",1,"lora.safetensors")
+    for _ in range(100):
+        if M.hold and not M.begin.working: break
+        nap(0.05)
+    assert [d["status"] for d in M.stored("downloads.json")]==["waiting"] and 0<part().stat().st_size<len(LORA) and not f.exists()
+    def finish():
+        M.DOWNLOADS.clear(); M.hold=False; M.resume()
+        for _ in range(100):
+            if (d:=M.downloads()["items"][0])["status"] in ("done","error"): return d
+            nap(0.05)
+    M.ask=real_ask; assert finish()["status"]=="done" and f.read_bytes()==LORA
+    def second(url,*a,**k):
+        if "Range" in (a[0] if a else {}): part().open("ab").write(b"x")
+        return real_ask(url,*a,**k)
+    cut[0]=True; M.ask=second; d=get(1,"lora"); assert "damaged" in d["error"] and len(list(config.MODELS.rglob("*.safetensors")))==2,d; M.ask=real_ask
+    # a virus scanner that reads the new file
+    held=[1,1]; move=M.os.replace
+    def locked(a,b):
+        if str(a).endswith(".part") and held: held.pop(); raise PermissionError(13,"in use")
+        move(a,b)
+    M.os.replace=locked; assert get(1,"lora")["status"]=="done" and not held; M.os.replace=move
+
     # damaged, not a model, and a login page instead of the file: words for the user and nothing left behind
     for id,file,word in ((3,"bad","damaged"),(5,"pickle","valid safetensors"),(4,"page","your key")):
         d=get(id,file); assert d["status"]=="error" and word in d["error"],d
