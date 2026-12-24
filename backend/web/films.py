@@ -250,6 +250,14 @@ def film_openings(fid:str):
     def work(j): j["step"]="Writing"; P.release("comfy"); return {"openings":writer.openings(ctx)}
     return start_job(uuid.uuid4().hex[:12],work)
 
+@router.post("/film/{fid}/post")
+def film_post(fid:str):
+    """What stands beside the film where it is put online: {title, words, tags}. The film stays as it is."""
+    idle(fid); ctx=get_film(fid)
+    if not ctx["scenes"]: raise HTTPException(400,"There is no scene yet.")
+    def work(j): j["step"]="Writing"; P.release("comfy"); return {"post":writer.post(ctx)}
+    return start_job(uuid.uuid4().hex[:12],work)
+
 @router.post("/film/{fid}/upload")
 def film_upload(fid:str, file:UploadFile|None=File(None), use:str=Form("picture"), scene:str=Form(""), at:float=Form(-1), of:str=Form(""), frame:float=Form(0)):
     """The user's own file. use: see film.prepare. scene: a scene, or for cast and voice a cast member. at: a picture or video becomes a new scene at this place; a sound starts at this second.

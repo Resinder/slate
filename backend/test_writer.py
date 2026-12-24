@@ -85,6 +85,14 @@ def test_openings():
     got=writer.openings(ctx); assert [(g["name"],g["set"]["visual"]) for g in got]==[("A question","A closed door"),("Opening 3","Rain."),("Late","Night.")] and len(asked)==2, got
     assert got[0]["set"]["cast"]==[who["Ada"]] and not got[0]["set"]["continues"] and "They walk." in asked[0] and "Turkish" in asked[0] and json.dumps(ctx)==before, got
 
+def test_post():
+    ctx,ids,who=story(); ctx["settings"]["card_text"]="Son\n rıza.com"; ctx["cta"]="Abone ol"; before=json.dumps(ctx)
+    asked=answers({"title":" ","words":"x"},{"title":' "Kapıda\n kim var?" ',"words":"Kapı çaldı.\n\n\n\nSonra?","tags":["#Kısa Film","kısafilm","2026","हिन्दी","a-b","x!","y","z"]})
+    got=writer.post(ctx); assert got=={"title":"Kapıda kim var?","words":"Kapı çaldı.\n\nSonra?","tags":"#KısaFilm #हिन्दी #ab #x #y"}, got
+    assert len(asked)==2 and json.dumps(ctx)==before and all(x in asked[0] for x in ("Turkish","Kim o?","They walk.","Son rıza.com","Abone ol","the ending away")), asked[0]
+    ctx["mode"]="ad"; asked=answers({"title":"t"*200,"words":"w","tags":"#one #Two, two"}); got=writer.post(ctx); assert len(got["title"])==100 and got["tags"]=="#one #Two" and "the product" in asked[0], got
+    answers({"title":"t","words":"w","tags":None}); assert writer.post(ctx)["tags"]==""
+
 def test_api():
     """What the UI does with the answer: only a scene whose picture or movement changed is rendered again, and an older list brings everything back."""
     fake_engines(); threading.Thread(target=lambda: uvicorn.run(server.app,host="127.0.0.1",port=PORT,log_level="error"),daemon=True).start()
@@ -112,7 +120,10 @@ def test_api():
     assert w["scenes"][0]["narration"]=="Who is there?" and not w["scenes"][1]["continues"] and w["scenes"][2]["continues"]==c["continues"] and api("GET",f"/film/{v['fid']}")["scenes"]==v["scenes"], w
     CALLS.clear(); w=run(w); assert w["status"]=="done" and states(w)==["ok"]*3 and sum(x[0]=="clip" for x in CALLS)==1, CALLS
     api("POST",f"/film/{v['fid']}/copy",{"opening":{"seconds":"soon"}},fail=400); api("POST",f"/film/{'0'*12}/openings",{},fail=404)
+    answers({"title":"Look","words":"A door.","tags":["door"]}); r=api("POST",f"/film/{v['fid']}/post",{})
+    while (j:=api("GET",f"/status/{r['job_id']}"))["status"]=="running": time.sleep(0.05)
+    assert j["result"]["post"]=={"title":"Look","words":"A door.","tags":"#door"}, j
     asks(v,400,wish=" "); asks(v,404,wish="x",scene="../x"); asks(v,404,add=True)
 
 if __name__ == "__main__":
-    test_scene(); test_add(); test_script(); test_translate(); test_openings(); test_api(); shutil.rmtree(TMP,ignore_errors=True); print("writer self-check OK")
+    test_scene(); test_add(); test_script(); test_translate(); test_openings(); test_post(); test_api(); shutil.rmtree(TMP,ignore_errors=True); print("writer self-check OK")

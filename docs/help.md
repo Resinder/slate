@@ -309,6 +309,8 @@ Under Music, Slate Studio composes music that fits the scenes, or you upload you
 <!-- export #/work -->
 Open a finished film and press Export. You can download the film as it is, make versions for TikTok, Reels, Shorts, Instagram, a square or YouTube, several at once, or get a zip for DaVinci Resolve and Premiere Pro with clips, sound tracks and subtitles. A film with changes must be updated first.
 
+“Title, text and tags” in the same window has the writer write what stands beside the film on YouTube, TikTok or Instagram, in the language of the film; change it and copy it. “Cover picture” takes a picture out of the film: stop where it looks best, then save it, or make a poster with words of it. A video from the Video room has the same button, “Take a picture from it”. Slate Studio does not upload anything for you.
+
 Everything else has a download button under its result, and it is also under Your work.
 
 The button with two sheets beside the film's title opens “Copy or save”. “Make a copy” gives a second film with the same scenes, takes, voices and music, for example for another format; the first one stays as it is. Choose a language there and the writer translates what is said and what is written on the picture. Read the lines of the copy, then press “Update film”: only the voices and the words are made again, and a scene is animated again only when its new line is longer than its take, or when lips move in it. Lines you recorded yourself stay in the old language. “Save the file” puts the whole film in one .slate file, as a backup or for another computer. To open such a file, drop it on any page or choose “Start from a file” on the first page. The models are not in it.

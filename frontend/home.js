@@ -118,6 +118,7 @@ function offer(files){
   d.showModal(); d.querySelector(".uses button").focus();
 }
 const saveAs=x=>(x.title.slice(0,40).replace(/[^\p{L}\p{N} ]+/gu,"").trim()||"Slate Studio")+x.file.slice(x.file.lastIndexOf("."));
+const saveFile=f=>{const a=Object.assign(document.createElement("a"),{href:URL.createObjectURL(f),download:f.name}); a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),9000);};
 async function fetched(x){ // something made here, as a file
   if(x.kind==="object") return new File([await solidSeen(x)],saveAs({...x,file:".png"}),{type:"image/png"});
   const r=await fetch(x.kind==="logo"?`/logo/${x.id}/paper.png`:url(x.file)); if(!r.ok) throw new Error("This file is not there any more."); const blob=await r.blob(); return new File([blob],saveAs(x),{type:blob.type});

@@ -21,7 +21,7 @@ function paintExport(){
     +(over.size?`<p class="note warn">This film is ${clock(sec)} long. ${[...over].map(esc).join(" ")}</p>`:"")
     +`<div class="btnrow"><button type="button" data-act="export" data-v="platform"${picked.length?off:" disabled"}>${picked.length>1?`Make ${picked.length} versions`:"Make this version"}</button><span class="dust small">${picked.length===1?`${picked[0].w}×${picked[0].h}. `:""}Captions, title and logo are drawn for each frame.</span></div>
     <h3>For a video editor</h3><p class="dust">A zip for DaVinci Resolve or Premiere Pro: every scene as its own clip, voice, music and effects on separate tracks, the subtitles, and a timeline with the same cuts and transitions.</p>
-    <button type="button" data-act="export" data-v="editor"${off}>Make the zip</button>`;
+    <button type="button" data-act="export" data-v="editor"${off}>Make the zip</button>${postPart()}`;
 }
 async function startExport(to){
   try{await settle(); F=await api(`/film/${F.fid}/export`,{to,look:EX.look}); forget(); stopping=false; goal="export"; $("#dialog").close(); paint(); paintFields(); poll();}catch(e){oops(e);}

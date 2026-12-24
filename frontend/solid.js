@@ -30,5 +30,5 @@ function turnDialog(x){ // it begins with the side on the screen
 }
 const solidActs={
   solidturn:b=>turnDialog(library.find(x=>x.id===b.dataset.id)),
-  solidsave:async b=>{const x=library.find(x=>x.id===b.dataset.id); try{const f=await fetched(x), a=Object.assign(document.createElement("a"),{href:URL.createObjectURL(f),download:f.name}); a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),9000);}catch(e){oops(e);}},
+  solidsave:async b=>{const x=library.find(x=>x.id===b.dataset.id); try{saveFile(await fetched(x));}catch(e){oops(e);}},
 };
