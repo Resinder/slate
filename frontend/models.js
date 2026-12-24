@@ -67,6 +67,7 @@ function paintMine(){
   // where a damaged file came from is known: its site, or a download that did not end well
   const again=i=>{const on=loads.some(l=>l.file===i.file&&(l.status==="waiting"||l.status==="running")); return i.site||loads.some(l=>l.file===i.file)?`<div class="btnrow"><button class="primary" data-act="renewmodel" data-path="${esc(i.path)}"${on?" disabled":""}>${on?"Downloading…":"Download again"}</button></div>`:"";};
   const bad=I.items.map((i,n)=>[i,n]).filter(([i])=>i.damaged&&!i.mine);
+  const idle=["lora","picture","video","music"].flatMap(rows).filter(([i])=>!i.works);
   const parts=rows("part"), rank=s=>!lacks(s)?1:s.advised?0:2;  // what to get, what is there, what does not suit this card
   // a video model is two files; how large the other one is, only its site knows
   function needs(i){const f=[...(i.other?[{file:i.other,half:true}]:[]),...i.needs]; if(!f.length) return ""; const on=coming({files:f});
@@ -76,8 +77,7 @@ function paintMine(){
     +newerShelf()
     +`<div class="chain">${I.sets.map((s,n)=>[s,n]).sort(([a],[b])=>rank(a)-rank(b)).map(x=>setTile(...x)).join("")}</div>`
     +own("picture","Your picture models","Choose one in a film's settings, or let Auto decide",works)+own("video","Your video models","Choose one in a film's settings, under Look",works)+own("lora","Your style add-ons","Choose one in a film's settings",works)
-    +own("lora","Add-ons without a model","None of your picture models works with these",i=>!works(i))
-    +own("picture","Other picture models","Slate Studio does not know how to draw with these",i=>!works(i))+own("video","Other video models","Slate Studio does not know how to animate with these",i=>!works(i))+own("music","Other music models","Slate Studio does not use these yet")
+    +(idle.length?`<details style="margin-top:42px"><summary>${idle.length} model${idle.length===1?"":"s"} that Slate Studio cannot use, ${gb(idle.reduce((a,[i])=>a+i.size,0))}</summary><p class="dust small" style="margin-bottom:16px">Another program may use them. An add-on stands here when none of your picture models works with it.</p><div class="grid">${idle.map(([i,n])=>tile(i,"mine",n,[i.base,gb(i.size)].filter(Boolean).map(esc).join(", "),needs(i)||newerHere(i))).join("")}</div></details>`:"")
     +(parts.length?`<details style="margin-top:42px"><summary>${parts.length} other file${parts.length===1?"":"s"}, for example text encoders and VAEs</summary><table class="parts">${parts.map(([i])=>`<tr><td>${esc(i.path)}</td><td>${gb(i.size)}</td></tr>`).join("")}</table></details>`:"")
     +`<p class="dust small" style="margin-top:26px">You can also copy model files into ${esc(I.folder)} yourself. <button class="quiet" data-act="rescan">Look for new files</button></p>
       <p class="dust small">Newer versions of your own models are looked for once a day; the sets get theirs with an update of Slate Studio. <button class="quiet" data-act="checknewer" data-k="checknewer"${findsBusy?" disabled":""}>${findsBusy?"Looking…":"Look for newer versions now"}</button></p>`);

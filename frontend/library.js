@@ -73,7 +73,7 @@ async function sendEntry(mine){
   if(photo) f.append("photo",photo.file,photo.name); if(recording) f.append("recording",recording.file,recording.name); without.forEach(w=>f.append("without",w));
   const e=await api("/library",f); for(const x of [mine.photo,mine.recording]) if(x) URL.revokeObjectURL(x.url);
   if(playing.startsWith("blob:")) hear(playing);
-  Object.assign(mine,e,{photo:null,recording:null,without:[],touched:false,agreed:false}); await loadKept(); if(page==="library") paintKept(); return e;
+  Object.assign(mine,e,{photo:null,recording:null,without:[],touched:false,agreed:false}); await loadKept(); if(page==="library") paintKept(); else if(page==="quick") voiceArrived(e); return e;
 }
 const saveEntry=()=>working("save",async mine=>{const fresh=!mine.id, heard=mine.recording&&likely(mine); await sendEntry(mine); if(mine===E&&!heard) $("#dialog").close(); toast(fresh?`${mine.name} is in your library.`:"Saved.");});  // a new voice stays open: the next thing is to hear it
 

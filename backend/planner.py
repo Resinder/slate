@@ -81,7 +81,11 @@ def normalize_plan(plan):
     if not out: return None
     out[0]["continues"]=False
     lang=str(plan.get("lang") or "").strip().lower(); lang=next((k for k,name in LANG_NAMES.items() if lang in (k,name.lower())),"")
-    return {"title":str(plan.get("title","")).strip()[:80], "lang":lang, "style":str(plan.get("style","")).strip(), "cast":list(cast.values()), "scenes":out}
+    return {"title":called(str(plan.get("title","")),80), "lang":lang, "style":str(plan.get("style","")).strip(), "cast":list(cast.values()), "scenes":out}
+
+def called(text, most=60):
+    """A title from the first words of a text, never cut inside a word."""
+    t=" ".join(text.split()); return t if len(t)<=most else t[:most].rsplit(" ",1)[0].rstrip(" ,;:-")+"…"
 
 def _parse_plan(content, seen=(), strict=False, known=()):
     """The plan in the model's answer, also when there is other text or a code fence around it.

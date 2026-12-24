@@ -119,7 +119,7 @@ const voices=cur=>opt("",page==="quick"?"As described below":page==="films"&&bra
 const formats=cur=>opts([...O.formats.map(f=>f.name),"Custom"],cur);
 // The formats, drawn in their real proportions. "YouTube HD 16:9 (1280×720) — heavy" reads as "16:9 HD".
 const shapes=(cur,custom)=>`<div class="shapes" role="group" aria-label="Format">${O.formats.map(f=>{const k=20/Math.max(f.w,f.h), [,ratio]=f.name.match(/(\d+:\d+)/)||[,f.name];
-  return `<button type="button" data-act="fmt" data-v="${esc(f.name)}" data-k="${esc(f.name)}" aria-pressed="${f.name===cur}" title="${esc(f.name)}"><i style="width:${f.w*k}px;height:${f.h*k}px"></i>${ratio}${/ HD /.test(f.name)?" HD":""}</button>`;}).join("")}${custom?`<button type="button" data-act="fmt" data-v="Custom" data-k="Custom" aria-pressed="${cur==="Custom"}">Custom</button>`:""}</div>`;
+  return `<button type="button" data-act="fmt" data-v="${esc(f.name)}" data-k="${esc(f.name)}" aria-pressed="${f.name===cur}" title="${esc(f.name.replace(" — heavy",", takes longer"))}"><i style="width:${f.w*k}px;height:${f.h*k}px"></i>${ratio}${/ HD /.test(f.name)?" HD":""}</button>`;}).join("")}${custom?`<button type="button" data-act="fmt" data-v="Custom" data-k="Custom" aria-pressed="${cur==="Custom"}">Custom</button>`:""}</div>`;
 let uid=0;
 const field=(label,ctl)=>{const id="f"+(++uid);return `<div class="field"><label for="${id}">${label}</label>${ctl.replace(/^<(\w+)/,`<$1 id="${id}"`)}</div>`;};
 const check=(attrs,on,label,hint="")=>`<label class="check"><input type="checkbox" ${attrs}${on?" checked":""}><span>${label}${hint?`<small>${hint}</small>`:""}</span></label>`;
@@ -201,7 +201,7 @@ function paint(){ // everything that comes from the server; the form fields are 
 }
 function wentWrong(){ // what stopped, and what is left of it
   const {what,scene:id}=F.failed||{}, n=id?F.scenes.findIndex(s=>s.id===id)+1:0;
-  return `<b>${what==="export"?"The export":n?`The work on ${F.mode==="edit"?"clip":"scene"} ${n}`:"The render"} stopped with an error.</b>${what==="export"?" The film itself is fine, and so are the versions that were finished.":/ kept\.$/.test(F.error)?"":" What was finished is kept."}`;
+  return `<b>${what==="export"?"The export":n?`The work on ${F.mode==="edit"?"clip":"scene"} ${n}`:"The render"} stopped with an error.</b>${what==="export"?" The film itself is fine, and so are the versions that were finished.":F.status==="done"?" Your finished film is unchanged.":/ kept\.$/.test(F.error)?"":" What was finished is kept."}`;
 }
 // The way through a whole render. A step's name says where it is; a stage that this film does not have passes its steps to the one after it.
 const STAGES=[["Narration","voice",/narration/i,s=>s.narrate],["Pictures","picture",/image|picture before|drawing/i],["Motion","motion",/animating|your video/i],["Check","check",/against the script/i,s=>s.qc_check],
@@ -379,7 +379,7 @@ const acts=together(craftActs,panelActs,homeActs,worksActs,keptActs,quickActs,lo
   undo:()=>undo(), aitools:()=>{aiOpen=!aiOpen; paintInfo();},
   add:()=>{change(()=>{const c=blankScene({}); F.scenes.push(c); sel=c.id; also.clear(); watching=false;}); $("#fields textarea").focus();},
   printboard:printBoard, board:b=>{board=!!b.dataset.v; watching=false; if(sel) pick(null); else paint();}, panel:b=>{panel=b.dataset.v; sel?pick(null):(paintInfo(),paintFields());},
-  fmt:b=>{const v=b.dataset.v; if(page==="films"){DRAFT.settings.fmt=v; paintBrief();} else{F.settings.fmt=v; dirty(); paintFields();} $(`.shapes [data-k="${v}"]`).focus();},
+  fmt:b=>{const v=b.dataset.v; if(page==="quick") return pickShape(b.form,v); if(page==="films"){DRAFT.settings.fmt=v; paintBrief();} else{F.settings.fmt=v; dirty(); paintFields();} $(`.shapes [data-k="${v}"]`).focus();},
   words:b=>{side="sound"; pick(b.dataset.id);}, hears:b=>{side="sound"; pick(b.dataset.id); $("#fields [data-f=sound]")?.focus();},
   settings,
   shut:()=>$("#dialog").close(),
@@ -478,7 +478,14 @@ document.addEventListener("drop",e=>{
 });
 window.addEventListener("beforeunload",e=>{if(pending||saving){settle().catch(()=>{}); e.preventDefault();}});
 
+// A page starts at its top; Back returns to where one was. On a phone the whole window scrolls, otherwise <main>.
+const scrolledTo=y=>{const all=[app,document.scrollingElement]; if(y!==undefined) all.forEach(el=>{el.scrollTop=y;}); return Math.max(...all.map(el=>el.scrollTop));};
+let scrollTimer=0; document.addEventListener("scroll",e=>{if(e.target===app||e.target===document){clearTimeout(scrollTimer); scrollTimer=setTimeout(()=>history.replaceState({y:scrolledTo()},""),150);}},true);
+async function scrollBack(y){  // a list can arrive after its page
+  const at=location.hash; for(let n=0;n<20&&location.hash===at&&scrolledTo(y)<y;n++) await new Promise(r=>setTimeout(r,50));
+}
 async function route(){
+  const y=history.state?.y||0; clearTimeout(scrollTimer);
   if(page==="film"&&(pending||saving)) try{await settle();}catch(e){oops(e); if(pending){location.hash="#/film/"+F.fid; return;}}  // stay: leaving would lose the edit
   if(page==="dub"&&dubOpen()) try{await dubSave();}catch(e){oops(e); location.hash="#/make/dub/"+dub.id; return;}
   if(page==="quick") LEFT[Q.kind]=typedIn(); if(page==="flow") flowLeave();
@@ -487,8 +494,9 @@ async function route(){
   if(!O){page=""; app.innerHTML=`<p class="page dust">Starting…</p>`; return;}  // health() calls again when Slate answers
   const h=location.hash, m=h.match(/^#\/film\/([0-9a-f]{12})$/), [,make,id]=h.match(/^#\/make\/(\w+)(?:\/([0-9a-f]{12}))?$/)||[], room=ROOMS.find(r=>r.id===make);
   if(h==="#/quick") return location.replace("#/make/video");  // its old address
+  scrolledTo(0);
   if(m) await filmPage(m[1]); else if(room) room.page?await room.page(id):room.mode?filmsPage(room.mode):roomPage(room,id); else if(h==="#/work") workPage(); else if(h==="#/library") libraryPage(); else if(h.startsWith("#/brands")) await brandsPage(h.slice(9)); else if(h==="#/models") modelsPage(); else if(h==="#/setup") setupPage(); else homePage();
-  banner(); guideArrive();
+  banner(); guideArrive(); if(y) scrollBack(y);
 }
 // With the keyboard, a new page starts at its own top and not behind the whole menu; a page that has put the focus somewhere keeps it. Its name is read out.
 function intoPage(){app.setAttribute("aria-label",document.title.replace(" · Slate Studio","")); app.blur(); app.focus({preventScroll:true});}
