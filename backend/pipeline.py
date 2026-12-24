@@ -632,17 +632,22 @@ def render_one_scene(prompt, frames, start, w, h, name, status=lambda s:None, fp
     for c in chunks: c.unlink(missing_ok=True)
     return clip
 
-def handheld(clip):
-    """Sway like a camera held by hand, in place: a crop 5% smaller than the picture that wanders on slow sines which do not repeat."""
-    w,h=ff_size(clip); out=clip.with_name(clip.stem+"_h.mp4")
-    ff("-i",clip,"-vf",f"scale={w*2}:{h*2}:flags=bicubic,crop=iw*0.95:ih*0.95:x='(iw-ow)*(0.5+0.28*sin(2.1*t)+0.14*sin(5.3*t+1)+0.05*sin(13*t))':y='(ih-oh)*(0.5+0.26*sin(2.9*t)+0.16*sin(6.1*t+2)+0.05*sin(15*t))',scale={w}:{h},setsar=1",
+def frames_in(clip): return int(re.findall(r"frame=\s*(\d+)",ff("-i",clip,"-map","0:v","-f","null","-"))[-1])
+
+def handheld(clip, after=False, before=False):
+    """Sway like a camera held by hand, in place: a view 5% smaller than the picture that wanders on slow sines which do not repeat.
+    after, before: the shot comes from or goes on in another clip, so the first or last picture stays as it is and the sway grows out of it or dies away."""
+    n=frames_in(clip); fps=n/ff_dur(clip); t=f"((on-1)/{fps})"; out=clip.with_name(clip.stem+"_h.mp4")  # on: the number of the frame, from 1
+    k="*".join(["1",*[f"min(1,(on-1)/{fps*.6})"]*after,*[f"min(1,({n}-on)/{fps*.6})"]*before]); m=f"(0.05*{k})"
+    l=f"(W*{m}*(0.5+0.28*sin(2.1*{t})+0.14*sin(5.3*{t}+1)+0.05*sin(13*{t})))"; o=f"(H*{m}*(0.5+0.26*sin(2.9*{t})+0.16*sin(6.1*{t}+2)+0.05*sin(15*{t})))"; r,b=f"{l}+W*(1-{m})",f"{o}+H*(1-{m})"
+    ff("-i",clip,"-vf",f"perspective=x0='{l}':y0='{o}':x1='{r}':y1='{o}':x2='{l}':y2='{b}':x3='{r}':y3='{b}':interpolation=cubic:eval=frame",
        "-c:v","libx264","-pix_fmt","yuv420p","-crf","15","-c:a","copy",out)
     out.replace(clip); return clip
 
 def glide(clip, move):
     """The camera moves of TALK_MOVES, in place, on a clip that was filmed standing still."""
     if move not in TALK_MOVES: return clip
-    n=float(re.findall(r"frame=\s*(\d+)",ff("-i",clip,"-map","0:v","-f","null","-"))[-1]); out=clip.with_name(clip.stem+"_g.mp4")
+    n=float(frames_in(clip)); out=clip.with_name(clip.stem+"_g.mp4")
     ff("-i",clip,"-vf",moving(move,n),"-c:v","libx264","-pix_fmt","yuv420p","-crf","15","-c:a","copy",out)
     out.replace(clip); return clip
 

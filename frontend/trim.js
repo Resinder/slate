@@ -19,7 +19,7 @@ function paintTrim(s,t){ // the handles keep their markup while they move, so a 
   cut.style.setProperty("--a",a/all); cut.style.setProperty("--b",b/all); box.querySelector("button").hidden=!a&&!b;
   put($("#trimmed"),a||b?`<b>${secs(lasts(t))}</b> of ${secs(t.sec)}`:"Drag the ends to trim");
   put($("#trimsay"),(s.lost?`<p class="warn">The spoken line is cut off: ${secs(s.lost)} of it do not fit.</p>`:"")
-    +(after?.broken&&follows?`<p class="warn">Scene ${i+2} no longer starts where this one ends. <button data-act="pick" data-id="${after.id}">Go to scene ${i+2}</button></p>`:follows?`<p class="dust">Scene ${i+2} goes on from the last frame here. Trim the end, and scene ${i+2} has to be made again.</p>`:"")
+    +(after?.broken&&follows?`<p class="warn">Scene ${i+2} no longer starts where this one ends. <button data-act="pick" data-id="${after.id}">Go to scene ${i+2}</button></p>`:follows?`<p class="dust">Scene ${i+2} goes on from the last frame here. Trim the end, and one of the two has to be made again.</p>`:"")
     +(chained&&!a?`<p class="dust">The start stays: it goes on from the last frame of scene ${i}.</p>`:""));
 }
 function trimmed(n,at){ // a handle was moved to this frame

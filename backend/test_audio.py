@@ -67,6 +67,12 @@ def test_joining():
     assert colour(0.9)[0]>200 and colour(2.2)[1]>200 and colour(3.3)[2]>200 and max(colour(4.42))<60,"each scene in its place, black at the end"
     f=server.concat_clips(clips[:1],OUT/"_t_all.mp4",24,fade=True); assert abs(server.ff_dur(f)-1)<0.08
     server.handheld(f); assert abs(server.ff_dur(f)-1)<0.08 and " 64x64" in server.ff("-i",f,"-f","null","-") and not list(OUT.glob("*_h.mp4"))
+    # held by hand between two clips: the first and the last picture are as they were, what is between sways
+    def px(f,n): server.ff("-i",f,"-vf",f"select='eq(n,{n})',format=gray","-frames:v","1",OUT/"_t.pgm"); return (OUT/"_t.pgm").read_bytes()[-160*90:]
+    off=lambda a,b: sum(abs(x-y) for x,y in zip(a,b))/len(a); long=lambda name: _mk(["-f","lavfi","-i","testsrc=s=160x90:r=24:d=2,select='eq(n,0)',loop=loop=47:size=1,setpts=N/24/TB","-pix_fmt","yuv420p","-crf","5"],OUT/name)
+    was=px(long("_t_sway.mp4"),0)
+    for ends in ((True,True),(True,False),(False,True),(False,False)):
+        f=server.handheld(long("_t_sway.mp4"),*ends); d=[off(px(f,n),was) for n in (0,24,47)]; assert (d[0]<4)==ends[0] and (d[2]<4)==ends[1] and d[1]>6,(ends,d)
     f=server.concat_clips(clips,OUT/"_t_all.mp4",24,cuts=[(0,0.5),(0.25,0.25),(1,0)]); assert abs(server.ff_dur(f)-(0.5+1+1-2/24))<0.03 and colour(0.4)[0]>200 and colour(0.6)[1]>200 and colour(1.6)[2]>200
     f=server.concat_clips(clips[:1],OUT/"_t_all.mp4",24,cuts=[(0.25,0.25)]); assert abs(server.ff_dur(f)-0.5)<0.03
     for long in ((0,.3,3),(0,3,1.2)):

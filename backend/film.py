@@ -333,9 +333,23 @@ def last_picture(ctx, i, tag):
     t=take(ctx,ctx["scenes"][i-1]); b=cut_before(ctx,i)
     return P.last_frame_to_input(OUTDIR/t["clip"], tag, round((t["sec"]-b)*t.get("fps",32))-1 if b else None)
 def jumps(ctx, i):
-    """The scene goes on from the one before it, but its take does not start where that one ends now."""
+    """The scene goes on from the one before it, but its take does not start where that one ends now. They meet when it was made from there, or when the other was made to end here."""
     s=ctx["scenes"][i]; t=take(ctx,s)
+    if t and i and not cut_before(ctx,i) and (take(ctx,ctx["scenes"][i-1]) or {}).get("leads")==[t["clip"],ends(t)[0]]: return False
     return bool(s["continues"] and t and not t.get("source") and i and (t["follows"]!=prev_clip(ctx,i) or t.get("follows_cut",0)!=cut_before(ctx,i) or ends(t)[0]))
+def arrives(ctx, i):
+    """Where a new take of scene i has to end, when the next scene goes on from it and stays as it is: [its clip, the seconds left out at its start]. Else None."""
+    n=ctx["scenes"][i+1] if i+1<len(ctx["scenes"]) else None; t=n and n["continues"] and take(ctx,n)
+    return [t["clip"],ends(t)[0]] if t and not to_render(ctx,n) else None
+def ending(s): return [s["ending"],s["stage_end"],s["end"]]
+def ends_anew(s):
+    """The user said how the scene ends after the take in the film was made: that goes before the next scene."""
+    t=s["takes"][s["take"]] if s["take"] is not None else None
+    if s["end_own"]: return not t or t.get("ending")!=ending(s)
+    return bool(t and (s["ending"] or s["stage_end"]) and (t["ending"]!=ending(s) if "ending" in t else not s["end"]))
+def meets(ctx, i):
+    """A new take of scene i ends where the next one starts."""
+    s=ctx["scenes"][i]; return bool(arrives(ctx,i) and not (s["photo"] or own_take(s) or ends_anew(s) or mouth(ctx,s) or led(s)))
 def seen(ctx, s, end=False):
     """The cast in the picture. With a stage: who the camera sees on it, and the places and things nobody put on it."""
     if not (s["stage_end"] if end else stage.start(s)): return members(ctx,s)
@@ -462,7 +476,7 @@ def view(ctx, job=None):
         scenes.append({**{k:v for k,v in s.items() if k not in ("narr","sfx","endkey","likeness","before")}, "recording":(recording(s) or {}).get("own"),
             "line":n and {"wav":n["wav"],"sec":n["sec"],"fresh":bool(recording(s)) or n["key"]==narr_key(ctx,s),"parts":[{"at":p["at"],"sec":p["sec"]} for p in n.get("parts",[])]}, "effect":{"wav":s["sfx"]["wav"],"fresh":bool(effect(ctx,s))} if (s.get("sfx") or {}).get("of") else None, "talks":bool(mouth(ctx,s)) and not own_take(s), "still":not glides(s) and s["motion"] not in ("static","handheld"), "strangers":strangers(ctx,s),
             "state":"new" if not t else "stale" if s["stale"] or outdated(ctx,s) else "ok",
-            "broken":jumps(ctx,i), "lost":lost(ctx,i), "whole":whole(ctx,s)})
+            "broken":jumps(ctx,i), "meets":meets(ctx,i), "lost":lost(ctx,i), "whole":whole(ctx,s)})
     states=[s["state"] for s in scenes]; f=ctx.get("file"); f=f if f and (OUTDIR/f).is_file() else None
     kept=beside(ctx["fid"])
     status=("running" if job else "done" if f and set(states)<={"ok"} and ctx.get("built")==signature(ctx)
@@ -525,6 +539,7 @@ def fit(ctx, t, src, sec=0):
     for s in ctx["scenes"]:  # the same picture under a new name: what continues it still does
         for x in s["takes"]:
             if old and x["follows"]==old: x["follows"]=clip.name
+            if old and x.get("leads",[0])[0]==old: x["leads"][0]=clip.name
 
 def recut(j, ctx, s, what, value):
     """Another take of the user's video: faster or slower (speed), or seen whole or filling the frame (fit). One that was made before is used again. What is trimmed off stays off."""
@@ -765,11 +780,13 @@ def image_changed(s):
     """The scene has a new start image: it no longer continues the previous scene, and its take is out of date."""
     s["continues"]=False; s["stale"]=bool(s["takes"])
 
-def new_take(j, ctx, i, chain=True):
+def new_take(j, ctx, i, chain=True, meet=True):
     """Render scene i once more and put that take in the film. It starts from the previous scene's last frame
-    when the scene continues it, else from the scene's own start image."""
+    when the scene continues it, else from the scene's own start image. It ends at the first picture of the next scene
+    when that one continues it and is not made again; meet=False: it is, after this one.
+    shortcut: clips with moving lips or a led movement end where they end; LTX-2 could take a last picture too (LTXVAddGuide), once somebody has tried it."""
     global RATE, FOLLOWED
-    s=ctx["scenes"][i]; n=len(s["takes"]); w,h=frame_size(ctx); name=f"{ctx['fid']}_{s['id']}_t{n}"; follows=image=None; left_out=0
+    s=ctx["scenes"][i]; n=len(s["takes"]); w,h=frame_size(ctx); name=f"{ctx['fid']}_{s['id']}_t{n}"; follows=image=leads=None; left_out=0
     j["scene"]=s["id"]; j["eta"]=time.time()+cost(ctx,s)+sum(cost(ctx,x) for x in j.get("rest",[]) if x is not s)
     [(wav,wsec)]=narrations(j,ctx,[s]); said=mouth(ctx,s); fps=ctx["settings"]["fps"]; rate=base_rate(fps)
     frames=max(int(s["seconds"]*rate)+1, int((wsec+0.5)*rate)+2)  # the picture must cover the narration
@@ -793,12 +810,14 @@ def new_take(j, ctx, i, chain=True):
         clip=_retry(lambda: P.follow(start, OUTDIR/s["follow"]["clip"], prompt(ctx,s,still=True), sec, w, h, OUTDIR/f"{name}.mp4", fps)); FOLLOWED=(time.time()-t0)/sec
         if glides(s): P.glide(clip,s["motion"])
     if not clip:
-        end=end_picture(j,ctx,s,COMFY_IN/start); end=end and P.to_input(end,name); t0=time.time()
+        goal=arrives(ctx,i) if meet and not ends_anew(s) else None; end=None if goal else end_picture(j,ctx,s,COMFY_IN/start); end=end and P.to_input(end,name)
+        if goal: leads=goal; end=P.last_frame_to_input(OUTDIR/goal[0],name,round(goal[1]*take(ctx,ctx["scenes"][i+1]).get("fps",32)))
+        t0=time.time()
         clip=_retry(lambda: P.render_one_scene(prompt(ctx,s), frames, start, w, h, name, step, fps, end, prompt(ctx,s,before=True), ctx["settings"]["vidmodel"]))
         RATE=(time.time()-t0)/(frames*w*h/1e6)
-    if s["motion"]=="handheld" and not still: P.handheld(clip)
+    if s["motion"]=="handheld" and not still: P.handheld(clip,bool(follows),bool(leads))
     sec=P.ff_dur(clip); thumb=P.frame_at(clip, sec/2, OUTDIR/f"{name}.jpg")
-    s["takes"].append({"clip":clip.name,"thumb":thumb.name,"image":image,"follows":follows,"size":[w,h],"sec":sec,"qc":None,"fps":fps,"said":said,"lead":lead,"small":small,**still,**({"follows_cut":left_out} if left_out else {})})
+    s["takes"].append({"clip":clip.name,"thumb":thumb.name,"image":image,"follows":follows,"size":[w,h],"sec":sec,"qc":None,"fps":fps,"said":said,"lead":lead,"small":small,"ending":ending(s),**still,**({"follows_cut":left_out} if left_out else {}),**({"leads":leads} if leads else {})})
     s["take"]=n; s["stale"]=False; save(ctx)
 
 TAKES_PLACE = {"person":"the main person","place":"the place around them","object":"the main object"}
@@ -823,7 +842,7 @@ def unchecked(ctx, s):
     t=take(ctx,s); return ctx["settings"]["qc_check"] and t and not t["qc"] and not t.get("source") and s["visual"] and not s["photo"]
 
 def check(j, ctx, i, fix, more=False):
-    """QC a scene's take unless that is done; with fix, redo a low score from a new image and keep the best take."""
+    """QC a scene's take unless that is done; with fix, redo a low score from a new image and keep the best take. Between two scenes that stay it is only animated again, so that it still fits there."""
     s=ctx["scenes"][i]; t=take(ctx,s); st=ctx["settings"]
     if not unchecked(ctx,s): return
     def verdict(t, more=False): t["qc"]=look(j,ctx,s,t["thumb"],"Checking the picture against the script",more); save(ctx); return t["qc"]
@@ -833,13 +852,13 @@ def check(j, ctx, i, fix, more=False):
     first=s["take"]
     def attempt(n):
         if not s["own"]: s["image"]=None
-        new_take(j,ctx,i,chain=False)
+        new_take(j,ctx,i,chain=meets(ctx,i))
         return s["take"], verdict(s["takes"][s["take"]])
     try: reviewer.improve(q, st["qc_threshold"], st["qc_retries"], attempt)
     finally:  # also when the user stops it half-way: the film keeps the best take, not the last one
         s["take"]=max(range(first,len(s["takes"])), key=lambda k:(s["takes"][k]["qc"] or {"match":-1})["match"])
         if not s["own"]: s["image"]=s["takes"][s["take"]]["image"]
-        if s["take"]!=first: s["continues"]=False  # it has a first image of its own now
+        if s["take"]!=first and not s["takes"][s["take"]]["follows"]: s["continues"]=False  # it has a first image of its own now
         save(ctx)
 
 def render(j, ctx, what="film", sid=None, text="", who=()):
@@ -887,7 +906,7 @@ def render(j, ctx, what="film", sid=None, text="", who=()):
         end=i+1
         while what=="rest" and end<len(scenes) and scenes[end]["continues"]: end+=1
         if what=="change": alter(j,ctx,s,text,who); end=i
-        for k in range(i,end): j["rest"]=scenes[k:end]; new_take(j,ctx,k); check(j,ctx,k,fix=False)
+        for k in range(i,end): j["rest"]=scenes[k:end]; new_take(j,ctx,k,meet=what!="rest"); check(j,ctx,k,fix=False)
         if not ctx.get("file") or not all(take(ctx,x) for x in scenes): return  # no film yet to put it in
     mix(j,ctx)
 
