@@ -59,11 +59,11 @@ The cast holds people, places and things that come back. Slate Studio draws each
 The timeline of the Edit room.
 
 1. **Arrange your clips.** Drag to move, pull the edges to trim. Slide a clip a little over the one beside it, and the two blend. <!-- #time -->
-2. **Cut at the play head.** Split, duplicate, delete, and put words on a clip. The keys are shown when you rest on a button; “?” lists all of them. <!-- #tools -->
+2. **Cut at the play head.** Split, freeze the picture for a moment, duplicate, delete, and put words on a clip. The keys are shown when you rest on a button; “?” lists all of them. <!-- #tools -->
 3. **Set each clip.** With a clip chosen: speed, loudness, text, and how it fits the frame. Without one: format, music, voice, captions and title. <!-- #side -->
 4. **Finish the film.** This makes one video file. After that you can export it. <!-- #acts -->
 
-Drop more files on the timeline at any time. A photo stands still, or the camera glides over it. A finished clip can also be changed with AI if the model Bernini-R is installed.
+A right click on a clip or a sound opens a menu with what you can do to it. Drop more files on the timeline at any time. A photo stands still, or the camera glides over it. A finished clip can also be changed with AI if the model Bernini-R is installed.
 
 ## Video
 <!-- video #/make/video -->

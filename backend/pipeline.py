@@ -290,7 +290,7 @@ def own_clip(src, w, h, out, sec=0, fps=32, speed=1, whole=False):
     # shortcut: slow motion shows pictures twice; draw the ones in between with a frame interpolation model when that looks rough
     # shortcut: HDR phone video is not tone-mapped and can look flat; add zscale+tonemap when that comes up
     enc=["-an","-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","18",out]
-    vf=(f"setpts=PTS/{speed}," if speed!=1 else "")+framed(w,h,whole)+f",fps={fps}"
+    vf=(f"setpts=PTS/{speed}," if speed!=1 else "")+f"fps={fps},"+framed(w,h,whole)  # after a scale the fps filter no longer knows how long the last picture lasts and drops it
     ff("-i",src,"-map","0:v:0","-vf",vf,*enc); d=ff_dur(out)
     if sec>d: ff("-i",src,"-map","0:v:0","-vf",vf+f",tpad=stop_mode=clone:stop_duration={sec-d:.3f}",*enc)
     return out

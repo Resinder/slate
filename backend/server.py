@@ -683,11 +683,18 @@ def film_rewrite(fid:str, wish:str=Body(""), scene:str=Body(""), add:bool=Body(F
     return start_job(uuid.uuid4().hex[:12],work)
 
 @app.post("/film/{fid}/upload")
-def film_upload(fid:str, file:UploadFile=File(...), use:str=Form("picture"), scene:str=Form(""), at:float=Form(-1)):
-    """The user's own file. use: see film.prepare. scene: a scene, or for cast and voice a cast member. at: a picture or video becomes a new scene at this place; a sound starts at this second."""
-    if use not in ("picture","end","follow","cast","recording","music","voice","logo","sound") or at!=at: raise HTTPException(400,"unknown use")
-    idle(fid); ctx=get_film(fid); raw=receive(file,fid)
-    try: new=film.prepare(ctx,use,raw,file.filename)
+def film_upload(fid:str, file:UploadFile|None=File(None), use:str=Form("picture"), scene:str=Form(""), at:float=Form(-1), of:str=Form(""), frame:float=Form(0)):
+    """The user's own file. use: see film.prepare. scene: a scene, or for cast and voice a cast member. at: a picture or video becomes a new scene at this place; a sound starts at this second.
+    of: instead of a file, the picture that this scene shows at the second frame of its take; it becomes a photo at at."""
+    if use not in ("picture","end","follow","cast","recording","music","voice","logo","sound") or at!=at or frame!=frame: raise HTTPException(400,"unknown use")
+    if not (file or of and use=="picture" and not scene): raise HTTPException(422,"Choose a file.")
+    idle(fid); ctx=get_film(fid)
+    if file: raw=receive(file,fid)
+    else: raw=OUTDIR/f"{fid}_{uuid.uuid4().hex[:6]}_still.png"
+    try:
+        kept=None if file else film.still(ctx,of,frame,raw); new=film.prepare(ctx,use,raw,file and file.filename)
+        if kept: new["still"]=kept
+    except KeyError: raise HTTPException(404,"This scene does not exist any more.")
     except ValueError as e: raise HTTPException(400,str(e))
     except RuntimeError as e: print("upload:",e); raise HTTPException(400,"Slate Studio cannot read this file. Save it as JPG, PNG, MP4, MP3 or WAV and try again.")
     finally: raw.unlink(missing_ok=True)

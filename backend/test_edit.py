@@ -90,6 +90,17 @@ def test_studio():
     v=edit(v,sounds=[]); v=edit(v,sounds=[p]); assert v["sounds"]==[p] and v["fid"]; v=edit(v,sounds=[{**p,"vol":0}]); v=run(v); assert loud(v["file"],0,.5)<-40 and not CALLS, CALLS
     send(at,picture("no.png","red"),400,use="sound",at=0)
 
+    # the picture under the play head stands still for a moment: exactly that picture, at the size of the user's own video
+    v=api("POST","/film",{"blank":True,"mode":"edit","settings":{"fmt":"Custom","cw":256,"ch":144,"upscale":"None"}}); at=f"/film/{v['fid']}/upload"
+    v=send(at,media("steps.mp4","-f","lavfi","-i","color=black:s=640x360:r=30:d=2,geq=lum='16+3*N':cb=128:cr=128","-pix_fmt","yuv420p","-crf","1")); a=v["scenes"][0]; grey=lambda f,t=0: pixel(f,t)[0]; level=lambda n: 3*n*255/219
+    for n in (0,1,31,59):
+        w=send(at,None,of=a["id"],frame=n/30+.01,at=1); [x]=[s for s in w["scenes"] if s["id"] not in [y["id"] for y in v["scenes"]]]; v=w; f=film.load(v["fid"])["scenes"][1]
+        assert (x["photo"],x["seconds"],w["scenes"][1]["id"])==(True,2,x["id"]) and P.ff_size(OUT/f["image"])==(640,360) and abs(grey(f["image"])-level(n))<2,(n,grey(f["image"]),level(n))
+    v=run(edit(v,scenes=[words(a)])); v=run(v,"speed",a["id"],"2"); v=send(at,None,of=a["id"],frame=.5,at=1); f=film.load(v["fid"])["scenes"][1]; assert abs(grey(f["image"])-level(30))<5,(grey(f["image"]),level(30))
+    a,b=v["scenes"]; v=edit(v,scenes=[words(b),{**words(a),"enter":"dissolve"}]); v=send(at,None,of=a["id"],frame=0,at=1); assert [s["enter"] for s in v["scenes"]]==["","dissolve",""]  # before the clip: what it starts with is where the still picture starts
+    v=run(v); assert v["status"]=="done" and not CALLS, v
+    send(at,None,404,of="nobody",at=0); send(at,None,422,at=0); send(at,None,422,of=a["id"],use="music"); send(at,None,400,of=a["id"],frame="nan")
+
     # a transition takes as long as the user wants; the clip before it is heard on under it, and the film stays as long as it was
     v=api("POST","/film",{"blank":True,"mode":"edit","settings":{"fmt":"Custom","cw":256,"ch":144,"upscale":"None"}}); at=f"/film/{v['fid']}/upload"
     v=send(at,video("tone.mp4",4,"256x144","-f","lavfi","-i","sine=frequency=500:duration=4")); v=send(at,picture("blue.png","blue")); a,b=map(words,v["scenes"]); assert b["enter_sec"]==.6
