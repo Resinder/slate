@@ -89,6 +89,12 @@ def usable(lora=""):
     family=lora and all_loras().get(plain(lora),{}).get("family")
     return [n for n,m in all_models().items() if not missing(m) and (not lora or m["family"]==family)]
 
+def titles():
+    """{name: how people know that model}; its file name when two models would be called the same."""
+    own={Path(p).stem:s["name"] for s in models.MODEL_SETS for _,p,folder,_ in s["files"] if folder in models.MAIN}
+    out={n:own.get(n.rsplit("/",1)[-1]) or models.known(n).get("name") or n for n in usable()}; all_=list(out.values())
+    return {n:t if all_.count(t)==1 else n for n,t in out.items()}
+
 # ---------------- how to draw ----------------
 def settings(name, family):
     """Steps, cfg, sampler, scheduler and guidance for a model: those of its base model."""

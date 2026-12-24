@@ -69,7 +69,7 @@ function paintVoice(){
   d.innerHTML=`<div class="shead"><h2>${c?`A voice for ${esc(c.name||"this person")}`:"The narrator's voice"}</h2><form method="dialog"><button class="icon quiet" aria-label="Close">${icon("x")}</button></form></div>
     <div class="seg" role="group" aria-label="Where the voice comes from">${[["design","Describe a voice"],["saved","Saved voices"]].map(([w,n])=>`<button type="button" data-act="vox" data-f="way" data-v="${w}" aria-pressed="${v.way===w}">${n}</button>`).join("")}</div>`
     +(v.way==="design"?chips("gender","Voice",vd.gender)+chips("age","Age",vd.age)+chips("pitch","Tone",vd.pitch)+(F.settings.lang==="en"?chips("accent","Accent",vd.accent):"")+chips("style","Manner",vd.style).replace(">Any<",">Normal<")
-        +field("Or in your own words",`<input type="text" data-v="own" maxlength="200" value="${esc(v.own)}" placeholder="a tired old sailor, hoarse, close to the microphone">`)
+        +field("Or in your own words",`<input type="text" data-v="own" maxlength="200" value="${esc(v.own)}" placeholder="An old sailor, tired and hoarse">`)
       :M.voices.length?`<div class="field"><span class="lab">From your library</span><div class="chips">${M.voices.map(x=>`<button type="button" class="chip" data-act="vox" data-f="voice" data-v="${esc(x.id)}" aria-pressed="${v.voice===x.id}">${esc(x.name)}</button>`).join("")}</div></div>`:`<p class="note">There are no saved voices yet. Describe one, or record yours in the <a href="#/library">library</a>.</p>`)
     +field("What it says, to try it",`<textarea data-v="say">${esc(voxText)}</textarea>`)
     +(can("speech")?"":needs("Speech","VoxCPM2"))+`<div class="heard"></div>`;
