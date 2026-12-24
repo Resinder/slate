@@ -60,6 +60,23 @@ def test_script():
     answers({"scenes":[],"removed":[1,2,3]},{"scenes":[{"scene":1},{"scene":2},{"scene":3}]}); refused("other words",ctx,"x")
     answers({"scenes":[{"scene":1},{"visual":""}]},{"scenes":None}); refused("other words",ctx,"x")
 
+def test_translate():
+    ctx,ids,who=story(); a,b,c=ctx["scenes"]; b["replies"]=[{"speaker":who["Ada"],"narration":"Benim, "*12,"how":"sad"},{"speaker":"","narration":"","how":""}]; c["text"]="Son"; ctx["settings"].update(card_text="Son",captions_lang="de")
+    before=json.loads(json.dumps(ctx)); lines=lambda: [x["narration"] for s in ctx["scenes"] for x in (s,*s["replies"])]
+    # the line that is too long is asked for once more, in fewer words, and the shorter one is taken; words on the picture that are the same are asked for once
+    asked=answers({"0":"Wer ist da?","1":"Ich bin es. "*20},{"0":"Ich bin es, Ada."},{"0":"Ende"}); writer.translate(ctx,"de"); st=ctx["settings"]
+    assert lines()==["Wer ist da?","","Ich bin es, Ada.","",""] and (c["text"],st["card_text"],st["title_text"],st["lang"],st["captions_lang"])==("Ende","Ende","","de",""), ctx
+    assert len(asked)==3 and "German" in asked[0] and "Kim o?" in asked[0] and "Kim o?" not in asked[1] and "Son" in asked[2], asked
+    for x in (ctx,before):
+        for s in x["scenes"]: [y.pop("narration") for y in (s,*s["replies"])]; s.pop("text")
+        for k in ("lang","captions_lang","card_text"): x["settings"].pop(k)
+    assert ctx==before   # nothing else is touched
+    # a recording of the user's own stays, and a film without words needs no writer
+    ctx,ids,who=story(); (OUT/"own.wav").write_bytes(b"x"); ctx["scenes"][0]["narr"]={"own":"me.wav","wav":"own.wav","sec":1,"key":0}; asked=answers(); writer.translate(ctx,"de"); assert not asked and lines()[0]=="Kim o?"
+    ctx,ids,who=story(); answers("no","no")
+    try: writer.translate(ctx,"de"); raise SystemExit("translated without an answer")
+    except RuntimeError as e: assert "Ollama" in str(e)
+
 def test_api():
     """What the UI does with the answer: only a scene whose picture or movement changed is rendered again, and an older list brings everything back."""
     fake_engines(); threading.Thread(target=lambda: uvicorn.run(server.app,host="127.0.0.1",port=PORT,log_level="error"),daemon=True).start()
@@ -81,4 +98,4 @@ def test_api():
     asks(v,400,wish=" "); asks(v,404,wish="x",scene="../x"); asks(v,404,add=True)
 
 if __name__ == "__main__":
-    test_scene(); test_add(); test_script(); test_api(); shutil.rmtree(TMP,ignore_errors=True); print("writer self-check OK")
+    test_scene(); test_add(); test_script(); test_translate(); test_api(); shutil.rmtree(TMP,ignore_errors=True); print("writer self-check OK")

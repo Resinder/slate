@@ -33,6 +33,17 @@ def test_filmfile():
     CALLS.clear(); w=api("POST",f"/film/{fid}/copy"); new=w["fid"]; same=lambda a,b: json.dumps({**a,"title":"","size":0},sort_keys=True).replace(a["fid"],"")==json.dumps({**b,"title":"","size":0},sort_keys=True).replace(b["fid"],"")
     v=api("GET",f"/film/{fid}"); assert new!=fid and w["status"]=="done" and w["title"]==title+" copy" and same(v,w) and not CALLS, w
     assert fid not in film.manifest(new).read_text() and NAMES(new) and set(NAMES(new))<=set(NAMES(fid)), (NAMES(fid),NAMES(new))
+    # a copy in another language is made by a job: other words, and nothing of the picture is made again
+    def abroad(lang):
+        j=api("POST",f"/film/{fid}/copy",{"lang":lang})
+        while (x:=api("GET",f"/status/{j['job_id']}"))["status"]=="running": time.sleep(.05)
+        return x
+    said=planner.dub; planner.dub=lambda lines,lang,shorter=False: [f"{lang} {i}" for i in range(len(lines))]; r=abroad("de"); d=api("GET",f"/film/{r['result']['fid']}")
+    assert r["result"]["recordings"]==0 and d["title"]==title+" (German)" and d["settings"]["lang"]=="de" and d["status"]=="changed" and states(d)==states(v) and d["scenes"][0]["narration"]=="German 0" and not d["scenes"][0]["line"]["fresh"] and not CALLS, d
+    assert same(v,api("GET",f"/film/{fid}")) and api("DELETE",f"/item/{d['fid']}")["ok"]
+    def down(*a,**k): raise RuntimeError("The writer did not answer.")
+    planner.dub=down; there=len(list(OUT.iterdir())); r=abroad("de"); planner.dub=said; assert r["status"]=="error" and "writer" in r["error"] and len(list(OUT.iterdir()))==there, r
+    api("POST",f"/film/{fid}/copy",{"lang":"xx"},fail=400); w=api("POST",f"/film/{fid}/copy",{"lang":"en"}); assert w["title"]==title+" copy" and api("DELETE",f"/item/{w['fid']}")["ok"]; w=api("GET",f"/film/{new}")
     # a file, opened again
     r=urllib.request.urlopen(f"http://127.0.0.1:{PORT}/film/{fid}/file",timeout=30); data=r.read(); assert "Ay%C5%9Fes%20bfilmb" in r.headers["Content-Disposition"] and r.headers["Content-Disposition"].endswith(".slate"), r.headers["Content-Disposition"]
     assert zipfile.ZipFile(io.BytesIO(data)).testzip() is None

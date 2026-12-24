@@ -639,12 +639,22 @@ def film_open(file:UploadFile=File(...)):
     except filmfile.Problem as e: raise HTTPException(400,str(e))
 
 @app.post("/film/{fid}/copy")
-def film_copy(fid:str):
-    """The same film once more, with files of its own."""
-    idle(fid)
-    try: return show(get_film(filmfile.copy(get_film(fid))))
+def film_copy(fid:str, lang:str=Body("",embed=True)):
+    """The same film once more, with files of its own. lang: with its words in this language; the writer needs a while for that, so it is a job whose result is the copy's id."""
+    if lang and lang not in LANG_NAMES: raise HTTPException(400,"unknown language")
+    idle(fid); ctx=get_film(fid)
+    if lang==ctx["settings"]["lang"]: lang=""
+    changed="The film changed while it was copied. Try again."
+    def work(j):
+        P.release("comfy"); P.release("voice"); mine=sum(bool(film.recording(s)) for s in ctx["scenes"])
+        try: writer.translate(ctx,lang,lambda t: j.__setitem__("step",t))
+        finally: reviewer.unload()
+        try: return {"fid":filmfile.copy(ctx,f"({LANG_NAMES[lang]})"),"recordings":mine}
+        except FileNotFoundError: raise RuntimeError(changed)
+    if lang: return start_job(uuid.uuid4().hex[:12],work)
+    try: return show(get_film(filmfile.copy(ctx)))
     except filmfile.Problem as e: raise HTTPException(400,str(e))
-    except FileNotFoundError: raise HTTPException(409,"The film changed while it was copied. Try again.")
+    except FileNotFoundError: raise HTTPException(409,changed)
 
 @app.get("/film/{fid}/file")
 def film_file(fid:str):
@@ -701,11 +711,12 @@ def film_render(fid:str, what:str=Body("film"), scene:str=Body(""), text:str=Bod
     return show(ctx)
 
 @app.post("/film/{fid}/export")
-def film_export(fid:str, to:str=Body(...), look:str=Body("fill")):
-    """The finished film for a video editor (to: editor, a zip) or for one of PLATFORMS. look: fill the frame, or fit into it."""
+def film_export(fid:str, to:str|list[str]=Body(...), look:str=Body("fill")):
+    """The finished film for a video editor (to: editor, a zip) or for PLATFORMS, one or several. look: fill the frame, or fit into it."""
+    to=list(dict.fromkeys([to] if isinstance(to,str) else to))
     with film.lock:
         idle(fid); ctx=get_film(fid)
-        if to not in ("editor",*PLATFORMS) or look not in ("fill","fit"): raise HTTPException(400,"unknown export")
+        if not to or not {*to}<={"editor",*PLATFORMS} or look not in ("fill","fit"): raise HTTPException(400,"unknown export")
         if film.view(ctx)["status"]!="done": raise HTTPException(400,"The film is not up to date. Update it first.")
         film_job(ctx, lambda j: export.make(j,ctx,to,look), what="export")
     return show(ctx)

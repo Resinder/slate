@@ -121,8 +121,8 @@ def plan_film(synopsis, n_scenes, lang="English", dialogue=False, seen=()):
     return _plan(sysmsg, usr, seen)
 
 def translate(lines, lang):
-    """{line: the line in that language}, for captions. None when the writer does not answer."""
-    ask=(f"Translate these lines of a film into {lang}, as subtitles: natural and no longer than the original. "
+    """{line: the line in that language}, for captions and other words on the picture. None when the writer does not answer."""
+    ask=(f"Translate these lines of a film into {lang}, as subtitles: natural and no longer than the original. The names of people, products and companies stay as they are. "
          f"Return a JSON object with the same keys: {json.dumps(dict(enumerate(lines)),ensure_ascii=False)}")
     for _ in range(2):
         try:
@@ -143,7 +143,7 @@ def dub(lines, lang, shorter=False):
             out=[" ".join((x["text"] if isinstance(x:=got[str(i)],dict) else x).split()) for i in range(len(lines))]  # it sometimes answers in the shape it was asked in
             if all(out): return out
         except Exception as e: print("dub:", repr(e)[:200])
-    raise RuntimeError("The writer did not answer. Is Ollama running? What was heard is kept.")
+    raise RuntimeError("The writer did not answer. Is Ollama running? Nothing is lost.")
 
 def poster(brief):
     """The words of a poster for something, in the language of the brief, and what its picture shows -> {head,text,call,small,picture}."""

@@ -441,6 +441,8 @@ def test_migrate():
     assert v["status"]=="changed" and v["file"] and v["style"]=="ink" and (a["visual"],a["motion"],a["takes"][0]["qc"]["match"])==("v0","orbit",80), v
     assert [len(x["takes"]) for x in v["scenes"]]==[1,2,0] and b["take"]==1 and not b["broken"] and c["state"]=="new", v
 
+def test_called(): assert [film.called(x) for x in (" A  child ","word "*13,"x"*70,"")]==["A child"," ".join(["word"]*12)+"…","x"*60+"…",""]
+
 def test_talk():
     """People who answer each other in one scene: every line in the voice of who says it, recorded once, under the picture while it is heard."""
     HAVE.update(("references","lips")); real=planner.plan_film
@@ -466,4 +468,4 @@ def test_talk():
     v=edit(v,cast=[c for c in v["cast"] if c["id"]!=tom]); assert v["scenes"][0]["replies"][0]["speaker"]=="" and not v["scenes"][0]["line"]["fresh"], v
 
 if __name__ == "__main__":
-    test_film(); test_uploads(); test_direction(); test_talk(); test_trim(); test_match(); test_leftovers(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")
+    test_film(); test_uploads(); test_direction(); test_talk(); test_called(); test_trim(); test_match(); test_leftovers(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")
