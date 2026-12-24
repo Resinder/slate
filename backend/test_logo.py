@@ -87,7 +87,12 @@ def test_order():
     # through the public API, with both files
     r=api("POST","/api/v1/jobs",{"kind":"logo","name":"Ada","prompt":"an island","font":"Classic","layout":"above"}); s=api("GET",f"/api/v1/jobs/{r['id']}?wait=30"); assert s["status"]=="done" and s["kind"]=="logo" and [f["name"][-4:] for f in s["files"]]==[".png",".svg"], s
     assert fetch(f"/api/v1/files/{r['id']}.svg")[:4]==b"<svg"; api("POST","/api/v1/jobs",{"kind":"logo","name":"Ada","font":"Comic"},400); api("POST","/api/v1/jobs",{"kind":"logo"},400)
-    api("DELETE","/item/"+id); assert not list(OUT.glob(id+"*"))
+
+    # a copy to change without touching the first, and several things in one zip
+    c=api("POST",f"/item/{id}/copy",{}); v,first=(api("GET","/logo/"+i) for i in (c["id"],id)); assert c["title"]=="Final copy" and c["id"]!=id and v["fills"]==first["fills"] and fetch(f"/outputs/{c['id']}.png")==fetch(f"/outputs/{id}.png"),(c,v)
+    api("POST","/logo/"+c["id"],{"name":"Batı"}); assert api("GET","/logo/"+id)["name"]=="Güney" and next(g for g in api("GET","/gallery")["items"] if g["id"]==c["id"])["title"]=="Final copy"
+    z=zipfile.ZipFile(io.BytesIO(fetch(f"/works.zip?ids={id},{c['id']},{id},{'0'*12}"))); n=z.namelist(); assert len(n)==50 and "Final/Beside/White.svg" in n and "Final copy/Profile picture.png" in n and not z.testzip(), n
+    api("DELETE","/item/"+id); assert not list(OUT.glob(id+"*")) and fetch(f"/logo/{c['id']}/white.svg")
 
 if __name__=="__main__":
     for t in (test_mark,test_letters,test_order): t(); print("ok:",t.__name__,flush=True)

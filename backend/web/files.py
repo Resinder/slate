@@ -1,6 +1,6 @@
 """Slate Studio — HTTP: everything that was made: the files, the list, deleting and bringing back."""
-import json, os, re, time
-import dub, film, trash
+import json, os, re, shutil, time, uuid
+import dub, film, stars, trash
 import pipeline as P
 from config import OUTDIR
 from fastapi import APIRouter, Body, HTTPException
@@ -28,11 +28,11 @@ def wave(name:str):
 @router.get("/gallery")
 def gallery():
     """Everything made outside a film (id.ext), newest first. Films have their own list."""
-    items=[]
+    items=[]; fav=stars.all_()
     for f in sorted(OUTDIR.glob("*.*"), key=lambda p:p.stat().st_mtime, reverse=True):
         t=KINDS.get(f.suffix.lower()[1:])
         if t and re.fullmatch("[0-9a-f]{12}",f.stem) and not film.manifest(f.stem).exists():
-            items.append({"id":f.stem,"file":f.name,"type":t,"at":f.stat().st_mtime,**about(f)})
+            items.append({"id":f.stem,"file":f.name,"type":t,"at":f.stat().st_mtime,"starred":f.stem in fav,**about(f)})
     return {"items":items}
 
 @router.post("/item/{id}/name")
@@ -56,6 +56,29 @@ def name_item(id:str, title:str=Body(...,embed=True)):
             film.put(note,json.dumps({"kind":about(made)["kind"],**d,"title":title,"named":True}).encode())
     elif not whole: raise HTTPException(404,"This is not there any more.")
     return {"title":title}
+@router.post("/item/{id}/copy")
+def copy_item(id:str):
+    """A second logo or poster with everything it is made of, to change without touching the first. Films have /film/{fid}/copy."""
+    if not re.fullmatch("[0-9a-f]{12}",id): raise HTTPException(400,"bad id")
+    if running(id): raise HTTPException(409,"It is being worked on. Copy it when that is done.")
+    new=uuid.uuid4().hex[:12]
+    with logo_lock, poster_lock:
+        try: d=json.loads((OUTDIR/f"{id}.json").read_text(encoding="utf-8"))
+        except (OSError,ValueError): raise HTTPException(404,"This is not there any more.")
+        if d.get("kind") not in ("logo","poster"): raise HTTPException(400,"Only films, logos and posters can be copied.")
+        title=d["title"][:115]+" copy"
+        try:
+            for f in OUTDIR.glob(f"{id}*"):
+                if f.suffix!=".json": shutil.copyfile(f,OUTDIR/f.name.replace(id,new))
+            film.put(OUTDIR/f"{new}.json",json.dumps({**d,"title":title,"named":True}).replace(id,new).encode())  # last: only now it is in the list
+        except OSError as e:
+            for f in OUTDIR.glob(f"{new}*"): f.unlink(missing_ok=True)
+            raise HTTPException(409,f"It was not copied: {e.strerror or 'a file could not be written'}.")
+    return {"id":new,"title":title}
+@router.post("/favourites")
+def favourites(ids:list[str]=Body(...), on:bool=Body(True)):
+    if not all(re.fullmatch("[0-9a-f]{12}",i) for i in ids): raise HTTPException(400,"bad id")
+    stars.put(ids,on); return {"ok":True}
 @router.delete("/item/{id}")
 def delete_item(id:str):
     """Delete a film or a quick-create output with every file made for it. For a month it can be brought back."""

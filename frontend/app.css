@@ -105,7 +105,7 @@ main:has(.page){overflow:clip auto;z-index:0;position:relative}
 .examples{display:flex;flex-direction:column;align-items:center;gap:2px;margin-top:18px} .examples button{white-space:normal;color:var(--dust);background:none;border:0;min-height:34px;padding:4px 12px;font-weight:400} .examples button:hover:enabled{color:var(--chalk);background:none} .examples .i{color:var(--yellow);width:15px}
 .skip{position:fixed;z-index:9;top:10px;left:10px} .skip:not(:focus){opacity:0;pointer-events:none} main:focus{outline:none}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-#ofbrand{width:auto;max-width:100%;margin-left:auto;min-height:32px;padding-block:3px}
+.selects{margin-left:auto;display:flex;flex-wrap:wrap;gap:6px;max-width:100%} .selects select{width:auto;max-width:100%;min-height:32px;padding-block:3px}
 .shelf{display:flex;align-items:baseline;gap:12px;margin:56px 0 18px} .shelf h2{font-size:24px} .shelf>a{padding:4px 0}
 
 /* ---- the first page: a door for every room, with the last thing made there on it ---- */
@@ -133,6 +133,12 @@ img.clear{background:repeating-conic-gradient(#d9d9dc 0 25%,#fff 0 50%) 0 0/22px
 .tile :is(h2,h3){font-size:15px;font-stretch:100%;letter-spacing:0;font-weight:600;margin-top:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tile>.icon{position:absolute;z-index:1;top:8px;right:8px;width:34px;min-height:34px;background:#000a;border-color:transparent;opacity:0} .tile:hover>.icon,.tile>.icon:is(:focus-visible,[data-open]){opacity:1}
 @media (hover:none){.tile>.icon{opacity:1}}
+/* ---- on a tile: listen, favourite, choose ---- */
+.onpic{position:absolute;inset:0 0 auto;aspect-ratio:16/10;display:grid;place-items:center;pointer-events:none} .onpic .hear{pointer-events:auto;width:48px;min-height:48px;background:#000c} .onpic .hear .i{width:20px;height:20px}
+.pic .fave{right:auto;left:9px;padding:4px 6px;display:flex;color:var(--yellow)} .fave .i{width:14px;height:14px;fill:currentColor}
+.tile>.pickit{right:auto;left:8px;background:#0006;border:1.5px solid #fffc;border-radius:50%} .pickit .i{opacity:0} .picking .pickit,.tile.on>.pickit{opacity:1} .tile.on>.pickit{background:var(--yellow)!important;border-color:var(--yellow);color:#171204} .tile.on>.pickit .i{opacity:1}
+.tile.on .pic::after{box-shadow:inset 0 0 0 3px var(--yellow)!important} .picking .tile{user-select:none}
+#picked:not(:empty){position:sticky;z-index:3;bottom:16px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:28px;padding:10px 12px 10px 18px;background:var(--s2);border:1px solid var(--line2);border-radius:var(--R);box-shadow:0 14px 40px #000a} #picked .gap{flex:1}
 .live{color:var(--tally)} .live::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--tally);margin-right:7px;animation:blink 1.4s infinite}
 @keyframes blink{50%{opacity:.25}}
 
@@ -413,6 +419,7 @@ dialog.onstage{width:min(96vw,1180px);max-height:94vh;padding:0;overflow:hidden}
 /* ---- toast, dialog ---- */
 #toast{position:fixed;inset:auto auto 26px 50%;margin:0;border:0;transform:translateX(-50%);background:var(--chalk);color:var(--ink);border-radius:12px;padding:11px 18px;display:flex;gap:14px;align-items:center;width:max-content;max-width:min(92vw,640px);box-shadow:0 12px 40px #000a;overflow-wrap:anywhere;font-weight:500;animation:pop .2s}
 @media (max-width:600px){#orders .now{flex-wrap:wrap;gap:6px 14px} #orders .what{order:-1;flex:1 0 100%} #orders .now .small{flex:1} .now [data-act=tellme]{padding:0 12px} .now [data-act=tellme] span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+body:has(#picked:not(:empty)) #toast{bottom:104px}
 @media (min-width:901px){.infilm #toast{inset:72px auto auto 50%}}  /* the timeline is at the bottom of a film */
 @keyframes pop{from{opacity:0;transform:translate(-50%,10px)}}
 #toast button{background:var(--ink);color:var(--chalk);border:0;min-height:32px;padding:2px 12px}
@@ -446,6 +453,7 @@ dialog li{margin:8px 0} dialog ul{list-style:none;padding:0;margin:0 0 16px}
 @media (max-width:600px){
   #keys{grid-template-columns:minmax(0,1fr)} .fitshead{flex-direction:column} .want .have{justify-content:flex-start} .newer{grid-template-columns:1fr} .sheet>li{grid-template-columns:34px minmax(0,1fr)} .sheet .num{font-size:26px} .sheet .state,.sets{grid-column:2} .sets .check,.sets .row{grid-template-columns:38px minmax(0,1fr) 56px;gap:4px 12px} .sets .tags{grid-row:2;grid-column:2/-1;justify-content:flex-start} .total button,.total .btn{width:100%}
   .entrypic{grid-template-columns:96px minmax(0,1fr)} .read{font-size:18px} :is(.grid.kept,dialog.choices .grid){grid-template-columns:repeat(2,minmax(0,1fr))}
+  #picked :is(button,.btn):not(.quiet){font-size:0;gap:0;padding-inline:14px} #picked:not(:empty){padding:8px 10px;gap:6px} #picked b{margin-left:6px} #picked .gap{flex:0 0 100%} #picked .gap~*{flex:1} body:has(#picked:not(:empty)) #toast{bottom:200px}
   .shelf{flex-direction:column;gap:2px}
   .page{padding:16px 14px 60px} .top{gap:10px;padding:0 12px} .lights span{font-size:0;gap:0} .lights{gap:6px;padding:0 4px}
   .bar .gap{display:none} .pill{flex:1 1 40%;max-width:none} .pill select{flex:1} .bar>button{flex:1} .stages{display:none} .grid{grid-template-columns:1fr 1fr;gap:20px 12px}

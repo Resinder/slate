@@ -1,5 +1,5 @@
 """Self-check for film projects through the HTTP API, with fake engines and real ffmpeg clips. Run: python test_film.py"""
-import sys, os, base64, json, shutil, socket, subprocess, threading, time, urllib.request, urllib.error
+import sys, os, base64, io, json, shutil, socket, subprocess, threading, time, urllib.request, urllib.error, zipfile
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config, scratch
@@ -449,6 +449,14 @@ def test_quick():
     assert name(out[:12],"  My \n dog ")=={"title":"My dog"}; h=item(out); assert (h["title"],h["named"],h["asked"],h["kind"],h["at"])==("My dog",True,None,"voice",g["at"]), h
     long="a dog that runs along the beach in the evening while the sun goes down behind the hills"; two=quick(None,topic=long,kind="voice"); g=item(two); assert g["title"]=="a dog that runs along the beach in the evening while the…" and g["asked"]["topic"]==long, g
     name(two[:12],"Beach"); g=item(two); assert g["title"]=="Beach" and g["asked"]["topic"]==long; (OUT/(two[:12]+".json")).write_text(json.dumps({"title":long})); name(two[:12],"Beach"); assert item(two)["asked"]=={"topic":long}, item(two)
+    # favourites, several things in one zip, and what has no copy
+    fav=lambda ids,on=True,fail=None: api("POST","/favourites",{"ids":ids,"on":on},fail=fail); assert not item(out)["starred"]; fav([out[:12],two[:12]]); fav([two[:12]],False); assert item(out)["starred"] and not item(two)["starred"]; fav(["../x"],True,400)
+    (config.DATA/"favourites.json").write_text("{"); assert not item(out)["starred"]; name(two[:12],"My dog")
+    zipped=lambda ids: urllib.request.urlopen(f"http://127.0.0.1:{PORT}/works.zip?ids={ids}"); z=zipfile.ZipFile(io.BytesIO(zipped(f"{out[:12]},{two[:12]},{'0'*12}").read())); n=z.namelist(); assert len(n)==2 and n[0]=="My dog.wav" and n[1]!=n[0] and z.read(n[0])==(OUT/out).read_bytes(), n
+    for ids,code in (("0"*12,404),("../x",400),("",400)):
+        try: zipped(ids); assert False, ids
+        except urllib.error.HTTPError as e: assert e.code==code, (ids,e.code)
+    api("POST",f"/item/{out[:12]}/copy",{},fail=400); api("POST",f"/item/{'0'*12}/copy",{},fail=404); name(two[:12],"Beach")
     name(out[:12]," ",400); name("../x","a",404); name("xyz","a",400); name("0"*12,"a",404)
     f=api("POST","/film",{"synopsis":"a robot","settings":{"fmt":"Custom","cw":64,"ch":64}})["fid"]; m=film.manifest(f); os.utime(m,(1e9,1e9)); name(f,"Robot"); v=api("GET","/film/"+f); assert v["title"]=="Robot" and v["scenes"] and m.stat().st_mtime==1e9, v
     out=quick(photo,kind="video",voicetext="Hello you.",lips=True,seconds=2,fps=60,shot="Close-up"); assert CALLS[1][0]=="talk" and "60 fps" in probe(out) and " Audio:" in probe(out), (out,CALLS)

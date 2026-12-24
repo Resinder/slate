@@ -2,7 +2,7 @@
 import os, re, uuid
 from pathlib import Path
 from typing import Literal
-import dub, engines, titles
+import dub, engines, stars, titles
 import models as M
 import pipeline as P
 from config import LANG_NAMES, OUTDIR
@@ -42,7 +42,7 @@ def dub_job(did, work, **extra):
     return start_job(did,work,lambda msg: dub.change(did,lambda d: d.update(error=msg)),**extra)
 
 @router.get("/dubs")
-def dubs(): return {"items":[{**{k:v[k] for k in ("id","title","to","src","file","sound","ready","step","error")},"lines":len(v["lines"]),"at":dub.manifest(d["id"]).stat().st_mtime} for d in dub.all_dubs() for v in (dub.view(d,running(d["id"])),)]}
+def dubs(): fav=stars.all_(); return {"items":[{"starred":d["id"] in fav,**{k:v[k] for k in ("id","title","to","src","file","sound","ready","step","error")},"lines":len(v["lines"]),"at":dub.manifest(d["id"]).stat().st_mtime} for d in dub.all_dubs() for v in (dub.view(d,running(d["id"])),)]}
 @router.post("/dub")
 def dub_create(file:UploadFile=File(...), to:str=Form(...), lang:str=Form(""), people:int=Form(0,ge=0,le=20), sure:bool=Form(False)):
     """Listen to a video or a recording and translate it. sure: the user says that they may use the voices."""
