@@ -234,10 +234,12 @@ Below a brand you find the films, ads and posters that wear it.
 Models are the files that draw, film, speak and compose. They stay on your disk and work without the internet.
 
 1. **Get what suits your computer.** This button downloads the models that fit your graphics card. <!-- #rig -->
-2. **See what is there.** Installed shows the models you have. Find more searches Civitai and Hugging Face for picture models, styles and video models. <!-- .tabs -->
-3. **Files that need an account.** Civitai gives most files only to people with a free account. Make a key there and paste it here once: everything that waits for it starts. <!-- #unlock -->
+2. **See what is there, and what else fits.** Installed shows the models you have, and says when a newer version of one is out. Find more shows popular models on Civitai and Hugging Face that fit your card, and searches there. <!-- .tabs -->
+3. **Files that need an account.** Civitai gives most files only to people with a free account. Make a key there and paste it here once: everything that waits for it starts. Your accounts are under Setup. <!-- #unlock -->
 
 Each model says whether it fits your graphics card. “Not for ads” means that its licence does not allow ads or other paid work. A video model you add must be a Wan 2.2 model that starts from a picture (I2V-A14B). It is two files, one called high and one called low; Slate Studio downloads both. Then choose it in a film under Look, or in the video room.
+
+Slate Studio looks for newer versions and for models that fit your card once a day; “Look again” and “Look for newer versions now” do it at once. A newer version comes beside the old one, which stays until you delete it. The sets that Slate Studio recommends get newer models with an update of Slate Studio.
 
 A file that is longer or shorter than it should be is damaged, and gives broken pictures. Slate Studio does not use it: it stands at the top of Installed, where you download it again or delete it.
 
@@ -248,8 +250,9 @@ A download goes on after a restart. When a download fails because it needs an ac
 What Slate Studio needs to work: the picture engine (ComfyUI), models, and the writer (Ollama).
 
 1. **Go from top to bottom.** Each line says whether it is ready. Slate Studio downloads what is missing. Only Ollama you install yourself, from ollama.com; then Slate Studio gets its model. <!-- #sheet -->
-2. **Use another disk.** If the programs or models are somewhere else, or should go there, enter the folder here. <!-- #where -->
-3. **Save a backup.** Your library, brands, presets, names and workflows as one file. Bring it back here, or drop it on any page: it only adds what is missing. <!-- #backup -->
+2. **Connect your accounts.** Paste the free keys of Civitai and Hugging Face here once. The page says whether they work, and then looks for more models that fit your card. Everything else works without them. <!-- #accounts -->
+3. **Use another disk.** If the programs or models are somewhere else, or should go there, enter the folder here. <!-- #where -->
+4. **Save a backup.** Your library, brands, presets, names and workflows as one file. Bring it back here, or drop it on any page: it only adds what is missing. <!-- #backup -->
 4. **Connect other tools.** Claude, Cursor, n8n, Make or your own scripts can order videos and films. Other computers have no access until you allow it. <!-- #connect -->
 
 “Put Slate Studio on the desktop” makes a shortcut there and in the Start menu. Press it again when the icon is an old one, or after you have moved the folder of Slate Studio.

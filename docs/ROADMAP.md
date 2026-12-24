@@ -99,6 +99,7 @@ Feature design docs live beside this file in `docs/`.
 - Everything you made can be renamed, downloaded and deleted from one menu in every list, and films can be copied there
 - A scene made again between two others starts where the one before ends and ends where the one after starts
 - Everything of a finished film in one zip for a client: its versions, subtitles, text, cover and posters
+- Models that fit your graphics card are suggested without a search, newer versions of yours are found, and the accounts of the sites are under Setup
 - Your own Wan 2.2 video models in films and videos; both halves are found, downloaded and deleted together
 
 ## Prioritized backlog

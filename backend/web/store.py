@@ -1,6 +1,6 @@
 """Slate Studio — HTTP: what there is to choose from, and models from Civitai and Hugging Face."""
 from pathlib import Path
-import animate, brands, draw, film, library, logo, planner, poster, stage, titles
+import animate, brands, draw, film, finds, library, logo, planner, poster, stage, titles
 import models as M
 import pipeline as P
 from config import *
@@ -31,6 +31,13 @@ def more_parts(path, half=False):
         if half and m["other"]: M.other_half(path)
 M.busy=lambda: any(j["status"]=="running" for j in list(JOBS.values())); M.arrived=more_parts
 
+def bases():
+    """The base models that the picture models on this computer belong to: an add-on needs one of its own family."""
+    fits={m["family"] for m in draw.all_models().values()}; return [b for b,f in draw.OF_BASE.items() if f in fits]
+@router.get("/models/found")
+def models_found(again:bool=False):
+    """What else suits this computer, and newer versions of what is here. Asked from the sites once a day."""
+    return ask_site(finds.found,bases(),again)
 @router.get("/models/installed")
 def models_installed():
     """What is there, whether Slate can work with it, and which files it still needs for that."""
@@ -47,7 +54,7 @@ def models_installed():
         i|={**{k:told[k] for k in ("name","by","about","base","words","images","ads","licence","url","site")},"kind":"video","works":True,"pair":n,"other":m["other"].rsplit("/",1)[-1],"fast":animate.fast(n,m),
             "halves":[{k:x[k] for k in ("path","file","size")} for x in both],"needs":[{"file":Path(f[1]).name,"size":f[3]} for f in animate.missing(n,m)],"size":sum(x["size"] for x in both),"fit":max((x["fit"] for x in both),key=M.FITS.index)}
         for x in both[1:]: r["items"].remove(x)
-    return {**r,"bases":[b for b,f in draw.OF_BASE.items() if f in fits]}
+    return {**r,"bases":bases()}
 @router.get("/models/search")
 def models_search(site:str="civitai", q:str="", kind:str="picture", base:str="", cursor:str=""): return ask_site(M.search,site,q.strip()[:200],kind,base,cursor)
 @router.get("/models/files")
@@ -73,5 +80,7 @@ def models_fast(name:str=Body(...), on:bool=Body(...)):
     """Say whether a video model has the speed-up built in."""
     if name not in animate.all_models(): raise HTTPException(404,"This model is not installed any more.")
     M.remember("fast:"+name,on); return models_installed()
+@router.get("/models/keys")
+def models_keys_work(): return M.check_keys()
 @router.post("/models/keys")
 def models_keys(keys:dict=Body(...)): ask_site(M.set_keys,keys); return M.has_keys()
