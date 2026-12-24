@@ -10,11 +10,16 @@ async function loadConnect(){
 }
 function paintConnect(){
   const root=location.origin+"/api/v1", copy=(text,what,k)=>`<button class="quiet" data-act="copytext" data-k="${k}" data-v="${esc(text)}" aria-label="Copy ${what}">${icon("copy")}Copy</button>`;
-  const curl=`curl ${root}/jobs -H "Content-Type: application/json" -d "{\\"kind\\":\\"image\\",\\"prompt\\":\\"a red cup on a wooden table\\"}"`;
+  const curl=`curl ${root}/jobs -H "Content-Type: application/json" -d "{\\"kind\\":\\"image\\",\\"prompt\\":\\"a red cup on a wooden table\\"}"`, claude=`claude mcp add --transport http slate-studio ${root}/mcp`;
   const others=gate.addresses.map(a=>`http://${a}:${location.port}/api/v1`);
   put($("#ways"),`<p class="dust small" style="max-width:70ch">n8n, Make, scripts and other apps can order films, videos, pictures, music and speech from Slate Studio. On this computer they need no key. <a href="/api/v1/docs" target="_blank" rel="noopener">All calls, to read and to try</a></p>
     <ul><li><span>Address</span><span class="path">${esc(root)}</span>${copy(root,"the address","copyroot")}</li>
     <li><span>Example</span><pre>${esc(curl)}</pre>${copy(curl,"the example","copycurl")}</li></ul>
+    <h3 style="margin:22px 0 4px">AI assistants</h3>
+    <p class="dust small" style="max-width:70ch">Claude, Cursor and other assistants that speak MCP can make all of this for you while you talk with them. Give the assistant this address, or run the command for Claude Code.</p>
+    <ul><li><span>Address</span><span class="path">${esc(root)}/mcp</span>${copy(root+"/mcp","the address for assistants","copymcp")}</li>
+    <li><span>Claude Code</span><pre>${esc(claude)}</pre>${copy(claude,"the command for Claude Code","copyclaude")}</li></ul>
+    <h3 style="margin:22px 0 4px">Other computers</h3>
     ${check(`data-act="apiopen" data-k="apiopen"`,gate.on,"Other computers may use the API","They reach only the API, never these pages, and only with a key. Slate Studio starts again when you change this. Use it in a network you trust: the key is sent without encryption.")}
     ${gate.on?`<p class="dust small">${others.length?"From other computers, and from Docker on this one: "+others.map(esc).join(" or "):"This computer is in no network at the moment."}</p>`:""}
     ${freshKey?`<div role="status" style="margin-top:18px"><p><b>Copy this key now.</b> <span class="dust">Slate Studio does not show it again.</span></p><ul><li><span>Key</span><pre>${esc(freshKey)}</pre>${copy(freshKey,"the key","copykey")}</li></ul></div>`:""}

@@ -222,7 +222,7 @@ What Slate Studio needs to work: the picture engine (ComfyUI), models, and the w
 
 1. **Go from top to bottom.** Each line says whether it is ready. Slate Studio downloads what is missing. Only Ollama you install yourself, from ollama.com; then Slate Studio gets its model. <!-- #sheet -->
 2. **Use another disk.** If the programs or models are somewhere else, or should go there, enter the folder here. <!-- #where -->
-3. **Connect other tools.** n8n, Make or your own scripts can order videos and films. Other computers have no access until you allow it. <!-- #connect -->
+3. **Connect other tools.** Claude, Cursor, n8n, Make or your own scripts can order videos and films. Other computers have no access until you allow it. <!-- #connect -->
 
 The models that every film needs take about 80 GB, all of them about 215 GB.
 

@@ -1170,6 +1170,7 @@ def disk():
 
 # ================= PUBLIC API =================
 api.srv=sys.modules[__name__]; app.include_router(api.router)
+import mcp; app.include_router(mcp.router)  # it needs api.srv
 for e in (StarletteHTTPException,RequestValidationError,Exception): app.add_exception_handler(e,api.failed)
 
 if __name__=="__main__":
