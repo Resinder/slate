@@ -1,7 +1,7 @@
 "use strict";
 // The settings beside the viewer: the panels of the whole film, and the three sides of a scene. Every field says where its value
 // goes: data-g film, data-s settings, data-f the selected scene, data-c the open cast member (see the input listener in app.js).
-const PANELS=[["look","look","Look"],["cast","person","Cast"],["voice","voice","Voice"],["music","music","Music"],["text","text","Text"],["finish","mix","Finish"],["story","story","Story"]];
+const PANELS=[["look","look","Look"],["cast","person","Cast"],["voice","voice","Voice"],["music","music","Music"],["text","text","Text"],["finish","mix","Finish"],["story","story","Story"],["notes","notes","Notes"]];
 const SIDES=[["picture","Picture"],["move","Movement"],["sound","Sound"],["text","Text"]];
 // a clip of the user's own on the timeline of the Edit room has no words for a model
 const joint=s=>F.mode==="edit"&&!s.continues&&(s.photo||s.state!=="new"&&!!current(s)?.source);
@@ -115,7 +115,7 @@ const filmPanels={
       +slide(`data-s="speed"`,"Pace of all voices",st.speed,.5,1.5,.05,"×")
       +field("Sound of the recording",`<select data-s="voice_effect">${opt("","Clean",st.voice_effect)}${O.voice_effects.map(e=>opt(e,cap(e),st.voice_effect)).join("")}</select>`)
       +`<div class="tools">${namesButton()}</div><p class="note small">Characters have their own voices: open them under Cast. To hear a line, open its scene and choose Sound.</p>`);},
-  music:musicPanel, text:textPanel,
+  music:musicPanel, text:textPanel, notes:()=>notesPanel(),
   finish:()=>{const st=F.settings; return `<fieldset class="field rates"><legend class="lab">Pictures per second</legend>${[...O.fps,...O.fps.some(f=>f.fps===st.fps)?[]:[{fps:st.fps,about:"How this film was made"}]].map(f=>`<label><input type="radio" name="fps" data-s="fps" value="${f.fps}"${f.fps===st.fps?" checked":""}><b>${f.fps}</b><span>${f.about}</span></label>`).join("")}</fieldset>`
     +(F.scenes.some(s=>s.takes.length)?`<p class="note small">Another number means rendering the movement of every scene again.</p>`:"")
     +field("Enlarge the film to",`<select data-s="upscale">${O.upscales.map(u=>opt(u,u==="None"?"Original size":u,st.upscale)).join("")}</select>`)

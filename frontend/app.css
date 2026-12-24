@@ -265,6 +265,10 @@ dialog.fromwork{width:min(94vw,860px)} dialog.fromwork .grid{max-height:56vh;ove
 .sample{display:block;width:auto;max-width:100%;max-height:300px;margin:0 auto 16px;border-radius:var(--r);background:var(--s2)} .sample[hidden]{display:none}
 input[type=color]{width:100%;height:42px;padding:5px;cursor:pointer;background:var(--s2);border:1px solid var(--line);border-radius:var(--r)} input[type=color]::-webkit-color-swatch-wrapper{padding:0} input[type=color]::-webkit-color-swatch{border:0;border-radius:6px} .mine>img{width:44px;height:32px;object-fit:contain}
 .note{background:var(--s2);border-radius:var(--r);padding:10px 12px;margin:0 0 16px;font-size:14px;line-height:1.45} .note.warn{background:color-mix(in srgb,var(--yellow) 13%,var(--s1))} .note.bad{background:color-mix(in srgb,var(--tally) 15%,var(--s1));color:inherit}
+.notes{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:6px;grid-template-columns:minmax(0,1fr)} .notes li{background:var(--s2);border-radius:var(--r);padding:10px 6px 4px 12px;font-size:14px;line-height:1.45} .notes p{overflow-wrap:anywhere;padding-right:6px} .did p{color:var(--dust);text-decoration:line-through}
+.notes div{display:flex;align-items:center;gap:2px;min-height:36px} .notes button{min-height:32px;padding:5px 7px} .notes .when{color:var(--yellow);font-variant-numeric:tabular-nums;margin-left:-7px} .notes [aria-pressed=true]{color:var(--ok)} .grow{flex:1}
+#fields .small+.btnrow{margin-top:12px}
+#ruler .pin{position:absolute;bottom:5px;width:9px;height:9px;margin-left:-1px;border-radius:50% 50% 50% 0;background:var(--yellow);pointer-events:none}
 .note.small{font-size:13px;color:var(--dust)} .note button{margin:8px 8px 0 0;min-height:32px;padding:4px 10px;font-size:13px}
 .good{color:var(--ok)} .mid{color:var(--yellow)} .low{color:var(--tally)}
 

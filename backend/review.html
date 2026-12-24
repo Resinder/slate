@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{{TITLE}} · for review</title>
+<style>
+@font-face{font-family:"Instrument Sans";src:url(data:font/woff2;base64,{{FONTEXT}}) format("woff2");font-weight:400 700;font-stretch:75% 100%;unicode-range:U+0100-0130,U+0132-0151,U+0154-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1E00-1E9F,U+1EF2-1EFF,U+20A0-20AB,U+20AD-20C0}
+@font-face{font-family:"Instrument Sans";src:url(data:font/woff2;base64,{{FONT}}) format("woff2");font-weight:400 700;font-stretch:75% 100%}
+:root{--ink:#0b0b0c;--s1:#141416;--s2:#1d1d20;--s3:#2a2a2e;--line:#ffffff14;--line2:#ffffff2e;--chalk:#f5f3ef;--dust:#a5a29c;--yellow:#ffcb3d;--ok:#7ed491;color-scheme:dark}
+*{box-sizing:border-box} [hidden]{display:none!important}
+body{margin:0;background:var(--ink);color:var(--chalk);font:16px/1.5 "Instrument Sans","Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+h1,h2,p,ol,fieldset{margin:0;padding:0;border:0} h1,h2{font-stretch:82%;letter-spacing:-.015em;font-weight:600;line-height:1.15;text-wrap:balance;overflow-wrap:anywhere}
+h1{font-size:clamp(26px,3.6vw,40px)} h2,legend{font-size:20px} legend{padding:0;font-stretch:82%;font-weight:600;margin-bottom:10px}
+.dust{color:var(--dust)} .small{font-size:14px}
+:focus-visible{outline:2px solid var(--yellow);outline-offset:2px}
+button{font:inherit;font-weight:500;color:inherit;background:var(--s2);border:1px solid var(--line);border-radius:10px;padding:9px 16px;min-height:44px;cursor:pointer}
+button:hover{background:var(--s3);border-color:var(--line2)}
+.primary,.primary:hover{background:var(--yellow);border-color:var(--yellow);color:#171204;font-weight:600}
+.quiet{background:none;border-color:transparent;color:var(--dust);padding:4px 8px;min-height:32px;font-size:14px} .quiet:hover{color:var(--chalk)}
+textarea,input[type=text]{width:100%;font:inherit;color:inherit;background:var(--ink);border:1px solid var(--line2);border-radius:10px;padding:10px 12px;resize:vertical}
+.page{max-width:1500px;margin:auto;padding:28px clamp(16px,3vw,44px) 60px;display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:26px 36px;align-items:start}
+header{grid-column:1/-1;display:grid;gap:4px}
+.stage{position:sticky;top:20px}
+video{display:block;width:100%;max-height:74vh;background:#000;border-radius:16px}
+/* the scenes side by side, as long as they are, with a pin for every note */
+.strip{position:relative;display:flex;gap:2px;margin-top:26px} .strip button{flex:1 1 0;min-width:0;min-height:30px;padding:0 0 0 6px;border:0;border-radius:4px;background:var(--s2);color:var(--dust);font-size:12px;text-align:left;overflow:hidden}
+.strip button:hover{background:var(--s3)} .strip button[aria-current=true]{background:var(--s3);color:var(--chalk);box-shadow:inset 0 -2px var(--yellow)}
+.pins i{position:absolute;top:-13px;width:10px;height:10px;margin-left:-5px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--yellow)}
+aside{display:grid;gap:26px;grid-template-columns:minmax(0,1fr)}
+.new{display:grid;gap:10px;background:var(--s1);border-radius:16px;padding:18px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.pair label{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:6px 8px;text-align:center;line-height:1.2;border:1px solid var(--line);border-radius:10px;background:var(--s2);color:var(--dust);cursor:pointer;font-variant-numeric:tabular-nums}
+.pair input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer} .pair label:has(:checked){border-color:var(--yellow);color:var(--chalk);font-weight:600} .pair label:has(:focus-visible){outline:2px solid var(--yellow);outline-offset:2px}
+ol{list-style:none;display:grid;gap:2px} li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;padding:12px 0;border-top:1px solid var(--line)} li:first-child{border-top:0}
+li>button{align-self:start;font-variant-numeric:tabular-nums;color:var(--yellow);min-width:58px} li>span:first-child{padding:4px 8px;min-width:58px} li p{overflow-wrap:anywhere;white-space:pre-wrap;padding-top:3px} li div{grid-column:2;margin-left:-8px}
+.end{display:grid;gap:14px;border-top:1px solid var(--line2);padding-top:22px} .end label.name{display:grid;gap:6px} .row{display:flex;flex-wrap:wrap;gap:8px} .row .primary{flex:1}
+#said{min-height:24px} #said.good{color:var(--ok)}
+@media(max-width:900px){.page{display:block;padding-top:18px} header{margin-bottom:14px} .stage{top:0;z-index:1;background:var(--ink);margin:0 -16px 22px;padding:0 16px 12px} video{max-height:42vh;border-radius:10px} .strip{margin-top:20px} aside{margin-top:6px}}
+</style>
+</head>
+<body>
+<noscript><p style="padding:24px">This is only a preview. Save the file and open it in a browser, such as Chrome, Safari, Edge or Firefox, to watch the film.</p></noscript>
+<div class="page" id="page" hidden>
+  <header><p class="dust" id="kicker"></p><h1 id="title"></h1><p class="dust">Watch it, stop where something should be different, and write it down. At the end you send your notes back.</p></header>
+  <div class="stage">
+    <video id="video" controls playsinline aria-label="The film"></video>
+    <div class="strip"><div id="scenes" style="display:contents" role="group" aria-label="Scenes"></div><div class="pins" id="pins" aria-hidden="true"></div></div>
+  </div>
+  <aside>
+    <form class="new" id="new">
+      <h2 id="ask">What should be different?</h2>
+      <div class="pair" role="radiogroup" aria-label="What the note is about"><label><input type="radio" name="about" value="here" checked><span id="here">At 0:00</span></label><label><input type="radio" name="about" value="all">The whole film</label></div>
+      <textarea id="text" rows="3" maxlength="1000" aria-labelledby="ask" placeholder="For example: the logo comes too late"></textarea>
+      <button class="primary" id="add">Add note</button>
+    </form>
+    <section aria-label="Your notes"><p class="dust" id="none">No notes yet.</p><ol id="list"></ol></section>
+    <section class="end">
+      <fieldset><legend>Your answer</legend><div class="pair"><label><input type="radio" name="answer" value="yes">Approve it</label><label><input type="radio" name="answer" value="no">Changes, please</label></div></fieldset>
+      <label class="name"><span>Your name</span><input type="text" id="name" maxlength="60" autocomplete="name"></label>
+      <div class="row"><button class="primary" id="copy">Copy my answer</button><button id="save">Save as a file</button></div>
+      <p id="said" role="status" class="small dust">Nothing is sent by itself. Copy your answer and paste it into a message to whoever gave you this film.</p>
+    </section>
+  </aside>
+</div>
+<script type="application/json" id="facts">{{FACTS}}</script>
+<script type="text/plain" id="film">{{FILM}}</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), F=JSON.parse($("facts").textContent), video=$("video"), key="slate-review-"+F.id+"-"+F.no;
+const clock=t=>{t=Math.floor(t+.001); const h=Math.floor(t/3600), m=Math.floor(t/60)%60, s=String(t%60).padStart(2,"0"); return h?h+":"+String(m).padStart(2,"0")+":"+s:m+":"+s;};
+let S={notes:[],name:"",answer:""}, at=0;       // at: the second the note in the making is about
+try{S={...S,...JSON.parse(localStorage.getItem(key)||"{}")};}catch{}
+const keep=()=>{try{localStorage.setItem(key,JSON.stringify(S));}catch{}};
+const make=(tag,text,more)=>Object.assign(document.createElement(tag),{textContent:text},more);
+const FIRST=$("said").textContent, say=(text,good)=>{$("said").textContent=text||FIRST; $("said").className=good?"small good":"small dust";};
+
+{ // the film stands in this page as text; in pieces, because one big one is too much for a phone
+  const b64=$("film").textContent, parts=[]; $("film").remove();
+  for(let i=0;i<b64.length;i+=1<<20){const s=atob(b64.slice(i,i+(1<<20))), a=new Uint8Array(s.length); for(let n=0;n<s.length;n++) a[n]=s.charCodeAt(n); parts.push(a);}
+  video.src=URL.createObjectURL(new Blob(parts,{type:"video/mp4"})); video.style.aspectRatio=F.size.join("/");
+}
+$("title").textContent=F.title; $("kicker").textContent=[F.brand,"Version "+F.no,clock(F.sec)].filter(Boolean).join(" · "); $("page").hidden=false;
+$("name").value=S.name; for(const r of document.getElementsByName("answer")) r.checked=r.value===S.answer;
+
+const jump=t=>{video.currentTime=t; if(!$("text").value.trim()){at=t; here();}};
+F.scenes.forEach((t,i)=>{const b=make("button",i+1,{type:"button",title:"Scene "+(i+1)+", "+clock(t),onclick:()=>jump(t+.05)}); b.setAttribute("aria-label",b.title); b.style.flexGrow=(F.scenes[i+1]??F.sec)-t; $("scenes").append(b);});
+function here(){
+  $("here").textContent="At "+clock(at); const now=F.scenes.findLastIndex?F.scenes.findLastIndex(t=>t<=video.currentTime+.01):-1;
+  [...$("scenes").children].forEach((b,i)=>b.setAttribute("aria-current",i===now));
+}
+function paint(){
+  S.notes.sort((a,b)=>(a.at??-1)-(b.at??-1)); $("none").hidden=S.notes.length>0;
+  $("list").replaceChildren(...S.notes.map(n=>{
+    const li=document.createElement("li"), tools=document.createElement("div"), drop=()=>{S.notes=S.notes.filter(x=>x!==n); keep(); paint();};
+    tools.append(make("button","Edit",{className:"quiet",onclick:()=>{if($("text").value.trim()){$("text").focus(); return;} drop(); at=n.at??video.currentTime; $("new").elements.about.value=n.at==null?"all":"here"; $("text").value=n.text; here(); $("text").focus();}}),make("button","Delete",{className:"quiet",onclick:()=>{drop(); $("text").focus();}}));
+    li.append(n.at==null?make("span","Film",{className:"dust"}):make("button",clock(n.at),{className:"quiet",title:"Show this moment",onclick:()=>{video.pause(); jump(n.at);}}),make("p",n.text),tools); return li;}));
+  $("pins").replaceChildren(...S.notes.filter(n=>n.at!=null).map(n=>{const i=document.createElement("i"); i.style.left=Math.min(100,n.at/F.sec*100)+"%"; return i;}));
+}
+video.addEventListener("timeupdate",()=>{if(!$("text").value.trim()) at=video.currentTime; here();});
+$("text").addEventListener("input",()=>{if(!video.paused){video.pause(); at=video.currentTime; here();}});
+$("text").addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)){e.preventDefault(); $("new").requestSubmit();}});
+function add(){
+  const text=$("text").value.trim(); if(!text) return false;
+  S.notes.push({at:$("new").elements.about.value==="all"?null:Math.min(F.sec,Math.ceil(at*10)/10),text}); $("text").value=""; $("new").elements.about.value="here"; at=video.currentTime; keep(); paint(); here(); say(""); return true;
+}
+$("new").addEventListener("submit",e=>{e.preventDefault(); add(); $("text").focus();});
+$("name").addEventListener("input",()=>{S.name=$("name").value; keep();});
+for(const r of document.getElementsByName("answer")) r.addEventListener("change",()=>{S.answer=r.value; keep(); say("");});
+
+// what review.py reads; a person can read it too
+const stamp=t=>{const tenth=Math.round(t*10)%10; return clock(t)+(tenth?"."+tenth:"");};
+function answer(){
+  add();  // one that was typed and not added yet
+  if(!S.notes.length&&!S.answer){say("Write a note, or choose “Approve it”, first."); return null;}
+  const one=s=>s.replace(/\s+/g," ").trim();
+  const head=["Notes on “"+one(F.title)+"”","Version: "+F.no,S.name.trim()&&"From: "+one(S.name),S.answer&&"Answer: "+(S.answer==="yes"?"Approved":"Changes, please")].filter(Boolean);
+  return [...head,"",...S.notes.map(n=>(n.at==null?"":stamp(n.at)+" ")+one(n.text))].join("\n");  // those about the whole film come first
+}
+$("copy").onclick=async()=>{
+  const text=answer(); if(!text) return; let done=false;
+  try{await navigator.clipboard.writeText(text); done=true;}catch{const t=make("textarea",text); document.body.append(t); t.select(); try{done=document.execCommand("copy");}catch{} t.remove();}
+  if(done) say("Copied. Now paste it into a message to whoever gave you this film.",true); else say("This browser does not let the page copy. Save it as a file instead.");
+};
+$("save").onclick=()=>{
+  const text=answer(); if(!text) return; const url=URL.createObjectURL(new Blob([text],{type:"text/plain"}));
+  make("a","",{href:url,download:("Notes on "+F.title).replace(/[\\/:*?"<>|]+/g," ").slice(0,80)+".txt"}).click(); setTimeout(()=>URL.revokeObjectURL(url),9999); say("Saved. Now send this file to whoever gave you this film.",true);
+};
+paint(); here();
+</script>
+</body>
+</html>

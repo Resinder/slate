@@ -14,7 +14,7 @@ function paintExport(){
   const pressed=(k,v)=>`data-act="exporting" data-f="${k}" data-v="${v}" aria-pressed="${EX[k].includes(v)}"`;
   $("#dialog").innerHTML=`<div class="shead"><h2>Export</h2><form method="dialog"><button class="icon quiet" aria-label="Close">${icon("x")}</button></form></div>
     <section><div><h3>The film</h3><p class="dust">One video file, as you see it here.</p></div>${get(F.file,F.title+".mp4","Download",!F.exports.length)}</section>`
-    +F.exports.map(x=>{const p=O.platforms[x.to]; return p?`<section class="made"><div><h3>${esc(p.name)}</h3><p class="dust">${p.w}×${p.h}${alike(p)?"":x.look==="fit"?", whole picture":", frame filled"}</p></div>${get(x.file,`${F.title} (${p.name}).mp4`,"Download",true)}</section>`
+    +F.exports.map(x=>{const p=O.platforms[x.to]; return x.to==="review"?`<section class="made"><div><h3>For review, version ${F.review.sent.at(-1).no}</h3><p class="dust">One page with the film. The answer goes under Notes.</p></div>${reviewLink(x,true)}</section>`:p?`<section class="made"><div><h3>${esc(p.name)}</h3><p class="dust">${p.w}×${p.h}${alike(p)?"":x.look==="fit"?", whole picture":", frame filled"}</p></div>${get(x.file,`${F.title} (${p.name}).mp4`,"Download",true)}</section>`
       :`<section class="made"><div><h3>For a video editor</h3><p class="dust">Clips, sound tracks and a timeline</p></div>${get(x.file,F.title+" (editor).zip","Download zip",true)}</section>`;}).join("")
     +(old?`<p class="note warn">The film does not have your last changes yet. Update it to make a new export.</p>`:"")
     +`<h3>For platforms</h3><p class="dust">Choose one or several.</p><div class="shapes" role="group" aria-label="Platforms">${Object.entries(O.platforms).map(([k,{name,w,h}])=>{const u=20/Math.max(w,h); return `<button type="button" ${pressed("to",k)} title="${w}×${h}"><i style="width:${w*u}px;height:${h*u}px"></i>${esc(name)}</button>`;}).join("")}</div>`
@@ -29,6 +29,8 @@ function paintExport(){
     <div class="btnrow">${F.subtitles.map(k=>`<a class="btn" href="/film/${F.fid}/subtitles.srt?lang=${k}" download="${esc(F.title)}.${k}.srt" aria-label="Download the subtitles: ${esc(tongue(k))}">${icon("download")}${esc(tongue(k))}</a>`).join("")}</div>
     ${F.subtitles.length<Object.keys(O.langs).length?`<span class="lab" id="moresubs">More languages</span><div class="chips" role="group" aria-labelledby="moresubs">${Object.keys(O.langs).filter(k=>!F.subtitles.includes(k)).map(k=>`<button type="button" class="chip" ${pressed("subs",k)}>${esc(tongue(k))}</button>`).join("")}</div>
     <button type="button" data-act="moresubs"${subs.length?off:" disabled"}>${icon("globe")}${subs.length>1?`Translate into ${subs.length} languages`:subs.length?`Translate into ${esc(tongue(subs[0]))}`:"Choose more languages"}</button>`:""}`:""}
+    <h3>For review</h3><p class="dust">One page with the film for whoever has to approve it. They open it in a browser, write notes at the right second, and send you their answer.</p>
+    <button type="button" data-act="export" data-v="review"${off}>Make the page</button>
     <h3>For a video editor</h3><p class="dust">A zip for DaVinci Resolve or Premiere Pro: every scene as its own clip, voice, music and effects on separate tracks, the subtitles, and a timeline with the same cuts and transitions.</p>
     <button type="button" data-act="export" data-v="editor"${off}>Make the zip</button>${postPart()}${parcelPart()}`;
 }
@@ -36,6 +38,6 @@ async function startExport(what,body){
   try{await settle(); F=await api(`/film/${F.fid}/${what}`,body); forget(); stopping=false; goal="export"; $("#dialog").close(); paint(); paintFields(); poll();}catch(e){oops(e);}
 }
 const exportActs={
-  exports:exportDialog, export:b=>startExport("export",{to:b.dataset.v==="editor"?["editor"]:EX.to,look:EX.look}), moresubs:()=>startExport("subtitles",{langs:newSubs()}),
+  exports:exportDialog, export:b=>startExport("export",{to:b.dataset.v==="platform"?EX.to:[b.dataset.v],look:EX.look}), moresubs:()=>startExport("subtitles",{langs:newSubs()}),
   exporting:b=>{const {f,v}=b.dataset; EX[f]=f==="look"?v:EX[f].includes(v)?EX[f].filter(x=>x!==v):[...EX[f],v]; paintExport(); $(`#dialog [data-f="${f}"][data-v="${v}"]`).focus();},
 };
