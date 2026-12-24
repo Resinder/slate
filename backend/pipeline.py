@@ -285,7 +285,9 @@ def told_dur(p):
 def ff_dur(p, seen=False):
     """How many seconds a media file has; seen: only its pictures, because the sound often goes on longer."""
     sec=told_dur(p)
-    if seen or sec is None: sec=_clock("time=",ff("-i",p,*(["-map","0:v:0"] if seen else []),"-c","copy","-f","null","-"))
+    if seen or sec is None:
+        last=_clock("time=",ff("-i",p,*(["-map","0:v:0"] if seen else []),"-c","copy","-f","null","-"))  # where the last picture begins: a bit before the end
+        if sec is None or last is not None and last<sec-.2: sec=last
     if sec is None: raise RuntimeError(f"cannot read media file: {p}")
     return sec
 
