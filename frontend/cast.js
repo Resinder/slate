@@ -73,7 +73,7 @@ async function writeAds(){
     DRAFT.cast=DRAFT.cast.filter(id=>id!==e.id);
   }
   writing=false; if(error){if(page==="films") paintBrief(); return toast((made.length?`Written: ${made.length} of ${goods.length} ads. They are in Your work, the others are still in the brief. `:"")+error.message);}
-  Object.assign(DRAFT,{synopsis:"",cta:"",cast:[],each:false}); if(page!=="films") return toast(`${made.length} ads are written. You find them in Your work.`);
+  if(["synopsis","cta"].every(k=>DRAFT[k]===sent[k])) Object.assign(DRAFT,{synopsis:"",cta:"",cast:[],each:false}); if(page!=="films") return toast(`${made.length} ads are written. You find them in Your work.`);
   paintBrief(); const all=await ask(`${made.length} ads are written`,"Make them all now, one after the other? Or look at each storyboard first, and change what you like.","Make them all","Look first","primary");
   try{if(all) for(const v of made) await api(`/film/${v.fid}/render`,{what:"film"});}catch(e){oops(e);}
   location.hash="#/work";

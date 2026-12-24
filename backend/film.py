@@ -153,7 +153,14 @@ def outdate(s, picture=True):
     s["stale"]=s["stale"] or bool(s["takes"]) and not own_take(s)
     if picture and not s["own"]: s["image"]=None
     s.pop("before",None)
-def told(ctx, s): return [ctx["style"],frame_size(ctx),*(s[k] for k in DRAWN+MOVED),(s.get("follow") or {}).get("clip")]
+def told(ctx, s): return [ctx["style"],frame_size(ctx),*(s[k] for k in DRAWN+MOVED),(s.get("follow") or {}).get("clip"),s["end_own"] and s["end"]]
+def lay_by(ctx, what, name, value):
+    """The user takes something of their own out of the film. The file stays, and undo asks for it by this name (a song: its title, else its file)."""
+    ctx.setdefault("laid_by",{})[f"{what}:{name}"]=value
+def put_back(ctx, what, name):
+    """What was taken out under this name, or None when there is no such thing or its file is gone."""
+    x=ctx.get("laid_by",{}).get(f"{what}:{name}") if isinstance(name,str) else None; f=x.get("clip") or x.get("image") or x.get("wav") if isinstance(x,dict) else x
+    return x if f and (OUTDIR/f).is_file() else None
 def taken_back(s, was, words, new):
     """Remembers what a scene had before its words, the look or the format changed, and gives it back when they return (undo): the take fits again. Anything else that happened to the scene ends that."""
     had=lambda x,*more: {k:x[k] for k in ("stale","image","end",*more)}; now=lambda x: had(x,"take","own")
@@ -184,8 +191,10 @@ def edit(ctx, e):
             c=old.pop(cid,None) or new_member(cid); was=(c["kind"],c["look"],c["own"])
             c.update(kind=x["kind"] if x.get("kind") in planner.KINDS else "person", name=str(x.get("name") or "").strip()[:60], look=str(x.get("look") or "").strip()[:1000],
                      voice=str(x.get("voice") or ""), speed=max(0.5,min(1.5,float(x.get("speed") or 1))))
-            if x.get("own") is False: c["own"]=False
-            if x.get("sample") is False: c["sample"]=None
+            if x.get("own") is False and c["own"]: lay_by(ctx,"cast",c["image"],c["image"]); c["own"]=False
+            elif not c["own"] and (p:=put_back(ctx,"cast",x.get("own"))): c.update(own=True,image=p)
+            if x.get("sample") is False and c["sample"]: lay_by(ctx,"sample",c["sample"]["wav"],c["sample"]); c["sample"]=None
+            elif not c["sample"] and (p:=put_back(ctx,"sample",x.get("sample"))): c["sample"]=p
             if was!=(c["kind"],c["look"],c["own"]):
                 fresh.add(cid)
                 if not c["own"]: c["image"]=None
@@ -194,8 +203,9 @@ def edit(ctx, e):
     if "sounds" in e: lay_sounds(ctx,e["sounds"])
     known={c["id"] for c in ctx["cast"]}
     st["remix"]=max(0.0,min(0.9,st.get("remix",0.0))); st["lora_weight"]=max(0.1,min(1.5,st.get("lora_weight",0.8)))
-    for k in ("song","logo"):
-        if e.get(k) is False: ctx.pop(k,None)
+    for k,name in (("song","name"),("logo","image")):
+        if e.get(k) is False and ctx.get(k): p=ctx.pop(k); lay_by(ctx,k,p[name],p)
+        elif not ctx.get(k) and (p:=put_back(ctx,k,e.get(k))): ctx[k]=p
     if e.get("narrator") is False: narrate(ctx,None)
     elif (n:=next((n for n in ctx.get("narrators",[]) if n["wav"]==e.get("narrator")),None)): narrate(ctx,n)
     st["qc_threshold"]=max(0,min(100,st["qc_threshold"])); st["qc_retries"]=max(1,min(QC_MAX_RETRIES,st["qc_retries"]))
@@ -209,8 +219,10 @@ def edit(ctx, e):
                 if p["who"] in known and p["who"] not in s["cast"]: s["cast"].append(p["who"])
             if any(was[k]!=s[k] for k in DRAWN): outdate(s)
             if any(was[k]!=s[k] for k in MOVED): outdate(s,picture=False)
-            if x.get("follow") is False and s.get("follow"): s["follow"]=None; outdate(s,picture=False)
-            if x.get("end_own") is False and s["end_own"]: s.update(end_own=False,end=None); outdate(s,picture=False)
+            if x.get("follow") is False and s.get("follow"): lay_by(ctx,"follow",s["follow"]["clip"],s["follow"]); s["follow"]=None; outdate(s,picture=False)
+            elif not s.get("follow") and (p:=put_back(ctx,"follow",x.get("follow"))): s["follow"]=p; outdate(s,picture=False)
+            if x.get("end_own") is False and s["end_own"]: lay_by(ctx,"end",s["end"],s["end"]); s.update(end_own=False,end=None); outdate(s,picture=False)
+            elif not s["end_own"] and (p:=put_back(ctx,"end",x.get("end_own"))): s.update(end_own=True,end=p); outdate(s,picture=False)
             if (was["ending"],was["stage_end"])!=(s["ending"],s["stage_end"]) and not s["end_own"]: s["end"]=None
             t=x.get("take")
             if t!=s["take"] and isinstance(t,int) and 0<=t<len(s["takes"]):
@@ -220,8 +232,10 @@ def edit(ctx, e):
                 s["stale"]=False
                 if s["take"] is not None: s["takes"][s["take"]]["kept"]=wanted(ctx,s)
             if x.get("fine") and s["take"] is not None: s["takes"][s["take"]]["fine"]=True  # it may look different here, see same()
-            if x.get("own") is False and s["own"]: s["own"]=False; s["image"]=None
-            if x.get("recording") is False and recording(s): s.pop("narr")
+            if x.get("own") is False and s["own"]: lay_by(ctx,"picture",s["image"],s["image"]); s["own"]=False; s["image"]=None
+            elif not s["own"] and (p:=put_back(ctx,"picture",x.get("own"))): s.update(own=True,image=p)
+            if x.get("recording") is False and recording(s): n=s.pop("narr"); lay_by(ctx,"recording",n["wav"],n)
+            elif not recording(s) and (p:=put_back(ctx,"recording",x.get("recording"))): s["narr"]=p
             for k in ("mute","speech"):
                 if k in x: s[k]=bool(x[k])
             for t,ends in zip(s["takes"],x.get("trims") or []): trim(t,ends)

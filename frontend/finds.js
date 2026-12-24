@@ -49,6 +49,6 @@ function newerNote(i){
 Object.assign(acts,together(acts,{
   lookagain:()=>loadFound(true),
   checknewer:async()=>{if(!await loadFound(true)) return toast(findsError); const n=fresher().length; toast(n?`${n===1?"One model has":n+" models have"} a newer version.`:finds.part?"A site did not answer everything. Try again later.":"Your models are up to date.");},
-  freshen:b=>{const n=newerOf(I.items.find(i=>i.path===b.dataset.path)); b.disabled=true; queue({site:n.site,id:n.site==="civitai"?n.version:n.model,file:n.file});},
+  freshen:b=>{const n=newerOf(I.items.find(i=>i.path===b.dataset.path)); queue(b,{site:n.site,id:n.site==="civitai"?n.version:n.model,file:n.file});},
   showfits:()=>{Z.tab="find"; Z.on=false; page==="models"?paintTab():location.hash="#/models";},
 }));

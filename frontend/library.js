@@ -86,7 +86,7 @@ async function take(){
   if(playing) hear(playing);
   const mine=E, parts=[], rec=new MediaRecorder(stream), ctx=new AudioContext(), ear=ctx.createAnalyser(), wave=new Float32Array(ear.fftSize), t0=performance.now(); ctx.createMediaStreamSource(stream).connect(ear);
   taking={rec,drop:false}; rec.ondataavailable=e=>parts.push(e.data);
-  rec.onstop=()=>{const {drop}=taking; taking=null; stream.getTracks().forEach(t=>t.stop()); ctx.close(); if(drop||E!==mine) return;
+  rec.onstop=()=>{const {drop}=taking; taking=null; stream.getTracks().forEach(t=>t.stop()); ctx.close(); if(E!==mine) return; if(drop) return paintEntry();
     const file=new Blob(parts,{type:rec.mimeType});
     setSound({file,name:"Recorded here",url:URL.createObjectURL(file)});};
   rec.start(); paintEntry();

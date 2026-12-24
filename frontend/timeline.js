@@ -177,11 +177,14 @@ function pull(e){ // an edge
   const now=span(s,i), k=plays(s); g.col.style.setProperty("--sec",now); if(k) g.col.style.setProperty("--in",first(k,i)); if(!g.n) g.col.style.marginLeft=(g.sec-now)*pps+"px";
   g.col.querySelector(".meta span").textContent=now.toFixed(1)+"s"; show(starts()[i]+(g.n?now-.03:0));
 }
+function unmoved(){ // a drag that was broken off: back to how it was before
+  if(past.at(-1)===asnow()){past.pop(); ahead=pending||!!saving; paintStrip();} else{undo(); future.pop();} paintTools();  // it can end before anything has moved
+}
 function letGo(cancel){
   const g=grab; clearTimeout(pressed); grab=null; if(!g?.on) return; swallow=true; setTimeout(()=>{swallow=false;}); mark(-1);
   if(g.kind==="move"||g.kind==="mix"){g.ghost?.remove(); $("#tracks")._html=null; paintStrip(); if(!cancel) g.over?blend(g.over):g.ids&&place(g.ids,g.to); return;}
   if(g.kind==="tone") return layDown(g,cancel); if(g.kind!=="edge") return;
-  $("#tracks")._html=null; if(cancel){undo(); future.pop(); return paintTools();} sel=g.id; also.clear(); if(F.mode!=="edit") watching=true; paint(); paintFields(); dirty(); if(onFilm()) show();
+  $("#tracks")._html=null; if(cancel) return unmoved(); sel=g.id; also.clear(); if(F.mode!=="edit") watching=true; paint(); paintFields(); dirty(); if(onFilm()) show();
 }
 document.addEventListener("pointermove",e=>{
   const g=grab; if(!g) return; if(g.kind==="seek") return scrub(e); if(g.kind==="mix") return pullMix(e);

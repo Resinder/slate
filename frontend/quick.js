@@ -125,6 +125,10 @@ async function watch(){
   for(const g of going.filter(g=>!g.error)){
     let j; try{j=await api("/status/"+g.id);}catch{continue;}
     if(j.status==="running") g.step=j.step; else if(j.status==="error") g.error=j.error||"The engine stopped.";
+    else if(j.status==="unknown"){ // Slate was started again since then
+      let all; try{all=(await api("/gallery")).items;}catch{continue;}
+      if(!all.some(x=>x.id===g.id)) g.error="Slate Studio was started again before this was made. Order it again."; else if(going.includes(g)){going=going.filter(x=>x!==g); arrived(g);}
+    }
     else if(going.includes(g)){going=going.filter(x=>x!==g); if(j.status==="done") arrived(g);}
   }
   localStorage.setItem("slate.quick",JSON.stringify(going)); paintOrders();
@@ -146,7 +150,7 @@ const IDEAS={video:["A red fox crossing a frozen lake at dawn, low sun, breath i
   object:["A fern in a clay pot","A small robot toy made of wood, with round eyes","A brown leather handbag with a brass buckle"],
   music:["Slow lo-fi beat, rain on a window","Epic orchestra, slow build, one deep drum","Upbeat funk with a clean guitar, thirty seconds for an ad"],
   voice:["Welcome back. Tonight we walk along the old harbour.","Fresh bread, every morning from five. Come in while it is warm.","Nobody had opened that door for forty years. Until today."]};
-async function paintLibrary(){try{library=(await api("/gallery")).items;}catch{return;} if(page==="quick") paintResult(); else if(page==="flow") flowResult();}
+async function paintLibrary(){clearTimeout(pollTimer); try{library=(await api("/gallery")).items;}catch{if(page==="quick"||page==="flow") pollTimer=setTimeout(paintLibrary,4000); return;} if(page==="quick") paintResult(); else if(page==="flow") flowResult();}
 const penButton=(x,name="")=>`<button type="button" class="quiet${name?"":" icon"}" data-act="rename" data-id="${x.id}" data-title="${esc(x.title)}" title="Rename" aria-label="Rename ${esc(x.title.slice(0,60))}">${icon("pen")}${name}</button>`;
 const moreActs=x=>`${usesOf([x.kind]).length?`<button type="button" popovertarget="deeds" data-act="usemenu" data-id="${x.id}" data-k="usemenu" aria-haspopup="menu">${icon("spark")}Go on with it</button>`:""}${x.asked?`<button type="button" class="quiet" data-act="reuse" data-id="${x.id}" title="Put its words and settings back into the form">${icon("undo")}Reuse settings</button>`:""}
       ${x.kind==="logo"||x.kind==="poster"?penButton(x,"Rename"):""}<button type="button" class="quiet" data-act="remove" data-id="${x.id}" data-title="${esc(x.title.slice(0,60))}">${icon("trash")}Delete</button>`;
