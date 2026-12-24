@@ -64,7 +64,8 @@ Feature design docs live beside this file in `docs/`.
 - Exact position, pose, gaze and action of the people in a scene, at its beginning and its end (#76); arms, legs and upper body moved by hand, the whole pose read from a photo, or the movement taken from a video
 - Brands: a logo, colours, lettering and a line that films, ads and posters share; the colours come from the logo (#80)
 - Updates of Slate Studio itself from the Setup page, with git or from a ZIP file (#108)
-- 3D: an object from words or a photo, to turn around and to download as GLB; the side on the screen goes on into pictures, videos and posters (#79)
+- 3D: an object from words or a photo, to turn around and to download as GLB; the side on the screen goes on into pictures, videos and posters (#79).
+  The photo itself is on the front, so that print stays readable, and it can turn round in a video (#107)
 - An API for n8n, Make, scripts and other apps, also from other computers with a key — see [api.md](api.md) (#77)
 - Dubbing: a video in another language, in the voices of its people, with the sounds behind the voices kept; every line can be corrected (#78).
   Not yet: lips that follow the new words

@@ -112,11 +112,15 @@ An object you can turn around, from a description or from a photo of it.
 
 1. **Say what the object is.** One single thing: a chair, a bottle, a toy. Slate Studio draws it first. <!-- [name=topic] -->
 2. **Or bring a photo.** Choose one that shows the whole object, a little from the side. Its background is taken away. <!-- .dropzone -->
-3. **Make it.** Then drag it to turn it, and scroll to come closer. <!-- .send -->
+3. **Say if there is print on it.** For a bottle, a box or a can, tick “It has a label or print”. The sides that the photo does not show then come out clean. <!-- [name=label] -->
+4. **Make it.** Then drag it to turn it, and scroll to come closer. <!-- .send -->
 
 The download is a GLB file with its colours, for Blender, game engines, PowerPoint, web pages and shops. “Save this view” gives a PNG without a background from
-the side you see. The same view goes on into a picture, a video, a poster or the library. What the photo does not show is made up. Logos and small print come out
-garbled, and a flat drawing stays flat. This needs the model TRELLIS.2.
+the side you see. The same view goes on into a picture, a video, a poster or the library. “Turntable video” films it while it
+turns round once: choose the shape, the length, and a colour or your own picture behind it.
+
+The side in the photo looks as in the photo, print and all. The other sides are made up. When the model came out in another shape than the photo, as leaves and other fine
+things do, print on it is garbled. A flat drawing stays flat. This needs the model TRELLIS.2.
 
 ## Music
 <!-- music #/make/music -->
