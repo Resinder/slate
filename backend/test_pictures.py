@@ -56,7 +56,7 @@ def test_pictures():
     send("/film/pictures",None,400,refs=[red]*9); send("/film/pictures",None,400,refs=[movie,b"text"]); send("/film/pictures",None,400,refs=[red,b"text"]); send("/film/pictures",None,400,refs=[red],settings="[1]"); send("/film/pictures",None,422,synopsis="x")
     assert not list(OUT.glob("*")), list(OUT.glob("*"))
     def gone(*a): raise ConnectionRefusedError("x")
-    reviewer.describe=gone; s=end(send("/film/pictures",None,refs=[red])); assert s["status"]=="error" and "Ollama" in s["error"] and len(unloaded)==5, s
+    reviewer.describe=gone; unloaded.clear(); s=end(send("/film/pictures",None,refs=[red])); assert s["status"]=="error" and "Ollama" in s["error"] and unloaded==[1], (s,unloaded)
     reviewer.describe=look; planner.plan_film=lambda *a,**k: None; s=end(send("/film/pictures",None,refs=[red])); assert s["status"]=="error" and s["error"].startswith("The writer (Ollama)"), s
     def stopped(*a): P.STOP.set(); return "x"
     reviewer.describe=stopped; s=end(send("/film/pictures",None,refs=[red,blue])); assert s["status"]=="cancelled", s

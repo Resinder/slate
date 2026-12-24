@@ -35,6 +35,10 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   the answer is checked like one from a user, a field that only repeats the old words is dropped, and a scene the model forgot
   stays. An answer without use gets one more try. It changes nothing itself: it returns `[{id, set}]`, without `id` for a new scene.
 - **reviewer.py**: scores a frame against its description (`verify_scene`) and decides about retries (`improve`). `describe` puts a picture into words.
+  `notes` says who and what is in a picture, and `compare` finds in the notes of all scenes who has to look the same and where they do not. The
+  model sees one picture at a time and only describes; whether a difference counts is decided in code (`_apart`), because the model calls the same
+  bee in warm light another bee. `film.same` runs it after a render of two scenes or more, keeps the notes of every take, and never redoes a scene by itself.
+  `film.one_look` puts what differs into the cast, with a picture from a scene that is right, and marks the other scenes to be made again.
   Ollama vision model, changeable with `SLATE_VLM_*`.
 - **film.py**: film projects, see below.
 - **solid.py**: 3D models. `make` has TRELLIS.2 make one from a cut-out and closes its surface (`RemeshMesh`). Print on it is garbled then, so `dress` looks for the camera

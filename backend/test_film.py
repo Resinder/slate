@@ -39,7 +39,7 @@ def fake_engines():
         return f
     P.g_voice=say
     P.g_music=lambda tags,sec,song=None,change=None,**more: ASKED.append((tags,more)) or MUSIC.append((song and round(P.ff_dur(song)),change)) or tone("music",sec); P.g_sfx=lambda words,sec: ASKED.append((words,sec)) or tone("sfx",sec+1)
-    reviewer.verify_scene=lambda *a: {"match":SCORES.pop(0) if SCORES else 90,"depicts":"x","issues":"none"}
+    reviewer.verify_scene=lambda *a: {"match":SCORES.pop(0) if SCORES else 90,"depicts":"x","issues":"none"}; reviewer.notes=lambda pic,more=False: []; reviewer.compare=lambda scenes,cast=(),more=False: []
     plan={"title":"Robot","style":"ink","scenes":[{"visual":"a robot","seconds":2,"narration":"Hello there."},
         {"visual":"it walks","seconds":2,"narration":"","continues":True},{"visual":"a flower","seconds":2,"narration":""}]}
     planner.plan_film=lambda *a,**k: planner.normalize_plan(plan)
@@ -430,6 +430,36 @@ def test_match():
     v=api("GET",f"/film/{fid}"); assert v["status"]=="done" and v["settings"]["match"] is False, v
     assert api("DELETE",f"/item/{fid}")["ok"]
 
+def test_same():
+    """Who and what is seen in several scenes is compared after a render, or when asked; the user decides what happens."""
+    HAVE.add("references"); looked=[]; given=[]; answer=[None]; real=reviewer.notes,reviewer.compare
+    reviewer.notes=lambda pic,more=False: looked.append(Path(pic).name) or [{"kind":"object","what":"robot","looks":"tin","clear":True}]
+    reviewer.compare=lambda scenes,cast=(),more=False: given.append((scenes,cast)) or answer[0]
+    thing=lambda *states: [{"name":"the robot","kind":"object","look":"a tin robot","scenes":[{"scene":i,"noted":f"robot: tin {i}","clash":"red instead of blue" if s=="other" else "","state":s} for i,s in enumerate(states)]}]
+    flags=lambda v: [q["state"] for q in v["same"]["things"][0]["scenes"]]
+    try:
+        v=api("POST","/film",{"synopsis":"robot","settings":{"fmt":"Custom","cw":64,"ch":64,"music":False,"narrate":False,"sfx":False}}); v=wait(v["fid"]) if v["status"]=="running" else v; fid=v["fid"]; assert v["same"] is None, v
+        api("POST",f"/film/{fid}/render",{"what":"same"},fail=400); api("POST",f"/film/{fid}/render",{"what":"alike","text":"the robot"},fail=400)
+        v=run(v); assert v["status"]=="done" and v["same"] is None and len(looked)==3 and len(given)==1, (v["same"],looked,given)    # nobody answered after a render: no error, no answer
+        answer[0]=thing("same","same","other"); v=run(v,"same"); assert flags(v)==["same","same","other"] and v["same"]["fresh"] and len(looked)==3 and v["status"]=="done" and not clips(), (v["same"],looked)   # the notes were kept, nothing is rendered
+        assert given[-1][0][0][2]==str(OUT/v["scenes"][0]["takes"][0]["thumb"]) and v["same"]["things"][0]["scenes"][2]["clash"]=="red instead of blue", given[-1]
+        n=len(given); v=run(v); assert len(given)==n, given                                                          # nothing new to compare
+        s=v["scenes"]; s[2]["fine"]=True; v=edit(v,scenes=s); assert flags(v)==["same","same","fine"] and v["status"]=="done", v["same"]
+        # a new take: what was said about the old one is gone, it is compared again and only it is looked at
+        v=run(v,"take",v["scenes"][2]["id"]); assert flags(v)==["same","same","other"] and len(looked)==4 and len(given)==n+1 and v["same"]["fresh"], (v["same"],looked)
+        # one look: into the cast with a picture from the scene that is right, and only the other one is made again
+        a,b,c=(s["id"] for s in v["scenes"]); api("POST",f"/film/{fid}/render",{"what":"alike","scene":c,"text":"the robot"},fail=400); v=run(v,"alike",a,"the robot"); m,=v["cast"]
+        assert (m["name"],m["kind"],m["look"])==("the robot","object","tin 0") and m["image"] and states(v)==["ok","ok","stale"] and all(s["cast"]==[m["id"]] for s in v["scenes"]) and v["same"]["things"][0]["id"]==m["id"] and not v["same"]["fresh"], v
+        answer[0]=thing("same","same","same"); v=run(v); assert len(clips())==1 and flags(v)==["same"]*3 and given[-1][1]==[("the robot","object","tin 0")] and v["status"]=="done", (CALLS,v["same"])
+        # already in the cast: nothing is drawn, it is only made again
+        answer[0]=thing("same","same","other"); v=run(v,"same"); v=run(v,"alike",a,"the robot"); assert len(v["cast"])==1 and states(v)==["ok","ok","stale"] and not CALLS, (CALLS,states(v))
+        # off, or by hand without an answer; a scene that is removed leaves the rows
+        answer[0]=None; n=len(given); v=run(edit(v,settings={"qc_check":False})); assert len(given)==n, given
+        api("POST",f"/film/{fid}/render",{"what":"same"}); v=wait(fid,ok=False); assert "Ollama" in v["error"] and flags(v)==["same","same"], v
+        v=edit(v,scenes=v["scenes"][1:]); assert v["same"]["things"]==[], v["same"]
+        assert api("DELETE",f"/item/{fid}")["ok"]
+    finally: reviewer.notes,reviewer.compare=real; HAVE.discard("references")
+
 def test_quick():
     """Quick create with more to choose: a voice, a talking photo, a picture from pictures."""
     HAVE.update(("references","lips")); photo=media("own.jpg","-f","lavfi","-i","testsrc=s=300x200","-frames:v","1")
@@ -526,4 +556,4 @@ def test_talk():
     v=edit(v,cast=[c for c in v["cast"] if c["id"]!=tom]); assert v["scenes"][0]["replies"][0]["speaker"]=="" and not v["scenes"][0]["line"]["fresh"], v
 
 if __name__ == "__main__":
-    test_film(); test_between(); test_uploads(); test_direction(); test_talk(); test_called(); test_cut_title(); test_trim(); test_match(); test_leftovers(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")
+    test_film(); test_between(); test_uploads(); test_direction(); test_talk(); test_called(); test_cut_title(); test_trim(); test_match(); test_same(); test_leftovers(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")

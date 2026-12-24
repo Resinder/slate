@@ -32,6 +32,7 @@ Feature design docs live beside this file in `docs/`.
 - Redesign: storyboard, layered timeline, render stages with a time estimate for the whole film
 - The writer keeps characters out of the style, so they no longer turn up in the wrong scenes
 - Cast: people, places and things keep their look in every scene (#31)
+- The finished scenes are compared: who or what looks different in one of them is shown side by side, and can be made to match
 - Direction by example: shot, angle, lens, light, look, camera moves, positions, last picture, transitions (#30)
 - Characters who speak, each with their own voice, and lips that follow the words
 - Voice designer: describe a voice, listen, keep it

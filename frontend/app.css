@@ -257,7 +257,7 @@ dialog.fromwork{width:min(94vw,860px)} dialog.fromwork .grid{max-height:56vh;ove
 .sample{display:block;width:auto;max-width:100%;max-height:300px;margin:0 auto 16px;border-radius:var(--r);background:var(--s2)} .sample[hidden]{display:none}
 input[type=color]{width:100%;height:42px;padding:5px;cursor:pointer;background:var(--s2);border:1px solid var(--line);border-radius:var(--r)} input[type=color]::-webkit-color-swatch-wrapper{padding:0} input[type=color]::-webkit-color-swatch{border:0;border-radius:6px} .mine>img{width:44px;height:32px;object-fit:contain}
 .note{background:var(--s2);border-radius:var(--r);padding:10px 12px;margin:0 0 16px;font-size:14px;line-height:1.45} .note.warn{background:color-mix(in srgb,var(--yellow) 13%,var(--s1))} .note.bad{background:color-mix(in srgb,var(--tally) 15%,var(--s1));color:inherit}
-.note.small{font-size:13px;color:var(--dust)} .note button{margin-top:8px;min-height:32px;padding:4px 10px;font-size:13px}
+.note.small{font-size:13px;color:var(--dust)} .note button{margin:8px 8px 0 0;min-height:32px;padding:4px 10px;font-size:13px}
 .good{color:var(--ok)} .mid{color:var(--yellow)} .low{color:var(--tally)}
 
 /* the parts of the film: one row of tabs, each with its picture */
@@ -286,6 +286,10 @@ dialog.choices .open[aria-pressed=true] .pic::after{box-shadow:inset 0 0 0 3px v
 .member .txt{min-width:0} .member b{display:block;overflow:hidden;text-overflow:ellipsis} .member small{color:var(--dust);font-weight:400;font-size:13px}
 .member .body{padding:6px 12px 10px} .member.open .face{width:96px;height:96px;border-radius:12px} .member .body input,.member .body textarea,.member .body button:not(.quiet,.seg button){background:var(--s3)} .member .seg{background:var(--s1)!important}
 .member div.mine{background:var(--s1)}
+/* one row for each one seen in several scenes: its pictures side by side */
+#looks{scroll-margin-top:8px} .alike{margin:0 0 20px} .alike h4{margin:0;font-size:15px} .alike p{margin:2px 0 8px} .alike ul{list-style:none;padding:0;margin:8px 0} .alike li{margin:2px 0}
+.peeks{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px} .peeks button{position:relative;display:block;padding:0;border:2px solid transparent;border-radius:10px;overflow:hidden;aspect-ratio:var(--ar,16/9);min-height:0;background:var(--s2)} .peeks img{width:100%;height:100%;object-fit:cover;display:block;margin:0;border-radius:0}
+.peeks span{position:absolute;left:4px;bottom:4px;display:flex;align-items:center;gap:3px;padding:1px 6px;border-radius:8px;background:#0b0b0ccc;font-size:12px} .peeks .i{width:12px;height:12px} .peeks .other{border-color:var(--yellow)} .peeks .other span{background:var(--yellow);color:#171204} .peeks .unclear img{opacity:.5}
 
 /* voices, music, mix */
 .hear{width:34px;min-height:34px;border-radius:50%;background:var(--s3);color:var(--chalk);flex:none} .hear .i:last-child,.hear[aria-pressed=true] .i:first-child{display:none} .hear[aria-pressed=true] .i:last-child{display:block} .hear[aria-pressed=true],.hear[aria-pressed=true]:hover:enabled{background:var(--yellow);color:#171204} .hear .i{fill:currentColor}
