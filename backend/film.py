@@ -252,6 +252,26 @@ def edit(ctx, e):
         if s["id"] in before and not fresh&set(here): taken_back(s,*before[s["id"]],told(ctx,s))
     return ctx
 
+UNDONE = ("style","settings","cast","removed_cast","scenes","removed","sounds","removed_sounds","song","logo","narrator","narrators","brand","score","laid_by")
+def snapshot(ctx): return json.dumps({k:ctx[k] for k in UNDONE if k in ctx})
+def go_back(ctx, was):
+    """The film as it was at this snapshot, for changes that the server makes (a file, a brand, a new take). What was made since then and does not stand against it stays: nobody renders twice because of undo."""
+    x=json.loads(was); now={s["id"]:s for s in ctx.get("removed",[])+ctx["scenes"]}; people={c["id"]:c for c in ctx["cast"]}
+    for s in x["scenes"]+x.get("removed",[]):
+        if not (n:=now.get(s["id"])): continue
+        have={t["clip"] for t in s["takes"]}; more=[t for t in n["takes"] if t["clip"] not in have and not t.get("source")]; s["takes"]+=more
+        if s["take"] is None and s["own"]==n["own"] and not own_take(n):
+            s.update(image=s["image"] or n["image"],end=s["end"] or n["end"])
+            if n["take"] is not None: s.update(take=[t["clip"] for t in s["takes"]].index(n["takes"][n["take"]]["clip"]),stale=n["stale"])
+        for k in ("narr","sfx"):  # a new recording replaces the old file
+            if n.get(k) and not (n[k].get("own") or (s.get(k) or {}).get("own")): s[k]=n[k]
+    for c in x["cast"]:
+        n=people.get(c["id"])
+        if n and not c["image"] and not n["own"] and n["look"]==c["look"]: c["image"]=n["image"]
+    x["score"]=x.get("score") or ctx.get("score")
+    for k in UNDONE: ctx.pop(k,None)
+    ctx.update(x)
+
 def narrate(ctx, voice):
     """The narrator speaks like this sample, or with None like nobody in particular. Earlier ones are remembered, so undo finds them."""
     ctx["narrators"]=list({n["wav"]:n for n in (*ctx.get("narrators",[]),ctx.get("narrator"),voice) if n}.values()); ctx["narrator"]=voice

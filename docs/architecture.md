@@ -131,7 +131,8 @@ memory.
 
 - **Edit**: the UI sends the whole storyboard (`POST /film/{id}`); a removed scene stays on disk, so undo can bring it
   back. When the words of a rendered scene, the look and the format come back too, its take and picture are valid again
-  (`taken_back`).
+  (`taken_back`). What the server changes itself (a file, a voice, a brand, a render) answers with `was`, a name for the film before it;
+  `POST /film/{id}/back` goes there and keeps what was rendered since. The page has both kinds in one undo list. These names are gone after a restart.
 - **Writer** (`POST /film/{id}/rewrite`): a job that answers what would be different. The UI puts that into the film as one edit,
   so undo, saving and *stale* need nothing extra, and what the user changed while the writer worked stays.
 - **Cast**: people, places and things that come back. Each has one picture, drawn or uploaded, and a person can have a

@@ -318,7 +318,16 @@ function flush(){
 let past=[], future=[];
 const asnow=()=>JSON.stringify({scenes:F.scenes,sounds:F.sounds,settings:F.settings,cast:F.cast,style:F.style,narrator:F.narrator,narrator_file:F.narrator_file,song:F.song,logo:F.logo,tunes:F.tunes});
 const snap=()=>{past.push(asnow()); past=past.slice(-60); future=[];}, forget=()=>{past=[]; future=[];};
+const turned=v=>{if(v.was){past.push(JSON.stringify({at:v.was})); past=past.slice(-60); future=[];}};  // the server changed the film here (a file, a brand, a new take) and knows how it was
 const undo=()=>step(past,future), redo=()=>step(future,past);
+let leaping=false;
+async function leap(from,to){
+  const f=F, at=from.pop(); let same=false; leaping=true;
+  try{await settle(); const now=asnow(), v=await api(`/film/${f.fid}/back`,{to:JSON.parse(at).at}); if(page!=="film"||F!==f) return;
+    to.push(JSON.stringify({at:v.was})); F=v; same=asnow()===now; if(!scene()) sel=null; also.clear(); rewritten.clear(); $("#toast").hidden=true; old=ahead=false; drawn++; paint(); paintFields();
+  }catch(e){if(F===f) e.status===410?from.length=0:from.push(at); oops(e);}finally{leaping=false; if(page==="film") paintTools();}
+  if(same) step(from,to);  // a render that only added something is no step: what it made stays
+}
 // Files of the user's own that are in a film, a person or a scene: [what the server calls it, its name now, how to say that it is taken out]
 const FILES={film:[["song",f=>f.song,f=>{f.song=false;}],["logo",f=>f.logo?.image,f=>{f.logo=false;}]],
   cast:[["own",c=>c.own&&!c.unown&&c.image,c=>{c.unown=true;}],["sample",c=>c.sample?.wav,c=>{c.unsaid=true;}]],
@@ -330,7 +339,7 @@ function typedStep(d){ // words typed without a long pause, or one drag of a sli
 }
 function step(from,to){
   typedLast=""; const now=asnow(); while(from.at(-1)===now) from.pop();  // a field that got its old value back is no step
-  if(busy()||!from.length) return paintTools(); to.push(now); ahead=true; const had={...F}, spoke=F.narrator_file, tune=f=>f.tunes.find(t=>t.used)?.wav; delete F.again; Object.assign(F,JSON.parse(from.pop()));
+  if(busy()||leaping||!from.length) return paintTools(); if(JSON.parse(from.at(-1)).at) return leap(from,to); to.push(now); ahead=true; const had={...F}, spoke=F.narrator_file, tune=f=>f.tunes.find(t=>t.used)?.wav; delete F.again; Object.assign(F,JSON.parse(from.pop()));
   fetchBack("film",F,had); for(const kind of ["cast","scenes"]) for(const x of F[kind]) fetchBack(kind,x,had[kind].find(y=>y.id===x.id));
   if(tune(F)!==tune(had)) F.tune=tune(F);
   if(spoke!==F.narrator_file){if(F.narrator_file) F.again=F.narrator_file; else F.narrator=false;}
@@ -344,8 +353,8 @@ const DONE={image:"The picture is ready.",stills:"The pictures are ready.",cast:
 const odd=()=>F.scenes.map((s,i)=>differs(s).length?i+1:0).filter(Boolean);  // the numbers of the scenes in which something looks different
 const compared=()=>odd().length?`Something looks different in ${inScenes(odd())}.`:F.same?.things.length?"Everyone and everything looks the same.":"Nobody and nothing is seen clearly in two scenes.";
 async function render(what,id="",text="",who=[]){
-  const recut=what==="speed"||what==="fit";  // these can be undone: the take from before is still there
-  try{await settle(); const v=await api(`/film/${F.fid}/render`,{what,scene:id,text,who}); if(recut) snap(); else if(F.mode!=="edit"||what!=="film") forget(); rewritten.clear(); stopping=false; goal=what; old=false; F=v; if(what==="film"||what==="stills"){still(); sel=null; also.clear(); board=F.mode!=="edit"; watching=!board;} else if(sel&&!recut) watching=false; ahead||=recut; paint(); paintFields(); poll();}
+  const recut=what==="speed"||what==="fit";
+  try{await settle(); const v=await api(`/film/${F.fid}/render`,{what,scene:id,text,who}); turned(v); rewritten.clear(); stopping=false; goal=what; old=false; F=v; if(what==="film"||what==="stills"){still(); sel=null; also.clear(); board=F.mode!=="edit"; watching=!board;} else if(sel&&!recut) watching=false; ahead||=recut; paint(); paintFields(); poll();}
   catch(e){oops(e);}
 }
 function poll(){
@@ -467,15 +476,15 @@ function choose(u,id=""){use=u; whose=id; const f=$("#file"); f.accept=ACCEPT[u]
 async function upload(files,use,id="",at=-1){ // files: or {of, frame, name}, a picture of a scene that is there. at: a place in the film; there every file becomes a scene of its own. A sound: the second where it begins, the next one behind it
   if(!files.length||busy()) return;
   if(use==="voice"&&!await ask("Is this your voice?","Slate Studio copies the voice in this recording. Use your own voice, or one whose speaker agreed to it.","Yes, use it")) return;
-  const fid=F.fid, to=use==="cast"||use==="voice"?id:at<0&&sel&&["picture","recording","end","follow"].includes(use)?sel:"", had=new Set(F.scenes.map(s=>s.id)); let v=null, n=0;
+  const fid=F.fid, to=use==="cast"||use==="voice"?id:at<0&&sel&&["picture","recording","end","follow"].includes(use)?sel:"", had=new Set(F.scenes.map(s=>s.id)); let v=null, n=0, was="";
   try{
     await settle(); sending.set(fid,files[0].of?"Freezing the picture…":"Adding your file…"); if(F.fid===fid){still(); paint(); paintFields();}
     for(const f of files){if(files.length>1){sending.set(fid,`Adding file ${n+1} of ${files.length}…`); paint();}
-      const fd=new FormData(); if(f.of){fd.set("of",f.of); fd.set("frame",f.frame);} else fd.set("file",f); fd.set("use",use); if(to) fd.set("scene",to); if(at>=0) fd.set("at",use==="sound"?at:at+n); v=await api(`/film/${fid}/upload`,fd); n++; if(use==="sound") at+=v.sounds.at(-1).sec;}
+      const fd=new FormData(); if(f.of){fd.set("of",f.of); fd.set("frame",f.frame);} else fd.set("file",f); fd.set("use",use); if(to) fd.set("scene",to); if(at>=0) fd.set("at",use==="sound"?at:at+n); v=await api(`/film/${fid}/upload`,fd); was||=v.was; n++; if(use==="sound") at+=v.sounds.at(-1).sec;}
   }catch(e){oops(e);}
   sending.delete(fid); if(page!=="film"||F.fid!==fid) return;
   if(v){
-    const more=use==="sound"||files[0].of||at>=0&&!F.scenes.some(bare); if(more) snap(); F=v; if(!more) forget(); old=false; drawn++;  // new scenes can be undone; a file in a scene that was there cannot
+    F=v; turned({was}); old=false; drawn++;  // all the files together are one step
     const first=F.scenes.findIndex(s=>!had.has(s.id)); if(use==="sound") ahead=true; else if(at>=0){T=starts()[first<0?0:first]; if(F.mode==="edit"&&first>=0){sel=F.scenes[first].id; also.clear();}}
     if(F.mode==="edit"&&F.title==="Untitled"){F.title=files[0].name.replace(/\.\w+$/,"").slice(0,60); $("#title").value=F.title; dirty();}
   }

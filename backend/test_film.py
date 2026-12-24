@@ -258,6 +258,25 @@ def test_uploads():
     assert quick(photo,kind="image",change=0.7).endswith(".jpg") and sent==[(b"\x89PNG",0.7)], sent
     quick(video,400,kind="image"); quick(b"nothing",400,kind="video"); quick(photo,400,kind="music"); assert not list(OUT.glob("*_upload")), list(OUT.glob("*_upload"))
 
+def test_back():
+    """Undo and redo of what the server changes itself: files, voices, renders."""
+    sent=lambda v: {k:v[k] for k in ("scenes","cast","song","logo","narrator","settings","style","sounds","status")}
+    def there(v,new):  # and back again
+        gone=api("POST",f"/film/{v['fid']}/back",{"to":new["was"]}); again=api("POST",f"/film/{v['fid']}/back",{"to":gone["was"]}); assert sent(again)==sent(new),(again,new)
+        assert sent(api("POST",f"/film/{v['fid']}/back",{"to":again["was"]}))==sent(gone); return gone
+    v=api("POST","/film",{"blank":True,"settings":{"fmt":"Custom","cw":64,"ch":64,"music":False}}); fid=v["fid"]; up=f"/film/{fid}/upload"
+    video=media("own.mp4","-f","lavfi","-i","testsrc=s=160x90:d=1:r=25","-pix_fmt","yuv420p"); photo=media("own.jpg","-f","lavfi","-i","testsrc=s=300x200","-frames:v","1"); rec=media("own.mp3","-f","lavfi","-i","sine=f=200:d=2")
+    assert sent(there(v,send(up,video)))==sent(v) and sent(there(v,send(up,photo)))==sent(v)  # the scene is empty again
+    s=v["scenes"]; s[0].update(visual="a robot",narration="Hello."); v=edit(v,scenes=s,cast=[{"name":"Mara","look":"red coat"}]); one,mara=v["scenes"][0]["id"],v["cast"][0]["id"]
+    for f,use,to in ((photo,"logo",""),(rec,"music",""),(rec,"voice",""),(rec,"voice",mara),(photo,"cast",mara),(rec,"recording",one),(rec,"sound","")): assert sent(there(v,send(up,f,use=use,scene=to)))==sent(v),use
+    # what was made stays: the first take is still there, and an older one comes back beside the newer
+    CALLS.clear(); start=api("POST",f"/film/{fid}/render",{})["was"]; v=wait(fid); first=v["scenes"][0]["takes"]; assert len(first)==1 and v["status"]=="done"
+    v=api("POST",f"/film/{fid}/back",{"to":start}); assert v["scenes"][0]["takes"]==first and v["status"]=="done",v
+    s=v["scenes"]; s[0]["visual"]="a red robot"; new=edit(v,scenes=s); assert states(new)==["stale"]; to=api("POST",f"/film/{fid}/render",{})["was"]; done=wait(fid); assert done["scenes"][0]["take"]==1
+    v=api("POST",f"/film/{fid}/back",{"to":to}); s=v["scenes"]; assert states(v)==["stale"] and s[0]["take"]==0 and len(s[0]["takes"])==2,v
+    s[0]["visual"]="a robot"; v=edit(v,scenes=s); assert states(v)==["ok"] and v["scenes"][0]["take"]==0,v
+    api("POST",f"/film/{fid}/back",{"to":"0"*12},410); other=api("POST","/film",{"blank":True})["fid"]; api("POST",f"/film/{other}/back",{"to":to},410)
+
 def probe(name): return subprocess.run([P.FFMPEG,"-i",str(OUT/name)],capture_output=True,text=True).stderr
 
 def test_media():
@@ -608,4 +627,4 @@ def test_talk():
     v=edit(v,cast=[c for c in v["cast"] if c["id"]!=tom]); assert v["scenes"][0]["replies"][0]["speaker"]=="" and not v["scenes"][0]["line"]["fresh"], v
 
 if __name__ == "__main__":
-    test_film(); test_media(); test_between(); test_uploads(); test_direction(); test_talk(); test_called(); test_cut_title(); test_trim(); test_match(); test_same(); test_leftovers(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")
+    test_film(); test_media(); test_between(); test_uploads(); test_back(); test_direction(); test_talk(); test_called(); test_cut_title(); test_trim(); test_match(); test_same(); test_leftovers(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")

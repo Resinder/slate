@@ -20,6 +20,12 @@ def get_film(fid):
     if not ctx: raise HTTPException(404,"This film does not exist any more.")
     return ctx
 def show(ctx): return film.view(ctx, running(ctx["fid"]))
+BACK={}  # {name: (film, film.snapshot)}: how films were before the server changed them, for undo. shortcut: gone after a restart, the page says so
+def shown(ctx, was):
+    """The changed film for the page, with a name under which it can go back to what it was."""
+    name=uuid.uuid4().hex[:12]; BACK[name]=(ctx["fid"],was)
+    while len(BACK)>100: BACK.pop(next(iter(BACK)))
+    return {**show(ctx),"was":name}
 def idle(fid):
     if running(fid): raise HTTPException(409,"This film is rendering. Stop it first, or wait until it is done.")
 
@@ -207,6 +213,15 @@ def film_edit(fid:str, edit:dict=Body(...)):
         film.save(ctx)
     return show(ctx)
 
+@router.post("/film/{fid}/back")
+def film_back(fid:str, to:str=Body(...,embed=True)):
+    """Undo or redo a change that the server made. to: what the answer to that change called was."""
+    with film.lock:
+        idle(fid); ctx=get_film(fid); of,snap=BACK.get(to,("",""))
+        if of!=fid: raise HTTPException(410,"This cannot be undone any more: Slate Studio has started again since then.")
+        was=film.snapshot(ctx); film.go_back(ctx,snap); film.save(ctx)
+    return shown(ctx,was)
+
 @router.post("/film/{fid}/render")
 def film_render(fid:str, what:str=Body("film"), scene:str=Body(""), text:str=Body(""), who:list[str]=Body([])):
     """what: film (everything missing or edited, then the mix), take / animate / image (one scene), rest (it and the scenes that continue its shot), stills (preview images);
@@ -241,8 +256,9 @@ def film_render(fid:str, what:str=Body("film"), scene:str=Body(""), text:str=Bod
         if not todo and not (what in ("voice","sound","score","cast","same","alike") or someone): raise HTTPException(400,"There is no scene to render.")
         for i,s in enumerate(ctx["scenes"]):
             if s in todo and not (s["visual"] or s["own"] and what!="image" or what in ("retouch","change") or what in ("film","stills") and (film.own_take(s) or film.take(ctx,s))): raise HTTPException(400,f"Scene {i+1} has no description yet.")
+        was=film.snapshot(ctx)
         film_job(ctx, lambda j: film.render(j,ctx,what,scene,text.strip()[:1000],who), what=what, scene=scene or None)
-    return show(ctx)
+    return shown(ctx,was)
 
 @router.post("/film/{fid}/export")
 def film_export(fid:str, to:str|list[str]=Body(...), look:str=Body("fill")):
@@ -350,12 +366,12 @@ def film_upload(fid:str, file:UploadFile|None=File(None), use:str=Form("picture"
     except RuntimeError as e: print("upload:",e); raise HTTPException(400,"Slate Studio cannot read this file. Save it as JPG, PNG, MP4, MP3 or WAV and try again.")
     finally: raw.unlink(missing_ok=True)
     with film.lock:
-        idle(fid); ctx=get_film(fid)
+        idle(fid); ctx=get_film(fid); was=film.snapshot(ctx)
         try: film.attach(ctx,use,scene,new,at)
         except KeyError: raise HTTPException(404,"This scene does not exist any more.")
         except ValueError as e: raise HTTPException(400,str(e))
         film.save(ctx)
-    return show(ctx)
+    return shown(ctx,was)
 
 @router.get("/film/{fid}/text/{part}.jpg")
 def film_text(fid:str, part:str):
@@ -388,11 +404,11 @@ def film_voice(fid:str, file:str=Body(...), member:str=Body("")):
     src=OUTDIR/file
     if not re.fullmatch(r"try_[0-9a-f]{12}\.wav",file) or not src.is_file(): raise HTTPException(404,"This voice is not there any more. Try it out once more.")
     with film.lock:
-        idle(fid); ctx=get_film(fid); dst=OUTDIR/f"{fid}_{uuid.uuid4().hex[:6]}_voice.wav"; shutil.copy(src,dst)
+        idle(fid); ctx=get_film(fid); was=film.snapshot(ctx); dst=OUTDIR/f"{fid}_{uuid.uuid4().hex[:6]}_voice.wav"; shutil.copy(src,dst)
         try: film.attach(ctx,"voice",member,{"wav":dst.name,"name":"Designed voice","sec":P.ff_dur(dst)})
         except KeyError: dst.unlink(); raise HTTPException(404,"This cast member does not exist any more.")
         film.save(ctx)
-    return show(ctx)
+    return shown(ctx,was)
 
 @router.post("/film/{fid}/keep")
 def film_keep(fid:str, member:str=Body(""), name:str=Body("")):
@@ -405,12 +421,12 @@ def film_keep(fid:str, member:str=Body(""), name:str=Body("")):
 def film_bring(fid:str, entry:str=Body(...), member:str=Body(""), voice:bool=Body(False)):
     """Put someone or something from the library in the film; see library.to_film."""
     with film.lock:
-        idle(fid); ctx=get_film(fid); from_library(library.to_film,ctx,entry,member,voice); film.save(ctx)
-    return show(ctx)
+        idle(fid); ctx=get_film(fid); was=film.snapshot(ctx); from_library(library.to_film,ctx,entry,member,voice); film.save(ctx)
+    return shown(ctx,was)
 
 @router.post("/film/{fid}/brand")
 def film_brand(fid:str, brand:str=Body(...,embed=True)):
     """Dress a film in a brand; see brands.on_film."""
     with film.lock:
-        idle(fid); ctx=get_film(fid); from_library(lambda: brands.on_film(ctx,brands.get(brand))); film.save(ctx)
-    return show(ctx)
+        idle(fid); ctx=get_film(fid); was=film.snapshot(ctx); from_library(lambda: brands.on_film(ctx,brands.get(brand))); film.save(ctx)
+    return shown(ctx,was)
