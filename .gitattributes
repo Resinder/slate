@@ -1,5 +1,6 @@
 # cmd.exe loses its place in files with plain line feeds
 *.bat text eol=crlf
+*.sh text eol=lf
 # other people's files stay as they are
 frontend/viewer/* -text linguist-vendored
 # GitHub writes the commit into its ZIP files

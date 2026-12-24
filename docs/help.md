@@ -228,6 +228,10 @@ What Slate Studio needs to work: the picture engine (ComfyUI), models, and the w
 2. **Use another disk.** If the programs or models are somewhere else, or should go there, enter the folder here. <!-- #where -->
 3. **Connect other tools.** Claude, Cursor, n8n, Make or your own scripts can order videos and films. Other computers have no access until you allow it. <!-- #connect -->
 
+“Put Slate Studio on the desktop” makes a shortcut there and in the Start menu. Press it again when the icon is an old one, or after you have moved the folder of Slate Studio.
+
+If Windows lacks something that the engines need, such as Microsoft’s C++ runtime or a newer driver for the graphics card, Setup says so at the top and leads you to it.
+
 The models that every film needs take about 80 GB, all of them about 215 GB.
 
 ## Updating Slate Studio
@@ -245,6 +249,8 @@ A film takes much longer than a picture. A shorter film, a smaller format and fe
 ## The engines and their lights
 <!-- engines -->
 The lights Picture, Voice and Writer show the three engines. Click them to see their state, to stop them when another program needs the memory of the graphics card, or to update ComfyUI. A stopped engine starts again with the next job that needs it.
+
+“Shut down Slate Studio” in the same window ends the program, its engines and the window they run in. It is the same as closing that window. Everything is saved, and downloads go on the next time.
 
 Picture is ComfyUI, which makes pictures, videos, music and effects. Voice speaks. Writer is Ollama: it writes storyboards, checks pictures and answers questions here. When the writer is not running, start Ollama. Without it you can still start with a blank storyboard, but pictures are not checked.
 

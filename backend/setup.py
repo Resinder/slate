@@ -54,8 +54,28 @@ def disk(folder):
     except OSError: return 0
 def disks():
     return [{"path":p.mountpoint,"free":disk(p.mountpoint)} for p in psutil.disk_partitions() if p.fstype and "cdrom" not in p.opts and "ro" not in p.opts.split(",")]
+@functools.cache
+def card():
+    """(newest CUDA that the driver knows, what the card can do) of an NVIDIA card, or None. 0: the driver does not say."""
+    say=lambda *a: subprocess.run(["nvidia-smi",*a],capture_output=True,text=True,timeout=10).stdout
+    try: can=float(say("--query-gpu=compute_cap","--format=csv,noheader").split()[0]); cuda=re.search(r"CUDA[\w ]*Version: *(\d+)",say()); return int(cuda[1]) if cuda else 0,can
+    except (OSError,ValueError,IndexError,subprocess.TimeoutExpired): return None
+def windows():
+    """What this Windows lacks for the engines, which neither they nor Slate bring along: [(what, where to get it)]."""
+    if os.name!="nt": return []
+    lacks=[]; arch="arm64" if platform.machine()=="ARM64" else "x64"
+    if not (Path(os.environ["SYSTEMROOT"])/"System32/msvcp140.dll").is_file(): lacks.append(("runtime",f"https://aka.ms/vc14/vc_redist.{arch}.exe"))
+    # the ComfyUI that Slate installs is made for CUDA 13; another one may be made for an older driver
+    if (not COMFY_APP or COMFY_APP.parent==HOME/"ComfyUI_windows_portable") and card() and 0<card()[0]<13 and package()=="nvidia": lacks.append(("driver","https://www.nvidia.com/drivers"))
+    return lacks
+def shortcut(*to):
+    """Slate Studio on the desktop and in the Start menu, with its icon. to: another folder."""
+    if os.name!="nt": raise M.Problem("Slate Studio makes shortcuts on Windows only.")
+    try: r=subprocess.run(["powershell","-NoProfile","-ExecutionPolicy","Bypass","-File",config.HERE.parent/"tools/make_shortcut.ps1",*to],stdin=subprocess.DEVNULL,capture_output=True,text=True,errors="replace",timeout=60)
+    except (OSError,subprocess.TimeoutExpired) as e: raise M.Problem(f"The shortcut could not be made: {e}")
+    if r.returncode: raise M.Problem("Windows did not let Slate Studio make the shortcut: "+r.stderr.strip()[:200])
 def status():
-    return {"windows":os.name=="nt","home":str(HOME),"comfyui":str(COMFY_APP or ""),"models":str(MODELS),"writer":{**writer(),"ollama":OLLAMA.endswith(":11434")},
+    return {"lacks":[{"what":w,"get":g} for w,g in windows()],"windows":os.name=="nt","home":str(HOME),"comfyui":str(COMFY_APP or ""),"models":str(MODELS),"writer":{**writer(),"ollama":OLLAMA.endswith(":11434")},
         "found":bool(not COMFY_APP and config.find_comfy()),  # installed since Slate started
         "own":{k:SETTINGS.get(k,"") for k in ("comfyui","models")},"free":disk(MODELS),"disks":disks()}
 
@@ -92,8 +112,7 @@ def key_fits(key):
 def package():
     """The portable ComfyUI for the graphics card in this computer, as its releases call them."""
     if platform.machine()=="ARM64": return "nvidia_arm64"
-    try: return "nvidia" if float(subprocess.run(["nvidia-smi","--query-gpu=compute_cap","--format=csv,noheader"],capture_output=True,text=True,timeout=10).stdout.split()[0])>=7.5 else "nvidia_cu126"  # GTX 10 series and older
-    except (OSError,ValueError,IndexError,subprocess.TimeoutExpired): pass
+    if card(): return "nvidia" if card()[1]>=7.5 else "nvidia_cu126"  # GTX 10 series and older
     try: cards=subprocess.run(["powershell","-NoProfile","-Command","(Get-CimInstance Win32_VideoController).Name"],capture_output=True,text=True,timeout=30).stdout
     except (OSError,subprocess.TimeoutExpired): cards=""
     return "amd" if "Radeon" in cards else "intel" if "Arc" in cards else "nvidia"
@@ -101,11 +120,8 @@ def package():
 @functools.cache
 def fast():
     """The speech engine's files for this computer's NVIDIA card, or () when there is none that they run on."""
-    if platform.machine() not in ("AMD64","x86_64"): return ()
-    say=lambda *a: subprocess.run(["nvidia-smi",*a],capture_output=True,text=True,timeout=10).stdout
-    try: cuda=int(re.search(r"CUDA[\w ]*Version: *(\d+)",say())[1]); card=float(say("--query-gpu=compute_cap","--format=csv,noheader").split()[0])
-    except (OSError,TypeError,ValueError,IndexError,subprocess.TimeoutExpired): return ()
-    return FAST_BUILDS.get((platform.system(),13 if cuda>=13 and card>=7.5 else 12),()) if cuda>=12 and card>=5 else ()
+    if platform.machine() not in ("AMD64","x86_64") or not card(): return ()
+    cuda,can=card(); return FAST_BUILDS.get((platform.system(),13 if cuda>=13 and can>=7.5 else 12),()) if cuda>=12 and can>=5 else ()
 def fast_here(): return any(SPEECH.parent.glob("*ggml-cuda*"))
 
 def get(what):

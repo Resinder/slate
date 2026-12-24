@@ -107,18 +107,28 @@ docs/       design docs & roadmap, help.md (the help inside the program)
 
 ## Running
 
-On Windows, double-click `start-slate.bat`. The first time it gets Python and its packages into the folder of Slate Studio; nothing is
-installed in Windows itself. Then it starts Slate Studio and its engines, and opens http://127.0.0.1:7860. Close its window to end Slate Studio. `tools/make_shortcut.ps1` puts a shortcut on the
-desktop.
+**Windows**
 
-Elsewhere:
+1. Download the [ZIP file](https://github.com/Resinder/slate-studio/archive/refs/heads/main.zip) and unpack all of it into a folder of your own, best on a fast disk with 100 GB free for the models.
+2. Double-click `start-slate.bat` in that folder. If Windows warns about a file from the internet, choose More info, then Run anyway.
+
+The first time it gets Python and its packages into the folder of Slate Studio; nothing is installed in Windows itself. Then it starts Slate Studio
+and its engines, and opens http://127.0.0.1:7860. On the setup page, one button puts Slate Studio on the desktop and in the Start menu.
+
+**Linux**: `./start-slate.sh` does the same. It needs Python 3.11 or newer. Install ComfyUI yourself and enter its folder on the setup page.
+
+**Elsewhere**
 
 ```
 pip install -r requirements.txt
 python backend/server.py --open
 ```
 
+To end Slate Studio, click the lights at the top right and choose “Shut down Slate Studio”, or close its window.
+
 To update, open Setup in Slate Studio: it says when there is a new version, and gets it. What you made and your settings stay.
+
+To remove it, delete its folder, the shortcuts, and the folder of the models if you chose another one. Your films are in `backend/outputs`: keep that folder if you want them.
 
 The lights at the top right show the engines. Click them to stop the engines when you need the memory for something else.
 

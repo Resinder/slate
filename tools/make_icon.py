@@ -1,28 +1,32 @@
-"""Generate slate.ico — the Slate Studio mark (blue diagonal gradient rounded square + white 'S'),
-matching the in-app logo. Run: python tools/make_icon.py"""
-import os
-from PIL import Image, ImageDraw, ImageFont
+"""Draws the Slate Studio mark, an open clapper, once for the pages and once for Windows, so that both stay the same:
+frontend/mark.svg and slate.ico. Run after a change: python tools/make_icon.py (needs Pillow)"""
+import math
+from pathlib import Path
+from PIL import Image, ImageDraw
 
-W = 256
-c1 = (47, 107, 246)   # --acc2
-c2 = (124, 179, 255)  # --acc
-base = Image.new("RGB", (W, W))
-px = base.load()
-for y in range(W):
-    for x in range(W):
-        t = (x + y) / (2 * (W - 1))
-        px[x, y] = tuple(int(c1[i] + (c2[i] - c1[i]) * t) for i in range(3))
+ROOT = Path(__file__).resolve().parent.parent
+YELLOW, INK = "#ffcb3d", "#0b0b0c"  # as in app.css; the outline is yellow, to be seen on a black and on a white desktop
+LEFT, TOP, SIDE, HIGH, CORNER = 2, 13, 28, 17, 3  # the board, on a field of 32 x 32
+OPEN = math.radians(-12)
 
-mask = Image.new("L", (W, W), 0)
-ImageDraw.Draw(mask).rounded_rectangle([0, 0, W - 1, W - 1], radius=56, fill=255)
-icon = Image.new("RGBA", (W, W), (0, 0, 0, 0))
-icon.paste(base, (0, 0), mask)
 
-dr = ImageDraw.Draw(icon)
-font = ImageFont.truetype(r"C:/Windows/Fonts/arialbd.ttf", 185)
-b = dr.textbbox((0, 0), "S", font=font)
-dr.text(((W - (b[2] - b[0])) / 2 - b[0], (W - (b[3] - b[1])) / 2 - b[1]), "S", font=font, fill=(255, 255, 255, 255))
+def arm(*points):  # points on the closed arm -> where they are when it is open; it turns at the upper left corner of the board
+    return [(round(LEFT + x * math.cos(OPEN) - y * math.sin(OPEN), 2), round(TOP + x * math.sin(OPEN) + y * math.cos(OPEN), 2)) for x, y in points]
 
-out = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "slate.ico")
-icon.save(out, sizes=[(256, 256), (128, 128), (64, 64), (48, 48), (32, 32), (16, 16)])
-print("wrote", out)
+
+ARM = arm((0, -6.6), (SIDE, -6.6), (SIDE, 0), (0, 0))
+STRIPES = [arm((x + 3.4, -6.6), (x + 7.4, -6.6), (x + 4, 0), (x, 0)) for x in (2.4, 10.4, 18.4)]
+HINGE = [(LEFT, TOP), (LEFT + CORNER, TOP), (LEFT + CORNER, TOP + CORNER), (LEFT, TOP + CORNER)]
+
+path = lambda shapes: "".join("M" + "L".join(f"{x:g} {y:g}" for x, y in s) + "z" for s in shapes)
+(ROOT / "frontend/mark.svg").write_text(
+    f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><g fill="{YELLOW}"><rect x="{LEFT}" y="{TOP}" width="{SIDE}" height="{HIGH}" rx="{CORNER}"/>'
+    f'<path d="{path([HINGE, ARM])}"/></g><path d="{path(STRIPES)}" fill="{INK}"/></svg>\n', encoding="utf-8")
+
+S = 64  # drawn large and made smaller, for smooth edges
+big = Image.new("RGBA", (32 * S, 32 * S), (255, 203, 61, 0))
+d = ImageDraw.Draw(big)
+d.rounded_rectangle([LEFT * S, TOP * S, (LEFT + SIDE) * S, (TOP + HIGH) * S], radius=CORNER * S, fill=YELLOW)
+for shape, colour in [(HINGE, YELLOW), (ARM, YELLOW)] + [(s, INK) for s in STRIPES]:
+    d.polygon([(x * S, y * S) for x, y in shape], fill=colour)
+big.save(ROOT / "slate.ico", sizes=[(n, n) for n in (256, 128, 64, 48, 32, 24, 16)])

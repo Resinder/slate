@@ -3,6 +3,11 @@ rem Starts Slate, which starts its engines itself, and starts it again after a c
 rem start-slate.bat quiet: without opening the browser, for example at every login.
 title Slate Studio
 cd /d "%~dp0"
+if not exist backend\server.py (
+  echo Unpack the whole ZIP file first: right-click it, choose Extract All, and start start-slate.bat in the new folder.
+  pause
+  exit /b 1
+)
 set "OPEN=--open"
 if /i "%~1"=="quiet" set "OPEN="
 
@@ -12,13 +17,21 @@ if not errorlevel 1 (
   exit /b 0
 )
 
+if not exist data mkdir data 2>nul
+copy /y nul data\write.tmp >nul 2>nul
+if errorlevel 1 (
+  echo Slate Studio cannot write in its folder. Move the folder to a place that belongs to you, for example D:\Slate Studio, and start it there.
+  pause
+  exit /b 1
+)
+del data\write.tmp
+
 rem its own Python, or the one that came with a portable ComfyUI next to this folder
 set "PY="
 call :own
 for %%P in (.venv\Scripts\python.exe python_embeded\python.exe ComfyUI_windows_portable\python_embeded\python.exe ..\python_embeded\python.exe ..\ComfyUI_windows_portable\python_embeded\python.exe ..\ComfyUI\ComfyUI_windows_portable\python_embeded\python.exe) do if not defined PY if exist "%%P" set "PY=%%P"
 if not defined PY (
   echo Preparing Slate Studio for its first start. This takes a few minutes...
-  if not exist data mkdir data
   curl -s -f -L -o data\uv.zip https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-pc-windows-msvc.zip
   certutil -hashfile data\uv.zip SHA256 2>nul | "%SystemRoot%\System32\find.exe" "4599e5fcab7f4eb1c1524c2ead0a95f825971b5d32015cdc22477193b4b7e27f" >nul && "%SystemRoot%\System32\tar.exe" -xf data\uv.zip -C data uv.exe && data\uv.exe python install 3.13 --install-dir data\python --no-bin --no-registry --no-cache --no-config
   del data\uv.zip data\uv.exe 2>nul
