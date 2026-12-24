@@ -33,6 +33,8 @@ function put(el,html){
   el.querySelectorAll("video[data-near]").forEach(v=>near.observe(v));
   if(k) el.querySelector(`[data-k="${k}"]`)?.focus();
 }
+// What could not be read says so in its place, and how to go on. back: [address, name] of the page it belongs to. reconnect() tries again by itself.
+const failed=(el,e,back)=>put(el,`<div class="empty failed" role="alert">${icon("redo")}<h2>This cannot be shown now</h2><p>${esc(e.message)}</p><button type="button" class="primary" data-act="tryagain">Try again</button>${back?`<a href="${back[0]}">${back[1]}</a>`:""}</div>`);
 // A screen reader says what a dialog is about when it opens: its heading. When it closes, the browser gives the focus back,
 // unless a refresh has replaced the button that opened it: then the new one gets it.
 let opener=null;
@@ -93,7 +95,7 @@ async function reconnect(){
     if(!O){O=await api("/options"); route();}
     else if(page==="film"&&pending) flush().catch(oops);
     // a page that was opened while Slate did not answer is still empty
-    else if((page==="home"||page==="work")&&!work.length) paintWork(); else if(page==="library"&&!$("#kept").innerHTML) libraryPage(); else if(page==="models"&&!I) loadMine(); else if(page==="lost"||page==="dub"&&!dub) route();
+    else if(app.querySelector(".failed")) route(); else if((page==="home"||page==="work")&&!work.length) paintWork(); else if(page==="models"&&!I) loadMine();
     if(page==="setup") loadSetup(true);
     M=await api("/models");  // slow while the engines start, so nothing waits for it
   }catch{return;}
@@ -171,7 +173,7 @@ let old=false;                       // look at the take although a picture for 
 const next=s=>s.state==="stale"&&s.image&&s.image!==current(s).image?s.image:null;
 async function filmPage(id){
   page="film"; clearTimeout(pollTimer); app.innerHTML=`<p class="page dust">Opening…</p>`;
-  try{F=await api("/film/"+id);}catch(e){page="lost"; app.innerHTML=`<div class="page"><p>${esc(e.message)}</p><p style="margin-top:14px"><a class="btn" href="#/work">Back to your work</a></p></div>`;return;}
+  try{F=await api("/film/"+id);}catch(e){page="lost"; app.innerHTML=`<div class="page"></div>`; return failed(app.firstChild,e,["#/work","Your work"]);}
   if(location.hash!=="#/film/"+id) return;
   sel=tone=null; also.clear(); board=F.mode!=="edit"&&(busy()||!F.file); T=0; watching=ahead=false; zoom=0; panel="look"; side="picture"; member=null; forget(); rewritten.clear(); pending=false; document.body.classList.add("infilm");
   $("#slot").innerHTML=`<a class="btn quiet icon" href="#/make/${madeIn(F.mode).id}" title="Back" aria-label="Back">${icon("left")}</a><input type="text" id="title" aria-label="Title" data-g="title" value="${esc(F.title)}" maxlength="120"><span id="state" class="dust small"></span><button type="button" class="quiet icon" data-act="copydialog" title="Copy or save this film" aria-label="Copy or save this film" aria-haspopup="dialog">${icon("copy")}</button><div id="acts"></div>`;
@@ -362,7 +364,7 @@ function paintEngines(){
 // ================= events =================
 const together=(...parts)=>parts.reduce((all,p)=>{for(const k in p){if(k in all) throw new Error(`Two buttons are called ${k}`); all[k]=p[k];} return all;},{});
 const acts=together(craftActs,panelActs,homeActs,quickActs,logoActs,posterActs,brandActs,solidActs,dubActs,flowActs,libraryActs,trimActs,toneActs,timelineActs,writerActs,presetActs,namesActs,pictureActs,castActs,scriptActs,exportActs,postActs,fileActs,stageActs,tellActs,trashActs,{
-  example:b=>{DRAFT.synopsis=b.textContent.trim(); paintBrief(); $("#synopsis").focus();}, blank:()=>DRAFT.mode==="edit"?startEdit([]):newFilm(true),
+  skip:intoPage, tryagain:()=>route(), example:b=>{DRAFT.synopsis=b.textContent.trim(); paintBrief(); $("#synopsis").focus();}, blank:()=>DRAFT.mode==="edit"?startEdit([]):newFilm(true),
   pick:b=>pick(b.dataset.id), film:()=>render("film"), stills:()=>render("stills"),
   rest:()=>render("rest",sel), repair:()=>{const s=F.scenes.find(s=>s.broken); if(s){pick(s.id); render("rest",s.id);}},
   retake:()=>render("take",sel), animate:()=>render("animate",sel), image:()=>render("image",sel), upload:b=>choose(b.dataset.use,b.dataset.id),
@@ -485,5 +487,7 @@ async function route(){
   if(m) await filmPage(m[1]); else if(room) room.page?await room.page(id):room.mode?filmsPage(room.mode):roomPage(room,id); else if(h==="#/work") workPage(); else if(h==="#/library") libraryPage(); else if(h.startsWith("#/brands")) await brandsPage(h.slice(9)); else if(h==="#/models") modelsPage(); else if(h==="#/setup") setupPage(); else homePage();
   banner(); guideArrive();
 }
-window.addEventListener("hashchange",()=>{$("#dialog").close(); route();});  // Back leaves the page, so its dialog goes too
+// With the keyboard, a new page starts at its own top and not behind the whole menu; a page that has put the focus somewhere keeps it. Its name is read out.
+function intoPage(){app.setAttribute("aria-label",document.title.replace(" · Slate Studio","")); app.blur(); app.focus({preventScroll:true});}
+window.addEventListener("hashchange",async()=>{$("#dialog").close(); await route(); const a=document.activeElement; if(a===document.body||a===app||a.closest(".menu,.top")) intoPage();});  // Back leaves the page, so its dialog goes too
 window.addEventListener("load",()=>{route(); reconnect(); health(); watch();});  // models.js is there by then

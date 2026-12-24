@@ -11,12 +11,12 @@ const keepBrand=b=>{M.brands=[b,...brandList().filter(x=>x.id!==b.id)];};
 
 async function brandsPage(id=""){
   page="brands"; kit=null; document.title="Brands · Slate Studio"; app.innerHTML=`<div class="page" id="brands"><p class="dust">Opening…</p></div>`;
-  const here=location.hash; let all; try{[{items:all}]=await Promise.all([api("/brands"),loadKept()]);}catch(e){return oops(e);} if(location.hash!==here) return;
+  const here=location.hash; let all; try{[{items:all}]=await Promise.all([api("/brands"),loadKept()]);}catch(e){return location.hash===here&&failed($("#brands"),e);} if(location.hash!==here) return;
   M.brands=all; kit=all.find(b=>b.id===id)||null; if(kit){paintBrand(); return loadWork().then(brandMade,oops);}
   if(id){toast("This brand is not there any more."); return go("#/brands");}
   put($("#brands"),`<div class="mhead"><h1>Brands</h1><div class="btnrow"><button type="button" data-act="brandsite" aria-haspopup="dialog">${icon("globe")}From your website</button><button type="button" class="primary" data-act="brandnew">${icon("plus")}New brand</button></div></div>
     <p class="dust lead">Your logo, colours, lettering, line, voice and music in one place. Choose the brand when you start an ad, a film or a poster, and all of them match.</p>`
-    +(all.length?`<div class="grid">${all.map(b=>`<article class="tile"><a href="#/brands/${b.id}"><span class="pic"><img src="${brandPic(b,"card",640)}" alt="" loading="lazy"></span><h3>${esc(b.name)}</h3>${swatch(b)}</a></article>`).join("")}</div>`
+    +(all.length?`<div class="grid">${all.map(b=>`<article class="tile"><a href="#/brands/${b.id}"><span class="pic"><img src="${brandPic(b,"card",640)}" alt="" loading="lazy"></span><h2>${esc(b.name)}</h2>${swatch(b)}</a></article>`).join("")}</div>`
       :`<div class="empty">${icon("look")}<h2>No brand yet</h2><p>Start with a name, or let Slate Studio read the name and the logo from your website. It takes the colours from the logo.</p><button type="button" class="primary" data-act="brandnew">${icon("plus")}Make the first one</button></div>`));
 }
 function paintBrand(){

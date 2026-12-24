@@ -22,7 +22,7 @@ async function libraryPage(){
   page="library"; document.title="Library · Slate Studio";
   app.innerHTML=`<div class="page"><div class="mhead"><h1>Library</h1><button type="button" class="primary" data-act="entry">${icon("plus")}Add</button></div>
     <p class="dust lead">Faces, places, products and voices you use again. Put them in any film, and they look and sound the same.</p><div id="kept"></div></div>`;
-  try{await loadKept();}catch(e){return oops(e);}
+  try{await loadKept();}catch(e){return page==="library"&&failed($("#kept"),e);}
   if(page==="library") paintKept();
 }
 function paintKept(){
