@@ -95,7 +95,7 @@ def run_job(j, jid, p):
     elif p["kind"]=="image":
         a=src and P.own_photo(src,OUTDIR/f"{jid}_start.png")
         if p["refs"]: j["step"]="Drawing from your pictures"; a=P.klein(p["scene"],[P.own_photo(f,f.with_suffix(".png")) for f in p["refs"]],p["w"],p["h"])
-        elif p["topic"]: j["step"]=f"Drawing with {p['imgmodel']}"; a=P.picture(p["scene"],p["imgmodel"],p["w"],p["h"],p["lora"],src=a,change=p["change"])
+        elif p["topic"]: j["step"]=f"Drawing with {draw.titles().get(p['imgmodel'],p['imgmodel'])}"; a=P.picture(p["scene"],p["imgmodel"],p["w"],p["h"],p["lora"],src=a,change=p["change"])
         dst=OUTDIR/f"{jid}{'.png' if p['cutout'] else a.suffix}"
         if p["cutout"]: j["step"]="Removing the background"; P.cutout(a,dst)
         else: shutil.copy(a,dst)
@@ -912,7 +912,7 @@ def options():
 
 @app.get("/models")
 def models():
-    return {"image_models":draw.usable(),"loras":P.loras(),"voices":library.voices(),"brands":brands.listed(),"can":{k:M.has(k) for k in ("references","faces","lips","speech","music","effects","detail","dub","cutout","acting","pose","follow","solid")}}
+    return {"image_models":draw.usable(),"image_titles":draw.titles(),"loras":P.loras(),"voices":library.voices(),"brands":brands.listed(),"can":{k:M.has(k) for k in ("references","faces","lips","speech","music","effects","detail","dub","cutout","acting","pose","follow","solid")}}
 
 def more_parts(path):
     """Download the text encoders and the VAE that a picture model (its path in MODELS) still needs."""

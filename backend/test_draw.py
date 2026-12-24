@@ -35,6 +35,8 @@ if __name__=="__main__":
     assert {n:l["family"] for n,l in draw.all_loras().items()}=={"zstyle":"zimage","xlstyle":"sdxl","kstyle":"klein4"}
     # what brings its own parts can draw; the others say what they need, and can when it is there
     assert sorted(draw.usable())==["fluxwhole","old","xl","xl-lightning"] and draw.missing(draw.all_models()["z"])==["qwen_3_4b","ae"]
+    known=draw.models.known; draw.models.known=lambda n: {"name":"Twin"} if n.startswith("xl") else {"name":"Old one"} if n=="old" else {}
+    assert draw.titles()=={"fluxwhole":"fluxwhole","xl":"xl","xl-lightning":"xl-lightning","old":"Old one"}; draw.models.known=known
     try: draw.graph("z","a dog",832,480); assert False
     except RuntimeError as e: assert "qwen_3_4b.safetensors, ae.safetensors" in str(e),e
     put("text_encoders/qwen_3_4b_fp8.safetensors"); put("vae/ae.safetensors"); put("vae/flux2-vae.safetensors")  # any precision will do
