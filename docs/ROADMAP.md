@@ -95,6 +95,7 @@ Feature design docs live beside this file in `docs/`.
 - The storyboard on paper or as a PDF, for a client to approve
 - Title, text and tags for YouTube, TikTok and Instagram, and a cover picture out of the film
 - A poster of a finished film or ad from one of its scenes, with words from its script and its logo, lettering and brand
+- Posts to swipe through: up to ten pictures in one design, with the words from the writer, as folders of PNG and as a PDF for LinkedIn
 - Your own Wan 2.2 video models in films and videos; both halves are found, downloaded and deleted together
 
 ## Prioritized backlog

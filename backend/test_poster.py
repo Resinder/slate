@@ -2,7 +2,7 @@
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_film import *
-import io, zipfile
+import io, re, zipfile
 import cv2, numpy as np
 import planner, poster, writer
 from test_library import fetch
@@ -34,9 +34,16 @@ def test_design():
             w,h_=poster.SIZES[size][1:3]; a=poster.draw(d,size,pic,cut,.25); assert a.shape==(round(h_*.25),round(w*.25),3),(style,size,a.shape)
             b=poster.draw(empty,size,pic,cut,.25); assert np.abs(a.astype(int)-b).max()>60,(style,size)
     d=poster.bound({**WORDS,**sets[0]}); left,right=(poster.draw({**d,"at":[x,.5],"zoom":2,"mark":None},"wide",pic,cut,.2) for x in (.3,.7)); assert np.abs(left.astype(int)-right).mean()>3
-    assert poster.pdf(poster.draw({**d,"mark":None},"print",pic,cut,.1),595.28,841.89).startswith(b"%PDF")
+    b=poster.pdf("print",[poster.jpg(poster.draw({**d,"mark":None},"print",pic,cut,.1))]*2); at_=int(b.split(b"startxref\n")[1].split()[0]); places=re.findall(rb"(\d{10}) 00000 n",b[at_:]); assert b.startswith(b"%PDF") and b.count(b"/Type/Page/")==2 and len(places)==8 and all(b[int(p):].startswith(b"%d 0 obj"%i) for i,p in enumerate(places,1))
     for bad in ({"style":"round"},{"font":"Comic"},{"side":"left"},{"ink":"red"},{"zoom":"big"},{"at":[1]},{"head":"Жук","font":"Fashion"}):
         try: poster.bound({**d,**bad})
+        except ValueError: continue
+        raise AssertionError(bad)
+    # a post to swipe through: a further picture has words and a place of its own, and shares the rest
+    one={"p":"aaaaaa","head":" Neden  1","font":"Comic","ground":"red"}; m=poster.bound({**d,"pages":[one,{"p":"bbbbbb","style":"cut","zoom":9,"at":[2,.5]}]}); a,b=m["pages"]
+    assert a=={"p":"aaaaaa","head":"Neden 1","text":"","call":"","small":"","style":"words","side":"","at":None,"zoom":1} and (b["style"],b["zoom"],b["at"])==("cut",3,[1,.5]) and poster.page(m,1)["ground"]==d["ground"] and poster.page(m,0) is m and poster.bound(m)==m,m
+    for bad in ([one,one],[{"head":"x"}],["x"],[{**one,"p":"../../"}],[{**one,"style":"round"}],[{"p":f"{i:06}"} for i in range(poster.PAGES)]):
+        try: poster.bound({**d,"pages":bad})
         except ValueError: continue
         raise AssertionError(bad)
 
@@ -45,7 +52,7 @@ def test_order():
     P.klein=lambda prompt,refs,w,h: CALLS.append("klein") or ASKED.append((prompt,len(refs))) or picture("new.png",cv(cup()))
     P.picture=lambda prompt,*a,**k: CALLS.append("picture") or ASKED.append((prompt,0)) or picture("new.png",cv(cup()))
     def cutout(src,out): CALLS.append("cutout"); out.write_bytes(cv(cup(True))); return out
-    P.cutout=cutout; planner.poster=lambda brief,lang: asked.append(brief) or {**WORDS,"picture":"a red cup"}
+    P.cutout=cutout; planner.poster=lambda brief,lang,pages: asked.append(brief) or {**WORDS,"picture":"a red cup","pages":[{"head":f"Neden {i}","text":"","call":""} for i in range(1,pages)]}
     threading.Thread(target=lambda: uvicorn.run(server.app,host="127.0.0.1",port=PORT,log_level="error"),daemon=True).start()
     for _ in range(50):
         try: assert len(api("GET","/options")["poster_sizes"])==6; break
@@ -84,10 +91,25 @@ def test_order():
     # own words need no writer, the words style no picture, and what fails leaves nothing
     a,j=done(order(head="Sale",style="words",sign=cv(cup()))); v=api("GET","/poster/"+a); assert len(asked)==1 and v["has"]==["logo"] and v["text"]=="",(j,v)
     b,j=done(order(head="Sale",file=cv(cup()),style="split")); assert j["status"]=="done" and len(asked)==1,j
-    old=planner.poster; planner.poster=lambda b,lang: {**old(b,lang),"head":"Кофе утром"}; c,j=done(order(topic="кофе",font="Fashion")); assert j["status"]=="done" and api("GET","/poster/"+c)["font"]!="Fashion","a lettering that has the letters"
-    def fails(b,lang): raise RuntimeError("The writer did not answer.")
+    old=planner.poster; planner.poster=lambda b,lang,pages: {**old(b,lang,pages),"head":"Кофе утром"}; c,j=done(order(topic="кофе",font="Fashion")); assert j["status"]=="done" and api("GET","/poster/"+c)["font"]!="Fashion","a lettering that has the letters"
+    def fails(b,lang,pages): raise RuntimeError("The writer did not answer.")
     planner.poster=fails; c,j=done(order(topic="x")); assert j["status"]=="error" and not list(OUT.glob(c+"*")); planner.poster=old
     HAVE.discard("cutout"); c,j=done(order(topic="x")); assert api("GET","/poster/"+c)["has"]==["picture"]; HAVE.add("cutout")
+
+    # a post to swipe through: the writer makes the other pictures, which begin with the picture of the first
+    order(400,topic="x",pages=11); order(400,topic="x",pages=0); s,j=done(order(head="Üç neden",pages=4)); assert j["status"]=="done",j
+    v=api("GET","/poster/"+s); keys=[p["p"] for p in v["pages"]]; assert v["head"]=="Üç neden" and v["text"]=="" and [p["head"] for p in v["pages"]]==["Neden 1","Neden 2","Neden 3"] and all(p["style"]=="words" and p["has"]==["picture","cut"] for p in v["pages"]) and len({*keys})==3,v
+    leaf=lambda n,size="portrait": fetch(f"/poster/{s}/{size}.png?page={n}"); second=leaf(2); assert leaf(keys[0])==second!=leaf(3) and leaf(1)==leaf("")==fetch(f"/outputs/{s}.png")
+    for no in (5,"ffffff","x"): fetch(f"/poster/{s}/portrait.png?page={no}",404)
+    HAVE.discard("cutout"); done(many(f"/poster/{s}/picture",{},picture="a door",page=keys[0])); HAVE.add("cutout"); many(f"/poster/{s}/picture",{},404,picture="x",page="ffffff")
+    w=api("GET","/poster/"+s); assert w["pages"][0]["has"]==["picture"] and w["pages"][0]["style"]=="photo" and [w["pages"][1],w["pages"][2],w["has"],w["style"]]==[v["pages"][1],v["pages"][2],v["has"],v["style"]] and leaf(2)!=second and "a door" in ASKED[-1][0],w
+    third=leaf(3); w=api("POST","/poster/"+s,{"pages":[w["pages"][1],w["pages"][0]]}); assert [p["p"] for p in w["pages"]]==[keys[1],keys[0]] and w["pages"][1]["has"]==["picture"] and leaf(2)==third; leaf(3); fetch(f"/poster/{s}/portrait.png?page=4",404)
+    for bad in (5,[1],[{"p":"x"}],[{"p":"aaaaaa","head":"Жук"}] if v["font"]=="Fashion" else [{"p":"aaaaaa","side":"left"}]): api("POST","/poster/"+s,{"pages":bad},400)
+    assert fetch(f"/poster/{s}/wide.jpg?w=240&page=ffffff&draft=%7B%22style%22%3A%22words%22%7D")!=fetch(f"/poster/{s}/wide.jpg?w=240"),"a picture that is not saved yet is shown"
+    z=zipfile.ZipFile(io.BytesIO(fetch(f"/poster/{s}.zip"))); assert len(z.namelist())==3*3+3+2 and "Square post 1080x1080/03.png" in z.namelist() and fetch(f"/poster/{s}/portrait.pdf").count(b"/Type/Page/")==3 and z.read(next(n for n in z.namelist() if "A4" in n and n.endswith("pdf"))).count(b"/Type/Page/")==3,z.namelist()
+    api("DELETE","/item/"+s); assert not list(OUT.glob(s+"*"))
+    r=api("POST","/api/v1/jobs",{"kind":"poster","prompt":"three reasons","pages":3}); t=api("GET",f"/api/v1/jobs/{r['id']}?wait=30"); assert t["status"]=="done" and len(t["files"])==6+2*3+2 and look(fetch(f"/api/v1/files/{r['id']}.story.3.png"))==(1920,1080,3) and fetch(f"/api/v1/files/{r['id']}.portrait.pdf")[:4]==b"%PDF",t
+    fetch(f"/api/v1/files/{r['id']}.story.4.png",404); api("POST","/api/v1/jobs",{"kind":"poster","prompt":"x","pages":11},422)
 
     # through the public API: every size
     r=api("POST","/api/v1/jobs",{"kind":"poster","prompt":"a coffee house","font":"Classic"}); s=api("GET",f"/api/v1/jobs/{r['id']}?wait=30"); assert s["status"]=="done" and s["kind"]=="poster" and len(s["files"])==7 and s["files"][-1]["type"]=="document",s

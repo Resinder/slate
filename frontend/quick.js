@@ -73,6 +73,7 @@ function paintQuick(){
         +`<div class="ifown">`+field("What to do with it",`<select name="keep">${can("references")?opt("false","Draw it again as a clean mark",""):""}${opt("true","Keep it as it is, as sharp shapes","")}</select>`)+(can("references")?"":needs("Drawing your sketch again","FLUX.2 klein"))+`</div>`
         +`<p class="note small">You choose lettering, layout and exact colours when you see it.</p>`,
       poster:()=>`<p class="note small">The writer makes the words of it, in your language. You can change everything when you see it.</p>
+        ${field("Pictures in the post",`<select name="pages">${Array.from({length:10},(_,i)=>opt(i+1,i?`${i+1}, to swipe through`:"One",1)).join("")}</select><p class="dust small">With more than one, the first is the cover and the writer spreads what you say over the others.</p>`)}
         <details><summary>Write the words yourself</summary>${BILLWORDS.map(([w,n,most])=>field(n,`<input type="text" name="${w}" maxlength="${most}">`)).join("")}</details>
         <div class="field"><span class="lab">Your picture (optional)</span>${drop("file","A product, a person, a place: drop it here or click",ACCEPT.image)}</div>`
         +`<div class="ifown">`+field("What to do with it",`<select name="keep">${opt("true","Use it as it is","")}${can("references")?opt("false","Put what it shows into a new picture",""):""}</select>`)+(can("references")?"":needs("Putting it into a new picture","FLUX.2 klein"))+`</div>`

@@ -220,17 +220,21 @@ def dub(lines, lang, shorter=False):
         except Exception as e: print("dub:", repr(e)[:200])
     raise RuntimeError("The writer did not answer. Is Ollama running? Nothing is lost.")
 
-def poster(brief, lang=SAME):
-    """The words of a poster for something and what its picture shows -> {head,text,call,small,picture}."""
-    ask=(f"Write a poster or a post for this: {brief}\n"
+def poster(brief, lang=SAME, pages=1):
+    """The words of a poster for something and what its picture shows -> {head,text,call,small,picture,pages}. pages: how many pictures the post has; what stands on those after the first is in pages: [{head,text,call}]."""
+    ask=(f"Write a poster or a post for this: {brief}\n"+
+         (f"It is a post of {pages} pictures that people swipe through. The poster is the first one: its headline makes them want to see the next, and its call is empty. pages are the other {pages-1} in their order. Each says one thing of its own that the first one promised; none repeats another.\n" if pages>1 else "")+
          'Return a JSON object: {"head":"the headline, 2-6 words, the one thing somebody walking past should keep","text":"one sentence with the reason to care, at most 16 words","call":"what to do now, 2-4 words, or empty","small":"place, date or terms, only when they are given above, else empty",'
-         '"picture":"in English: one strong picture for it with ONE clear main subject and a calm background, as a photographer would describe it, 15-35 words, without any writing in it"}\n'
+         '"picture":"in English: one strong picture for it with ONE clear main subject and a calm background, as a photographer would describe it, 15-35 words, without any writing in it"'+
+         (',"pages":[{"head":"2-7 words","text":"one or two short sentences, at most 30 words","call":"empty; only on the last one what to do now, 2-4 words"}]' if pages>1 else "")+'}\n'
          f"head, text, call and small are in {lang}, written as people really speak it. Never invent a date, a price, an address, a name or a promise.")
-    for _ in range(2):
+    words=lambda x,*keys: {k:" ".join(str(x.get(k) or "").split()) for k in keys}
+    for last in (False,True):
         try:
             got=json.loads(re.search(r"\{.*\}",_llm_chat([{"role":"system","content":"You are a copywriter at a good advertising agency. Output ONLY valid JSON."},{"role":"user","content":ask}],as_json=True),re.S).group(0))
-            out={k:" ".join(str(got.get(k) or "").split()) for k in ("head","text","call","small","picture")}
-            if out["head"] and out["picture"]: return out
+            out=words(got,"head","text","call","small","picture"); more=got.get("pages") if pages>1 else None
+            out["pages"]=[p for x in (more if isinstance(more,list) else []) if isinstance(x,dict) and ((p:=words(x,"head","text","call"))["head"] or p["text"])][:pages-1]
+            if out["head"] and out["picture"] and (len(out["pages"])==pages-1 or last and out["pages"]): return out  # one picture less is better than none
         except Exception as e: print("poster:", repr(e)[:200])
     raise RuntimeError("The writer did not answer. Is Ollama running? You can also write the words yourself and choose your own picture.")
 

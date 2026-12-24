@@ -1,5 +1,6 @@
 """Slate Studio — posters and social pictures: a picture, words in a real font and a logo, laid out anew for every size.
-A design is what `new` returns, kept in the note of the result; `draw` lays it out in one size, `kit` in all of them.
+A design is what `bound` returns, kept in the note of the result; `draw` lays it out in one size, `kit` in all of them.
+A post to swipe through is one design with `pages`: each further picture has words, a layout and a place of its own (LEAF), and shares colours, lettering and logo.
 Lengths are pixels of the size that is drawn; letters are measured by the height of a capital."""
 import io, re, zipfile
 from concurrent.futures import ThreadPoolExecutor
@@ -12,11 +13,15 @@ from titles import LETTERING
 SIZES = {  # name, width, height, what lies over it in the apps: parts of the height at the top and at the bottom
     "square":("Square post",1080,1080,0,0), "portrait":("Portrait post",1080,1350,0,0), "story":("Story",1080,1920,.11,.15),
     "wide":("Wide screen",1920,1080,0,0), "link":("Link preview",1200,630,0,0), "print":("Print, A4",2480,3508,0,0)}
+SWIPED = ("square","portrait","story")  # the sizes a post to swipe through is put online in
+PAPER = {"print":(595.28,841.89), "portrait":(810,1012.5)}  # the sizes that are also a PDF, in points; as one, LinkedIn swipes through the pictures
+PAGES = 10  # pictures of a post, the first one counted
 STYLES = {"photo":"Full picture", "cut":"Cut out", "split":"Half and half", "frame":"Framed", "words":"Words only"}
 SIDES = {"":"By itself", "start":"Top or left", "end":"Bottom or right"}  # where the words stand
 TEXTS = {"head":160, "text":400, "call":40, "small":160}  # the words, and how many letters each may have
 COLOURS = ("ground","ink","accent")
-DEFAULTS = {**dict.fromkeys(TEXTS,""),"style":"photo","font":"Heavy","upper":False,"side":"","at":None,"zoom":1.0,"logo":True,"ground":"#101012","ink":"#f6f2ea","accent":"#ffcb3d"}
+DEFAULTS = {**dict.fromkeys(TEXTS,""),"style":"photo","font":"Heavy","upper":False,"side":"","at":None,"zoom":1.0,"logo":True,"ground":"#101012","ink":"#f6f2ea","accent":"#ffcb3d","pages":[]}
+LEAF = (*TEXTS,"style","side","at","zoom")
 QUIET = {"Elegant","Geometric","Soft","Classic","Typewriter"}  # letterings that can also be read when they are small; the others go with Modern
 
 # ---------------- colours ----------------
@@ -215,19 +220,33 @@ def bound(d):
     for k,n in TEXTS.items(): d[k]="\n".join(" ".join(l.split()) for l in str(d[k])[:n].strip().splitlines()); d[k].strip() and [logo.letters(l,f) for l in d[k].splitlines() for f in {d["font"] if k=="head" or d["font"] in QUIET else "Modern"}]  # what a lettering lacks shows now
     d["zoom"]=max(.4,min(3,float(d["zoom"]))); d["upper"],d["logo"]=bool(d["upper"]),bool(d["logo"]); d["at"]=d["at"] and [max(0,min(1,float(v))) for v in d["at"]][:2]
     if d["at"] and len(d["at"])<2: raise ValueError("a place is two numbers")
+    keys=[isinstance(p,dict) and str(p.get("p")) for p in d["pages"]]
+    if len(keys)>=PAGES: raise ValueError(f"A post has at most {PAGES} pictures.")
+    if len({*keys})<len(keys) or not all(k and re.fullmatch("[0-9a-f]{6}",k) for k in keys): raise ValueError("unknown choice")
+    d["pages"]=[{"p":k,**{n:v for n,v in bound({**DEFAULTS,"style":"words",**{n:p[n] for n in LEAF if n in p},"font":d["font"]}).items() if n in LEAF}} for k,p in zip(keys,d["pages"])]
     return d
+def page(d, n):
+    """The design of one picture of a post, 0: the first."""
+    return {**d,**d["pages"][n-1]} if n else d
 
-def pdf(img, w, h):
-    """A picture as a page of w x h points: what a print shop takes."""
-    pic=cv2.imencode(".jpg",img,[cv2.IMWRITE_JPEG_QUALITY,95])[1].tobytes(); page=f"q {w} 0 0 {h} 0 0 cm /I Do Q".encode(); out=b"%PDF-1.4\n"; at=[]
-    for i,o in enumerate((b"<</Type/Catalog/Pages 2 0 R>>",b"<</Type/Pages/Kids[3 0 R]/Count 1>>",f"<</Type/Page/Parent 2 0 R/MediaBox[0 0 {w} {h}]/Contents 4 0 R/Resources<</XObject<</I 5 0 R>>>>>>".encode(),
-        b"<</Length %d>>stream\n"%len(page)+page+b"\nendstream",f"<</Type/XObject/Subtype/Image/Width {img.shape[1]}/Height {img.shape[0]}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length {len(pic)}>>stream\n".encode()+pic+b"\nendstream"),1): at.append(len(out)); out+=b"%d 0 obj\n"%i+o+b"\nendobj\n"
-    return out+b"xref\n0 6\n0000000000 65535 f \n"+b"".join(b"%010d 00000 n \n"%a for a in at)+b"trailer<</Size 6/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF"%len(out)
-def kit(d, pic=None, cut=None):
-    """Every size -> the bytes of a zip."""
-    out=io.BytesIO()
+def jpg(img): return cv2.imencode(".jpg",img,[cv2.IMWRITE_JPEG_QUALITY,95])[1].tobytes()
+def pdf(size, pics):
+    """Pictures of one size, as `jpg` gives them, each as a page: what a print shop takes, and what LinkedIn swipes through."""
+    W,H=SIZES[size][1:3]; w,h=PAPER[size]; show=f"q {w} 0 0 {h} 0 0 cm /I Do Q".encode(); stream=lambda head,b: b"<<"+head.encode()+b"/Length %d>>stream\n"%len(b)+b+b"\nendstream"
+    parts=[b"<</Type/Catalog/Pages 2 0 R>>",f"<</Type/Pages/Kids[{' '.join(f'{3+3*i} 0 R' for i in range(len(pics)))}]/Count {len(pics)}>>".encode()]
+    for i,p in enumerate(pics): n=3+3*i; parts+=[f"<</Type/Page/Parent 2 0 R/MediaBox[0 0 {w} {h}]/Contents {n+1} 0 R/Resources<</XObject<</I {n+2} 0 R>>>>>>".encode(),stream("",show),
+        stream(f"/Type/XObject/Subtype/Image/Width {W}/Height {H}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode",p)]
+    out=b"%PDF-1.4\n"; at=[]
+    for i,o in enumerate(parts,1): at.append(len(out)); out+=b"%d 0 obj\n"%i+o+b"\nendobj\n"
+    n=len(parts)+1; return out+b"xref\n0 %d\n0000000000 65535 f \n"%n+b"".join(b"%010d 00000 n \n"%a for a in at)+b"trailer<</Size %d/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF"%(n,len(out))
+def kit(pages):
+    """Every size -> the bytes of a zip. pages: (design, pic, cut) of each picture; when there are several, the sizes to swipe through have a folder with all of them."""
+    out=io.BytesIO(); many=len(pages)>1; papers={k:[] for k in PAPER if many or k=="print"}
+    def one(job): k,n=job; img=draw(pages[n][0],k,*pages[n][1:]); return logo.coded(img) if not n or k in SWIPED else None,jpg(img) if k in papers else None
+    jobs=[(k,n) for k in SIZES for n in range(len(pages)) if not n or k in SWIPED or k in papers]
     with ThreadPoolExecutor(3) as pool, zipfile.ZipFile(out,"w",zipfile.ZIP_STORED) as z:
-        for k,img in zip(SIZES,pool.map(lambda k: draw(d,k,pic,cut),SIZES)):
-            z.writestr(f"{SIZES[k][0]} {SIZES[k][1]}x{SIZES[k][2]}.png",logo.coded(img))
-            if k=="print": z.writestr(f"{SIZES[k][0]}.pdf",pdf(img,595.28,841.89))
+        for (k,n),(png,leaf) in zip(jobs,pool.map(one,jobs)):
+            if png: z.writestr(f"{SIZES[k][0]} {SIZES[k][1]}x{SIZES[k][2]}{f'/{n+1:02}' if many and k in SWIPED else ''}.png",png)
+            if leaf: papers[k].append(leaf)
+        for k,pics in papers.items(): z.writestr(f"{SIZES[k][0]}.pdf",pdf(k,pics))
     return out.getvalue()

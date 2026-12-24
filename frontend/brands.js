@@ -111,5 +111,5 @@ const brandActs={
   // from the logo room, on the open film and on the open poster
   logobrand:async b=>{b.disabled=true; const fd=new FormData(); fd.set("made",L.id); try{await saveLogo(); const x=await api("/brands",fd); keepBrand(x); go("#/brands/"+x.id);}catch(e){oops(e); b.disabled=false;}},
   filmbrand:async b=>{if(busy()) return; const fid=F.fid, brand=b.dataset.v; try{await settle(); const v=await api(`/film/${fid}/brand`,{brand}); if(F?.fid===fid) took(v,"The film wears the brand now.");}catch(e){oops(e);}},
-  billbrand:async b=>{const {id}=bill, brand=b.dataset.v; try{if(billTimer) await savePoster(bill); if(bill?.id!==id) return; billPast.push(design()); billStep=0; const got=await api(`/poster/${id}/brand`,{brand}); if(bill?.id===id){bill=got; paintPoster(); paintLibrary();}}catch(e){oops(e);}},
+  billbrand:async b=>{const {id}=bill, brand=b.dataset.v; try{if(billTimer) await savePoster(bill); if(bill?.id!==id) return; billMark(); billStep=0; const got=await api(`/poster/${id}/brand`,{brand}); if(bill?.id===id){bill=got; paintPoster(); paintLibrary();}}catch(e){oops(e);}},
 };

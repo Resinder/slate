@@ -57,6 +57,21 @@ hope this helps!'''
         write("A tale", 3, known=known); assert '\n- "ada", person: a girl\n- "Cup+", object\n' in asked[2] and "already chosen" not in asked[0], asked[2]
     print("planner self-check OK")
 
+def test_poster():
+    """A post of several pictures: all of them are wanted, and the second answer may lack one."""
+    import json
+    old=planner._llm_chat; page={"head":"A  reason","text":"It is so.","call":None}; answer=lambda n: json.dumps({"head":"Three reasons","picture":"a cup","pages":[page]*n})
+    def ask(pages, *answers):
+        left,asked=list(answers),[]; planner._llm_chat=lambda m,**k: asked.append(m[1]["content"]) or left.pop(0)
+        try: return planner.poster("a cup",pages=pages),left,asked[0]
+        except RuntimeError: return None,left,asked[0]
+    try:
+        got,left,text=ask(1,answer(3),"unused"); assert got["pages"]==[] and left and "swipe" not in text and "{" in text,got
+        got,left,text=ask(4,answer(3),"unused"); assert got["pages"]==[{"head":"A reason","text":"It is so.","call":""}]*3 and left and "4 pictures" in text and "other 3" in text,got
+        assert len(ask(4,answer(2),answer(5))[0]["pages"])==3 and len(ask(4,"no",answer(2))[0]["pages"])==2 and ask(4,answer(0),answer(0))[0] is None
+        assert ask(3,json.dumps({"head":"a","picture":"b","pages":"none"}),json.dumps({"head":"a","picture":"b","pages":["x",{},page]}))[0]["pages"]==[{"head":"A reason","text":"It is so.","call":""}]
+    finally: planner._llm_chat=old
+
 def test_mood():
     assert [planner.normalize_scene({"music_mood":m})["music_mood"] for m in ("None","no music.","N/A",None," quiet, no music at first ")]==["","","","","quiet, no music at first"]
 
@@ -73,4 +88,4 @@ def test_ask():
     assert v=="https://example.com/v1/chat/completions" and s["response_format"] and not {"options","think","format"}&set(s), s
 
 if __name__ == "__main__":
-    test_ask(); test_mood(); test_parse()
+    test_ask(); test_mood(); test_poster(); test_parse()
