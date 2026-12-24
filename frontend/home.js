@@ -13,6 +13,7 @@ const ROOMS=[
   {id:"music",name:"Music",pic:"music",kind:"music",line:"A song or a score, with or without singing"},
   {id:"voice",name:"Voice",pic:"voice",kind:"voice",line:"A text, spoken by any voice, also by your own"},
   {id:"dub",name:"Dubbing",pic:"globe",kind:"dub",page:id=>id?dubPage(id):dubsPage(),line:"Your video in another language, same voices"},
+  {id:"flow",name:"Workflow",pic:"flow",kind:"flow",page:id=>flowPage(id),line:"Your own ComfyUI workflows, as simple forms",draw:()=>wired()},
 ];
 const MENU=[["Make",ROOMS.map(r=>["#/make/"+r.id,r.name,r.pic])],["Keep",[["#/work","Your work","work"],["#/library","Library","story"],["#/brands","Brands","look"]]],["Studio",[["#/models","Models","models"],["#/setup","Setup","mix"]]]];
 const roomOf=kind=>ROOMS.find(r=>r.kind===kind), madeIn=mode=>ROOMS.find(r=>r.mode===mode)||ROOMS[0];
@@ -52,7 +53,7 @@ function homePage(){
 }
 function paintHome(){
   const door=(r,i)=>{const last=work.find(x=>x.room===r.id&&x.seen);
-    return `<a class="door to${r.id}" href="#/make/${r.id}" data-k="d${r.id}">${last?last.media:r.door?`<img src="/static/examples/${r.door}.webp" alt="">`:humming(i)}<span><b>${r.name}</b>${r.line}</span></a>`;};
+    return `<a class="door to${r.id}" href="#/make/${r.id}" data-k="d${r.id}">${last?last.media:r.door?`<img src="/static/examples/${r.door}.webp" alt="">`:r.draw?r.draw():humming(i)}<span><b>${r.name}</b>${r.line}</span></a>`;};
   put($("#doors"),ROOMS.map(door).join(""));
   glow($(".glow"),work.find(x=>x.thumb)?.thumb);
   put($("#latest"),work.length?`<div class="shelf"><h2>Pick up where you left off</h2><a href="#/work" class="dust small">See all ${work.length}</a></div><div class="grid">${work.slice(0,8).map(x=>workTile(x)).join("")}</div>`:"");
@@ -104,6 +105,7 @@ const kindOf=f=>isSound(f)?"sound":/^(video|image)\//.exec(f.type)?.[1]||"";
 let offered=[];                          // the user's own files and what they can be used for, in the dialog that asks
 function offer(files){
   const saved=files.find(isFilm); if(saved) return openFilm(saved);
+  if(files.length===1&&isFlow(files[0])) return flowTake(files[0]);
   const kinds=[...new Set(files.map(kindOf))], d=$("#dialog"); if(!files.length||d.open) return;
   if(kinds.includes("")) return toast("Slate Studio works with pictures, videos and sound.");
   if(kinds.includes("sound")&&files.length>1) return toast("One sound at a time, please.");
@@ -120,7 +122,7 @@ async function fetched(x){ // something made here, as a file
   const r=await fetch(x.kind==="logo"?`/logo/${x.id}/paper.png`:url(x.file)); if(!r.ok) throw new Error("This file is not there any more."); const blob=await r.blob(); return new File([blob],saveAs(x),{type:blob.type});
 }
 const homeActs={
-  start:()=>{const f=document.createElement("input"); Object.assign(f,{type:"file",accept:"image/*,video/*,audio/*,.slate",multiple:true,onchange:()=>offer([...f.files])}); f.click();},
+  start:()=>{const f=document.createElement("input"); Object.assign(f,{type:"file",accept:"image/*,video/*,audio/*,.slate,.json",multiple:true,onchange:()=>offer([...f.files])}); f.click();},
   offered:async b=>{const [files,uses]=offered, u=uses[b.dataset.n]; await closed(); await carry(files,u).catch(oops);},
   show:b=>{showing=b.dataset.v; paintAll();},
   // something made here goes on like any other file

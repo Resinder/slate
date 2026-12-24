@@ -75,6 +75,7 @@ Feature design docs live beside this file in `docs/`.
 - Copy a film, save it as one `.slate` file, and open such a file on another computer
 - People who answer each other in one scene, each in their own voice, with a caption per line (#114, first part)
 - Edit: own videos, photos and music on a timeline, without any model; the same timeline for films and ads (#87)
+- Your own ComfyUI workflows as simple forms, on a page of their own and in the API. Not yet: workflows with add-ons, and for a scene of a film
 - Edit: sounds at any second, words on a clip, its speed, its volume, and how it sits in the frame (#87)
 - Edit: a picture that stands still, taken from under the play head (#87)
 

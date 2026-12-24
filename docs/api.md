@@ -1,6 +1,6 @@
 # Slate Studio — API
 
-Other tools (n8n, Make, scripts, your own apps) can order films, videos, pictures, logos, 3D models, music, speech and dubbed videos from Slate Studio. The address is
+Other tools (n8n, Make, scripts, your own apps) can order films, videos, pictures, logos, 3D models, music, speech and dubbed videos from Slate Studio, and run your own ComfyUI workflows in it. The address is
 `http://127.0.0.1:7860/api/v1`. JSON goes in, JSON comes out. On the computer that Slate Studio runs on, no key is needed.
 
 All calls with all their fields: `http://127.0.0.1:7860/api/v1/docs` (opens only on this computer, and loads its viewer from the internet),
@@ -15,6 +15,7 @@ or `/api/v1/openapi.json` for a program.
 | `POST /files` | uploads a file that jobs can use |
 | `GET /files/{name}` | downloads a result, by its name or the id of its job |
 | `GET /options` | every value a job may have, and which models are missing |
+| `GET /workflows/{id}` | the fields of one of your ComfyUI workflows |
 
 ## First call
 ```
@@ -23,7 +24,7 @@ curl http://127.0.0.1:7860/api/v1/jobs -H "Content-Type: application/json" -d "{
 ```json
 {"id": "3f9c1a7be204", "status": "queued", "url": "http://127.0.0.1:7860/api/v1/jobs/3f9c1a7be204"}
 ```
-`kind` is `image`, `video`, `music`, `voice`, [`logo`](#a-logo), [`poster`](#a-poster), [`object`](#a-3d-model), [`film`](#a-film-in-one-call) or [`dub`](#a-video-in-another-language). For `voice` the prompt is what is said. More fields for the first four:
+`kind` is `image`, `video`, `music`, `voice`, [`logo`](#a-logo), [`poster`](#a-poster), [`object`](#a-3d-model), [`film`](#a-film-in-one-call), [`dub`](#a-video-in-another-language) or [`workflow`](#your-own-comfyui-workflow). For `voice` the prompt is what is said. More fields for the first four:
 
 - `fmt` (or `"fmt": "Custom"` with `cw` and `ch`), `fps`, `seconds` (video 1 to 60, music 5 to 240)
 - `look`, `shot`, `angle`, `lens`, `light`, `motion` (in `/options`: `looks`, `shots`, `angles`, `lenses`, `lights`, `cameras`), `imgmodel`, `lora`
@@ -103,6 +104,15 @@ stay. `to` is one of the `langs` in `/options`. `"sure": true` says that you may
 is refused. When Slate Studio hears the wrong language or number of speakers, say them: `"lang": "en"`, `"people": 2`. `title` names the result.
 
 The id of the job is the id of the dub: at `http://127.0.0.1:7860/#/make/dub/<id>` every line can be corrected and the video made again.
+
+## Your own ComfyUI workflow
+Add it once on the page Workflow. `/options` then lists it under `workflows`, and `GET /workflows/{id}` says which fields it has: `key`, `label`,
+`kind`, the `value` it has now, and for a choice its `options`.
+```json
+{"kind": "workflow", "workflow": "<its id>", "values": {"6.text": "a red fox in the snow", "3.steps": 30}, "files": {"10.image": "b81e5c0f7a36"}}
+```
+Give only what should differ. A seed is a new one each time unless you give it. A field for a picture, a video or a sound always needs a file:
+the id of one you uploaded ([below](#your-own-files)). The job has every file that the run made; a video comes before pictures, and pictures before sound. A workflow that takes a 3D model runs on the page only.
 
 ## Your own files
 ```

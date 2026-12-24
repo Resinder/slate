@@ -10,12 +10,18 @@ import draw, engines, grade, models, planner, spoken
 from draw import N
 
 # ---- HTTP helpers ----
+def told(raw):
+    """What an engine says in a refusal: a sentence instead of its JSON. ComfyUI names the nodes that do not fit."""
+    try: d=json.loads(raw); e=d["error"]; words=[e["message"]]
+    except (ValueError,KeyError,TypeError): return raw.decode("utf-8","replace")[:300]
+    for n in list((d.get("node_errors") or {}).values())[:3]: words+=[f'{n.get("class_type")}: {x.get("message")} {x.get("details") or ""}'.strip() for x in n.get("errors",[])[:2]]
+    return ". ".join(str(w).strip(" .") for w in words)[:500]
 def post(url, obj, timeout=1800):
     try:
         return urllib.request.urlopen(urllib.request.Request(url, data=json.dumps(obj).encode(),
             headers={"Content-Type":"application/json"}), timeout=timeout).read()
     except urllib.error.HTTPError as e:  # the engine's own explanation is in the body
-        raise RuntimeError(f"engine error {e.code}: {e.read().decode('utf-8','replace')[:300]}")
+        raise RuntimeError(f"engine error {e.code}: {told(e.read())}")
 def jpost(url, obj, timeout=1800):
     r=post(url,obj,timeout); return json.loads(r) if r else {}
 def jget(url, timeout=60):
@@ -94,7 +100,10 @@ def run_graph(graph, timeout, every):
             time.sleep(1); continue
         if pid in h:
             st = h[pid].get("status",{})
-            if st.get("status_str")=="error": raise RuntimeError("ComfyUI: "+json.dumps(st)[:300])
+            if st.get("status_str")=="error":
+                e=next((m[1] for m in st.get("messages",[]) if m[0]=="execution_error"),None)
+                if e and "OutOfMemory" in str(e.get("exception_type")): raise RuntimeError(f"The memory of the graphics card is too small for this ({e.get('node_type')}). Try a smaller picture, a shorter video or a smaller model.")
+                raise RuntimeError(f"ComfyUI stopped at {e.get('node_type')}: {str(e.get('exception_message')).strip()[:400]}" if e else "ComfyUI: "+json.dumps(st)[:300])
             if st.get("completed") or st.get("status_str")=="success":
                 saved=[COMFY_OUT/it.get("subfolder","")/it["filename"] for o in h[pid].get("outputs",{}).values() for v in o.values() if isinstance(v,list)
                        for it in v if isinstance(it,dict) and it.get("filename") and it.get("type")=="output"]  # LoadVideo shows its input here

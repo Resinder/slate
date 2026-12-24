@@ -4,7 +4,7 @@
 const guide={parts:null,key:"",at:"",open:false,mine:false,off:false,seen:[],asking:false,reply:null}; let guideTimer=0;  // at: the element of the step that is shown; mine: the user opened it; reply: what the server said
 try{guide.off=localStorage.getItem("slate.guide.off")==="1"; const l=JSON.parse(localStorage.getItem("slate.guide.seen")); if(Array.isArray(l)) guide.seen=l;}catch{}
 const guideKeep=()=>{try{localStorage.setItem("slate.guide.off",guide.off?"1":""); localStorage.setItem("slate.guide.seen",JSON.stringify(guide.seen));}catch{}};  // a browser may refuse to store
-const guideKey=()=>page==="film"?F?.mode==="edit"?"timeline":"storyboard":page==="dub"?"lines":["films","quick","dubs"].includes(page)?location.hash.split("/")[2]:page;
+const guideKey=()=>page==="film"?F?.mode==="edit"?"timeline":"storyboard":page==="dub"?"lines":page==="flow"?"form":["films","quick","dubs","flows"].includes(page)?location.hash.split("/")[2]:page;
 const guidePart=(id=guide.key)=>guide.parts?.find(p=>p.id===id);
 const guideSpot=at=>{const el=[...document.querySelectorAll(at)].find(e=>e.offsetWidth&&e.offsetHeight); return el?.closest(".field,label")||el;};
 const guideSteps=()=>(guidePart()?.steps||[]).filter(s=>guideSpot(s.at));  // what is not on the page now is left out

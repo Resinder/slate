@@ -31,7 +31,7 @@ def speech(name, url, sid, more=lambda: ()):
     return Engine(name,SPEECH,url+"/health",lambda: [SPEECH,"-m",files[0],"-mm",files[1],"--host","127.0.0.1","--port",url.rsplit(":",1)[1],"-np",1,"-c",4096,"--no-webui",*more()],SPEECH.parent,files,300)
 
 # the names Slate gives to what it sends to ComfyUI (pipeline.py), and those ComfyUI makes from Slate's prefixes
-OURS = re.compile(r"film_.+_[0-9a-f]{6}(\.\w+)?|(slate_(music|sfx|still|talk|solid|view|way|done|depth|skin)|film_clip)_\d{5,}(_(_n)?|_cut)?\.\w+")  # sound has no _ after its number
+OURS = re.compile(r"film_.+_[0-9a-f]{6}(\.\w+)?|(slate_(music|sfx|still|talk|solid|view|way|done|depth|skin|flow[0-9a-f]{6})|film_clip)_\d{5,}(_(_n)?|_cut)?\.\w+")  # sound has no _ after its number
 def tidy(age=86400):
     """What went to ComfyUI and came back is copied where it belongs; the rest can go. Only files with Slate's own names, and only
     in these two folders. age: seconds; at the start a day, in case another Slate is at work, and 0 when a job has ended."""

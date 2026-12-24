@@ -7,7 +7,7 @@ holds its id and address. A numbered line is a step of the guide on that page; t
 <!-- home #/ -->
 The first page. Every kind of thing Slate Studio makes has a room of its own, and this page leads to all of them.
 
-1. **Choose what to make.** Each door opens a room: a film, an ad, your own clips on a timeline, a video, a picture, a logo, a poster, a 3D model, music, a voice, or a video in another language. <!-- #doors -->
+1. **Choose what to make.** Each door opens a room: a film, an ad, your own clips on a timeline, a video, a picture, a logo, a poster, a 3D model, music, a voice, a video in another language, or what your own ComfyUI workflow makes. <!-- #doors -->
 2. **Or begin with a file.** Pick a picture, a video or a sound, and Slate Studio offers what can be made of it. You can also drop the file on this page. <!-- [data-act=start] -->
 3. **Go on where you stopped.** Your latest work appears here. Everything else is under Your work. <!-- #latest -->
 
@@ -159,6 +159,24 @@ The lines of one video, with their translation.
 
 1. **Read the lines.** Correct the translation where it is wrong. An empty translation keeps the original voice. <!-- #dublines -->
 2. **Make the video.** Only then the new voices are put into it. You can correct lines afterwards and make it again. <!-- #dubnow -->
+
+## Workflow
+<!-- flow #/make/flow -->
+A workflow that you built or found for ComfyUI becomes a simple form here, and what it makes lands in Your work.
+
+1. **Bring the file.** In ComfyUI choose File → Export Workflow (API), and drop that .json file here. A PNG that ComfyUI made with the workflow works too. <!-- #flowadd .dropzone -->
+2. **Make a form of it.** Slate Studio reads which settings the workflow has. The file itself is not changed. <!-- #flowadd .submit -->
+3. **Open it again.** Every workflow you bring stays in this list. <!-- #flowlist -->
+
+A workflow may use all nodes that come with ComfyUI. Add-ons (custom nodes) and nodes of paid services do not run in Slate Studio, and it has to save a picture, a video, a sound or a 3D model. A file that was saved with Save instead of Export Workflow (API) cannot be read.
+
+## An open workflow
+<!-- form #/make/flow -->
+The settings of one workflow, and what it made.
+
+1. **Fill in the form.** What matters most stands first: words, pictures, models, sizes. “All settings” has the rest. When a model of the workflow is not on this computer, choose another one or get it on the Models page. <!-- #flowform -->
+2. **Run it.** The seed is a new one each time, so every run looks different; type a number to get the same result again. <!-- #flowform .send -->
+3. **Go on with the result.** Download it, or take it into another room or a film. “Reuse settings” puts its settings back into the form. <!-- #result -->
 
 ## Your work
 <!-- work #/work -->

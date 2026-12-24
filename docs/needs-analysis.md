@@ -15,7 +15,7 @@ and a graphics studio, and to be used by other programs as well:
 | Music | Songs and scores in versions, sound effects | |
 | Graphics | Pictures from words or from your own, with people and products that stay the same; pictures without their background; logos with real lettering, as SVG and PNG; posters and social pictures, one design in six sizes; brands that films, ads and posters share | |
 | 3D | Objects from a picture or words, as GLB, with the photo itself on the front; turntable videos, and any view of them for a picture, a video or a poster | Several photos of one object, so that no side is made up |
-| Other programs | A documented API with keys and callbacks, see [api.md](api.md) | Your own ComfyUI workflows in Slate Studio |
+| Other programs | A documented API with keys and callbacks, see [api.md](api.md); your own ComfyUI workflows as simple forms | ComfyUI add-ons |
 
 ## Where Slate stands
 

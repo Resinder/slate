@@ -125,8 +125,8 @@ async function watch(){
   clearTimeout(qTimer); if(going.some(g=>!g.error)) qTimer=setTimeout(watch,1500);
 }
 function arrived(g){
-  const r=roomOf(g.kind); latest=g; if(page==="quick") paintLibrary(); else if(page==="home"||page==="work") paintWork();
-  if(page==="quick"&&Q.kind===g.kind&&!onShow) toast("Ready."); else toast(`${r.name} is ready.`,"showlatest","Show");
+  const r=roomOf(g.kind); latest=g; if(page==="quick"||page==="flow") paintLibrary(); else if(page==="home"||page==="work") paintWork();
+  if(page==="quick"&&Q.kind===g.kind&&!onShow||page==="flow"&&flow?.id===g.flow&&!flowShown) toast("Ready."); else toast(`${r.name} is ready.`,"showlatest","Show");
 }
 const paintOrders=()=>put($("#orders"),going.map(g=>g.error?`<div class="fail" role="alert"><span><b>${esc(g.title)}</b> ${esc(g.error)}</span><button type="button" class="quiet icon" data-act="qdrop" data-id="${g.id}" aria-label="Close">${icon("x")}</button></div>`
   :`<div class="now"><span class="live">${roomOf(g.kind).name}</span><span class="what">${esc(g.title)}</span><span class="dust small">${esc(g.step||"Waiting for its turn")}</span><button type="button" class="stop" data-act="qstop" data-id="${g.id}" data-k="q${g.id}">Stop</button></div>`).join(""));
@@ -140,16 +140,18 @@ const IDEAS={video:["A red fox crossing a frozen lake at dawn, low sun, breath i
   object:["A fern in a clay pot","A small robot toy made of wood, with round eyes","A brown leather handbag with a brass buckle"],
   music:["Slow lo-fi beat, rain on a window","Epic orchestra, slow build, one deep drum","Upbeat funk with a clean guitar, thirty seconds for an ad"],
   voice:["Welcome back. Tonight we walk along the old harbour.","Fresh bread, every morning from five. Come in while it is warm.","Nobody had opened that door for forty years. Until today."]};
-async function paintLibrary(){try{library=(await api("/gallery")).items;}catch{return;} if(page==="quick") paintResult();}
+async function paintLibrary(){try{library=(await api("/gallery")).items;}catch{return;} if(page==="quick") paintResult(); else if(page==="flow") flowResult();}
 const moreActs=x=>`<button type="button" data-act="reuse" data-id="${x.id}" title="Put its words and settings back into the form">${icon("copy")}Reuse settings</button>
       ${usesOf([x.kind]).map((u,i)=>`<button type="button" class="quiet" data-act="use" data-id="${x.id}" data-n="${i}">${icon(u.pic)}${u.name}</button>`).join("")}
       <button type="button" class="quiet" data-act="remove" data-id="${x.id}" data-title="${esc(x.title.slice(0,60))}">${icon("trash")}Delete</button>`;
+const madeFigure=x=>{const u=url(x.file); return `<figure class="made">${x.type==="video"?`<video src="${u}" controls loop playsinline aria-label="${esc(x.title)}"></video>`:x.type==="image"?`<img${x.clear} src="${u}" alt="${esc(x.title)}">`:x.type==="model"?solidHtml(x):`<div class="sounding">${x.media}</div><audio src="${u}" controls aria-label="${esc(x.title)}"></audio>`}
+      <figcaption><h2>${esc(x.title)}</h2><div class="btnrow"><a class="btn primary" href="${u}" download="${esc(saveAs(x))}">${icon("download")}Download</a>${x.type==="model"?`<button type="button" data-act="solidsave" data-id="${x.id}" title="A PNG without a background, from the side you see">${icon("picture")}Save this view</button><button type="button" data-act="solidturn" data-id="${x.id}" aria-haspopup="dialog">${icon("motion")}Turntable video</button>`:""}${moreActs(x)}</div></figcaption></figure>`;};
+const putMade=(list,x)=>put($("#library"),list.length>1?`<div class="shelf"><h2>Made here</h2><span class="dust small">${list.length}</span></div><div class="grid">${list.map(y=>workTile(y,"",y.id===x.id)).join("")}</div>`:"");
 function paintResult(){
-  const r=roomOf(Q.kind), list=library.filter(x=>x.kind===Q.kind).map(clipWork), x=list.find(x=>x.id===onShow)||list[0], u=x&&url(x.file), own=x&&(x.kind==="logo"||x.kind==="poster");  // these stay open for changes: logo.js, poster.js
+  const r=roomOf(Q.kind), list=library.filter(x=>x.kind===Q.kind).map(clipWork), x=list.find(x=>x.id===onShow)||list[0], own=x&&(x.kind==="logo"||x.kind==="poster");  // these stay open for changes: logo.js, poster.js
   put($("#result"),!x?`<div class="empty">${icon(r.pic)}<h2>${r.line}</h2><p>Describe it on the left, or begin with one of these.</p><div class="examples">${IDEAS[Q.kind].map(e=>`<button type="button" data-act="idea">${icon("spark")}<span>${esc(e)}</span></button>`).join("")}</div></div>`:own?""
-    :`<figure class="made">${x.type==="video"?`<video src="${u}" controls loop playsinline aria-label="${esc(x.title)}"></video>`:x.type==="image"?`<img${x.clear} src="${u}" alt="${esc(x.title)}">`:x.type==="model"?solidHtml(x):`<div class="sounding">${x.media}</div><audio src="${u}" controls aria-label="${esc(x.title)}"></audio>`}
-      <figcaption><h2>${esc(x.title)}</h2><div class="btnrow"><a class="btn primary" href="${u}" download="${esc(saveAs(x))}">${icon("download")}Download</a>${x.type==="model"?`<button type="button" data-act="solidsave" data-id="${x.id}" title="A PNG without a background, from the side you see">${icon("picture")}Save this view</button><button type="button" data-act="solidturn" data-id="${x.id}" aria-haspopup="dialog">${icon("motion")}Turntable video</button>`:""}${moreActs(x)}</div></figcaption></figure>`); showLogo(x?.kind==="logo"?x:null); showPoster(x?.kind==="poster"?x:null);
-  put($("#library"),list.length>1?`<div class="shelf"><h2>Made here</h2><span class="dust small">${list.length}</span></div><div class="grid">${list.map(y=>workTile(y,"",y.id===x.id)).join("")}</div>`:"");
+    :madeFigure(x)); showLogo(x?.kind==="logo"?x:null); showPoster(x?.kind==="poster"?x:null);
+  putMade(list,x);
 }
 // the drawn sound shows where it is, and a click on it goes there; the player below it does the same for the keyboard
 document.addEventListener("timeupdate",e=>{const w=e.target.previousElementSibling; if(w?.matches(".sounding")) w.style.setProperty("--at",e.target.currentTime/(e.target.duration||1));},true);
@@ -159,6 +161,8 @@ const quickActs={
   nofile:b=>{const el=b.previousElementSibling; el.value=""; showFile(el); el.focus();},
   qstop:b=>api("/cancel/"+b.dataset.id,{}).catch(oops), qdrop:b=>{going=going.filter(g=>g.id!==b.dataset.id); watch();},
   showlatest:()=>go(`#/make/${roomOf(latest.kind).id}/${latest.id}`),
-  reuse:b=>{const x=library.find(x=>x.id===b.dataset.id), a=x.asked||{topic:x.title}; openRoom(x.kind,{...a,v_own:a.instruct||"",...(a.cw&&{size:`${a.cw}x${a.ch}`})});
+  reuse:b=>{const x=library.find(x=>x.id===b.dataset.id), a=x.asked||{topic:x.title};
+    if(a.flow){if(page!=="flow") return go("#/make/flow/"+x.id); flowFill(a.values); $("#flowform").scrollIntoView({block:"start"}); return toast(a.files?"The form is filled in. Choose your own files again.":"The form is filled in. Change what you like.");}
+    openRoom(x.kind,{...a,v_own:a.instruct||"",...(a.cw&&{size:`${a.cw}x${a.ch}`})});
     $("#quick").scrollIntoView({block:"start"}); $("#quick [name=topic]").focus({preventScroll:true}); toast(a.files?"The form is filled in. Choose your own files again.":"The form is filled in. Change what you like.");},
 };
