@@ -5,6 +5,7 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent)); import config, scratch
 TMP=scratch.folder(); config.DATA=TMP/"data"; config.MODELS=TMP/"models"; config.MODELS.mkdir()
 import models as M
+import finds
 
 def tensors(*names, title="", size=1):
     head=json.dumps({"__metadata__":{"modelspec.title":title},**{n:{"dtype":"U8","shape":[size],"data_offsets":[i*size,i*size+size]} for i,n in enumerate(names)}}).encode()
@@ -188,6 +189,30 @@ def main():
         if not M.scan.now: break
         nap(0.05)
     M.hashes=hashes; assert M.stored("models.json")[key]["images"]==["https://x/a.jpg"]
+    # newer versions: the same base model, later, and the file most like ours; one that is here too is said to be here. One site that is down does not spoil the rest
+    old,ours=M.fetch_json,M.stored("models.json")[key]; assert ours["file"]=="lora.safetensors" and ours["sha"]==SHA
+    v1,v2=version(1,"lora",publishedAt="2026-01-01"),version(12,"lora",publishedAt="2026-03-01",name="v2",description="<p>Less <b>noise</b>.</p>")
+    page=model(modelVersions=[version(14,"lora",publishedAt="2026-05-01",baseModel="Pony"),version(13,"lora",publishedAt="2026-04-01",availability="EarlyAccess"),v2,v1]); hug=[{"type":"file","path":"split/x.safetensors","size":5,"lfs":{"oid":"new"}}]
+    def answer(url):
+        if "/api/v1/models/7" in url: return page,{}
+        if "/api/models/a/b/tree" in url: return hug,{}
+        if "/api/v1/models?" in url: return {"items":[model(id=n,name=f"M{n}",type="Checkpoint",modelVersions=[version(n,"lora",baseModel=b)]) for n,b in ((7,"Pony"),(31,"Pony"),(32,"Pony"),(33,"SDXL 1.0"),(34,"Other"))]+[model(id=35,name="Sexy film",type="Checkpoint",modelVersions=[version(35,"lora",baseModel="Pony")])]},{}
+        raise OSError("down")
+    M.fetch_json=answer; n=finds.found([])["newer"][key]; assert (n["version"],n["name"],n["about"],n["file"],n["here"])==(12,"v2","Less noise.","lora.safetensors",False) and n["fit"] in M.FITS,n
+    first=finds.found([]); assert [c["id"] for c in first["items"] if c["kind"]=="picture"]==[31,33,32] and first["part"]  # no installed one, nothing Slate cannot draw with, and not one family after the other
+    (config.MODELS/"loras/lora2.safetensors").write_bytes(LORA); M.remember("loras/lora2.safetensors",M.civitai_info(page,v2)); n=finds.found([])["newer"]; assert n[key]["here"] and "loras/lora2.safetensors" not in n
+    (config.MODELS/"loras/x.safetensors").write_bytes(LORA); info={"site":"huggingface","id":"a/b","url":"https://h/a/b","file":"x.safetensors","sha":"old"}
+    M.remember("loras/x.safetensors",info); n=finds.found([],True)["newer"]["loras/x.safetensors"]; assert n["file"]=="split/x.safetensors" and not n["here"]
+    M.remember("loras/x.safetensors",{**info,"sha":"new"}); assert "loras/x.safetensors" not in finds.found([])["newer"] and "loras/x.safetensors" not in finds.newer()
+    M.fetch_json=lambda url: 1/0; assert finds.found([])["items"]  # for a day nobody is asked again
+    def down(url): raise OSError("down")
+    M.fetch_json=down
+    try: finds.found([],True); assert False
+    except OSError: assert finds.found([])["items"]  # what was found before stays
+    M.fetch_json=old
+    for f in ("lora2","x"): M.delete(f"loras/{f}.safetensors")
+    M.set_keys({"huggingface":""}); assert M.check_keys()=={"civitai":"works","huggingface":""}; M.store("keys.json",{"civitai":"old"}); assert M.check_keys()["civitai"]=="refused"; M.store("keys.json",{"civitai":"secret"})
+
     # delete: only what the user added
     (config.MODELS/"vae").mkdir(); (config.MODELS/"vae/part.safetensors").write_bytes(tensors("decoder.a",size=2_000_000))
     for path in ("vae/part.safetensors","../models.json","checkpoints/none.safetensors"):
@@ -217,5 +242,5 @@ def main():
         if M.downloads()["items"][0]["status"] not in ("waiting","running"): break
         nap(0.05)
     assert "not a valid" in M.downloads()["items"][0]["error"] and not M.here("bad.safetensors")  # damaged on the site itself
-    print("ok: fit, search, folders, resumed and refused downloads, keys, lookup")
+    print("ok: fit, search, folders, resumed and refused downloads, keys, lookup, finds")
 main()

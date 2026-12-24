@@ -27,15 +27,21 @@ def store(name, value):
 def remember(key, info):
     with lock: d=stored("models.json"); d[key]=info; store("models.json",d)
 WHO = {"civitai":"/api/v1/me", "huggingface":"/api/whoami-v2"}  # who a key belongs to; 401 when nobody has it
+def knows(site, key):
+    """Does a site know this key? None when it does not say, for example because it cannot be reached now."""
+    try: urllib.request.urlopen(urllib.request.Request(SITES[site]+WHO[site],headers={"User-Agent":"slate-studio","Authorization":"Bearer "+key}),timeout=15).close(); return True
+    except urllib.error.HTTPError as e: return False if e.code==401 else None
+    except OSError: return None
+    except ValueError: return False  # signs that no key has
+def check_keys():
+    """{site: "" without a key, "works", "refused" or "saved" when the site does not say}"""
+    keys=stored("keys.json")
+    with ThreadPoolExecutor(2) as ex: return dict(zip(SITES,ex.map(lambda s: {True:"works",False:"refused",None:"saved"}[knows(s,keys[s])] if keys.get(s) else "",SITES)))
 def set_keys(keys):
     """Save API keys ("" clears one). A wrong one is refused here, not at the first download; what waited for a key starts again."""
     keys={k:str(v).strip() for k,v in keys.items() if k in SITES}
     for site,key in keys.items():
-        try: key and urllib.request.urlopen(urllib.request.Request(SITES[site]+WHO[site],headers={"User-Agent":"slate-studio","Authorization":"Bearer "+key}),timeout=15).close()
-        except urllib.error.HTTPError as e:
-            if e.code==401: raise Problem(f"{NAMES[site]} does not know this key. Copy it again.")
-        except ValueError: raise Problem("This is not a key. Copy it again.")  # signs that no key has
-        except OSError: pass  # the site cannot be reached now
+        if key and knows(site,key) is False: raise Problem(f"{NAMES[site]} does not know this key. Copy it again.")
     with lock:
         store("keys.json",{**stored("keys.json"),**keys})
         for d in list(DOWNLOADS.values()):
@@ -66,20 +72,22 @@ def civitai_info(m, v):
     return {"site":"civitai","id":m["id"],"name":m["name"],"by":(m.get("creator") or {}).get("username",""),"about":plain(m.get("description")),
         "type":m["type"],"base":v.get("baseModel") or "","words":v.get("trainedWords") or [],"images":pictures(v),"ads":"Image" in (m.get("allowCommercialUse") or []),
         "licence":"","downloads":(m.get("stats") or {}).get("downloadCount",0),"url":f"{CIVITAI}/models/{m['id']}?modelVersionId={v['id']}"}
-def civitai_card(m):
-    """A search result, or None when it is not for this app (adult, or no usable file)."""
-    if m.get("nsfw") or ADULT.search(m["name"]+" "+" ".join(m.get("tags") or [])): return None
+def civitai_versions(m):
+    """The versions of a model that everybody may have and that have a usable file. of: the version as Civitai gives it."""
     versions=[]
     for v in m.get("modelVersions",[])[:12]:
         files=[{"name":f["name"],"size":round(f.get("sizeKB",0)*1024),"part":f["type"]=="VAE","note":" ".join(x for x in (f["type"]=="VAE" and "VAE, only a part of the model",(f.get("metadata") or {}).get("fp"),(f.get("metadata") or {}).get("size")) if x)}
                for f in v.get("files",[]) if usable(f["name"]) and f.get("type") in ("Model","Pruned Model","Diffusion Model","VAE") and f.get("sizeKB",0)>1000]  # smaller ones are placeholders
         files.sort(key=lambda f:f["part"])
         if files and not files[0]["part"] and v.get("availability","Public")=="Public":
-            versions.append({"id":v["id"],"name":v["name"],"base":v.get("baseModel") or "","words":v.get("trainedWords") or [],"files":files,"images":pictures(v),"of":v})
-    if not versions: return None
+            versions.append({"id":v["id"],"name":v["name"],"base":v.get("baseModel") or "","words":v.get("trainedWords") or [],"files":files,"images":pictures(v),"at":v.get("publishedAt") or "","of":v})
     for v in versions:
         for f in v["files"]:
             if two:=mate(versions,v["id"],f["name"],v["base"]): f["mate"]={"name":two[1]["name"],"size":two[1]["size"]}
+    return versions
+def civitai_card(m):
+    """A search result, or None when it is not for this app (adult, or no usable file)."""
+    if m.get("nsfw") or ADULT.search(m["name"]+" "+" ".join(m.get("tags") or [])) or not (versions:=civitai_versions(m)): return None
     card={**civitai_info(m,versions[0]["of"]),"versions":versions}
     card["images"]=next((v["images"] for v in versions if v["images"]),[])
     for v in versions: del v["of"]
@@ -141,12 +149,13 @@ ANIMATES = "Wan Video 2.2 I2V-A14B"  # the kind that animate.py works with
 VIDEO_BASES = [ANIMATES,"Wan Video 2.2 T2V-A14B","Wan Video 2.2 TI2V-5B","Wan Video 14B i2v 720p","Wan Video 14B i2v 480p","Wan Video 14B t2v","LTXV 2.3","LTXV2","LTXV","Hunyuan Video","MiniMax H3"]  # as Civitai names them
 VIDEO = re.compile(r"wan[-_ ]?\d|wan[-_ ]?video|ltx|video|svd|minimax-h3(?!-image)",re.I)  # the same, in the names of repositories
 KINDS = {"picture":("Checkpoint","text-to-image"), "lora":("LORA",None), "video":("Checkpoint","image-to-video")}
-def search(site, q="", kind="picture", base="", cursor=""):
-    """One page of results: {"items":[card], "next":cursor}. What fits this computer comes first."""
+def search(site, q="", kind="picture", base="", cursor="", period=""):
+    """One page of results: {"items":[card], "next":cursor}. What fits this computer comes first.
+    Only for Civitai: base may be a list, and period says since when the downloads count ("Month")."""
     if site not in SITES: raise Problem("Unknown site.")
     ctype,tag=KINDS.get(kind,KINDS["picture"])
     if site=="civitai":
-        p={"limit":30,"types":ctype,"nsfw":"false","sort":"Most Downloaded","period":"AllTime" if q else "Year"}
+        p={"limit":30,"types":ctype,"nsfw":"false","sort":"Most Downloaded","period":period or ("AllTime" if q else "Year")}
         if q: p["query"]=q
         if base or kind=="video": p["baseModels"]=base or VIDEO_BASES
         if cursor: p["cursor"]=cursor
@@ -358,7 +367,7 @@ def scan(have, mine):
         info=stored("models.json")
         for s in MODEL_SETS:
             if "set:"+s["id"] not in info: scan.now=s["name"]; remember("set:"+s["id"],hugging_info(s["about"]))
-        for rel in sorted(unknown(have,mine,info),key=have.get): scan.now=rel.rsplit("/",1)[-1]; remember(rel,{**(refresh(info[rel]) if info.get(rel) else identify(rel)),"seen":True})
+        for rel in sorted(unknown(have,mine,info),key=have.get): scan.now=rel.rsplit("/",1)[-1]; remember(rel,{**(info.get(rel) or {}),**(refresh(info[rel]) if info.get(rel) else identify(rel)),"seen":True})
     except (OSError,ValueError,KeyError) as e: print("models: lookup stopped:",repr(e)[:200]); scan.retry=time.time()+300  # offline: ask again later
     finally: scan.now=""
 scan.now,scan.retry="",0
@@ -556,6 +565,6 @@ def transfer(d, place=None):
         except PermissionError:
             if n==59: raise
             d["step"]="Another program is reading the file, for example a virus scanner"; time.sleep(1)
+    if d["info"]: remember(f"{folder}/{to.name}",{**d["info"],"sha":d["sha"],"file":d["file"]})  # finds.py knows by these when there is a newer one
     d["file"],d["folder"]=to.name,folder
-    if d["info"]: remember(f"{folder}/{to.name}",d["info"])
     return True

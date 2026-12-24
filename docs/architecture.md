@@ -2,8 +2,8 @@
 
 ## Layout
 ```
-backend/    config.py, engines.py, draw.py, animate.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, posed.py, logo.py, poster.py, brands.py, solid.py, filmfile.py, backup.py, dub.py, split.py, spoken.py, trash.py, report.py, fresh.py, library.py, webpage.py, screenplay.py, presets.py, models.py, setup.py, help.py, flow.py, api.py, mcp.py, server.py, web/ (the endpoints), fonts/, test_*.py (with scratch.py for their folders)
-frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, vector.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, flow.js, library.js, writer.js, presets.js, names.js, pictures.js, cast.js, script.js, export.js, post.js, filmfile.js, parcel.js, print.js, stage.js, tell.js, trash.js, models.js, setup.js, backup.js, connect.js, help.js, icons.js, app.css, fonts/, examples/, viewer/ (model-viewer)
+backend/    config.py, engines.py, draw.py, animate.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, posed.py, logo.py, poster.py, brands.py, solid.py, filmfile.py, backup.py, dub.py, split.py, spoken.py, trash.py, report.py, fresh.py, library.py, webpage.py, screenplay.py, presets.py, models.py, finds.py, setup.py, help.py, flow.py, api.py, mcp.py, server.py, web/ (the endpoints), fonts/, test_*.py (with scratch.py for their folders)
+frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, vector.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, flow.js, library.js, writer.js, presets.js, names.js, pictures.js, cast.js, script.js, export.js, post.js, filmfile.js, parcel.js, print.js, stage.js, tell.js, trash.js, models.js, finds.js, accounts.js, setup.js, backup.js, connect.js, help.js, icons.js, app.css, fonts/, examples/, viewer/ (model-viewer)
             (plain JavaScript, no build step)
 docs/       roadmap, needs analysis and design docs; help.md, which the program shows to its users
 ```
@@ -44,6 +44,7 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
 - **stage.py**: where the people of a scene are, in metres, and the camera that sees them, see [The stage](#the-stage).
 - **faces.py**: finds faces, measures how much they look like the cast (`who`), makes face close-ups as extra references and
   redraws small faces (`likest`). YuNet and SFace through OpenCV, on the processor; off when they are not installed.
+- **finds.py**: what the two sites have for this computer: popular models that fit the card, are not here yet and that Slate can use (`discover`), and newer versions of the installed ones (`newer`). Asked once a day and kept in `found.json`; again when the picture models or the card change.
 - **models.py**: the Models page. Knows the graphics card (the engine, `nvidia-smi`, or the system tells it), marks which model sets suit it (`advise`), finds what is installed, searches Civitai and Hugging Face, downloads (resumable, checked)
   and says what fits this computer's graphics card and memory. A safetensors file says how long it must be: `whole` compares, and a damaged one counts as
   missing everywhere, because ComfyUI would load it without a word. `renew` gets it again. `MODEL_SETS` in `config.py` lists what Slate itself needs.
@@ -317,7 +318,7 @@ Somebody who says only a few words gets a voice that is less like theirs. The so
 - `dub.js`: the dubbing room: `#/make/dub` starts one and lists them, `#/make/dub/<id>` is its video and the lines to correct.
 - `flow.js`: the workflow room: `#/make/flow` adds and lists them, `#/make/flow/<id>` is the form of one, or a work it made with the settings of that work.
 - `library.js`: `#/library`, recording a voice, and saving to and adding from the library.
-  `models.js`: `#/models`. `setup.js`: `#/setup`, where a new user begins. `connect.js`: its section about the API, other computers and keys.
+  `models.js`: `#/models`. `finds.js`: what fits the card and newer versions, on that page. `accounts.js`: the keys of the two sites, on the Setup page. `setup.js`: `#/setup`, where a new user begins. `connect.js`: its section about the API, other computers and keys.
 - `help.js`: the "?" at the top right of every page. A guide opens by itself once on each page (`slate.guide.seen` in the browser) and frames the parts of
   the page one by one; it covers nothing that must be used, and Esc closes it. The same panel holds "Ask Slate". A new page needs a part in `docs/help.md`
   whose steps end with the selector of a real element: `test_help.py` fails without it.
