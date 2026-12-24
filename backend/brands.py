@@ -3,7 +3,7 @@ One folder per brand under DATA/brands, with brand.json, its logo and its voice;
 Whatever wears a brand gets copies, so changing or deleting a brand never changes a film or a poster."""
 import json, os, re, shutil, threading, time, uuid
 import cv2, numpy as np
-import config, film, library, logo, poster, titles
+import config, film, library, logo, poster, titles, trash
 
 FIELDS = {"name":60, "line":80, "music":200, "about":800}  # the words, and how many letters each may have. line: a slogan or an address; music: what its music sounds like; about: what the writer should know
 START = {"line":"", "font":"Modern", **{k:poster.DEFAULTS[k] for k in poster.COLOURS}, "logo":None, "shape":None, "music":"", "about":"", "voice":None}
@@ -65,7 +65,12 @@ def put(bid="", sign=None, hue="", voice=None, **more):
         return b
 
 def delete(bid):
-    with lock: (folder(bid)/"brand.json").unlink(missing_ok=True); entries()
+    """To "Recently deleted". False while a file of it is open."""
+    with lock: return trash.take(folder(bid))
+def restore(bid):
+    with lock: return trash.give(bid,folder(bid))
+def copy(bid):
+    with lock: return library.twin(folder(bid),"brand.json",get(bid))
 
 def settable(b, **words):
     """The words that the brand's lettering has the letters for; the others are left out."""

@@ -3,7 +3,7 @@
 ## Layout
 ```
 backend/    config.py, engines.py, draw.py, animate.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, posed.py, logo.py, poster.py, brands.py, solid.py, filmfile.py, backup.py, dub.py, split.py, spoken.py, trash.py, stars.py, report.py, fresh.py, library.py, webpage.py, screenplay.py, presets.py, models.py, finds.py, setup.py, help.py, flow.py, api.py, mcp.py, server.py, web/ (the endpoints), fonts/, test_*.py (with scratch.py for their folders)
-frontend/   index.html, app.js, home.js, works.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, vector.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, flow.js, library.js, writer.js, presets.js, names.js, pictures.js, cast.js, script.js, export.js, post.js, filmfile.js, parcel.js, print.js, stage.js, tell.js, trash.js, models.js, finds.js, accounts.js, setup.js, backup.js, connect.js, help.js, icons.js, app.css, fonts/, examples/, viewer/ (model-viewer)
+frontend/   index.html, app.js, home.js, works.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, vector.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, flow.js, library.js, writer.js, presets.js, names.js, pictures.js, cast.js, script.js, export.js, post.js, filmfile.js, parcel.js, print.js, stage.js, tell.js, trash.js, kept.js, models.js, finds.js, accounts.js, setup.js, backup.js, connect.js, help.js, icons.js, app.css, fonts/, examples/, viewer/ (model-viewer)
             (plain JavaScript, no build step)
 docs/       roadmap, needs analysis and design docs; help.md, which the program shows to its users
 ```
@@ -108,7 +108,7 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
 - **Low memory**: `watch_memory` in `web/jobs.py` looks at the free memory every second while a job runs. When less than `MIN_FREE_RAM` is
   left, `comfy_run` interrupts its graph, lets ComfyUI give everything back and runs the same graph once more, so every kind of job
   profits. When that does not help, or no graph is running, the job stops and says which programs use the memory.
-- **trash.py**: what the user deletes moves to `backend/deleted/<id>/`, all of its files or none, and is gone for good after 30 days. **stars.py**: the ids of the favourites.
+- **trash.py**: what the user deletes moves to `backend/deleted/<id>/`, all of its files or none, and is gone for good after 30 days. What is kept (library, brands, presets, workflows) goes there too: the name of the note in the folder says what it was, and its own module brings it back. **stars.py**: the ids of the favourites.
 - **report.py**: `data/slate.log`, which gets what Slate prints (without the page's own requests); `say()`, for the few lines that the user sees in Slate's window; and the report of a problem, without keys and the user's name.
 - **server.py**: the start of the program. It puts the app together: the pages, a middleware that refuses cross-site requests, `Gate`, and the routers.
 - **web/**: HTTP only, one module with its own `router` per kind of work: `quick`, `films`, `dubs`, `logos`, `posters`, `packages` (everything of a film in one zip), `objects` (3D), `flows`,
@@ -323,7 +323,7 @@ Somebody who says only a few words gets a voice that is less like theirs. The so
   the page one by one; it covers nothing that must be used, and Esc closes it. The same panel holds "Ask Slate". A new page needs a part in `docs/help.md`
   whose steps end with the selector of a real element: `test_help.py` fails without it.
 - `tell.js`: tells of long jobs that ended (`ended` in `/health`), with a notification of the browser when the user allowed it and looks at something else.
-  `trash.js`: deleting, Undo and “Recently deleted”.
+  `trash.js`: deleting, Undo and “Recently deleted”. `kept.js`: the three dots on what is kept.
 - `examples/`: one picture, clip or recording for each word of the vocabulary, made with Slate itself. `test_server.py` fails if a
   word has none.
 

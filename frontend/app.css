@@ -312,7 +312,7 @@ dialog.post .copied{position:relative;margin-top:8px} dialog.post .copied .field
 
 /* ---- library ---- */
 .grid.kept{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))} #kept .chips{margin-bottom:22px} .kept .pic{aspect-ratio:1} .kept .tile{display:block}
-.kept .tile>.hear{opacity:1;top:auto;right:auto;position:absolute;inset:8px 8px auto auto;background:#000b;width:38px;min-height:38px}
+.kept .tile>.hear{opacity:1;top:auto;right:auto;position:absolute;inset:8px 8px auto auto;background:#000b;width:38px;min-height:38px} #kept .tile>.hear{inset:8px auto auto 8px}
 dialog.entry h3{margin:20px 0 10px} dialog.entry .pic img{max-height:none;margin:0;border-radius:0} .entrypic{display:grid;grid-template-columns:150px minmax(0,1fr);gap:18px;margin-bottom:18px} .entrypic .pic{aspect-ratio:1} .entrypic p{margin:10px 0 0}
 .taking{background:var(--s2);border-radius:14px;padding:18px;margin-bottom:16px} .read{font-size:21px;line-height:1.5;margin:0 0 16px} .taking meter{flex:1;height:8px;background:none} .taking meter::-webkit-meter-bar{background:var(--s1);border:0;border-radius:9px;height:8px} .taking meter::-webkit-meter-optimum-value{background:var(--yellow)} .taking output{font-variant-numeric:tabular-nums}
 dialog.entry .end .quiet{margin-right:auto} dialog.entry .check{margin-top:18px}
@@ -455,6 +455,7 @@ dialog li{margin:8px 0} dialog ul{list-style:none;padding:0;margin:0 0 16px}
   .entrypic{grid-template-columns:96px minmax(0,1fr)} .read{font-size:18px} :is(.grid.kept,dialog.choices .grid){grid-template-columns:repeat(2,minmax(0,1fr))}
   #picked :is(button,.btn):not(.quiet){font-size:0;gap:0;padding-inline:14px} #picked:not(:empty){padding:8px 10px;gap:6px} #picked b{margin-left:6px} #picked .gap{flex:0 0 100%} #picked .gap~*{flex:1} body:has(#picked:not(:empty)) #toast{bottom:200px}
   .shelf{flex-direction:column;gap:2px}
+  .mhead .btnrow>button{width:auto;flex:1 1 auto} .mhead .btnrow>[data-act=trash]{flex:none} .mhead .btnrow:has(>:nth-child(3))>[data-act=trash]{font-size:0;gap:0;padding-inline:12px} .mhead .btnrow:has(>:nth-child(3)){flex-wrap:wrap} .mhead .btnrow>input[type=search]{flex:9 1 0;min-width:0} /* three do not fit beside each other: of "Recently deleted" only its picture */
   .page{padding:16px 14px 60px} .top{gap:10px;padding:0 12px} .lights span{font-size:0;gap:0} .lights{gap:6px;padding:0 4px}
   .bar .gap{display:none} .pill{flex:1 1 40%;max-width:none} .pill select{flex:1} .bar>button{flex:1} .stages{display:none} .grid{grid-template-columns:1fr 1fr;gap:20px 12px}
 }

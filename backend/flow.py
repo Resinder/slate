@@ -3,7 +3,7 @@ A workflow is what ComfyUI exports for programs: {node: {class_type, inputs, _me
 Each is a file of its own, DATA/flows/<id>.json. What a node knows about its settings is asked of ComfyUI every time, as models come and go."""
 import copy, json, os, random, re, struct, threading, time, uuid
 from urllib.parse import quote
-import config, pipeline as P
+import config, trash, pipeline as P
 
 MOST=2000; BIG=20*2**20  # nodes; bytes of a file
 EXPORT="In ComfyUI open the workflow, choose File → Export Workflow (API), and bring the file it saves."
@@ -183,4 +183,14 @@ def show(id): d=get(id); return {**{k:d[k] for k in ("id","name","makes")},"fiel
 def rename(id, name):
     with lock: write({**get(id),"name":called(name)})
 def delete(id):
-    with lock: home(id).unlink(missing_ok=True)
+    """To "Recently deleted"."""
+    with lock:
+        try: trash.hold(id,"flow.json",get(id))
+        except KeyError: return True
+        home(id).unlink(missing_ok=True)
+    return True
+def restore(id):
+    with lock:
+        if home(id).exists(): raise ValueError("It is here already.")
+        write(trash.held(id,"flow.json")); trash.drop(id)
+    return True

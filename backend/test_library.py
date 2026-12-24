@@ -57,6 +57,15 @@ def test_library():
     # back: updates the entry it came from; when that was deleted, makes a new one. The film keeps its own copies
     v=edit(v,cast=[{**x,"look":"a queen"} if x["id"]==mara else x for x in v["cast"]]); keep(member=mara); assert [x["look"] for x in items()]==["a queen"]
     assert api("DELETE",f"/library/{a['id']}")["ok"] and items()==[] and not (config.DATA/"library"/a["id"]).exists() and (OUT/c["image"]).is_file()
+    # what is deleted comes back with its photo and its voice; a copy has its own files
+    x,=api("GET","/deleted")["items"]; assert (x["id"],x["kind"],x["title"])==(a["id"],"library","Mara") and x["size"]>1000,x
+    api("POST",f"/deleted/{a['id']}/restore",{}); back,=items(); assert back["look"]=="a queen" and fetch(back["image"])[:4]==b"\x89PNG" and fetch(back["sample"]["wav"])[:4]==b"RIFF" and api("GET","/deleted")["items"]==[],back
+    k=api("POST",f"/library/{a['id']}/copy",{}); assert k["name"]=="Mara copy" and k["id"]!=a["id"] and len(items())==2 and fetch(k["image"])==fetch(back["image"]) and fetch(k["sample"]["wav"]),k
+    api("POST",f"/library/{nobody}/copy",{},fail=404); assert api("DELETE",f"/library/{nobody}")["ok"]
+    if os.name=="nt":
+        with open(files(back)[0],"rb"): api("DELETE",f"/library/{a['id']}",fail=409)  # another program has it open: all of it stays
+        assert len(items())==2 and api("GET","/deleted")["items"]==[]
+    api("DELETE",f"/library/{a['id']}"); assert fetch(k["image"]) and [x["id"] for x in items()]==[k["id"]]; api("DELETE",f"/library/{k['id']}"); assert len(api("GET","/deleted")["items"])==2 and api("DELETE","/deleted")["ok"] and api("GET","/deleted")["items"]==[]
     v=keep(member=mara); n,=items(); assert n["id"]!=a["id"] and v["cast"][-1]["saved"]==n["id"] and n["name"]=="Mara"
 
     # nobody chose Tom's voice: it is the one the film heard first

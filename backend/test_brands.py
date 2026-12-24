@@ -72,6 +72,9 @@ def test_brands():
     x=wear(x,h); c=api("POST",f"/film/{x['fid']}/copy",{}); assert api("GET","/film/"+c["fid"])["narrator"]=="Ayşe",c
     n=change(h,voice=""); assert n["voice"] is None and [f.name for f in (config.DATA/"brands"/h["id"]).iterdir()]==["brand.json"]
     f=config.DATA/"brands"/h["id"]/"brand.json"; old=json.loads(f.read_text(encoding="utf-8")); [old.pop(k) for k in ("voice","music")]; f.write_text(json.dumps(old),encoding="utf-8"); assert next(b for b in listed() if b["id"]==h["id"])["music"]=="","one from before voices"
+    old=next(b for b in listed() if b["id"]==h["id"]); api("DELETE","/brands/"+h["id"]); x=next(x for x in api("GET","/deleted")["items"] if x["id"]==h["id"]); assert (x["kind"],x["title"])==("brand",old["name"]),x
+    api("POST",f"/deleted/{h['id']}/restore",{}); assert next(b for b in listed() if b["id"]==h["id"])==old
+    b=next(b for b in listed() if b["id"]==bare["id"]); k=api("POST",f"/brands/{b['id']}/copy",{}); assert k["name"]=="Boş copy" and k["id"]!=b["id"] and k["logo"]!=b["logo"] and fetch(k["logo"])==fetch(b["logo"]),k; api("DELETE","/brands/"+k["id"])
     [api("DELETE","/brands/"+b["id"]) for b in (h,bare)]
 
     # posters: a new one, and an open one

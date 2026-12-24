@@ -45,7 +45,12 @@ def test_presets():
     save(v,"  ",400); save({"fid":"0"*12},"x",404); api("POST","/presets",{"id":q["id"],"name":"mine"},400); api("POST","/presets",{"id":"../x","name":"y"},404); api("POST","/presets",{"id":q["id"],"name":""},400)
     assert [x["name"] for x in api("POST","/presets",{"id":q["id"],"name":"zoo"})["items"]]==["MINE","zoo"]
     api("DELETE","/library/"+e["id"]); assert [x["voice"] for x in get()]==["",""]
+    api("POST",f"/deleted/{e['id']}/restore",{}); assert [x["voice"] for x in get()]==["lib:"+e["id"]]*2  # and the presets have their voice again
+    api("DELETE","/library/"+e["id"])
     api("DELETE","/presets/"+p["id"]); api("DELETE","/presets/nope"); assert [x["name"] for x in get()]==["zoo"]
+    b=next(x for x in api("GET","/deleted")["items"] if x["id"]==p["id"]); assert (b["kind"],b["title"])==("preset","MINE"),b
+    api("POST","/presets",{"id":q["id"],"name":"mine"}); api("POST",f"/deleted/{p['id']}/restore",{}); assert sorted(x["name"] for x in get())==["MINE 2","mine"] and p["id"] in [x["id"] for x in get()]  # its name was taken since
+    api("POST",f"/deleted/{p['id']}/restore",{},fail=404)
     (config.DATA/"presets.json").write_text("{",encoding="utf-8"); api("GET","/presets",fail=400); save(v,"x",400); assert (config.DATA/"presets.json").read_text()=="{"  # never written over
 
 if __name__ == "__main__":

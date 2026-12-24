@@ -26,17 +26,41 @@ def back(id):
     if ok: d.rmdir()
     return ok
 
+# What is kept (the library, brands, presets, workflows) has a note under one of these names; it tells what the folder was.
+KEPT={"entry.json":"library","brand.json":"brand","preset.json":"preset","flow.json":"workflow"}
+def take(d):
+    """A whole folder, by its name. One rename, so it is there or here, never half. False when a file in it is open in another program."""
+    DIR.mkdir(parents=True,exist_ok=True); to=DIR/d.name
+    if not d.exists(): return True
+    shutil.rmtree(to,ignore_errors=True)  # deleted before, and brought back by a backup since
+    try: os.replace(d,to)
+    except OSError: return False
+    os.utime(to); return True
+def give(id, to):
+    """Such a folder back to where it was."""
+    if to.exists(): raise ValueError("It is here already.")
+    to.parent.mkdir(parents=True,exist_ok=True)
+    try: os.replace(DIR/id,to)
+    except OSError: return False
+    return True
+def hold(id, name, note):
+    """What is only a note. The caller takes it out of its own place when this has not failed."""
+    d=DIR/id; d.mkdir(parents=True,exist_ok=True); (d/name).write_text(json.dumps(note),encoding="utf-8"); os.utime(d)
+def held(id, name): return json.loads((DIR/id/name).read_text(encoding="utf-8"))
+def drop(id): shutil.rmtree(DIR/id,ignore_errors=True)
+def kind(id): return next((k for n,k in KEPT.items() if (DIR/id/n).is_file()),"")
+
 def folders(): return [d for d in DIR.iterdir() if d.is_dir()] if DIR.is_dir() else []
 def size(d): return sum(f.stat().st_size for f in d.iterdir())
 def items():
     """The last deleted first."""
     out=[]
     for d in folders():
-        note={}; kind=""
-        for end,k in ((".job.json","film"),("_dub.json","dub"),(".json","")):
-            try: note=json.loads((d/(d.name+end)).read_text(encoding="utf-8")); kind=k or note.get("kind",""); break
+        note={}; what=""
+        for name,k in ((d.name+".job.json","film"),(d.name+"_dub.json","dub"),(d.name+".json",""),*KEPT.items()):
+            try: note=json.loads((d/name).read_text(encoding="utf-8")); what=k or note.get("kind",""); break
             except (OSError,ValueError): pass
-        out.append({"id":d.name,"title":note.get("title",""),"kind":kind,"mode":note.get("mode",""),"at":d.stat().st_mtime,"size":size(d)})
+        out.append({"id":d.name,"title":note.get("title") or note.get("name",""),"kind":what,"mode":note.get("mode",""),"at":d.stat().st_mtime,"size":size(d)})
     return sorted(out,key=lambda x:-x["at"])
 def empty(older=0):
     """Delete for good what was deleted longer ago than this, in seconds."""

@@ -1,11 +1,11 @@
 """Slate Studio — HTTP: everything that was made: the files, the list, deleting and bringing back."""
-import json, os, re, shutil, time, uuid
-import dub, film, stars, trash
+import json, os, re, shutil, uuid
+import brands, dub, film, flow, library, presets, stars, trash
 import pipeline as P
 from config import OUTDIR
 from fastapi import APIRouter, Body, HTTPException
 from fastapi.responses import JSONResponse, FileResponse, Response
-from web.common import KINDS, about, inside
+from web.common import KINDS, about, from_library, inside, let_go
 from web.jobs import running
 from web.logos import logo_lock
 from web.posters import poster_lock
@@ -84,18 +84,17 @@ def delete_item(id:str):
     """Delete a film or a quick-create output with every file made for it. For a month it can be brought back."""
     if not re.fullmatch("[0-9a-f]{12}",id): raise HTTPException(400,"bad id")
     if running(id): raise HTTPException(409,"Stop the render first.")
-    for n in range(15):  # the browser needs a moment to let go of what it was playing
-        with film.lock, dub.lock:
-            if trash.put(id): return {"ok":True}
-        time.sleep(.2)
-    raise HTTPException(409,"It was not deleted: a file of it is open in another program.")
+    def take():
+        with film.lock, dub.lock: return trash.put(id)
+    return let_go(take)
 @router.get("/deleted")
 def deleted(): return {"items":trash.items()}
 @router.post("/deleted/{id}/restore")
 def restore(id:str):
     if not re.fullmatch("[0-9a-f]{12}",id) or not (trash.DIR/id).is_dir(): raise HTTPException(404,"This is not there any more.")
+    back={"library":library.restore,"brand":brands.restore,"preset":presets.restore,"workflow":flow.restore}.get(trash.kind(id))
     with film.lock, dub.lock:
-        if not trash.back(id): raise HTTPException(409,"It was not restored: a file of it is open in another program.")
+        if not (from_library(back,id) if back else trash.back(id)): raise HTTPException(409,"It was not restored: a file of it is open in another program.")
     return {"ok":True}
 @router.delete("/deleted")
 def empty(): trash.empty(); return {"ok":not trash.items()}

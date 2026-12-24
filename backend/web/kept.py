@@ -6,7 +6,7 @@ from config import OUTDIR
 import cv2, numpy as np
 from fastapi import APIRouter, Form, Body, File, UploadFile, HTTPException
 from fastapi.responses import FileResponse, Response, StreamingResponse
-from web.common import from_library, inside, picture_in, receive, swept
+from web.common import from_library, inside, let_go, picture_in, receive, swept
 from web.films import get_film
 from web.jobs import start_job
 from web.logos import read_logo
@@ -46,7 +46,9 @@ def library_file(id:str, name:str):
     return FileResponse(f)
 
 @router.delete("/library/{id}")
-def library_delete(id:str): from_library(library.delete,id); return {"ok":True}
+def library_delete(id:str): return let_go(lambda: from_library(library.delete,id))
+@router.post("/library/{id}/copy")
+def library_copy(id:str): return library.show(from_library(library.copy,id))
 
 def with_sign(file, change):
     """What change makes of the logo in an uploaded file, or of None without one, as the page shows it."""
@@ -82,7 +84,9 @@ def brand_file(id:str, name:str, w:int=720):
     if not (f:=inside(brands.folder(id),name)): raise HTTPException(404,"not found")
     return FileResponse(f)
 @router.delete("/brands/{id}")
-def brand_delete(id:str): from_library(brands.delete,id); return {"ok":True}
+def brand_delete(id:str): return let_go(lambda: from_library(brands.delete,id))
+@router.post("/brands/{id}/copy")
+def brand_copy(id:str): return brands.show(from_library(brands.copy,id))
 
 @router.get("/presets")
 def presets_all(): return {"items":from_library(presets.entries)}

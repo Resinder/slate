@@ -9,7 +9,7 @@ const READ={en:"I like this hour best, when the shops open and the street smells
   fr:"C'est l'heure que je préfère, quand les magasins ouvrent et que la rue sent le pain. Tu as entendu ? Quelqu'un rit là-haut. Entre, assieds-toi et raconte-moi tout.",
   es:"Esta es la hora que más me gusta, cuando abren las tiendas y la calle huele a pan. ¿Has oído eso? Alguien se ríe arriba. Pasa, siéntate y cuéntamelo todo."};
 const TAKE_MAX=29; // seconds: the engine does not listen to more than 30
-let kept=[], sortBy="", E=null, taking=null; // the entries; the open filter; the entry in the dialog; the recording that is running
+let kept=[], sortBy="", keptSeek="", E=null, taking=null; // the entries; the open filter; the words looked for; the entry in the dialog; the recording that is running
 const speaksUp=e=>!!e.sample, likely=e=>e.kind==="person"||e.kind==="voice";
 const keptPic=e=>`<span class="pic">${e.image?`<img src="${esc(url(e.image))}" alt="" loading="lazy">`:icon(SORTS[e.kind][1])}</span>`;
 const keptLine=e=>[e.kind==="object"?"Thing":cap(e.kind),e.kind==="person"&&(speaksUp(e)?"with a voice":"no voice yet")].filter(Boolean).join(", ");
@@ -20,16 +20,18 @@ async function loadKept(){
 }
 async function libraryPage(){
   page="library"; document.title="Library · Slate Studio";
-  app.innerHTML=`<div class="page"><div class="mhead"><h1>Library</h1><button type="button" class="primary" data-act="entry">${icon("plus")}Add</button></div>
+  app.innerHTML=`<div class="page"><div class="mhead"><h1>Library</h1><div class="btnrow">${binButton()}<input type="search" id="seek" aria-label="Search the library" placeholder="Search" value="${esc(keptSeek)}"><button type="button" class="primary" data-act="entry">${icon("plus")}Add</button></div></div>
     <p class="dust lead">Faces, places, products and voices you use again. Put them in any film, and they look and sound the same.</p><div id="kept"></div></div>`;
+  $("#seek").oninput=e=>{keptSeek=e.target.value; paintKept();};
   try{await loadKept();}catch(e){return page==="library"&&failed($("#kept"),e);}
   if(page==="library") paintKept();
 }
 function paintKept(){
-  const n=k=>kept.filter(e=>e.kind===k).length; if(sortBy&&!n(sortBy)) sortBy="";
+  const words=keptSeek.toLowerCase().split(/\s+/).filter(Boolean), found=kept.filter(e=>words.every(w=>`${e.name} ${e.look} ${e.about}`.toLowerCase().includes(w)));
+  const n=k=>found.filter(e=>e.kind===k).length, shown=()=>found.filter(e=>!sortBy||e.kind===sortBy); if(sortBy&&!n(sortBy)) sortBy="";
   put($("#kept"),!kept.length?`<div class="empty">${icon("person")}<h2>Nobody here yet</h2><p>Add yourself with a photo and a short recording, and star in your own film. You can also save anyone from a film’s cast.</p><button type="button" class="primary" data-act="entry">${icon("plus")}Add the first one</button></div>`
-    :`<div class="chips" role="group" aria-label="Show">${[["","All",kept.length],...Object.entries(SORTS).map(([k,[name]])=>[k,name,n(k)])].filter(x=>x[2]).map(([k,name,c])=>`<button type="button" class="chip" data-act="sort" data-k="s${k}" data-v="${k}" aria-pressed="${k===sortBy}">${name} <span class="dust">${c}</span></button>`).join("")}</div>
-      <div class="grid kept">${kept.filter(e=>!sortBy||e.kind===sortBy).map(e=>`<article class="tile"><button type="button" class="open" data-act="entry" data-id="${e.id}" data-k="e${e.id}">${keptPic(e)}<h3>${esc(e.name)}</h3><p class="dust small">${keptLine(e)}</p></button>${e.sample?listen(e.sample.wav,"Hear "+esc(e.name)):""}</article>`).join("")}</div>`);
+    :`<div class="chips" role="group" aria-label="Show">${[["","All",found.length],...Object.entries(SORTS).map(([k,[name]])=>[k,name,n(k)])].filter(x=>x[2]).map(([k,name,c])=>`<button type="button" class="chip" data-act="sort" data-k="s${k}" data-v="${k}" aria-pressed="${k===sortBy}">${name} <span class="dust">${c}</span></button>`).join("")}</div>
+      <div class="grid kept">${shown().map(e=>`<article class="tile"><button type="button" class="open" data-act="entry" data-id="${e.id}" data-k="e${e.id}">${keptPic(e)}<h3>${esc(e.name)}</h3><p class="dust small">${keptLine(e)}</p></button>${e.sample?listen(e.sample.wav,"Hear "+esc(e.name)):""}${keptDots("library",e)}</article>`).join("")}</div>${found.length?"":`<p class="dust">Nothing matches.</p>`}`);
 }
 
 // ---- one entry ----
@@ -40,7 +42,7 @@ function openEntry(id){
   d.className="vox entry"; d.oncancel=leaving; d.onclose=()=>{stopTaking(true); if(playing) hear(playing); for(const f of [E.photo,E.recording]) if(f) URL.revokeObjectURL(f.url); E=null; d.oncancel=null; d.innerHTML="";};
   paintEntry(); d.showModal(); d.querySelector("[data-l=name]").focus();
 }
-const leaving=e=>{if(E.touched&&!confirm("Close without saving?")) e.preventDefault();};
+const leaving=e=>{if(E.touched){e.preventDefault(); E.leaves=true; paintEntry(); $("[data-act=staying]").focus(); $("#entry .end").scrollIntoView({block:"nearest"});}};  // the question takes the place of the buttons, with everything typed still there
 function paintEntry(){
   const d=$("#dialog"), person=E.kind==="person", photo=E.photo?.url||E.image, sound=E.recording?.url||E.sample?.wav, a=document.activeElement, focus=d.contains(a)&&a.dataset.k, at=d.scrollTop, off=E.working?" disabled":"";
   const picture=E.kind==="voice"?"":`<div class="entrypic"><span class="pic">${photo?`<img src="${esc(url(photo))}" alt="${esc(E.name)}">`:icon(SORTS[E.kind][1])}</span><div>${drop("photo",photo?"Another photo":person?"Add a photo":"Add a picture","image/*")}`
@@ -57,12 +59,12 @@ function paintEntry(){
     +(E.kind==="voice"?"":field(person?"How they look":"What it looks like",`<textarea data-l="look" placeholder="${{person:"Age, hair, face, clothes",place:"Building, colours, light, weather",object:"Material, colour, shape, size"}[E.kind]}">${esc(E.look)}</textarea>`)+(photo?`<div class="tools"><button type="button" data-act="describe"${off}>${icon("spark")}${E.working==="describe"?"Looking at it…":"Describe it from the photo"}</button></div>`:"")
       +field("What the writer should know",`<textarea data-l="about" maxlength="2000" placeholder="${{person:"Character, work, how they talk",place:"What happens here, and to whom it belongs",object:"What it does, who it is for, what it costs"}[E.kind]}">${esc(E.about)}</textarea>`))
     +voice+(asks?`<label class="check"><input type="checkbox" required data-l="agreed"${E.agreed?" checked":""}><span>This is me, or this person agreed to it<small>Copying a face or a voice without permission can be against the law.</small></span></label>`:"")
-    +`<div class="end">${E.id?`<button type="button" class="quiet" data-act="unkeep">${icon("trash")}Delete</button>`:""}<button class="primary"${off||(taking?" disabled":"")}>${E.working==="save"?"Saving…":E.id?"Save":"Add to the library"}</button></div></form>`
+    +(E.leaves?`<p class="note warn" role="alert">You changed something that is not saved yet.</p>`:"")+`<div class="end">${E.leaves?`<button type="button" data-act="staying">Keep editing</button><button type="button" class="stop" data-act="leavenow">Close without saving</button>`:E.id?`<button type="button" class="quiet" data-act="unkeep">${icon("trash")}Delete</button>`:""}<button class="primary"${off||(taking?" disabled":"")}>${E.working==="save"?"Saving…":E.id?"Save":"Add to the library"}</button></div></form>`
     +(E.id&&E.sample&&!E.recording&&!taking?`<h3>Hear this voice say something</h3>${field("Any words",`<textarea data-l="say">${esc(E.say)}</textarea>`)}${can("speech")?"":needs("Speech","VoxCPM2")}<div class="btnrow"><button type="button" data-act="say"${off||(can("speech")?"":" disabled")}>${icon("play")}${E.working==="say"?"Speaking…":"Speak"}</button>${E.heard?listen(E.heard):""}</div>`:"");
   d.scrollTop=at; if(focus) d.querySelector(`[data-k="${focus}"]`)?.focus();
 }
 const working=async(what,fn)=>{ // one thing at a time; the dialog may be closed, or show another entry, when it is done
-  if(E.working) return; const mine=E; E.working=what; paintEntry();
+  if(E.working) return; const mine=E; E.working=what; E.leaves=false; paintEntry();
   try{return await fn(mine);}catch(e){oops(e);}finally{mine.working=""; if(E===mine) paintEntry();}
 };
 async function sendEntry(mine){
@@ -118,13 +120,13 @@ async function keep(id){
   try{await settle(); const v=await api(`/film/${fid}/keep`,{member:id,name}); await loadKept(); if(F?.fid===fid) took(v,`${c?nameless(c):name} is in your library.`);}catch(e){oops(e);}
 }
 const libraryActs={
-  sort:b=>{sortBy=b.dataset.v; paintKept();}, entry:b=>openEntry(b.dataset.id), leave:()=>{const d=$("#dialog"); if(!E.touched||confirm("Close without saving?")) d.close();},
+  sort:b=>{sortBy=b.dataset.v; paintKept();}, entry:b=>openEntry(b.dataset.id), leave:(b,e)=>{leaving(e); if(!E.touched) $("#dialog").close();}, leavenow:()=>$("#dialog").close(), staying:()=>{E.leaves=false; paintEntry(); $("#dialog [data-l=name]").focus();},
   entrykind:b=>{stopTaking(true); E.kind=b.dataset.v; paintEntry();}, unphoto:()=>{if(E.photo){URL.revokeObjectURL(E.photo.url); E.photo=null;} else{E.image=null; E.face=null; E.without.push("photo");} E.touched=true; paintEntry();},
   unsound:()=>{if(playing) hear(playing); if(E.recording){URL.revokeObjectURL(E.recording.url); E.recording=null;} else{E.sample=null; E.without.push("voice");} E.touched=true; paintEntry();},
   startrec:take, stoprec:()=>stopTaking(), pickvoice:()=>$("#entry [name=recording]").click(),
   describe:()=>{if($("#entry").reportValidity()) working("describe",async mine=>{if(mine.touched) await sendEntry(mine); mine.look=await jobDone(await api("/describe",{file:mine.image,kind:mine.kind})); mine.touched=true;});},
   say:()=>{if(E.say.trim()) working("say",async mine=>{mine.heard=await jobDone(await api("/voice/try",{text:mine.say,voice:"lib:"+mine.id})); if(E===mine&&playing!==mine.heard) hear(mine.heard);});},
-  unkeep:async()=>{const {id,name}=E, d=$("#dialog"); await new Promise(r=>{d.addEventListener("close",r,{once:true}); d.close();}); if(!await ask(`Delete ${name}?`,"It leaves the library. Films that use it keep their own copy.","Delete")) return; try{await api("/library/"+id,undefined,"DELETE"); await loadKept(); paintKept();}catch(e){oops(e);}},
+  unkeep:async()=>{const {id,name}=E, d=$("#dialog"); await new Promise(r=>{d.addEventListener("close",r,{once:true}); d.close();}); try{await dropKept("library",id,name); await loadKept();}catch(e){oops(e);} if(page==="library") paintKept();},
   bring:async b=>{try{await loadKept();}catch(e){return oops(e);} bringDialog(b.dataset.id||"",!!b.dataset.voice);}, bringit:b=>{const d=$("#dialog").dataset; bring(b.dataset.id,d.member,!!d.voice);}, tolibrary:b=>keep(b.dataset.id||""),
   fromphoto:async b=>{const c=someone(b), {fid}=F; toast("Looking at the photo…"); try{await settle(); const look=await jobDone(await api("/describe",{file:c.image,kind:c.kind})); if(F?.fid===fid) change(()=>F.cast.find(x=>x.id===c.id).look=look); toast("Described. Change the words if something is off.");}catch(e){oops(e);}},
 };

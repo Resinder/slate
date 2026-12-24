@@ -3,7 +3,7 @@ One folder per entry under DATA/library, with entry.json, its picture and its vo
 An entry is shaped like a cast member (film.new_member), with what is true about it (about) for the writer; kind "voice" is a voice without a person.
 A film always gets copies, so changing or deleting an entry never changes a film."""
 import json, os, re, shutil, threading, time, uuid
-import config, faces, film, planner
+import config, faces, film, planner, trash
 
 KINDS = (*planner.KINDS,"voice")
 lock = threading.RLock()  # taken after film.lock, never before it
@@ -45,7 +45,16 @@ def put(eid="", image=None, sample=None, **more):
         return e
 
 def delete(eid):
-    with lock: (folder(eid)/"entry.json").unlink(missing_ok=True); entries()
+    """To "Recently deleted". False while a file of it is open."""
+    with lock: return trash.take(folder(eid))
+def restore(eid):
+    with lock: return trash.give(eid,folder(eid))
+def twin(d, name, e):
+    """A second folder like d, with e as its note, which is written last: without it the folder is swept away."""
+    e={**e,"id":uuid.uuid4().hex[:12],"name":e["name"][:55]+" copy","at":time.time()}; to=d.with_name(e["id"]); shutil.copytree(d,to,ignore=shutil.ignore_patterns(name,"*.tmp"))
+    (to/name).write_text(json.dumps(e),encoding="utf-8"); return e
+def copy(eid):
+    with lock: return twin(folder(eid),"entry.json",get(eid))
 
 def show(e):
     at=lambda name: f"/library/{e['id']}/{name}"

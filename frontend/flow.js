@@ -19,7 +19,7 @@ async function paintFlows(){
   let all; try{[all]=[(await api("/flows")).items]; library=(await api("/gallery")).items;}catch(e){return oops(e);} if(page!=="flows") return;
   const what={image:"pictures",video:"videos",audio:"sound",model:"3D models"}, tile=w=>{const last=library.find(x=>x.asked?.flow===w.id);
     return `<article class="tile"><a href="#/make/flow/${w.id}" data-k="w${w.id}"><div class="pic">${last?clipWork(last).media:icon("flow")}</div><h3>${esc(w.name)}</h3><p class="dust small">Makes ${w.makes.map(m=>what[m]).join(" and ")}</p></a>
-      <button type="button" class="icon" data-act="flowdrop" data-id="${w.id}" data-title="${esc(w.name)}" title="Delete" aria-label="Delete ${esc(w.name)}">${icon("trash")}</button></article>`;};
+      ${keptDots("flows",w)}</article>`;};
   put($("#flowlist"),all.length?`<div class="shelf"><h2>Your workflows</h2><span class="dust small">${all.length}</span></div><div class="grid">${all.map(tile).join("")}</div>`
     :`<div class="empty">${icon("flow")}<h2>All the power, none of the wires</h2><p>Bring a workflow you built in ComfyUI. Slate Studio finds the settings that matter and makes a simple form of them. What it makes lands in Your work, ready for your films.</p></div>`);
 }
@@ -82,6 +82,4 @@ function flowResult(){
 const flowActs={
   flowname:async()=>{const w=flow, name=await askText("Rename the workflow","","Rename",false,w.name); if(!name) return;
     try{await api("/flows/"+w.id,{name});}catch(e){return oops(e);} w.name=name; if(flow===w){$("#flowform h1").textContent=name; document.title=name+" · Slate Studio";}},
-  flowdrop:async b=>{const {id,title}=b.dataset; if(!await ask("Delete this workflow?",`“${title}” leaves Slate Studio. What it made stays in Your work, and so does your file in ComfyUI.`,"Delete")) return;
-    try{await api("/flows/"+id,undefined,"DELETE");}catch(e){oops(e);} delete LEFT["flow"+id]; paintFlows();},
 };
