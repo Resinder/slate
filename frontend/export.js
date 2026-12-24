@@ -9,7 +9,7 @@ function exportDialog(){
   const d=$("#dialog"); d.className="export"; d.onclose=()=>{d.innerHTML="";}; paintExport(); d.showModal();
 }
 function paintExport(){
-  const picked=EX.to.map(k=>O.platforms[k]), sec=fullLength(), over=new Set(picked.flatMap(p=>p.limits.filter(([most])=>sec>most).slice(-1).map(x=>x[1]))), old=F.status!=="done", off=old||busy()?" disabled":"", cuts=cutLengths(), n=cuts.filter(x=>EX.cuts.includes(x)).length, subs=newSubs();
+  const picked=EX.to.map(k=>O.platforms[k]), sec=fullLength(), over=new Set(picked.flatMap(p=>p.limits.filter(([most])=>sec>most).slice(-1).map(x=>x[1]))), old=!F.built, off=old||busy()?" disabled":"", cuts=cutLengths(), n=cuts.filter(x=>EX.cuts.includes(x)).length, subs=newSubs();
   const get=(file,name,label,main)=>`<a class="btn${main?" primary":""}" href="${url(file)}" download="${esc(name)}" aria-label="${label}: ${esc(name)}">${icon("download")}${label}</a>`;
   const pressed=(k,v)=>`data-act="exporting" data-f="${k}" data-v="${v}" aria-pressed="${EX[k].includes(v)}"`;
   $("#dialog").innerHTML=`<div class="shead"><h2>Export</h2><form method="dialog"><button class="icon quiet" aria-label="Close">${icon("x")}</button></form></div>

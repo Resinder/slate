@@ -92,7 +92,7 @@ dialog.report{width:min(94vw,820px)} .report textarea{margin-top:14px;height:46v
 .page{width:100%;max-width:1320px;margin:0 auto;padding:28px 28px 90px;position:relative}
 .glow{position:absolute;z-index:-1;inset:-60px calc(50% - (100vw - var(--menu))/2) auto;height:640px;overflow:hidden;pointer-events:none;mask:linear-gradient(transparent 60px,#000 35%,transparent)}
 .glow::before{content:"";position:absolute;inset:-80px;background:var(--amb) center/cover;filter:blur(70px) saturate(1.25);opacity:.34}
-main:has(.page){overflow:clip auto;z-index:0;position:relative}
+main:has(.page){overflow:clip auto;scrollbar-gutter:stable;z-index:0;position:relative}
 .hero{max-width:1040px;margin:3vh auto 0;display:flex;flex-direction:column;align-items:center;animation:rise .45s both}
 @keyframes rise{from{opacity:0;transform:translateY(12px)}}
 .kind{display:flex;flex-wrap:wrap;justify-content:center;gap:10px} .kind>button{max-width:260px} .kind [aria-pressed=true]{color:var(--chalk);background:color-mix(in srgb,var(--yellow) 20%,var(--s2))} .kind [aria-pressed=true] .i{color:var(--yellow)} .kind span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap} @media (max-width:600px){.kind{gap:0 4px} .kind>button{padding-inline:12px}}
@@ -459,7 +459,7 @@ dialog li{margin:8px 0} dialog ul{list-style:none;padding:0;margin:0 0 16px}
 @media (max-width:1000px){.rig{grid-template-columns:auto minmax(0,1fr)} .rig .want{grid-column:1/-1;max-width:none;text-align:left} .chain{grid-template-columns:1fr 1fr} #find{grid-template-columns:1fr 1fr} #find .field:first-child{grid-column:1/-1}}
 @media (max-width:900px){
   .film{display:block} main:has(.film){display:block;overflow:auto} .film>*{margin-bottom:10px}
-  .infilm .top{flex-wrap:wrap;padding-bottom:8px;gap:8px 12px} .infilm .brand{display:none} .infilm #slot{display:contents} .infilm .lights{order:1} #acts{order:2;flex:1 0 calc(100% - 52px)} #acts>*{flex:1} #slot>[data-act=copydialog]{order:3}
+  .infilm .top{flex-wrap:wrap;padding-bottom:8px;gap:8px 12px} .infilm .brand{display:none} .infilm #slot{display:contents} .infilm .lights{order:1} #acts{order:2;flex:1 0 calc(100% - 52px)} #acts>*{flex:1} #slot>[data-act=filmmenu]{order:3}
   .screen{display:block} .screen>video,.screen>img{height:auto;max-height:56vh} .board{height:auto} .blank{margin:0 auto}
   .screen:has(>.rough){container-type:normal} .rough{width:min(100%,56vh*var(--ar));margin:0 auto} #tools{flex-wrap:wrap} #tools .center{order:-1;flex-basis:100%;justify-content:center;margin-bottom:4px} #tools .end{margin-left:auto} .keylist dl{columns:1}
   .quick{grid-template-columns:minmax(0,1fr)}

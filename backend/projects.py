@@ -17,6 +17,9 @@ def put(ids, name):
         save({**{i:n for i,n in old.items() if i not in ids},**({i:name for i in ids} if name else {})}); return name
 def rename(was, name):
     with lock: save({i:name if n==was else n for i,n in all_().items()})
+def drop(name):
+    """No project of this name any more. Returns what was in it."""
+    with lock: old=all_(); save({i:n for i,n in old.items() if n!=name}); return [i for i,n in old.items() if n==name]
 def follow(old, new):
     """A copy belongs where the first one does."""
     with lock:
