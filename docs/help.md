@@ -209,8 +209,8 @@ A photo of a person works best with one large, clear face. For a recorded voice 
 A brand keeps a logo, colours, a lettering, a line, a voice and a kind of music together, so that all your films, ads and posters match.
 
 1. **Make a brand.** Give it a name, then add the logo. Slate Studio takes the colours from the logo, and you can change them. <!-- [data-act=brandnew] -->
-1. **Or take it from your website.** Choose “From your website” and give the address. Slate Studio reads the name and what the page says about you, and shows what could be the logo; you choose. <!-- [data-act=brandsite] -->
-1. **Say what the writer should know.** Open the brand and write down what you sell and to whom, what is true about it, how you talk and which words you never use. The scripts, posters and posts of this brand follow it.
+2. **Or take it from your website.** Choose “From your website” and give the address. Slate Studio reads the name and what the page says about you, and shows what could be the logo; you choose. <!-- [data-act=brandsite] -->
+3. **Say what the writer should know.** Open the brand and write down what you sell and to whom, what is true about it, how you talk and which words you never use. The scripts, posters and posts of this brand follow it. <!-- [data-r=about] -->
 
 Give it a voice too: choose one from your library, and it becomes the narrator of every film and ad in this brand. “Music in words” says what their music should sound like.
 
