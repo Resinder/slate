@@ -71,7 +71,7 @@ function textPanel(){
     chips("caption","Style of the captions",[["","None"],...Object.entries(O.captions).map(([k,about])=>[k,k,about])],c)
     +(c?`<p class="dust small">${O.captions[c]}</p>${shown("caption")}<div class="pair">${field("Where",`<select data-s="captions_at">${O.places.map(p=>opt(p,cap(p),st.captions_at)).join("")}</select>`)}${field("Language",`<select data-s="captions_lang">${opt("","As spoken",st.captions_lang)}${langs(st.captions_lang)}</select>`)}</div>`
       +slide(`data-s="captions_size"`,"Size",st.captions_size,60,160,5,"%")+(c==="Pop"||c==="Sing-along"?tint("Colour of the spoken word","accent"):""):""))
-    +(F.subtitles?`<a class="btn full" href="/film/${F.fid}/subtitles.srt" download="${esc(F.title)}.srt">${icon("download")}Subtitles as a file (SRT)</a>`:"")
+    +(F.subtitles.length?`<button type="button" class="full" data-act="exports">${icon("download")}Subtitles as files</button>`:"")
     +`<h3>Opening title</h3>`+field("First line large, the others small",`<textarea data-s="title_text" placeholder="${esc(F.title)||"The name of the film"}&#10;A film by …">${esc(st.title_text)}</textarea>`)+shown("title")
     +`<span class="lab">Lettering of title and end card</span>`+chips("lettering","Lettering",O.lettering.map(l=>[l,l]),st.lettering)
     +`<h3>Logo</h3>`+(F.logo?`<div class="mine"><img src="${url(F.logo.image)}" alt=""><span title="${esc(F.logo.name)}">${esc(F.logo.name)}</span><button type="button" class="quiet" data-act="unuse" data-use="logo">Remove</button></div>`

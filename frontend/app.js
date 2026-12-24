@@ -317,7 +317,7 @@ function change(fn){snap(); fn(); ahead=true; paint(); paintFields(); dirty();}
 
 // ---- rendering ----
 let stopping=false, goal="";
-const DONE={image:"The picture is ready.",stills:"The pictures are ready.",cast:"The pictures of the cast are ready.",end:"The last picture is ready.",retouch:"The picture is changed.",change:"The video is changed. The take from before is still there.",voice:"This is how it sounds.",sound:"This is how it sounds.",score:"The new music is ready. Listen to it under Versions.",speed:"The clip has its new speed.",fit:"The clip sits differently in the frame now.",export:"Your versions are ready."};
+const DONE={image:"The picture is ready.",stills:"The pictures are ready.",cast:"The pictures of the cast are ready.",end:"The last picture is ready.",retouch:"The picture is changed.",change:"The video is changed. The take from before is still there.",voice:"This is how it sounds.",sound:"This is how it sounds.",score:"The new music is ready. Listen to it under Versions.",speed:"The clip has its new speed.",fit:"The clip sits differently in the frame now.",export:"Your files are ready."};
 async function render(what,id="",text="",who=[]){
   const recut=what==="speed"||what==="fit";  // these can be undone: the take from before is still there
   try{await settle(); const v=await api(`/film/${F.fid}/render`,{what,scene:id,text,who}); if(recut) snap(); else if(F.mode!=="edit"||what!=="film") forget(); rewritten.clear(); stopping=false; goal=what; old=false; F=v; if(what==="film"||what==="stills"){still(); sel=null; also.clear(); board=F.mode!=="edit"; watching=!board;} else if(sel&&!recut) watching=false; ahead||=recut; paint(); paintFields(); poll();}

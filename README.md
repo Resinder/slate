@@ -44,7 +44,7 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
   it. The movement and the camera stay (Bernini-R). For a scene's take and for any video you upload.
 - **1080p and 4K** — enlarge the film, and have skin, hair and cloth drawn again in finer detail (SeedVR2).
 - **Export** — the film in the shape of TikTok, Reels, Shorts, Instagram, a square or YouTube, several at once, with faces kept in view; or a
-  zip for DaVinci Resolve and Premiere Pro with the clips, the sound tracks, the subtitles and a timeline. A copy of a film can speak another language. The writer adds title, text
+  zip for DaVinci Resolve and Premiere Pro with the clips, the sound tracks, the subtitles and a timeline. Subtitles come as files in as many languages as you choose, and a copy of a film can speak another language. The writer adds title, text
   and tags for the post, and any moment of the film becomes its cover picture. A scene of it becomes the poster. A long film gives 6, 15, 30 and 60 second versions of itself.
 - **Models** — get what suits your graphics card with one button. Find picture models and style add-ons from Civitai and Hugging Face, see what each one is for and whether it
   fits your graphics card, and download them in the app.

@@ -457,7 +457,7 @@ def view(ctx, job=None):
     states=[s["state"] for s in scenes]; f=ctx.get("file"); f=f if f and (OUTDIR/f).is_file() else None
     status=("running" if job else "done" if f and set(states)<={"ok"} and ctx.get("built")==signature(ctx)
             else "changed" if f else "partial" if set(states)-{"new"} else "draft")
-    return {**{k:ctx.get(k) for k in ("fid","title","synopsis","mode","cta","style","settings","error","failed","brand")},"sounds":ctx.get("sounds",[]),**{k:(ctx.get(k) or {}).get("name") for k in ("song","narrator")},"narrator_file":(ctx.get("narrator") or {}).get("wav"),"logo":ctx.get("logo"),"music":(m if (m:=ctx.get("score")) and m["tags"]==music_key(ctx) else None) or ctx.get("song"),"subtitles":bool(f and ctx.get("said")),"file":f,"exports":[x for x in ctx.get("exports",[]) if x["film"]==f],"status":status,
+    return {**{k:ctx.get(k) for k in ("fid","title","synopsis","mode","cta","style","settings","error","failed","brand")},"sounds":ctx.get("sounds",[]),**{k:(ctx.get(k) or {}).get("name") for k in ("song","narrator")},"narrator_file":(ctx.get("narrator") or {}).get("wav"),"logo":ctx.get("logo"),"music":(m if (m:=ctx.get("score")) and m["tags"]==music_key(ctx) else None) or ctx.get("song"),"subtitles":list(subtitles(ctx)) if f else [],"file":f,"exports":[x for x in ctx.get("exports",[]) if x["film"]==f],"status":status,
             "cast":ctx["cast"],"tunes":[{"wav":t["wav"],"sec":t["sec"],"used":t["wav"]==(ctx.get("score") or {}).get("wav")} for t in ctx["tunes"]],"references":with_klein(ctx),
             "size":frame_size(ctx),"change_time":round(change_time(ctx)),"estimate":round(estimate(ctx)),"scenes":scenes,
             "job":job and {"what":job.get("what"),"part":job.get("part"),"step":job["step"],"scene":job.get("scene"),"eta":left(ctx,job)}}
@@ -909,10 +909,20 @@ def translated(j, ctx, lines, lang):
     """The lines in another language. What was translated once is kept."""
     known=ctx.setdefault("translated",{}).setdefault(lang,{}); new=[x for x in dict.fromkeys(lines) if x and x not in known]
     if new:
-        j["step"]="Translating the captions"; P.release("comfy"); done=planner.translate(new,LANG_NAMES[lang])
-        if not done: raise RuntimeError("The writer (Ollama) did not translate the captions. Check that it is running, or set the captions to the language that is spoken.")
+        j["step"]=f"Translating into {LANG_NAMES[lang]}"; P.release("comfy"); done=planner.translate(new,LANG_NAMES[lang])
+        if not done: raise RuntimeError("The writer (Ollama) did not translate the subtitles. Check that it is running. Captions in the language that is spoken do not need it.")
         known.update(done); save(ctx)
     return [known.get(x,x) for x in lines]
+def spoken_words(ctx):
+    """(language, the lines of the finished film in it), as they were spoken when it was mixed."""
+    st=ctx["settings"]; x=ctx.get("spoke") or {"lang":st["captions"] and st["captions_lang"] or st["lang"],"words":[x[2] for x in ctx.get("said") or []]}  # before 2026-12-24 a film kept only what its captions say
+    return x["lang"],x["words"]
+def subtitles(ctx):
+    """{language: [(start, seconds, text)]} of the finished film, for every language there is: the spoken one first, then those its words were translated into."""
+    said=ctx.get("said") or []; own,words=spoken_words(ctx); have={own:words}
+    for lang,known in ctx.get("translated",{}).items():
+        if lang in LANG_NAMES and all(w in known for w in words): have.setdefault(lang,[known[w] for w in words])
+    return {lang:[(at,sec,w) for (at,sec,_),w in zip(said,ws)] for lang,ws in have.items()} if said else {}
 
 def sample(ctx, part):
     """A small picture (JPEG) of how the captions, the title or the end card look in this film."""
@@ -1041,14 +1051,14 @@ def mix(j, ctx):
     if ctx.get("into"): into(j,ctx)
     takes,secs,voices,starts=lay(j,ctx); music=None; gains=even(j,ctx,takes)
     clips=enlarge(j,ctx,takes); j["step"]="Joining the scenes"; silent=join(ctx, takes, clips, gains, out("silent.mp4")); dur=P.ff_dur(silent)
-    lines=[(i,*x) for i,(s,(_,sec)) in enumerate(zip(ctx["scenes"],voices)) if sec for x in uttered(s)]; lang=st["captions"] and st["captions_lang"] or st["lang"]
-    if lang!=st["lang"]: lines=[(*x,text) for (*x,_),text in zip(lines,translated(j,ctx,[x[-1] for x in lines],lang))]; j["step"]="Joining the scenes"
+    lines=[(i,*x) for i,(s,(_,sec)) in enumerate(zip(ctx["scenes"],voices)) if sec for x in uttered(s)]; lang=st["captions"] and st["captions_lang"] or st["lang"]; aloud=[x[-1] for x in lines]
+    if lang!=st["lang"]: lines=[(*x,text) for (*x,_),text in zip(lines,translated(j,ctx,aloud,lang))]; j["step"]="Joining the scenes"
     # shortcut: the captions of a line that a trim cuts off show all its words in the time that is left; cut them too when lines get word times
-    said=[]
-    for i,a,sec,text in lines:  # a: when the line begins in the scene's recording
+    said=[]; spoke=[]
+    for (i,a,sec,text),own in zip(lines,aloud):  # a: when the line begins in the scene's recording
         at,skip=starts[i]; at+=max(0,a-skip); sec-=max(0,skip-a)
         if ends(takes[i])!=[0,0]: sec=min(sec,secs[i]-at)
-        if text and sec>0: said.append((round(sum(secs[:i])+at,3),sec,text))
+        if text and sec>0: said.append((round(sum(secs[:i])+at,3),sec,text)); spoke.append(own)
     words=[(round(sum(secs[:i]),3),secs[i],*w) for i,w in enumerate(written(ctx)) if w[0]]
     if st["sfx"]: effects(j,ctx,[s for s in ctx["scenes"] if sounds(ctx,s) and not effect(ctx,s)])
     voice,sfx=tracks(ctx,takes,secs,voices,starts,dur,out)
@@ -1062,7 +1072,7 @@ def mix(j, ctx):
     if titles.key(st,logo(ctx),written(ctx)): j["step"]="Adding the text"; titles.finish(mixed, final, short, st, lang, said, pic, st["fps"], st["fade"], words)
     elif short and min(P.ff_size(mixed))!=short: j["step"]=f"Upscaling to {st['upscale']}"; P.upscale_video(mixed, final, short)
     else: shutil.copy(mixed, final)
-    old=[ctx.get("file"),*(x["file"] for x in ctx.get("exports",[]))]; ctx["file"]=final.name; ctx["exports"]=[]; ctx["said"]=said; ctx["words"]=words; ctx["built"]=signature(ctx); save(ctx)
+    old=[ctx.get("file"),*(x["file"] for x in ctx.get("exports",[]))]; ctx["file"]=final.name; ctx["exports"]=[]; ctx["said"]=said; ctx["spoke"]={"lang":st["lang"],"words":spoke}; ctx["words"]=words; ctx["built"]=signature(ctx); save(ctx)
     for f in tmp+[OUTDIR/x for x in old if x]:
         try: f.unlink(missing_ok=True)
         except OSError: pass  # still open in a player; removed with the film
