@@ -133,5 +133,44 @@ def test_api():
     assert j["result"]["post"]=={"title":"Look","words":"A door.","tags":"#door"}, j
     asks(v,400,wish=" "); asks(v,404,wish="x",scene="../x"); asks(v,404,add=True)
 
+def test_shorter():
+    """After test_api: its server and its engines. A finished film as shorter ones: its takes stay, only the words and the lengths are new."""
+    def asks(v, lengths, fail=None):
+        r=api("POST",f"/film/{v['fid']}/shorter",{"lengths":lengths},fail)
+        while r and (j:=api("GET",f"/status/{r['job_id']}"))["status"]=="running": time.sleep(0.05)
+        return r and j
+    said=["Hello there, my friend.","It walks all through the night and nobody sees it.","A flower stands in the snow."]
+    v=api("POST","/film",{"synopsis":"a robot","settings":{"fmt":"Custom","cw":64,"ch":64,"sfx":False,"music":False}}); asks(v,[8],400)
+    v=run(edit(v,scenes=[{**s,"seconds":6,"narration":t} for s,t in zip(v["scenes"],said)],settings={"card":True,"card_sec":3})); a,b,c=v["scenes"]; assert P.ff_dur(OUT/v["file"])>20
+    for bad in ([],[2],[1000]): asks(v,bad,400)
+    # the scenes stay in their order, whatever the answer does; one that is not there is no answer
+    asked=answers({"scenes":[{"scene":9}]},{"scenes":[{"scene":3,"narration":" A  flower. "},{"scene":1,"narration":"Hello."},{"scene":3,"narration":"Again"}]},"no","no")
+    r=asks(v,[10,6])["result"]; assert r["failed"]==[10] or r["failed"]==[6],r
+    one,=r["versions"]; assert one=={"sec":6,"scenes":[{"id":a["id"],"narration":"Hello."},{"id":c["id"],"narration":"A flower."}]} and r["failed"]==[10] and "only 6 seconds" in asked[0] and "English" in asked[0],(r,asked[0])
+    w=api("POST",f"/film/{v['fid']}/copy",{"shorter":one,"name":"6 seconds"}); assert w["title"]==f"{v['title']} (6 seconds)" and states(w)==["ok","ok"] and not w["scenes"][1]["continues"] and w["settings"]["card_sec"]==1,w
+    w=run(w); assert not clips() and w["status"]=="done" and abs(P.ff_dur(OUT/w["file"])-6)<.15 and not any(s["lost"] for s in w["scenes"]),(CALLS,P.ff_dur(OUT/w["file"]))
+    w=run(edit(w,scenes=[{**s,"trims":[[0,0]]*len(s["takes"])} for s in w["scenes"]])); assert P.ff_dur(OUT/w["file"])>12,"after that it is a film like any other"
+    assert api("GET",f"/film/{v['fid']}")["scenes"]==v["scenes"]
+    # too many words: each line gets its part of the room; and no version when that does not help
+    long=lambda t: {"scenes":[{"scene":1,"narration":t},{"scene":3,"narration":"A flower."}]}
+    asked=answers(long("Hello there, my friend, how good to see you again after this very long night. "),{"0":"Hello there, how good to see you.","1":"A flower."}); one,=asks(v,[6])["result"]["versions"]
+    assert one["scenes"][0]["narration"]=="Hello there, how good to see you." and "fewer words" in asked[1],(one,asked[1:])
+    answers(long("Hello. "*60),long("Hello. "*60)); j=asks(v,[6]); assert j["status"]=="error",j
+    # the voice took longer than expected: it speaks faster instead of being cut off
+    w=run(api("POST",f"/film/{v['fid']}/copy",{"shorter":{"sec":5,"scenes":[{"id":a["id"],"narration":"Hello there, my friend, how good to see you again after this night."}]}})); assert w["settings"]["speed"]>1 and not w["scenes"][0]["lost"],w
+    for bad in ({"sec":6,"scenes":[]},{"sec":1,"scenes":one["scenes"]},{"sec":6,"scenes":[{"id":"nobody"}]},{"sec":6,"scenes":one["scenes"][:1]*2}): api("POST",f"/film/{v['fid']}/copy",{"shorter":bad},400)
+
+def test_shorter_parts():
+    """The sounds go with their scenes, and words that lips or a recording say stay as they are."""
+    ctx,ids,who=story(); st=ctx["settings"]; st["narrate"]=True; (OUT/"t.mp4").touch(); (OUT/"r.wav").touch()
+    for s in ctx["scenes"]: s.update(takes=[{"clip":"t.mp4","thumb":"t.png","image":None,"size":film.frame_size(ctx),"sec":10,"fps":st["fps"],"follows":None}],take=0)
+    ctx["scenes"][0]["narr"]={"own":True,"wav":"r.wav","sec":3}; sound=lambda id,at,len: {"id":id,"wav":"r.wav","sec":60,"at":at,"from":0,"len":len,"vol":100,"talk":False,"fade":False}
+    ctx["sounds"]=[sound("a",1,2),sound("b",12,2),sound("c",22,2),sound("d",0,30),sound("e",11,15)]
+    film.shorten(ctx,{"sec":12,"scenes":[{"id":ids[0],"narration":"New"},{"id":ids[2],"narration":"Yürürler."}]})
+    assert [s["narration"] for s in ctx["scenes"]]==["Kim o?","Yürürler."] and ctx["into"]==12
+    assert [(x["id"],round(x["at"]),round(x["len"])) for x in ctx["sounds"]]==[("a",1,2),("c",12,2),("d",0,20),("e",10,10)],ctx["sounds"]
+    long=film.shares(ctx,[3,1],12); assert abs(sum(long)-12)<.01 and long[0]>=3.5 and long[1]>=1.5,long
+    assert film.shares(ctx,[3,1],2)==[film.least(ctx,0,3),film.least(ctx,1,1)] and film.shares(ctx,[3,1],100)==[10,10]
+
 if __name__ == "__main__":
-    test_scene(); test_add(); test_script(); test_translate(); test_openings(); test_post(); test_poster(); test_api(); shutil.rmtree(TMP,ignore_errors=True); print("writer self-check OK")
+    test_scene(); test_add(); test_script(); test_translate(); test_openings(); test_post(); test_poster(); test_shorter_parts(); test_api(); test_shorter(); shutil.rmtree(TMP,ignore_errors=True); print("writer self-check OK")

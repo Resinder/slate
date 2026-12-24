@@ -88,6 +88,7 @@ Feature design docs live beside this file in `docs/`.
 - An ad from a web page: the product's name, description and picture, read from the shop's page
 - A film or an ad from a finished script, word for word: pasted, or from a text or Word file
 - Other openings of a film or an ad to compare: three first scenes to choose from, each a film of its own
+- Shorter versions of a finished film or ad, 6 to 60 seconds long, from the scenes it already has
 - The storyboard on paper or as a PDF, for a client to approve
 - Title, text and tags for YouTube, TikTok and Instagram, and a cover picture out of the film
 - A poster of a finished film or ad from one of its scenes, with words from its script and its logo, lettering and brand

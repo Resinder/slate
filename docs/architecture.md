@@ -286,7 +286,7 @@ Somebody who says only a few words gets a voice that is less like theirs. The so
 - `panels.js`: the settings of the film (look, cast, voice, music, finish, story) and of a scene (picture, movement, sound, text).
 - `craft.js`: choosing by example, listening, and the voice dialog.
 - `vector.js`: draws an SVG into a PNG. `api()` does so with every SVG in a form, so the server never reads one; in an `<img>` nothing of it can run or load.
-- `writer.js`: asking the writer, and putting its changes into the open film; other openings (`POST /film/{fid}/openings`), each of which becomes a copy (`/copy` with `opening`).
+- `writer.js`: asking the writer, and putting its changes into the open film; other openings (`POST /film/{fid}/openings`), each of which becomes a copy (`/copy` with `opening`), and shorter versions (`POST /film/{fid}/shorter`, `/copy` with `shorter`). `writer.shorter` chooses scenes and words; `film.shorten` leaves the other scenes out of the copy; `film.into` trims the takes in the first mix, when the new words are spoken and their real length is known.
 - `presets.js`: saving a film's settings, and using them in a new film or, as an edit that can be undone, in the open one.
 - `names.js`: how names are said (`/names`), one dialog for films, the Voice room and dubs.
 - `pictures.js`: the pictures in the brief of a new film (`POST /film/pictures`, a job: look at each, write, save the film).

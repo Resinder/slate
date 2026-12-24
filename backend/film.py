@@ -931,12 +931,70 @@ def placed(t, said, room, blend):
     """Seconds into the scene at which its voice starts, and the seconds of the voice that a trimmed start takes away: moving lips keep their voice."""
     if not t.get("lead"): return voice_start(said,room,blend), 0
     at=round(t["lead"]-ends(t)[0],3); return max(0,at), max(0,-at)
+def saying(ctx, s, pace=14):
+    """Seconds of what is said in a scene. Not spoken yet: as long as such a line usually is, at pace letters a second."""
+    n=s.get("narr"); own=recording(s); said=turns(s)
+    if not ctx["settings"]["narrate"] or not (own or said): return 0
+    return n["sec"] if n and (own or n["key"]==narr_key(ctx,s)) else sum(len(x["narration"]) for x in said)/pace+ANSWER*(len(said)-1)
 def lost(ctx, i):
     """Seconds of the scene's line that its trimmed take has no room for."""
-    s=ctx["scenes"][i]; t=take(ctx,s); n=s.get("narr"); own=recording(s)
-    if not (t and t.get("trim") and ctx["settings"]["narrate"] and (own or turns(s))): return 0
-    sec=n["sec"] if n and (own or n["key"]==narr_key(ctx,s)) else sum(len(x["narration"]) for x in turns(s))/14  # not spoken yet: as long as such a line usually is
+    s=ctx["scenes"][i]; t=take(ctx,s)
+    if not (t and t.get("trim") and (sec:=saying(ctx,s))): return 0
     room=length(t)-(1/t.get("fps",32) if i else 0); at,skip=placed(t,sec,room,bool(mixes(ctx)[i][0])); return round(max(skip,sec-room+at),1)
+
+# ---------------- a shorter version of a finished film ----------------
+SHORTEST = 1.2  # seconds: what a scene without words needs to be understood
+def said_for_good(ctx, s):
+    """The scene's words cannot become others: lips move with them, the user spoke them, or people answer each other."""
+    t=take(ctx,s) or {}; return bool(recording(s) or mouth(ctx,s) or t.get("said") or speech(t,s) or len(turns(s))>1)
+def least(ctx, i, said):
+    """Seconds that scene i needs when said seconds are spoken in it."""
+    s=ctx["scenes"][i]; t=take(ctx,s); long=length(t)
+    if speech(t,s): return long
+    need=(t["lead"]-ends(t)[0]+said+.2 if t.get("lead") else said+.5+(P.BLEND if mixes(ctx)[i][0] else 0)) if said else 0
+    return min(long,max(SHORTEST,need))
+def spans(ctx):
+    """{scene id: (its first second in the film, the second after it)}"""
+    out={}; at=0
+    for i,s in enumerate(ctx["scenes"]): t=take(ctx,s); sec=(length(t) if t else s["seconds"])-(1/ctx["settings"]["fps"] if i else 0); out[s["id"]]=(at,at+sec); at+=sec
+    return out
+def carry(ctx, was):
+    """The sounds the user laid under the film go with the scenes they are heard in. was: spans() from before."""
+    now=spans(ctx); end=max((b for _,b in now.values()),default=0); out=[]
+    for x in ctx.get("sounds",[]):
+        for id,(a,b) in was.items():
+            if id not in now or not (x["at"]<b and x["at"]+x["len"]>a): continue
+            off=max(0,x["at"]-a); c,d=now[id]
+            if off<d-c: at=round(c+off,3); out.append({**x,"at":at,"len":round(max(.1,min(x["len"],end-at)),3)}); break
+    if "sounds" in ctx: ctx["sounds"]=out
+def shorten(ctx, want):
+    """Make the film a shorter version of itself, see writer.shorter: only these scenes, with these words. Its takes stay; how much of each is seen is settled by into(), once the new words are spoken."""
+    sec=int(want["sec"]); place={s["id"]:i for i,s in enumerate(ctx["scenes"])}; kept=[]; last=None; was=spans(ctx)
+    if not 3<=sec<=600: raise ValueError("unknown length")
+    for x in want["scenes"]:
+        i=place.pop(x["id"]); s=dict(ctx["scenes"][i])
+        if "narration" in x and not said_for_good(ctx,s): s["narration"]=str(x["narration"]).strip()[:1000]
+        s["continues"]=bool(s["continues"] and i and last==i-1); last=i; kept.append(s)
+    if not kept: raise ValueError("no scene")
+    edit(ctx,{"scenes":kept}); st=ctx["settings"]; st["card_sec"]=min(st["card_sec"],max(1,sec//5)); carry(ctx,was); ctx["into"]=sec; return ctx
+def shares(ctx, said, sec):
+    """How long each scene is seen in a film of sec seconds: what it needs for its words, and its part of what is left."""
+    long=[length(take(ctx,s)) for s in ctx["scenes"]]; need=[least(ctx,i,x) for i,x in enumerate(said)]
+    more=sum(long)-sum(need); k=max(0,min(1,(sec-titles.card_sec(ctx["settings"])-sum(need))/more)) if more>0 else 0
+    return [n+(l-n)*k for l,n in zip(long,need)]
+def into(j, ctx):
+    """Trim the takes so that the film is ctx["into"] seconds long. Only once: after that it is a film like any other."""
+    st=ctx["settings"]; voices=lambda: [sec for _,sec in narrations(j,ctx,ctx["scenes"])]; said=voices(); long=shares(ctx,said,ctx["into"])
+    over=sum(long)+titles.card_sec(st)-ctx["into"]
+    if over>.05 and sum(said)>over and not any(mouth(ctx,s) for s in ctx["scenes"]):  # the voice took longer than expected: it speaks a little faster
+        st["speed"]=min(1.5,round(st["speed"]*min(1.2,sum(said)/(sum(said)-over))+.005,2)); long=shares(ctx,voices(),ctx["into"])
+    was=spans(ctx); cut=False
+    for s,sec in zip(ctx["scenes"],long):
+        t=take(ctx,s); a,b=ends(t); off=length(t)-sec
+        if cut: s["continues"]=False  # it went on from a picture that is not seen any more
+        if cut:=off>.02: trim(t,(a,b+off))
+    carry(ctx,was); ctx.pop("into"); save(ctx)
+
 def lay(j, ctx):
     """How the film lies in time: its takes, how long each scene lasts in it, the scenes' [(narration, seconds)], and when each of these starts in its scene with the seconds of it that a trim takes away."""
     takes=[take(ctx,s) for s in ctx["scenes"]]; secs=[length(t)-(1/ctx["settings"]["fps"] if i else 0) for i,t in enumerate(takes)]  # join drops the shared first frame
@@ -980,6 +1038,7 @@ def mix(j, ctx):
     """Stitch the takes in the film and master narration, effects and music. Sound that still fits is reused."""
     fid=ctx["fid"]; st=ctx["settings"]; tmp=[]; j["scene"]=None; j["eta"]=0
     def out(name): tmp.append(OUTDIR/f"{fid}_{name}"); return tmp[-1]
+    if ctx.get("into"): into(j,ctx)
     takes,secs,voices,starts=lay(j,ctx); music=None; gains=even(j,ctx,takes)
     clips=enlarge(j,ctx,takes); j["step"]="Joining the scenes"; silent=join(ctx, takes, clips, gains, out("silent.mp4")); dur=P.ff_dur(silent)
     lines=[(i,*x) for i,(s,(_,sec)) in enumerate(zip(ctx["scenes"],voices)) if sec for x in uttered(s)]; lang=st["captions"] and st["captions_lang"] or st["lang"]

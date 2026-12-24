@@ -323,6 +323,8 @@ Under Music, Slate Studio composes music that fits the scenes, or you upload you
 <!-- export #/work -->
 Open a finished film and press Export. You can download the film as it is, make versions for TikTok, Reels, Shorts, Instagram, a square or YouTube, several at once, or get a zip for DaVinci Resolve and Premiere Pro with clips, sound tracks and subtitles. A film with changes must be updated first.
 
+“Shorter versions” in the same window makes the film fit into 6, 15, 30 or 60 seconds. The writer chooses the scenes that matter and shortens the words; you see each version before it is made. Each one you choose becomes a film of its own beside this one, with the takes it already has. A scene in which lips move, or which you spoke yourself, keeps its words.
+
 “Title, text and tags” in the same window has the writer write what stands beside the film on YouTube, TikTok or Instagram, in the language of the film; change it and copy it. “Cover picture” takes a picture out of the film: stop where it looks best, then save it, or make a poster with words of it. “Poster” makes one for you: choose a scene, and it gets the words from your script and the logo, lettering and brand of the film; the poster opens in the Poster room, where you can change it. A video from the Video room has the same button, “Take a picture from it”. Slate Studio does not upload anything for you.
 
 Everything else has a download button under its result, and it is also under Your work.

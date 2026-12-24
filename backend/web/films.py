@@ -146,6 +146,8 @@ def film_open(file:UploadFile=File(...)):
 
 CHANGED="The film changed while it was copied. Try again."
 
+def whole(ctx):
+    if not ctx["scenes"] or not all(film.take(ctx,s) for s in ctx["scenes"]): raise HTTPException(400,"Render the film first.")
 def abroad(j, ctx, lang, new=""):
     """Copy a film with its words in another language. new: the id of the copy. Returns its id."""
     P.release("comfy"); P.release("voice")
@@ -155,14 +157,18 @@ def abroad(j, ctx, lang, new=""):
     except FileNotFoundError: raise RuntimeError(CHANGED)
 
 @router.post("/film/{fid}/copy")
-def film_copy(fid:str, lang:str=Body(""), opening:dict=Body({}), name:str=Body("")):
+def film_copy(fid:str, lang:str=Body(""), opening:dict=Body({}), shorter:dict=Body({}), name:str=Body("")):
     """The same film once more, with files of its own. lang: with its words in this language; the writer needs a while for that, so it is a job whose result is the copy's id.
-    opening: another first scene for it, see film_openings, and its name."""
+    opening: another first scene for it, see film_openings, and its name. shorter: one of film_shorter's versions."""
     if lang and lang not in LANG_NAMES: raise HTTPException(400,"unknown language")
     idle(fid); ctx=get_film(fid)
     if opening:
         try: film.edit(ctx,{"scenes":[{**opening,"continues":False},*({**s,"continues":s["continues"] and n>0} for n,s in enumerate(ctx["scenes"][1:]))]})
         except (ValueError,TypeError,AttributeError) as e: raise HTTPException(400,f"bad opening: {e}")
+    if shorter:
+        whole(ctx)
+        try: film.shorten(ctx,shorter)
+        except (ValueError,TypeError,AttributeError,KeyError) as e: raise HTTPException(400,f"bad version: {e}")
     if lang==ctx["settings"]["lang"]: lang=""
     if lang: return start_job(uuid.uuid4().hex[:12],lambda j: {"fid":abroad(j,ctx,lang),"recordings":sum(bool(film.recording(s)) for s in ctx["scenes"])})
     try: return show(get_film(filmfile.copy(ctx,f"({name.strip()[:40]})" if name.strip() else "copy")))
@@ -250,6 +256,21 @@ def film_openings(fid:str):
     idle(fid); ctx=get_film(fid)
     if not ctx["scenes"]: raise HTTPException(400,"There is no scene yet.")
     def work(j): j["step"]="Writing"; P.release("comfy"); return {"openings":writer.openings(ctx)}
+    return start_job(uuid.uuid4().hex[:12],work)
+
+@router.post("/film/{fid}/shorter")
+def film_shorter(fid:str, lengths:list[int]=Body(...,embed=True)):
+    """Shorter versions of a finished film, one for each length in seconds: {versions: [{sec, scenes}], failed: [sec]}. The film stays as it is; POST /film/{fid}/copy makes one of them."""
+    idle(fid); ctx=get_film(fid); whole(ctx); lengths=sorted(set(lengths))
+    if not 0<len(lengths)<=6 or not all(3<=n<=600 for n in lengths): raise HTTPException(400,"Choose a length.")
+    def work(j):
+        P.release("comfy"); got=[]; failed=[]
+        for n in lengths:
+            P.check_stop(); j["step"]=f"Writing the version of {n} seconds"
+            try: got.append(writer.shorter(ctx,n))
+            except RuntimeError as e: failed.append(n); last=e
+        if not got: raise last
+        return {"versions":got,"failed":failed}
     return start_job(uuid.uuid4().hex[:12],work)
 
 @router.post("/film/{fid}/post")
