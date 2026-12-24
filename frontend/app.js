@@ -111,7 +111,7 @@ const opts=(list,cur,names={})=>(cur&&!list.includes(cur)?[cur,...list]:list).ma
 const langs=cur=>Object.entries(O.langs).map(([k,v])=>opt(k,v,cur)).join("");
 const models=cur=>opt("auto","Auto",cur)+opts(M.image_models,cur==="auto"?"":cur,M.image_titles);
 const loras=cur=>opt("","None",cur)+(cur&&!M.loras.some(l=>l.id===cur)?opt(cur,cur,cur):"")+M.loras.map(l=>opt(l.id,l.name,cur)).join("");
-const voices=cur=>opt("",page==="quick"?"As described below":"Automatic voice",cur)+M.voices.map(v=>opt(v.id,v.name,cur)).join("")+(cur&&!M.voices.some(v=>v.id===cur)?opt(cur,"Saved voice",cur):"");
+const voices=cur=>opt("",page==="quick"?"As described below":page==="films"&&brandList().find(b=>b.id===DRAFT.brand)?.voice?"Voice of the brand":"Automatic voice",cur)+M.voices.map(v=>opt(v.id,v.name,cur)).join("")+(cur&&!M.voices.some(v=>v.id===cur)?opt(cur,"Saved voice",cur):"");
 const formats=cur=>opts([...O.formats.map(f=>f.name),"Custom"],cur);
 // The formats, drawn in their real proportions. "YouTube HD 16:9 (1280×720) — heavy" reads as "16:9 HD".
 const shapes=(cur,custom)=>`<div class="shapes" role="group" aria-label="Format">${O.formats.map(f=>{const k=20/Math.max(f.w,f.h), [,ratio]=f.name.match(/(\d+:\d+)/)||[,f.name];
@@ -399,7 +399,7 @@ document.addEventListener("input",e=>{
   if(d.f||d.c) document.querySelectorAll(`[data-with="${d.f||d.c}"]`).forEach(b=>b.disabled=!String(v).trim());  // buttons that need these words
   if(el.type==="range") el.previousElementSibling.textContent=v+d.unit;
   if(d.g||d.c||d.a||d.f||d.s||d.y) typedStep(d);
-  if(d.d){if(d.d in DRAFT){DRAFT[d.d]=v; scriptRead();} else DRAFT.settings[d.d]=v;}
+  if(d.d){if(d.d in DRAFT){DRAFT[d.d]=v; scriptRead(); if(d.d==="brand"){const s=$("[data-d=voice]"); s.innerHTML=voices(s.value);}} else DRAFT.settings[d.d]=v;}
   else if(d.q) Q[d.q]=v;
   else if(d.g){F[d.g]=v; dirty();}
   else if(d.l) typedEntry(d.l,v);

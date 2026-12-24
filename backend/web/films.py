@@ -97,7 +97,7 @@ def new_film(synopsis, mode, cta, scenes, settings, style, blank=False, seen=(),
     for e in known: from_library(library.to_film,ctx,e["id"],next((c["id"] for c in ctx["cast"] if c["name"].lower()==e["name"].strip().lower()),""))
     if brand:
         if mode=="ad": ctx["settings"]["card"]=settings.get("card",True)
-        from_library(lambda: brands.on_film(ctx,brands.get(brand)))
+        from_library(lambda: brands.on_film(ctx,brands.get(brand),new=True))
     return ctx
 
 @router.post("/film/pictures")

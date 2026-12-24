@@ -1,12 +1,12 @@
-"""Slate Studio — brands: the logo, colours, lettering and line that a company's films and posters share.
-One folder per brand under DATA/brands, with brand.json and its logo; one that breaks never costs the others.
+"""Slate Studio — brands: the logo, colours, lettering, line, voice and music that a company's films and posters share.
+One folder per brand under DATA/brands, with brand.json, its logo and its voice; one that breaks never costs the others.
 Whatever wears a brand gets copies, so changing or deleting a brand never changes a film or a poster."""
 import json, os, re, shutil, threading, time, uuid
 import cv2, numpy as np
-import config, film, logo, poster, titles
+import config, film, library, logo, poster, titles
 
-FIELDS = {"name":60, "line":80}  # the words, and how many letters each may have. line: a slogan or an address
-START = {"line":"", "font":"Modern", **{k:poster.DEFAULTS[k] for k in poster.COLOURS}, "logo":None, "shape":None}
+FIELDS = {"name":60, "line":80, "music":200}  # the words, and how many letters each may have. line: a slogan or an address; music: what its music sounds like
+START = {"line":"", "font":"Modern", **{k:poster.DEFAULTS[k] for k in poster.COLOURS}, "logo":None, "shape":None, "music":"", "voice":None}
 lock = threading.RLock()  # taken after film.lock, never before it
 
 def folder(bid):
@@ -14,8 +14,8 @@ def folder(bid):
     return config.DATA/"brands"/bid
 
 def get(bid):
-    try: return json.loads((folder(bid)/"brand.json").read_text(encoding="utf-8"))
-    except (OSError,ValueError): raise KeyError(bid)
+    try: return {**START,**json.loads((folder(bid)/"brand.json").read_text(encoding="utf-8"))}  # an older one knows less
+    except (OSError,ValueError,TypeError): raise KeyError(bid)
 
 def entries():
     """All of them, the last changed first."""
@@ -34,13 +34,15 @@ def worn(b):
     """The logo as the brand's own ground needs it: as it is, or in one colour or on a plate where it could not be seen. BGRA or None."""
     sign=picture(b); return None if sign is None else poster.mark(sign)(b["ground"])
 
-def put(bid="", sign=None, hue="", **more):
+def put(bid="", sign=None, hue="", voice=None, **more):
     """Create a brand (without bid), or change one. sign: the logo as a picture; False removes it. A brand whose colours nobody
-    has chosen yet takes them from its logo, or from hue (#rrggbb) when that is black, white or grey."""
+    has chosen yet takes them from its logo, or from hue (#rrggbb) when that is black, white or grey. voice: the entry of the library whose voice it gets a copy of; "" removes it."""
     more={k:v for k,v in more.items() if v is not None and k in ("font",*FIELDS,*poster.COLOURS)}
     for k,n in FIELDS.items():
         if k in more: more[k]=" ".join(more[k].split())[:n]
     poster.bound({k:v for k,v in more.items() if k in ("font",*poster.COLOURS)}|({"accent":hue} if hue else {}))  # ValueError for what does not exist
+    said=library.get(voice.removeprefix("lib:")) if voice else None
+    if said and not said["sample"]: raise ValueError("There is no voice in this entry.")
     with lock:
         b=get(bid) if bid else {"id":uuid.uuid4().hex[:12],**START}; b={**b,**more}
         if not b.get("name"): raise ValueError("Give the brand a name.")
@@ -51,12 +53,15 @@ def put(bid="", sign=None, hue="", **more):
         drawn=sign if sign is not False else None
         if (drawn is not None or hue) and all(b[k]==START[k] for k in poster.COLOURS): b.update(poster.palettes(np.full((64,64,3),poster.bgr(hue),np.uint8) if hue else None,drawn)[0])
         d=folder(b["id"]); d.mkdir(parents=True,exist_ok=True); b["at"]=time.time()
+        if voice is not None: b["voice"]=None
+        if said:
+            src=library.folder(said["id"])/said["sample"]["wav"]; b["voice"]={"wav":f"{uuid.uuid4().hex[:8]}{src.suffix}","name":said["name"],"sec":said["sample"]["sec"]}; shutil.copy(src,d/b["voice"]["wav"])
         if drawn is not None: (d/b["logo"]).write_bytes(logo.coded(sign))
         tmp=d/"brand.tmp"; tmp.write_text(json.dumps(b),encoding="utf-8"); os.replace(tmp,d/"brand.json")
         for f in d.iterdir():
-            if f.name not in ("brand.json",b["logo"]):
+            if f.name not in ("brand.json",b["logo"],(b["voice"] or {}).get("wav")):
                 try: f.unlink()
-                except OSError: pass  # still being sent; gone with the next change
+                except OSError: pass  # still being sent or played; gone with the next change
         return b
 
 def delete(bid):
@@ -72,24 +77,33 @@ def settable(b, **words):
 
 def show(b):
     sign=picture(b)
-    return {**b,"logo":b["logo"] and f"/brands/{b['id']}/{b['logo']}","readable":poster.contrast(b["ink"],b["ground"])>=4.5,
+    return {**b,"logo":b["logo"] and f"/brands/{b['id']}/{b['logo']}","voice":b["voice"] and {**b["voice"],"wav":f"/brands/{b['id']}/{b['voice']['wav']}"},"readable":poster.contrast(b["ink"],b["ground"])>=4.5,
             "lacks":len(settable(b,head=b["name"],small=b["line"]))<2,"palettes":poster.palettes(None,sign) if sign is not None else []}
 
-def listed(): return [{k:b[k] for k in ("id","name","at","font",*poster.COLOURS)} for b in entries()]
+def listed(): return [{**{k:b[k] for k in ("id","name","at","font",*poster.COLOURS)},"voice":b["voice"] and {"name":b["voice"]["name"]}} for b in entries()]
 
 # ---------------- what wears it ----------------
-def on_film(ctx, b):
-    """Dress a film: the logo, the colours and lettering of its titles and its end card, and the brand's line on that card."""
-    st=dict(ctx["settings"]); old=(ctx.get("brand") or {}).get("line"); lines=[l for l in st["card_text"].splitlines() if l.strip()!=old] if old else st["card_text"].splitlines()
+def on_film(ctx, b, new=False):
+    """Dress a film: the logo, the colours and lettering of its titles and its end card, the brand's line on that card, the narrator's voice and
+    the kind of music. What another brand brought goes. new: the film was just made, so a voice or music it has is what the user chose for it."""
+    st=dict(ctx["settings"]); was=ctx.get("brand") or {}; old=was.get("line"); lines=[l for l in st["card_text"].splitlines() if l.strip()!=old] if old else st["card_text"].splitlines()
     st.update(accent=b["accent"],card_color=b["ground"],lettering=b["font"])
     if st["card"]:
         if not lines and not b["logo"]: lines=[b["name"]]
         if b["line"] and b["line"] not in map(str.strip,lines): lines.append(b["line"])
+    if b["music"] and not (new and st["musicstyle"].strip()): st["musicstyle"]=b["music"]
+    elif was.get("music") and st["musicstyle"]==was["music"]: st["musicstyle"]=""
     st["card_text"]="\n".join(lines); titles.bound(st); ctx["settings"].update(st); sign=worn(b)
     if sign is not None:
         f=film.OUTDIR/f"{ctx['fid']}_logo_{uuid.uuid4().hex[:6]}.png"; f.write_bytes(logo.coded(sign))
-        film.attach(ctx,"logo","",{"image":f.name,"name":b["name"],"shape":sign.shape[1]/sign.shape[0]})
-    ctx["brand"]={"id":b["id"],"line":b["line"]}
+        film.attach(ctx,"logo","",{"image":f.name,"name":b["name"],"shape":sign.shape[1]/sign.shape[0],"of":b["id"]})
+    elif (ctx.get("logo") or {}).get("of"): ctx["logo"]=None
+    v,now=b["voice"],ctx.get("narrator") or {}  # of: the brand's file it was copied from
+    if v and not (new and (now or ctx["settings"]["voice"])):
+        if ctx["settings"]["voice"] or now.get("of")!=v["wav"]:  # the same voice again would mean saying everything again
+            film.attach(ctx,"voice","",{**v,"wav":film.keep_picture(ctx,"voice",folder(b["id"])/v["wav"]),"of":v["wav"]})
+    elif now.get("of"): film.narrate(ctx,None)
+    ctx["brand"]={k:b[k] for k in ("id","line","music")}
 
 def on_poster(d, b):
     """The design in the brand's colours, and in its lettering when that has the letters; its line only where nothing is written."""

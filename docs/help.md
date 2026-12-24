@@ -206,14 +206,16 @@ A photo of a person works best with one large, clear face. For a recorded voice 
 
 ## Brands
 <!-- brands #/brands -->
-A brand keeps a logo, colours, a lettering and a line together, so that all your films, ads and posters match.
+A brand keeps a logo, colours, a lettering, a line, a voice and a kind of music together, so that all your films, ads and posters match.
 
 1. **Make a brand.** Give it a name, then add the logo. Slate Studio takes the colours from the logo, and you can change them. <!-- [data-act=brandnew] -->
 1. **Or take it from your website.** Choose “From your website” and give the address. Slate Studio reads the name and shows what could be the logo; you choose. <!-- [data-act=brandsite] -->
 
+Give it a voice too: choose one from your library, and it becomes the narrator of every film and ad in this brand. “Music in words” says what their music should sound like.
+
 Open a brand to change it. You see at once how an end card and a poster look in it, and everything is saved by itself. A logo from the Logo room becomes a brand with “Make a brand of it”.
 
-To use a brand, choose it when you start a film, an ad or a poster. In an open film the brands are under Text, in an open poster above the layout. The film gets the logo, the colours and the lettering of its titles, and the line on its end card. Films and posters get copies: when you change or delete a brand, they stay as they are until you choose the brand again.
+To use a brand, choose it when you start a film, an ad or a poster. In an open film the brands are under Text, in an open poster above the layout. The film gets the logo, the colours and the lettering of its titles, the line on its end card, the narrator’s voice and the kind of music. A voice you choose for a new film yourself comes first. Films and posters get copies: when you change or delete a brand, they stay as they are until you choose the brand again.
 
 ## Models
 <!-- models #/models -->
