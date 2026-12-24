@@ -104,6 +104,7 @@ main:has(.page){overflow:clip auto;z-index:0;position:relative}
 .toggle{cursor:pointer;padding:0 12px;min-height:40px;font-size:15px;color:var(--dust);position:relative} .toggle input{position:absolute;opacity:0} .toggle:has(:checked){color:var(--chalk);background:color-mix(in srgb,var(--yellow) 20%,var(--s2))} .toggle:has(:checked) .i{color:var(--yellow)}
 .examples{display:flex;flex-direction:column;align-items:center;gap:2px;margin-top:18px} .examples button{white-space:normal;color:var(--dust);background:none;border:0;min-height:34px;padding:4px 12px;font-weight:400} .examples button:hover:enabled{color:var(--chalk);background:none} .examples .i{color:var(--yellow);width:15px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#ofbrand{width:auto;max-width:100%;margin-left:auto;min-height:32px;padding-block:3px}
 .shelf{display:flex;align-items:baseline;gap:12px;margin:56px 0 18px} .shelf h2{font-size:24px}
 
 /* ---- the first page: a door for every room, with the last thing made there on it ---- */

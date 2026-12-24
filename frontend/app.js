@@ -97,7 +97,7 @@ async function reconnect(){
     if(page==="setup") loadSetup(true);
     M=await api("/models");  // slow while the engines start, so nothing waits for it
   }catch{return;}
-  if(page==="film"&&!$("#fields").contains(document.activeElement)) paintFields(); if(page==="quick") refreshForm();  // some choices need a model
+  if(page==="film"&&!$("#fields").contains(document.activeElement)) paintFields(); if(page==="quick") refreshForm(); if(page==="work"&&work.length) paintAll();  // some choices need a model, or the brands
   for(const [name,list] of [["voice",voices],["imgmodel",models],["lora",loras]])
     app.querySelectorAll(`[name=${name}],[data-s=${name}],[data-d=${name}]`).forEach(e=>{if(e!==document.activeElement) e.innerHTML=list(e.value);});
 }

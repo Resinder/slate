@@ -13,7 +13,7 @@ and a graphics studio, and to be used by other programs as well:
 | Film and ads | See the table below; own videos, photos, music and sounds on a timeline, words and speed of a clip, transitions by sliding clips, freeze frames | |
 | Voice-over | Voices designed or copied, how a line is said, moving lips, a video in another language with the sounds behind the voices kept | Lips that follow the dubbed words |
 | Music | Songs and scores in versions, sound effects | |
-| Graphics | Pictures from words or from your own, with people and products that stay the same; pictures without their background; logos with real lettering, as SVG and PNG; posters and social pictures, one design in six sizes; brands (logo, colours, lettering, voice, music, what the writer should know) that films, ads and posters share, made from the company’s web page if you like | |
+| Graphics | Pictures from words or from your own, with people and products that stay the same; pictures without their background; logos with real lettering, as SVG and PNG; posters and social pictures, one design in six sizes; brands (logo, colours, lettering, voice, music, what the writer should know), with everything made for one in one place that films, ads and posters share, made from the company’s web page if you like | |
 | 3D | Objects from a picture or words, as GLB, with the photo itself on the front; turntable videos, and any view of them for a picture, a video or a poster | Several photos of one object, so that no side is made up |
 | Other programs | A documented API with keys and callbacks, and the same as tools for AI assistants (MCP), see [api.md](api.md); your own ComfyUI workflows as simple forms | ComfyUI add-ons |
 

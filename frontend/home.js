@@ -25,7 +25,7 @@ function paintMenu(){
 const go=to=>{if(location.hash===to) route(); else location.hash=to;};
 
 // ================= what was made: films and everything else as one kind of tile =================
-const filmWork=f=>({id:f.fid,room:madeIn(f.mode).id,file:f.file,href:"#/film/"+f.fid,title:f.title,at:f.mtime,running:f.status==="running",badge:clock(f.seconds),thumb:f.thumb,seen:!!(f.thumb||f.file),
+const filmWork=f=>({id:f.fid,room:madeIn(f.mode).id,file:f.file,href:"#/film/"+f.fid,title:f.title,at:f.mtime,brand:f.brand,running:f.status==="running",badge:clock(f.seconds),thumb:f.thumb,seen:!!(f.thumb||f.file),
   line:`${f.status==="running"?`<span class="live">Rendering</span>`:f.mode==="edit"&&f.status!=="done"?"Not finished yet":STATUS[f.status]}, ${f.scenes} ${f.mode==="edit"?"clip":"scene"}${f.scenes===1?"":"s"}`,
   media:f.file?`<video src="${url(f.file)}" poster="${f.thumb?url(f.thumb):""}" preload="none" muted loop playsinline></video>`:f.thumb?`<img src="${url(f.thumb)}" alt="" loading="lazy">`:icon("scenes")});
 const clipWork=x=>{const r=roomOf(x.kind), clear=x.asked?.cutout?` class="clear"`:""; return {...x,clear,room:r.id,href:`#/make/${r.id}/${x.id}`,title:x.title||"Untitled "+r.name.toLowerCase(),line:r.name,thumb:x.type==="model"?x.id+".view.png":x.type==="image"&&x.kind!=="logo"?x.file:"",seen:true,
@@ -33,7 +33,7 @@ const clipWork=x=>{const r=roomOf(x.kind), clear=x.asked?.cutout?` class="clear"
 const dubWork=d=>({id:d.id,room:"dub",file:d.file,href:"#/make/dub/"+d.id,title:d.title,at:d.at,running:d.step!==null,seen:true,line:dubHow(d),media:d.sound?`<img class="wave" src="/wave/${encodeURIComponent(d.file||d.src)}?v=${d.at}" alt="" loading="lazy">`:`<video data-near src="${url(d.file||d.src)}#t=0.5" preload="none" muted loop playsinline></video>`});
 const workTile=(x,line=x.line,now=false)=>`<article class="tile"><a href="${x.href}" data-k="w${x.id}"${now?` aria-current="true"`:""}><div class="pic">${x.media}${x.badge?`<span class="badge">${x.badge}</span>`:""}</div>
   <h3>${esc(x.title)}</h3>${line?`<p class="dust small">${line}</p>`:""}</a><button class="icon" data-act="remove" data-id="${x.id}" data-title="${esc(x.title.slice(0,60))}" title="Delete" aria-label="Delete ${esc(x.title.slice(0,60))}">${icon("trash")}</button></article>`;
-let work=[], showing="", seeking="";     // everything, the newest first; on the page "Your work" the open filter and the words looked for
+let work=[], showing="", seeking="", wearing="";  // everything, the newest first; on the page "Your work" the open filter, the words looked for and the brand
 async function loadWork(){
   const [films,clips,dubs]=await Promise.all([api("/films"),api("/gallery"),api("/dubs")]);
   work=[...films.items.map(filmWork),...clips.items.filter(x=>x.kind!=="dub").map(clipWork),...dubs.items.map(dubWork)].sort((a,b)=>b.at-a.at);
@@ -64,13 +64,14 @@ function paintHome(){
 function workPage(){
   page="work"; document.title="Your work · Slate Studio";
   app.innerHTML=`<div class="page"><div class="mhead"><h1>Your work</h1><div class="btnrow"><button type="button" class="quiet" data-act="trash" data-k="trash">${icon("trash")}Recently deleted</button><input type="search" id="seek" aria-label="Search your work" placeholder="Search" value="${esc(seeking)}"></div></div><div id="all"></div></div>`;
-  $("#seek").oninput=e=>{seeking=e.target.value; paintAll();}; paintWork();
+  $("#seek").oninput=e=>{seeking=e.target.value; paintAll();}; $("#all").onchange=e=>{wearing=e.target.value; paintAll();}; paintWork();
 }
 function paintAll(){
-  const words=seeking.toLowerCase().split(/\s+/).filter(Boolean), found=work.filter(x=>words.every(w=>x.title.toLowerCase().includes(w))), n=id=>found.filter(x=>x.room===id).length, list=found.filter(x=>!showing||x.room===showing);
+  const worn=brandList().filter(b=>work.some(x=>x.brand===b.id)); if(!worn.some(b=>b.id===wearing)) wearing="";
+  const words=seeking.toLowerCase().split(/\s+/).filter(Boolean), found=work.filter(x=>(!wearing||x.brand===wearing)&&words.every(w=>x.title.toLowerCase().includes(w))), n=id=>found.filter(x=>x.room===id).length, list=found.filter(x=>!showing||x.room===showing);
   put($("#all"),!work.length?`<div class="empty">${icon("work")}<h2>Nothing made yet</h2><p>Films, clips, pictures, music and voices are kept here.</p><a class="btn primary" href="#/">Make the first one</a></div>`
-    :`<div class="chips" role="group" aria-label="Show">${[{id:"",name:"All"},...ROOMS].filter(r=>!r.id||r.id===showing||work.some(x=>x.room===r.id)).map(r=>`<button type="button" class="chip" data-act="show" data-k="s${r.id}" data-v="${r.id}" aria-pressed="${r.id===showing}">${r.name} <span class="dust">${r.id?n(r.id):found.length}</span></button>`).join("")}</div>`
-    +(list.length?`<h2 class="sr">What you made</h2><div class="grid">${list.map(x=>workTile(x)).join("")}</div>`:`<p class="dust">Nothing matches your search.</p>`));
+    :`<div class="chips" role="group" aria-label="Show">${[{id:"",name:"All"},...ROOMS].filter(r=>!r.id||r.id===showing||work.some(x=>x.room===r.id)).map(r=>`<button type="button" class="chip" data-act="show" data-k="s${r.id}" data-v="${r.id}" aria-pressed="${r.id===showing}">${r.name} <span class="dust">${r.id?n(r.id):found.length}</span></button>`).join("")}${worn.length?`<select id="ofbrand" data-k="ofbrand" aria-label="Brand">${opt("","All brands",wearing)}${worn.map(b=>opt(b.id,b.name,wearing)).join("")}</select>`:""}</div>`
+    +(list.length?`<h2 class="sr">What you made</h2><div class="grid">${list.map(x=>workTile(x)).join("")}</div>`:`<p class="dust">Nothing matches.</p>`));
 }
 
 // ================= what a file can be used for =================
