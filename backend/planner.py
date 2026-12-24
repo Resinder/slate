@@ -30,7 +30,8 @@ def _line(dialogue, narration, lang):
     return ('"speaker":"the name from the cast of the one person who speaks in this scene, seen from the front in a medium shot or close-up; empty when a narrator tells it",'
             f'"how":"how THIS speaker sounds right now. First what their own body does to the voice, one or more, only if the story says it of this very person at this moment: {_one(VOICE_HOW["body"])}. Never take it over from another person or from the scene before: who nurses an ill person is not ill, who has recovered is not ill any more. '
             f'Then the feeling: {_one(VOICE_HOW["mood"])}, or 1-4 English words of your own. With commas between, such as: ill, eating, afraid. Empty when it is said normally and for the narrator",'
-            f'"narration":"what the speaker says in this scene in {lang}, 5-14 spoken words that move the story on or answer the line before, without quotation marks or name; or the narrator\'s line when there is no speaker"')
+            f'"narration":"what the speaker says in this scene in {lang}, 5-14 spoken words that move the story on or answer the line before, without quotation marks or name; or the narrator\'s line when there is no speaker",'
+            f'"replies":[{{"speaker":"who answers, a name from the cast","how":"how THIS person sounds, as above","narration":"the answer in {lang}, 3-12 spoken words"}}] with 1 to 3 more lines, only when people talk to each other in this scene, and then all of them are in its cast; else []')
 
 def _llm_chat(messages, timeout=300, as_json=False):
     body={"model":LLM_MODEL,"messages":messages,"stream":False}; h={"Content-Type":"application/json"}
@@ -42,6 +43,7 @@ def _llm_chat(messages, timeout=300, as_json=False):
     body.update({"temperature":0.7},**({"response_format":{"type":"json_object"}} if as_json else {}))
     return post(LLM_BASE+"/chat/completions")["choices"][0]["message"]["content"]
 
+REPLIES_MAX = 7
 def normalize_scene(s):
     photo=s.get("photo") is True; sec=float(s.get("seconds") or 5)
     pick=lambda k,table,none="": v if (v:=str(s.get(k) or "").lower().strip()) in table else none
@@ -50,6 +52,7 @@ def normalize_scene(s):
         "cast":list(dict.fromkeys(str(c) for c in s.get("cast") or [] if isinstance(c,str)))[:8],"speaker":str(s.get("speaker") or ""),"lips":s.get("lips") is not False,
         "photo":photo,"seconds":round(max(0.5,min(60,sec)),2) if photo else max(2,min(30,int(sec))),  # photo: a still picture, no video model
         "narration":str(s.get("narration","")).strip(),"how":str(s.get("how") or "").strip()[:120],"music_mood":str(s.get("music_mood","")).strip(),"sound":str(s.get("sound") or "").strip()[:500],
+        "replies":[{"speaker":str(r.get("speaker") or ""),"narration":str(r.get("narration") or "").strip()[:1000],"how":str(r.get("how") or "").strip()[:120]} for r in s.get("replies") or [] if isinstance(r,dict)][:REPLIES_MAX],  # what is said after the first line, in the same fields
         "stage":stage.checked(s.get("stage")),"stage_end":stage.checked(s.get("stage_end")),
         "vol":100 if s.get("vol") is None else max(0,min(200,int(s["vol"]))),"fit":pick("fit",("fill","whole")),  # vol: how loud its own sound is; fit: how a photo sits in the frame, see film.whole
         "text":str(s.get("text") or "").strip()[:300],"text_at":pick("text_at",("top","middle","bottom"),"bottom"),"text_size":pick("text_size",("small","medium","large"),"medium"),
@@ -68,8 +71,10 @@ def normalize_plan(plan):
         s=normalize_scene(raw)
         if not s["visual"]: continue
         s["cast"]=[c for c in dict.fromkeys(who(n) for n in raw.get("cast") or []) if c]; s["speaker"]=who(raw.get("speaker"))
-        if not s["speaker"]: s["how"]=""  # a narrator keeps one steady voice, unless the user wants it otherwise
-        if s["speaker"] and s["speaker"] not in s["cast"]: s["cast"].insert(0,s["speaker"])
+        s["replies"]=[{**r,"speaker":who(r["speaker"])} for r in s["replies"] if r["narration"]]
+        for x in (s,*s["replies"]):
+            if not x["speaker"]: x["how"]=""  # a narrator keeps one steady voice, unless the user wants it otherwise
+            elif x["speaker"] not in s["cast"]: s["cast"].insert(0,x["speaker"])
         out.append(s)
     if not out: return None
     out[0]["continues"]=False

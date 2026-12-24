@@ -664,7 +664,7 @@ def film_render(fid:str, what:str=Body("film"), scene:str=Body(""), text:str=Bod
         if what in ("speed","fit"):
             if not (one and film.own_take(one)): raise HTTPException(400,"This works with videos of your own.")
             if not (text in ("fill","whole") if what=="fit" else re.fullmatch(r"\d(\.\d+)?",text) and .25<=float(text)<=8): raise HTTPException(400,"unknown choice")
-        if what=="voice" and not (one and one["narration"]): raise HTTPException(400,"There is no line to say yet.")
+        if what=="voice" and not (one and film.turns(one)): raise HTTPException(400,"There is no line to say yet.")
         if what=="sound" and not (one and film.sounds(ctx,one)): raise HTTPException(400,"Say first what is heard in this scene.")
         if (what=="sound" or ctx["settings"]["sfx"] and what in ("film","take","animate","rest")) and not M.has("effects"):  # said now, not after an hour of work
             raise HTTPException(400,"Sound effects need Stable Audio 3. You can download it on the Models page, or turn the effects off under Finish.")

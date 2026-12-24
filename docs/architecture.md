@@ -91,6 +91,10 @@ memory.
   so undo, saving and *stale* need nothing extra, and what the user changed while the writer worked stays.
 - **Cast**: people, places and things that come back. Each has one picture, drawn or uploaded, and a person can have a
   voice. A scene lists who is in it, and its picture is drawn from theirs with an edit model (FLUX.2 klein) and checked for likeness (`faces.py`).
+- **Conversations**: a scene has one line (`speaker`, `narration`, `how`) and up to seven `replies` with the same fields. `film.turns()` gives them as
+  scenes with one line each, so the voice code knows only single lines. Each line keeps its own recording in `narr.parts`; the scene's sound is these
+  joined with a short pause, and mixing, trimming and export see it as one voice. Captions come per line. Lips stand still until a video model
+  is known to keep the speakers apart (#114).
 - **Direction**: shot, angle, lens, light, positions, camera move, the picture a scene ends on, and how it begins. An
   empty value leaves the choice to the model.
 - **Matching colours** (`match`, on in new films, off in older ones): `grade.py` measures every take and gives it one gain for red, green and blue

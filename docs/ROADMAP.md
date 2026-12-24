@@ -70,6 +70,7 @@ Feature design docs live beside this file in `docs/`.
 - Dubbing: a video in another language, in the voices of its people, with the sounds behind the voices kept; every line can be corrected (#78).
   Not yet: lips that follow the new words
 - Pages that follow the job: a room for each kind of work, and one page for everything made (#81)
+- People who answer each other in one scene, each in their own voice, with a caption per line (#114, first part)
 - Edit: own videos, photos and music on a timeline, without any model; the same timeline for films and ads (#87)
 - Edit: sounds at any second, words on a clip, its speed, its volume, and how it sits in the frame (#87)
 - Edit: a picture that stands still, taken from under the play head (#87)
@@ -78,7 +79,7 @@ Feature design docs live beside this file in `docs/`.
 The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
 
 **P1 — a studio for everything (next)**
-- #114 Several people in one scene who talk to each other
+- #114 Moving lips when several people talk to each other in one scene
 
 **P2 — creative control**
 - #46 Compare newer video models with Wan 2.2

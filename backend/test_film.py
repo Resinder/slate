@@ -441,5 +441,29 @@ def test_migrate():
     assert v["status"]=="changed" and v["file"] and v["style"]=="ink" and (a["visual"],a["motion"],a["takes"][0]["qc"]["match"])==("v0","orbit",80), v
     assert [len(x["takes"]) for x in v["scenes"]]==[1,2,0] and b["take"]==1 and not b["broken"] and c["state"]=="new", v
 
+def test_talk():
+    """People who answer each other in one scene: every line in the voice of who says it, recorded once, under the picture while it is heard."""
+    HAVE.update(("references","lips")); real=planner.plan_film
+    plan={"style":"ink","cast":[{"name":"Mara","look":"an old woman"},{"name":"Tom","look":"a young man"}],"scenes":[
+        {"visual":"They sit at a table","seconds":4,"cast":["Mara"],"speaker":"Mara","narration":"Where were you?","replies":[{"speaker":"tom","narration":"At the harbour.","how":"whispering"},{"speaker":"Mara","narration":"  "},{"speaker":"Mara","narration":"All the night?"},"junk"]},
+        {"visual":"dust","seconds":2,"narration":"Nobody knew."}]}
+    planner.plan_film=lambda *a,**k: planner.normalize_plan(plan); v=api("POST","/film",{"synopsis":"x","settings":{"fmt":"Custom","cw":64,"ch":64,"dialogue":True,"qc_check":False}}); planner.plan_film=real
+    mara,tom=(c["id"] for c in v["cast"]); s=v["scenes"][0]; said=lambda: [x[0] for x in ASKED if isinstance(x[1],dict) and x[0].endswith((".","?")) and len(x[0])<20]; narr=lambda: film.load(v["fid"])["scenes"][0]["narr"]
+    assert sorted(s["cast"])==sorted((mara,tom)) and [(r["speaker"],r["narration"],r["how"]) for r in s["replies"]]==[(tom,"At the harbour.","whispering"),(mara,"All the night?","")] and not s["talks"], s
+    LIKE.clear(); v=run(v); assert v["status"]=="done" and "talk" not in [c[0] for c in CALLS] and said()==["Nobody knew.","Where were you?","All the night?","At the harbour."], (CALLS,ASKED)
+    n=narr(); a,b,c=n["parts"]; assert LIKE==[None,None,a["wav"],None], LIKE  # her second line copies her first one; Tom has not spoken yet
+    assert [p["at"] for p in n["parts"]]==[0,round(a["sec"]+film.ANSWER,3),round(a["sec"]+b["sec"]+2*film.ANSWER,3)] and abs(n["sec"]-c["at"]-c["sec"])<.05 and v["scenes"][0]["line"]["parts"][1]=={"at":b["at"],"sec":b["sec"]}, n
+    assert loud(n["wav"],b["at"]-.25,b["at"]-.1)<-60<-30<loud(n["wav"],b["at"]+.1,b["at"]+b["sec"]-.1), n
+    lines=film.load(v["fid"])["said"]; at=lines[0][0]; assert [x[2] for x in lines]==["Where were you?","At the harbour.","All the night?","Nobody knew."] and all(abs(x[0]-at-p["at"])<.01 and x[1]==p["sec"] for x,p in zip(lines,n["parts"])), lines
+    # only the line that changed is said again
+    s=v["scenes"]; s[0]["replies"][1]["narration"]="The whole night?"; v=edit(v,scenes=s); assert v["status"]=="changed" and states(v)==["ok","ok"] and not v["scenes"][0]["line"]["fresh"], v
+    v=run(v); assert said()==["The whole night?"] and v["status"]=="done" and not any((OUT/f).exists() for f in (n["wav"],c["wav"])) and all((OUT/f).is_file() for f in (a["wav"],b["wav"],b["plain"],narr()["wav"])), ASKED
+    # without the answers the first line is still there, and her lips move again
+    s=v["scenes"]; s[0]["replies"]=[]; v=run(edit(v,scenes=s,settings={"captions":"","sfx":False})); assert not said() and narr()["wav"]==a["wav"] and v["scenes"][0]["talks"] and "talk" in [c[0] for c in CALLS] and not (OUT/b["wav"]).exists(), (ASKED,narr())
+    # a copy has files of its own; who leaves the cast leaves the answers
+    s=v["scenes"]; s[0]["replies"]=[{"speaker":tom,"narration":"No.","how":""}]; v=run(edit(v,scenes=s),"voice",s[0]["id"]); s=v["scenes"]; v=edit(v,scenes=[*s,{**s[0],"id":"abc123","like":s[0]["id"]}])
+    x,_,y=film.load(v["fid"])["scenes"]; files=lambda s: {n["wav"] for n in film.recorded(s)}; assert len(files(x))==len(files(y))==3 and not files(x)&files(y) and all((OUT/f).is_file() for f in files(y)), (x,y)
+    v=edit(v,cast=[c for c in v["cast"] if c["id"]!=tom]); assert v["scenes"][0]["replies"][0]["speaker"]=="" and not v["scenes"][0]["line"]["fresh"], v
+
 if __name__ == "__main__":
-    test_film(); test_uploads(); test_direction(); test_trim(); test_match(); test_leftovers(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")
+    test_film(); test_uploads(); test_direction(); test_talk(); test_trim(); test_match(); test_leftovers(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")

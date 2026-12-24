@@ -2,7 +2,7 @@
 // The writer works on the open film: changes one scene, adds one, or goes through the whole script. The server says what would be
 // different; it goes into the film here like an edit by hand, so it is saved, undone and rendered again like one.
 const PARTS={visual:"the picture",cast:"who is in it",blocking:"where everyone is",shot:"the shot",angle:"the angle",lens:"the lens",light:"the light",motion:"the camera movement",ending:"how it ends",seconds:"the length",
-  speaker:"who speaks",how:"how it is said",narration:"the words",music_mood:"the music",sound:"the sounds"};
+  speaker:"who speaks",how:"how it is said",narration:"the words",replies:"the answers",music_mood:"the music",sound:"the sounds"};
 let thinking=null;                   // {fid, text} while the writer works: one thing at a time
 let rewritten=new Set();             // scenes the writer changed last, marked until the next time
 const unchanged=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
