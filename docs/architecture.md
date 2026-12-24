@@ -3,7 +3,7 @@
 ## Layout
 ```
 backend/    config.py, engines.py, draw.py, animate.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, posed.py, logo.py, poster.py, brands.py, solid.py, filmfile.py, backup.py, dub.py, split.py, spoken.py, trash.py, stars.py, report.py, fresh.py, library.py, webpage.py, screenplay.py, presets.py, models.py, finds.py, setup.py, help.py, flow.py, api.py, mcp.py, server.py, web/ (the endpoints), fonts/, test_*.py (with scratch.py for their folders)
-frontend/   index.html, app.js, home.js, works.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, vector.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, flow.js, library.js, writer.js, presets.js, names.js, pictures.js, cast.js, script.js, export.js, post.js, filmfile.js, parcel.js, print.js, stage.js, tell.js, trash.js, kept.js, models.js, finds.js, accounts.js, setup.js, backup.js, connect.js, help.js, icons.js, app.css, fonts/, examples/, viewer/ (model-viewer)
+frontend/   index.html, app.js, home.js, works.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, vector.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, flow.js, library.js, writer.js, presets.js, names.js, pictures.js, cast.js, script.js, export.js, post.js, filmfile.js, parcel.js, print.js, stage.js, tell.js, trash.js, kept.js, models.js, finds.js, accounts.js, setup.js, backup.js, connect.js, help.js, search.js, icons.js, app.css, fonts/, examples/, viewer/ (model-viewer)
             (plain JavaScript, no build step)
 docs/       roadmap, needs analysis and design docs; help.md, which the program shows to its users
 ```
@@ -324,6 +324,7 @@ Somebody who says only a few words gets a voice that is less like theirs. The so
 - `library.js`: `#/library`, recording a voice, and saving to and adding from the library.
   `models.js`: `#/models`. `finds.js`: what fits the card and newer versions, on that page. `accounts.js`: the keys of the two sites, on the Setup page. `setup.js`: `#/setup`, where a new user begins. `connect.js`: its section about the API, other computers and keys.
 - `help.js`: the "?" at the top right of every page. A guide opens by itself once on each page (`slate.guide.seen` in the browser) and frames the parts of
+- `search.js`: the search in the menu and on Ctrl+K. It builds one list (`huntAll`) from what the page has, and loads the rest while it is open. A new page, setting or kind of thing that people look for gets a line there; other words for it stand in `TAGS`.
   the page one by one; it covers nothing that must be used, and Esc closes it. The same panel holds "Ask Slate". A new page needs a part in `docs/help.md`
   whose steps end with the selector of a real element: `test_help.py` fails without it.
 - `tell.js`: tells of long jobs that ended (`ended` in `/health`), with a notification of the browser when the user allowed it and looks at something else.

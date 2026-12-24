@@ -542,7 +542,7 @@ def left(ctx, job):
 
 def card(ctx, job=None):
     v=view(ctx,job); pics=[(s["takes"][s["take"]]["thumb"] if s["take"] is not None else s["image"]) for s in v["scenes"]]
-    return {"fid":v["fid"],"title":v["title"],"status":v["status"],"mode":v["mode"],"file":v["file"],"size":v["size"],"brand":(v["brand"] or {}).get("id",""),
+    return {"fid":v["fid"],"title":v["title"],"status":v["status"],"mode":v["mode"],"file":v["file"],"size":v["size"],"brand":(v["brand"] or {}).get("id",""),"about":(v["synopsis"] or "")[:300],
             "thumb":next(filter(None,pics),None),"scenes":len(pics),"done":sum(s["state"]=="ok" for s in v["scenes"]),
             "seconds":round(sum(length(s["takes"][s["take"]]) if s["take"] is not None else s["seconds"] for s in v["scenes"])),
             "mtime":manifest(v["fid"]).stat().st_mtime}

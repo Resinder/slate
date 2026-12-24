@@ -8,7 +8,7 @@ What a person expects to be able to do with anything they made or keep, whatever
 2. **A copy**, for what can be edited further.
 3. **A download**, with that name.
 4. **Deleting that can be undone**: no question first, "Undo" at once, and 30 days in "Recently deleted". A question is only for what is gone for good.
-5. **Finding it again**: search, a filter, an order.
+5. **Finding it again**: search, a filter, an order; and in the search of the whole studio (Ctrl+K, `search.js`).
 6. **The same place for all of this**: the three dots on its tile.
 7. **Doing it with many at once**, where there can be many.
 
@@ -19,13 +19,9 @@ What a person expects to be able to do with anything they made or keep, whatever
 | Films, logos, posters | yes | yes | yes | yes | yes | yes |
 | Clips, pictures, music, voices, objects, dubs | yes | "Again" makes another | yes | yes | yes | yes |
 | Library | yes | yes | in the backup | yes | yes | – |
-| Brands | yes | yes | in the backup | yes | – | – |
-| Presets | yes | "Save as preset" makes another | in the backup | yes | – | – |
-| Workflows | yes | – (nothing in one can be changed) | in the backup | yes | – | – |
-
-## To do
-
-- Favourites are not in the backup.
+| Brands | yes | yes | in the backup | yes | Ctrl+K | – |
+| Presets | yes | "Save as preset" makes another | in the backup | yes | Ctrl+K | – |
+| Workflows | yes | – (nothing in one can be changed) | in the backup | yes | Ctrl+K | – |
 
 ## Rules that came out of it
 
@@ -40,4 +36,5 @@ What a person expects to be able to do with anything they made or keep, whatever
 - A new page starts at its top; Back returns to where one was.
 - A name has two lines before it is cut: on a phone, one line hides what tells two things apart.
 - What cannot be used here is folded away, with its size, and does not stand between the things that can.
+- Searching does not mind capitals or accents: "istanbul" finds "İstanbul" (`hasWords` in `craft.js`).
 - What is chosen is always visible: changing a filter takes hidden things out of the choice, so nothing is deleted unseen.

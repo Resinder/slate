@@ -19,13 +19,13 @@ const MENU=[["Make",ROOMS.map(r=>["#/make/"+r.id,r.name,r.pic])],["Keep",[["#/wo
 const roomOf=kind=>ROOMS.find(r=>r.kind===kind), madeIn=mode=>ROOMS.find(r=>r.mode===mode)||ROOMS[0];
 function paintMenu(){
   const at=location.hash.split("/").slice(0,3).join("/")||"#/", link=([to,name,pic])=>`<a href="${to}" data-k="${to}"${to===at||at.startsWith(to+"/")?` aria-current="page"`:""}>${icon(pic)}<span>${name}</span></a>`;
-  put($("#rooms"),link(["#/","Home","home"])+MENU.map(([name,list])=>`<div class="${name.toLowerCase()}" role="group" aria-label="${name}"><b aria-hidden="true">${name}</b>${list.map(link).join("")}</div>`).join(""));
+  put($("#lookup"),icon("search")); put($("#rooms"),`<button type="button" class="lookup" data-act="lookup" data-k="lookup" aria-keyshortcuts="Control+K Meta+K">${icon("search")}<span>Search</span><kbd aria-hidden="true">${macKeys?"⌘":"Ctrl "}K</kbd></button>`+link(["#/","Home","home"])+MENU.map(([name,list])=>`<div class="${name.toLowerCase()}" role="group" aria-label="${name}"><b aria-hidden="true">${name}</b>${list.map(link).join("")}</div>`).join(""));
   const menu=$(".menu"); if(menu.scrollHeight>menu.clientHeight) $("#rooms [aria-current]")?.scrollIntoView({block:"nearest"});
 }
 const go=to=>{if(location.hash===to) route(); else location.hash=to;};
 
 // ================= what was made: films and everything else as one kind of tile =================
-const filmWork=f=>({id:f.fid,room:madeIn(f.mode).id,file:f.file,href:"#/film/"+f.fid,title:f.title,at:f.mtime,brand:f.brand,starred:f.starred,running:f.status==="running",badge:clock(f.seconds),thumb:f.thumb,seen:!!(f.thumb||f.file),
+const filmWork=f=>({id:f.fid,room:madeIn(f.mode).id,file:f.file,href:"#/film/"+f.fid,title:f.title,at:f.mtime,brand:f.brand,about:f.about,starred:f.starred,running:f.status==="running",badge:clock(f.seconds),thumb:f.thumb,seen:!!(f.thumb||f.file),
   line:`${f.status==="running"?`<span class="live">Rendering</span>`:f.mode==="edit"&&f.status!=="done"?"Not finished yet":STATUS[f.status]}, ${f.scenes} ${f.mode==="edit"?"clip":"scene"}${f.scenes===1?"":"s"}`,
   media:f.file?`<video src="${url(f.file)}" poster="${f.thumb?url(f.thumb):""}" preload="none" muted loop playsinline></video>`:f.thumb?`<img src="${url(f.thumb)}" alt="" loading="lazy">`:icon("scenes")});
 const madeOn=at=>new Date(at*1000).toLocaleString("en-GB",{day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"});  // the name of what has none

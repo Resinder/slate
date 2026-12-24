@@ -14,7 +14,7 @@ function workPage(){
 }
 function paintAll(){
   const worn=brandList().filter(b=>work.some(x=>x.brand===b.id)); if(!worn.some(b=>b.id===wearing)) wearing="";
-  const words=seeking.toLowerCase().split(/\s+/).filter(Boolean), found=work.filter(x=>(!wearing||x.brand===wearing)&&words.every(w=>`${x.title} ${x.asked?.topic||""}`.toLowerCase().includes(w)));
+  const found=work.filter(x=>(!wearing||x.brand===wearing)&&hasWords(`${x.title} ${x.asked?.topic||""} ${x.about||""}`,seeking));
   const fits=(x,id)=>!id||(id==="*"?x.starred:x.room===id), n=id=>found.filter(x=>fits(x,id)).length, shown=found.filter(x=>fits(x,showing)).sort(ORDERS[inOrder][1]);
   listed=shown; handful.forEach(id=>{if(!shown.some(x=>x.id===id)) handful.delete(id);});  // nothing is deleted that nobody sees
   put($("#all"),!work.length?`<div class="empty">${icon("work")}<h2>Nothing made yet</h2><p>Films, clips, pictures, music and voices are kept here.</p><a class="btn primary" href="#/">Make the first one</a></div>`

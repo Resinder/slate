@@ -52,7 +52,7 @@ function paintReply(){
   if(!r) return put($("#guidereply"),"");
   if(r.answer) return put($("#guidereply"),`${r.known?"":`<p class="flag">The help does not cover this.</p>`}<p class="told">${esc(r.answer)}</p>${r.known?guideLink(guidePart(r.id)):""}<p class="dust small">Written by the local language model from the help. It can be wrong.</p>`);
   const fits=r.parts.map(id=>guidePart(id)).filter(Boolean), list=fits.length?fits:[guidePart()].filter(Boolean);
-  put($("#guidereply"),`<p>${r.why==="busy"?"Slate Studio is working now, so the writer cannot answer.":"The writer did not answer."} ${fits.length?"These parts of the help fit your question:":list.length?"Nothing in the help fits these words. This is about the page you are on:":"Nothing in the help fits these words. Try other words, in English."}</p>`
+  put($("#guidereply"),r.why==="found"?"":`<p>${r.why==="busy"?"Slate Studio is working now, so the writer cannot answer.":"The writer did not answer."} ${fits.length?"These parts of the help fit your question:":list.length?"Nothing in the help fits these words. This is about the page you are on:":"Nothing in the help fits these words. Try other words, in English."}</p>`
     +list.map((p,i)=>`<details${i?"":" open"}><summary>${esc(p.title)}</summary><p class="told">${esc(p.text)}</p>${guideLink(p)}</details>`).join(""));
 }
 async function askSlate(form){

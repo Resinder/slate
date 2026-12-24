@@ -165,6 +165,7 @@ def test_film():
     api("POST",f"/film/{fid}",{"scenes":[{"seconds":"x"}]},fail=400); api("GET","/film/..%5Cx",fail=404); api("GET","/film/000000000000",fail=404)
     b=api("POST","/film",{"blank":True}); assert len(b["scenes"])==1; api("POST",f"/film/{b['fid']}/render",{},fail=400)
     assert {x["fid"] for x in api("GET","/films")["items"]}=={fid,b["fid"]}
+    about={x["fid"]:x["about"] for x in api("GET","/films")["items"]}; assert about[fid] and about[fid]==film.load(fid)["synopsis"][:300] and not about[b["fid"]], about  # the search looks in it
     assert api("DELETE",f"/item/{fid}")["ok"] and not list(OUT.glob(f"{fid}*")), list(OUT.glob(f"{fid}*"))
 
 def test_between():
