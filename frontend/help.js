@@ -76,4 +76,4 @@ Object.assign(acts,together(acts,{
   helpstep:b=>{const steps=guideSteps(), s=steps[steps.findIndex(s=>s.at===guide.at)+ +b.dataset.v]; if(!s) return guideClose(); guide.at=s.at; paintGuide(true); if(!$("#guide").contains(document.activeElement)) $("[data-k=guidenext]").focus();},
   helpauto:b=>{guide.off=!b.checked; guideKeep();},
 }));
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&guide.open&&!e.defaultPrevented&&!$("#dialog").open&&!$("#menu:popover-open")) guideClose();});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&guide.open&&!e.defaultPrevented&&!$("#dialog").open&&!$(":is(#menu,#deeds):popover-open")) guideClose();});

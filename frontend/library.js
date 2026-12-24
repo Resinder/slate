@@ -114,7 +114,7 @@ async function bring(entry,id,voice){
     if(!voice) member=id||v.cast.find(c=>!had.has(c.id))?.id||member; took(v,voice?`${id?nameless(v.cast.find(c=>c.id===id)):"The narrator"} speaks like ${e?.name||"that"} now.`:`${e?.name||"It"} is in the film.`);}catch(e){oops(e);}
 }
 async function keep(id){
-  const c=F.cast.find(c=>c.id===id), name=c?"":await askText("Save the narrator’s voice","What should it be called? You can then use it in every film.","Save"); if(!c&&!name) return; const fid=F.fid;
+  const c=F.cast.find(c=>c.id===id), name=c?"":await askText("Save the narrator’s voice","What should it be called? You can then use it in every film.","Save",false,""); if(!c&&!name) return; const fid=F.fid;
   try{await settle(); const v=await api(`/film/${fid}/keep`,{member:id,name}); await loadKept(); if(F?.fid===fid) took(v,`${c?nameless(c):name} is in your library.`);}catch(e){oops(e);}
 }
 const libraryActs={

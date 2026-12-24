@@ -101,7 +101,7 @@ async function useSite(){
 const brandActs={
   brandsite:siteDialog, readsite:readSite,
   sitepic:b=>{const i=+b.dataset.i, {called,line,about}=$("#siteform").elements; Object.assign(kitPage,{pick:kitPage.pick===i?-1:i,name:called.value,line:line.value,about:about.value}); paintSite();},
-  brandnew:async()=>{const name=await askText("New brand","What is it called?","Make it"); if(!name) return; const fd=new FormData(); fd.set("name",name); try{const b=await api("/brands",fd); go("#/brands/"+b.id);}catch(e){oops(e);}},
+  brandnew:async()=>{const name=await askText("New brand","What is it called?","Make it",false,""); if(!name) return; const fd=new FormData(); fd.set("name",name); try{const b=await api("/brands",fd); go("#/brands/"+b.id);}catch(e){oops(e);}},
   brandfont:b=>{brandSet({font:b.dataset.v}); brandRows();}, brandhues:b=>{const {ground,ink,accent}=kit.palettes[b.dataset.n]; brandSet({ground,ink,accent}); brandRows();},
   brandunlogo:()=>brandChange({logo:false}), brandunvoice:()=>{if(playing===kit.voice.wav) hear(playing); return brandChange({voice:""});},
   branddrop:async()=>{const {id,name}=kit; if(!await ask(`Delete “${name}”?`,"Films and posters that wear it stay as they are.","Delete")) return;

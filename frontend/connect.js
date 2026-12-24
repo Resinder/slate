@@ -29,7 +29,7 @@ function paintConnect(){
 Object.assign(acts,together(acts,{
   copytext:async b=>{try{await navigator.clipboard.writeText(b.dataset.v); toast("Copied.");}catch{toast("The browser did not allow copying. Select the text and copy it yourself.");}},
   apiopen:async b=>{try{gate=await api("/setup/api",{on:b.checked}); paintConnect(); toast("Saved. Slate Studio starts again."); health();}catch(e){b.checked=gate.on; oops(e);}},
-  newkey:async()=>{const name=await askText("Create a key","Which tool or computer is it for? One key for each lets you remove them one by one.","Create"); if(!name) return;
+  newkey:async()=>{const name=await askText("Create a key","Which tool or computer is it for? One key for each lets you remove them one by one.","Create",false,""); if(!name) return;
     try{const {key,...now}=await api("/setup/api/keys",{name}); gate=now; freshKey=key; paintConnect(); $("[data-k=copykey]").focus();}catch(e){oops(e);}},
   dropkey:async b=>{const {id}=b.dataset, name=gate.keys.find(k=>k.id===id).name; if(!await ask(`Remove the key “${name}”?`,"Whatever uses it can no longer reach Slate Studio.","Remove")) return;
     try{gate=await api("/setup/api/keys/"+id,undefined,"DELETE"); freshKey=""; paintConnect(); $("[data-k=newkey]").focus();}catch(e){oops(e);}},

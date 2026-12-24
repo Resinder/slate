@@ -29,8 +29,8 @@ async function wear(p){
 }
 const presetActs={
   presets:presetDialog, usepreset:b=>usePreset(b.dataset.id),
-  savepreset:async()=>{const {fid}=F, name=await askText("Save as preset","It keeps the look, format, voice, music style, text style and quality settings, but no scenes, cast, lyrics, song or logo. A name you already use replaces that preset.","Save"); if(!name) return;
+  savepreset:async()=>{const {fid}=F, name=await askText("Save as preset","It keeps the look, format, voice, music style, text style and quality settings, but no scenes, cast, lyrics, song or logo. A name you already use replaces that preset.","Save",false,""); if(!name) return;
     try{await settle(); await api("/presets",{fid,name}); await loadKept(); toast(`“${name}” is saved. Choose it when you start a film.`);}catch(e){oops(e);}},
-  namepreset:async b=>{const {id}=b.dataset, p=presets.find(p=>p.id===id); await closed(); const name=await askText("Rename the preset",`What should “${p.name}” be called?`,"Rename"); if(name) try{await api("/presets",{id,name});}catch(e){return oops(e);} await presetDialog(); if(page==="films") paintBrief();},
+  namepreset:async b=>{const {id}=b.dataset, p=presets.find(p=>p.id===id); await closed(); const name=await askText("Rename the preset","","Rename",false,p.name); if(name) try{await api("/presets",{id,name});}catch(e){return oops(e);} await presetDialog(); if(page==="films") paintBrief();},
   droppreset:async b=>{const {id}=b.dataset, p=presets.find(p=>p.id===id); await closed(); if(await ask(`Delete “${p.name}”?`,"Films that use it stay as they are.","Delete")) try{await api("/presets/"+id,undefined,"DELETE"); if(DRAFT.preset===id) brief();}catch(e){return oops(e);} await presetDialog(); if(page==="films") paintBrief();},
 };

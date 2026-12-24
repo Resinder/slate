@@ -54,10 +54,10 @@ function ask(title,text,yes,no="Cancel",look="stop"){
     d.innerHTML=`<h2>${esc(title)}</h2><p>${esc(text)}</p><form method="dialog" class="end"><button value="">${no}</button><button class="${look}" value="yes">${esc(yes)}</button></form>`;
     d.returnValue=""; d.onclose=()=>ok(d.returnValue==="yes"); d.showModal();});
 }
-function askText(title,text,yes,free=false){ // -> what was typed, or null when cancelled; free: it may be nothing
+function askText(title,text,yes,free=false,was){ // -> what was typed, or null when cancelled; free: it may be nothing; was: a name to change ("" for a new one), in one line
   return new Promise(ok=>{const d=$("#dialog"); d.className="";
-    d.innerHTML=`<h2>${esc(title)}</h2><form method="dialog"><p id="hint">${esc(text)}</p><textarea${free?"":" required"} aria-label="${esc(title)}" aria-describedby="hint"></textarea><div class="end"><button value="" formnovalidate>Cancel</button><button class="primary" value="yes">${esc(yes)}</button></div></form>`;
-    d.returnValue=""; d.onclose=()=>ok(d.returnValue==="yes"?d.querySelector("textarea").value.trim():null); d.showModal(); d.querySelector("textarea").focus();});
+    d.innerHTML=`<h2>${esc(title)}</h2><form method="dialog"><p id="hint"${text?"":" hidden"}>${esc(text)}</p>${was===undefined?`<textarea${free?"":" required"}`:`<input type="text" maxlength="120" required value="${esc(was)}"`} aria-label="${esc(title)}" aria-describedby="hint">${was===undefined?"</textarea>":""}<div class="end"><button type="button" onclick="this.closest('dialog').close()">Cancel</button><button class="primary" value="yes">${esc(yes)}</button></div></form>`;
+    d.returnValue=""; d.onclose=()=>ok(d.returnValue==="yes"?d.querySelector("textarea,input").value.trim():null); d.showModal(); d.querySelector("textarea,input").focus(); if(was) d.querySelector("input").select();});
 }
 
 // ================= engines =================
@@ -353,7 +353,7 @@ const enginesOpen=()=>$("#dialog").open&&$("#dialog").className==="engines";
 let disk;  // what /disk said when the dialog was opened
 function settings(){const d=$("#dialog"); disk=null; api("/disk").then(x=>{disk=x; if(enginesOpen()) paintEngines();}).catch(()=>{}); d.className="engines"; d.onclose=()=>{d.className="";}; d.innerHTML=""; d._html=null; paintEngines(); d.showModal(); health();}
 function paintEngines(){
-  const SAY={ready:"Ready",starting:"Starting",stopped:"Stopped",resting:"Rests until it is needed",missing:"Not found",failed:"Does not start"}, up=e=>e&&["ready","starting"].includes(e.state);
+  const SAY={ready:"Ready",starting:"Starting",stopped:"Stopped",resting:"Ready, starts when needed",missing:"Not found",failed:"Does not start"}, up=e=>e&&["ready","starting"].includes(e.state);
   const row=(e,name,what)=>`<li>${light(e)}<div><b>${esc(e?.name||name)}</b> <span class="dust">${what}</span>${e?.error?`<pre class="err small">${esc(e.error)}</pre>`:""}</div><span class="small">${SAY[e?.state]||"Unknown"}</span></li>`;
   const matter=(title,text,button="")=>`<section><h3>${title}</h3><p class="dust">${text}</p>${button}</section>`;
   put($("#dialog"),`<div class="shead"><h2>Engines</h2><form method="dialog"><button class="icon quiet" data-k="close" aria-label="Close" autofocus>${icon("x")}</button></form></div><p class="dust">The programs that do the work. Slate Studio starts them itself, the voice only while somebody speaks. Stop them when you need the memory for something else; the next render starts what it needs.</p>
