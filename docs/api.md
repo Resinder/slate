@@ -1,6 +1,6 @@
 # Slate Studio — API
 
-Other tools (n8n, Make, scripts, your own apps) can order films, videos, pictures, logos, music, speech and dubbed videos from Slate Studio. The address is
+Other tools (n8n, Make, scripts, your own apps) can order films, videos, pictures, logos, 3D models, music, speech and dubbed videos from Slate Studio. The address is
 `http://127.0.0.1:7860/api/v1`. JSON goes in, JSON comes out. On the computer that Slate Studio runs on, no key is needed.
 
 All calls with all their fields: `http://127.0.0.1:7860/api/v1/docs` (opens only on this computer, and loads its viewer from the internet),
@@ -23,7 +23,7 @@ curl http://127.0.0.1:7860/api/v1/jobs -H "Content-Type: application/json" -d "{
 ```json
 {"id": "3f9c1a7be204", "status": "queued", "url": "http://127.0.0.1:7860/api/v1/jobs/3f9c1a7be204"}
 ```
-`kind` is `image`, `video`, `music`, `voice`, [`logo`](#a-logo), [`poster`](#a-poster), [`film`](#a-film-in-one-call) or [`dub`](#a-video-in-another-language). For `voice` the prompt is what is said. More fields for the first four:
+`kind` is `image`, `video`, `music`, `voice`, [`logo`](#a-logo), [`poster`](#a-poster), [`object`](#a-3d-model), [`film`](#a-film-in-one-call) or [`dub`](#a-video-in-another-language). For `voice` the prompt is what is said. More fields for the first four:
 
 - `fmt` (or `"fmt": "Custom"` with `cw` and `ch`), `fps`, `seconds` (video 1 to 60, music 5 to 240)
 - `look`, `shot`, `angle`, `lens`, `light`, `motion` (in `/options`: `looks`, `shots`, `angles`, `lenses`, `lights`, `cameras`), `imgmodel`, `lora`
@@ -67,6 +67,13 @@ makes the words in the language of the prompt; give `head`, `text`, `call` (the 
 `picture` (what the picture shows), `style` (`poster_styles` in `/options`), `font` (one of `lettering`), `start` (the id of your own picture, with
 `"keep": false` put into a new one), `logo` (the id of a picture of your logo) and `brand` (the id of one of the `brands` in `/options`: its
 logo, colours, lettering and line). The poster stays open to changes in the Poster room.
+
+## A 3D model
+```json
+{"kind": "object", "prompt": "a fern in a clay pot"}
+```
+The files are `<id>.glb`, with its colours, and `<id>.view.png`, a picture of it on a clear ground. With `start` (the id of your own picture) that picture is made into
+3D as it is and `prompt` is not needed; with `"keep": false` it is drawn again first, as `prompt` says.
 
 ## A film in one call
 ```json

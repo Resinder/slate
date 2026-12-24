@@ -147,6 +147,8 @@ def test_comfy_run():
     try:
         server.jget=lambda *a: {"p":{"status":{"completed":True},"outputs":{"1":{"images":[{"filename":"in.mp4","type":"input"}]},"2":{"audio":[{"filename":"a.flac","subfolder":"","type":"output"}]}}}}
         assert server.comfy_run({})==server.COMFY_OUT/"a.flac"
+        server.jget=lambda *a: {"p":{"status":{"completed":True},"outputs":{"1":{"3d":[{"filename":"a.glb","type":"output"}]},"2":{"images":[{"filename":"a.png","type":"output"}]}}}}
+        assert [f.name for f in server.comfy_run({},every=True)]==["a.glb","a.png"]
         def dead(*a): raise ConnectionRefusedError()
         server.jget=dead
         try: server.comfy_run({}); assert False

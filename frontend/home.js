@@ -9,11 +9,12 @@ const ROOMS=[
   {id:"picture",name:"Picture",pic:"picture",kind:"image",line:"Draw one, or change one you have",door:"looks/watercolour"},
   {id:"logo",name:"Logo",pic:"logo",kind:"logo",line:"A mark and a name that stay sharp at any size",door:"logos"},
   {id:"poster",name:"Poster",pic:"poster",kind:"poster",line:"One design in every size, for print and social",door:"posters"},
+  {id:"object",name:"3D",pic:"object",kind:"object",line:"An object to turn around, from words or a photo",door:"objects"},
   {id:"music",name:"Music",pic:"music",kind:"music",line:"A song or a score, with or without singing"},
   {id:"voice",name:"Voice",pic:"voice",kind:"voice",line:"A text, spoken by any voice, also by your own"},
   {id:"dub",name:"Dubbing",pic:"globe",kind:"dub",page:id=>id?dubPage(id):dubsPage(),line:"Your video in another language, same voices"},
 ];
-const MENU=[["Make",ROOMS.map(r=>["#/make/"+r.id,r.name,r.pic])],["Keep",[["#/work","Your work","work"],["#/library","Library","story"],["#/brands","Brands","look"]]],["Studio",[["#/models","Models","object"],["#/setup","Setup","mix"]]]];
+const MENU=[["Make",ROOMS.map(r=>["#/make/"+r.id,r.name,r.pic])],["Keep",[["#/work","Your work","work"],["#/library","Library","story"],["#/brands","Brands","look"]]],["Studio",[["#/models","Models","models"],["#/setup","Setup","mix"]]]];
 const roomOf=kind=>ROOMS.find(r=>r.kind===kind), madeIn=mode=>ROOMS.find(r=>r.mode===mode)||ROOMS[0];
 function paintMenu(){
   const at=location.hash.split("/").slice(0,3).join("/")||"#/", link=([to,name,pic])=>`<a href="${to}" data-k="${to}"${to===at||at.startsWith(to+"/")?` aria-current="page"`:""}>${icon(pic)}<span>${name}</span></a>`;
@@ -25,8 +26,8 @@ const go=to=>{if(location.hash===to) route(); else location.hash=to;};
 const filmWork=f=>({id:f.fid,room:madeIn(f.mode).id,file:f.file,href:"#/film/"+f.fid,title:f.title,at:f.mtime,running:f.status==="running",badge:clock(f.seconds),thumb:f.thumb,seen:!!(f.thumb||f.file),
   line:`${f.status==="running"?`<span class="live">Rendering</span>`:f.mode==="edit"&&f.status!=="done"?"Not finished yet":STATUS[f.status]}, ${f.scenes} ${f.mode==="edit"?"clip":"scene"}${f.scenes===1?"":"s"}`,
   media:f.file?`<video src="${url(f.file)}" poster="${f.thumb?url(f.thumb):""}" preload="none" muted loop playsinline></video>`:f.thumb?`<img src="${url(f.thumb)}" alt="" loading="lazy">`:icon("scenes")});
-const clipWork=x=>{const r=roomOf(x.kind), clear=x.asked?.cutout?` class="clear"`:""; return {...x,clear,room:r.id,href:`#/make/${r.id}/${x.id}`,title:x.title||"Untitled "+r.name.toLowerCase(),line:r.name,thumb:x.type==="image"&&x.kind!=="logo"?x.file:"",seen:true,
-  media:x.kind==="logo"?`<img class="paper" src="${logoFile(x,"colour","svg")}" alt="" loading="lazy">`:x.kind==="poster"?`<img class="allbill" src="/poster/${x.id}/wide.jpg?w=640&v=${x.at}" alt="" loading="lazy">`:x.type==="video"?`<video data-near src="${url(x.file)}#t=0.5" preload="none" muted loop playsinline></video>`:x.type==="image"?`<img${clear} src="${url(x.file)}" alt="" loading="lazy">`:`<img class="wave" src="/wave/${encodeURIComponent(x.file)}" alt="" loading="lazy">`};};
+const clipWork=x=>{const r=roomOf(x.kind), clear=x.asked?.cutout?` class="clear"`:""; return {...x,clear,room:r.id,href:`#/make/${r.id}/${x.id}`,title:x.title||"Untitled "+r.name.toLowerCase(),line:r.name,thumb:x.type==="model"?x.id+".view.png":x.type==="image"&&x.kind!=="logo"?x.file:"",seen:true,
+  media:x.kind==="logo"?`<img class="paper" src="${logoFile(x,"colour","svg")}" alt="" loading="lazy">`:x.kind==="poster"?`<img class="allbill" src="/poster/${x.id}/wide.jpg?w=640&v=${x.at}" alt="" loading="lazy">`:x.type==="model"?standing(x):x.type==="video"?`<video data-near src="${url(x.file)}#t=0.5" preload="none" muted loop playsinline></video>`:x.type==="image"?`<img${clear} src="${url(x.file)}" alt="" loading="lazy">`:`<img class="wave" src="/wave/${encodeURIComponent(x.file)}" alt="" loading="lazy">`};};
 const dubWork=d=>({id:d.id,room:"dub",file:d.file,href:"#/make/dub/"+d.id,title:d.title,at:d.at,running:d.step!==null,seen:true,line:dubHow(d),media:`<video data-near src="${url(d.file||d.src)}#t=0.5" preload="none" muted loop playsinline></video>`});
 const workTile=(x,line=x.line,now=false)=>`<article class="tile"><a href="${x.href}" data-k="w${x.id}"${now?` aria-current="true"`:""}><div class="pic">${x.media}${x.badge?`<span class="badge">${x.badge}</span>`:""}</div>
   <h3>${esc(x.title)}</h3>${line?`<p class="dust small">${line}</p>`:""}</a><button class="icon" data-act="remove" data-id="${x.id}" data-title="${esc(x.title.slice(0,60))}" title="Delete" aria-label="Delete ${esc(x.title.slice(0,60))}">${icon("trash")}</button></article>`;
@@ -74,10 +75,11 @@ function paintAll(){
 // One list for something made here and for the user's own file. room: where it goes; as: the field of that room's form that takes it; many: how many files at once; keep: an entry of the library; now: these fields, ordered at once.
 const FILMS=[{room:"film",many:99,pic:"scenes",name:"Start a film with it"},{room:"ad",many:99,pic:"ad",name:"Start an ad with it"},{room:"edit",many:99,pic:"cut",name:"Edit it on a timeline"}];
 const USES={
-  image:[{room:"video",as:"file",pic:"motion",name:"Make it move"},{room:"picture",as:"file",pic:"pen",name:"Draw it differently"},{room:"picture",many:20,needs:"cutout",now:{kind:"image",cutout:true},pic:"cut",name:"Remove its background"},{room:"picture",as:"refs",many:4,needs:"references",pic:"plus",name:"Put it in a new picture"},{room:"poster",as:"file",pic:"poster",name:"Make a poster of it"},{room:"logo",as:"file",pic:"logo",name:"Make a logo of it"},...FILMS,{keep:"person",pic:"person",name:"Keep it in the library"}],
+  image:[{room:"video",as:"file",pic:"motion",name:"Make it move"},{room:"picture",as:"file",pic:"pen",name:"Draw it differently"},{room:"picture",many:20,needs:"cutout",now:{kind:"image",cutout:true},pic:"cut",name:"Remove its background"},{room:"picture",as:"refs",many:4,needs:"references",pic:"plus",name:"Put it in a new picture"},{room:"poster",as:"file",pic:"poster",name:"Make a poster of it"},{room:"logo",as:"file",pic:"logo",name:"Make a logo of it"},{room:"object",as:"file",needs:"solid",pic:"object",name:"Make a 3D model of it"},...FILMS,{keep:"person",pic:"person",name:"Keep it in the library"}],
   video:[{room:"video",as:"file",tick:"restyle",needs:"change",pic:"look",name:"Change what is in it"},{room:"video",as:"file",pic:"sound",name:"Give it a voice, music or effects"},{room:"dub",as:"file",needs:"dub",pic:"globe",name:"Say it in another language"},...FILMS],
   logo:[{room:"video",as:"file",pic:"motion",name:"Make it move"},{room:"picture",as:"refs",many:4,needs:"references",pic:"plus",name:"Put it on something"},{room:"poster",as:"logo",pic:"poster",name:"Put it on a poster"}],
   poster:[{room:"video",as:"file",pic:"motion",name:"Make it move"},...FILMS],
+  object:[{room:"picture",as:"refs",many:4,needs:"references",pic:"plus",name:"Put it in a new picture"},{room:"video",as:"file",pic:"motion",name:"Make it move"},{room:"poster",as:"file",pic:"poster",name:"Make a poster of it"},{keep:"object",pic:"story",name:"Keep it in the library"}],
   music:[{room:"music",as:"file",pic:"redo",name:"Play it differently"},{room:"edit",pic:"cut",name:"Put pictures to it"}],
   voice:[{keep:"voice",pic:"voice",name:"Keep this voice in the library"}],
 };
@@ -113,6 +115,7 @@ function offer(files){
 }
 const saveAs=x=>(x.title.slice(0,40).replace(/[^\p{L}\p{N} ]+/gu,"").trim()||"Slate Studio")+x.file.slice(x.file.lastIndexOf("."));
 async function fetched(x){ // something made here, as a file
+  if(x.kind==="object") return new File([await solidSeen(x)],saveAs({...x,file:".png"}),{type:"image/png"});
   const r=await fetch(x.kind==="logo"?`/logo/${x.id}/paper.png`:url(x.file)); if(!r.ok) throw new Error("This file is not there any more."); const blob=await r.blob(); return new File([blob],saveAs(x),{type:blob.type});
 }
 const homeActs={
