@@ -36,12 +36,27 @@ GPU = threading.Lock()
 def running(jid): j=JOBS.get(jid); return j if j and j["status"]=="running" else None
 
 def watch_memory(j, every=1):
-    """Stops the job when the computer is about to run out of memory: a full memory freezes the whole computer."""
-    low=0
+    """Makes room when the computer is about to run out of memory, and stops the job when that does not help: a full memory freezes the whole computer."""
+    low=0; step=""
     while j["active"]:
         low=low+1 if psutil.virtual_memory().available<MIN_FREE_RAM else 0
-        if low==3: j["starved"]=True; P.STOP.set(); return
+        if step and not P.LOW.is_set():
+            if j["step"]==ROOM: j["step"]=step  # not when the user has cancelled it
+            step=""
+        if low>=(45 if step else 3):  # ComfyUI needs some seconds to stop and to give its memory back
+            if not P.YIELDS.is_set(): j["step"]=step or j["step"]; j["starved"]=True; P.STOP.set(); return
+            P.YIELDS.clear(); P.LOW.set(); step=j["step"]; j["step"]=ROOM
         time.sleep(every)
+ROOM="Low on memory: making room, then going on"
+
+def hungry():
+    """The other programs that use the most memory, as a sentence."""
+    ours={os.getpid(),*(p.pid for p in engines.children(psutil.Process()))}; use={}
+    for p in psutil.process_iter(["name","memory_info"]):
+        name=(p.info["name"] or "").removesuffix(".exe"); m=p.info["memory_info"]
+        if m and p.pid not in ours and not re.match("python|svchost|system|memory compression|memcompression",name,re.I): use[name]=use.get(name,0)+getattr(m,"private",m.rss)
+    top=[f"{n[:1].upper()+n[1:]} ({b/2**30:.0f} GB)" for n,b in sorted(use.items(),key=lambda x:-x[1])[:2] if b>2**30]
+    return f" Most of the rest is used by {' and '.join(top)}." if top else ""
 
 def start_job(jid, fn, failed=lambda msg:None, done=lambda:None, **extra):
     j=JOBS[jid]={"status":"running","step":"Waiting for the current job to finish","result":None,"error":None,"active":False,"cancel":False,"at":time.time(),**extra}
@@ -53,7 +68,7 @@ def start_job(jid, fn, failed=lambda msg:None, done=lambda:None, **extra):
                 j["step"]="Starting"; j["result"]=fn(j); j["status"]="done"
             except P.Cancelled:
                 if j.get("starved") and not j["cancel"]:
-                    P.release("comfy"); j["error"]=f"Stopped at “{j['step']}”: this computer was almost out of memory. Close other programs, or choose a smaller format or shorter scenes, and render again. What is finished is kept."
+                    P.release("comfy"); j["error"]=f"Stopped at “{j['step']}”: this computer was almost out of memory.{hungry()} Close other programs, or choose a smaller format or shorter scenes, and render again. What is finished is kept."
                     failed(j["error"])
                 j["status"]="error" if j["error"] else "cancelled"
             except Exception as e:

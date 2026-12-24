@@ -2,7 +2,7 @@
 ffmpeg helpers, and the chunked frame-chained render. Pure orchestration; no HTTP layer.
 The picture graphs are in draw.py, starting the engines in engines.py, transport in server.py, planning in planner.py, verification in reviewer.py."""
 import base64, json, math, re, uuid, time, random, shutil, subprocess, threading, urllib.request, urllib.error
-import cv2
+import cv2, psutil
 import numpy as np
 from pathlib import Path
 from config import *
@@ -26,6 +26,9 @@ class Cancelled(BaseException):
 STOP = threading.Event()  # set by /cancel; one GPU job runs at a time, so one flag is enough
 def check_stop():
     if STOP.is_set(): raise Cancelled()
+class Crowded(Exception):
+    """The memory was almost full while ComfyUI worked."""
+LOW, YIELDS = threading.Event(), threading.Event()  # server.py sets LOW when the memory runs out and what runs now can be started again (YIELDS)
 
 def release(engine):
     """Take an engine's models out of memory: the next step uses another engine, and 16 GB does not hold both."""
@@ -62,15 +65,28 @@ def image_models(lora=""):
 
 # ---- ComfyUI ----
 def comfy_run(graph, timeout=1200, every=False):
-    """Run a graph and return the file it saved (every: a list of all), which stays in COMFY_OUT until the job ends."""
-    check_stop(); release("voice"); engines.ready("comfy",check_stop); pid = jpost(COMFY+"/prompt", {"prompt":graph})["prompt_id"]
+    """Run a graph and return the file it saved (every: a list of all), which stays in COMFY_OUT until the job ends.
+    When the memory runs out, ComfyUI gives everything back and the same graph gets one more try."""
+    check_stop(); release("voice"); LOW.clear(); YIELDS.set()
+    try:
+        try: return run_graph(graph,timeout,every)
+        except Crowded: release("comfy")
+        for _ in range(20):
+            check_stop()
+            if psutil.virtual_memory().available>3*MIN_FREE_RAM: break
+            time.sleep(1)
+        LOW.clear(); return run_graph(graph,timeout,every)
+    finally: YIELDS.clear(); LOW.clear()
+
+def run_graph(graph, timeout, every):
+    engines.ready("comfy",check_stop); pid = jpost(COMFY+"/prompt", {"prompt":graph})["prompt_id"]
     t0 = time.time(); lost = 0
     while time.time()-t0 < timeout:
-        if STOP.is_set():
+        if STOP.is_set() or LOW.is_set():
             for url,body in (("/queue",{"delete":[pid]}),("/interrupt",{"prompt_id":pid})):
                 try: jpost(COMFY+url, body, timeout=10)
                 except Exception as e: print("interrupt:", repr(e)[:200])
-            raise Cancelled()
+            check_stop(); raise Crowded()
         try: h = jget(COMFY+f"/history/{pid}"); lost = 0
         except OSError as e:  # busy for a moment, or gone: engines.py starts it again, but the job is lost
             lost += 1; print("comfy:", repr(e)[:200])
