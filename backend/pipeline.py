@@ -6,7 +6,7 @@ import cv2, psutil
 import numpy as np
 from pathlib import Path
 from config import *
-import draw, engines, grade, models, planner, spoken
+import animate, draw, engines, grade, models, planner, spoken
 from draw import N
 
 # ---- HTTP helpers ----
@@ -439,10 +439,11 @@ def smooth(g, images, times):
     g|={"fm":N("FrameInterpolationModelLoader",model_name=SMOOTH),"fi":N("FrameInterpolate",interp_model=["fm",0],images=images,multiplier=times)}
     return ["fi",0]
 
-def comfy_i2v(start_name, prompt, frames, w=640, h=640, fps=32, end=None):
+def comfy_i2v(start_name, prompt, frames, w=640, h=640, fps=32, end=None, model="auto"):
     """Wan 2.2 i2v, brought to the frame rate by drawing frames in between. start_name: a png in ComfyUI input; end: one to arrive at. The speed-up LoRA
-    keeps the camera nearly still, so the first quarter, where the movement is decided, is made without it (k0). cfg 3.5 there burned the colours in 2 of 4 clips."""
-    seed=random.randint(1,2**31); only("wan")
+    keeps the camera nearly still, so the first quarter, where the movement is decided, is made without it (k0). cfg 3.5 there burned the colours in 2 of 4 clips.
+    model: one of animate.usable(). One with the speed-up built in cannot do that first quarter without it."""
+    own=animate.pick(model); seed=random.randint(1,2**31); only("wan")
     g={"clip":{"class_type":"CLIPLoader","inputs":{"clip_name":"umt5_xxl_fp8_e4m3fn_scaled.safetensors","type":"wan","device":"default"}},
        "vae":{"class_type":"VAELoader","inputs":{"vae_name":"wan_2.1_vae.safetensors"}},
        "pos":{"class_type":"CLIPTextEncode","inputs":{"clip":["clip",0],"text":prompt}},
@@ -461,6 +462,10 @@ def comfy_i2v(start_name, prompt, frames, w=640, h=640, fps=32, end=None):
        "klo":{"class_type":"KSamplerAdvanced","inputs":{"model":["slo",0],"add_noise":"disable","noise_seed":seed,"steps":4,"cfg":1.0,"sampler_name":"euler","scheduler":"simple","positive":["i2v",0],"negative":["i2v",1],"latent_image":["khi",0],"start_at_step":2,"end_at_step":4,"return_with_leftover_noise":"disable"}},
        "dec":{"class_type":"VAEDecode","inputs":{"samples":["klo",0],"vae":["vae",0]}}}
     if end: g["last"]=N("LoadImage",image=end); g["i2v"]["class_type"]="WanFirstLastFrameToVideo"; g["i2v"]["inputs"]["end_image"]=["last",0]
+    if own: g["mhi"]["inputs"]["unet_name"],g["mlo"]["inputs"]["unet_name"]=(own[k].replace("/",os.sep) for k in ("high","low"))
+    if own and own["fast"]:
+        for k in ("lhi","llo","shi0","k0"): del g[k]
+        g["shi"]["inputs"]["model"],g["slo"]["inputs"]["model"]=["mhi",0],["mlo",0]; g["khi"]["inputs"]|={"add_noise":"enable","latent_image":["i2v",2],"start_at_step":0}
     return filmed(g,["dec",0],fps)
 
 def filmed(g, images, fps):
@@ -613,7 +618,7 @@ def frame_at(mp4, t, out_png):
     ff("-ss",f"{max(0,t):.2f}","-i",mp4,"-frames:v","1",out_png)
     return out_png
 
-def render_one_scene(prompt, frames, start, w, h, name, status=lambda s:None, fps=32, end=None, before=None):
+def render_one_scene(prompt, frames, start, w, h, name, status=lambda s:None, fps=32, end=None, before=None, model="auto"):
     """Animate from the start image (a file in ComfyUI input, like end, the picture to arrive at) for any length: chunked, each
     chunk continues from the previous one's last frame. before: the words for all chunks but the last, so that what happens in the end happens once. frames: at base_rate(fps). Returns the clip OUTDIR/name.mp4."""
     lens=chunk_frames(frames); chunks=[]
@@ -622,7 +627,7 @@ def render_one_scene(prompt, frames, start, w, h, name, status=lambda s:None, fp
         if ci: start=last_frame_to_input(chunks[-1], f"{name}c{ci}")
         loc=OUTDIR/f"{name}_c{ci}.mp4"
         last=ci==len(lens)-1
-        shutil.copy(comfy_i2v(start, (prompt if last else before or prompt)+", cinematic, smooth motion, highly detailed", f, w, h, fps, end if last else None), loc); chunks.append(loc)
+        shutil.copy(comfy_i2v(start, (prompt if last else before or prompt)+", cinematic, smooth motion, highly detailed", f, w, h, fps, end if last else None, model), loc); chunks.append(loc)
     clip=OUTDIR/f"{name}.mp4"; concat_clips(chunks, clip, fps)
     for c in chunks: c.unlink(missing_ok=True)
     return clip

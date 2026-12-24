@@ -1,7 +1,7 @@
 """Slate Studio — HTTP: a video, picture, song, sound or voice from one form."""
 import os, json, shutil, uuid
 from pathlib import Path
-import draw, film, library, planner
+import animate, draw, film, library, planner
 import models as M
 import pipeline as P
 from config import *
@@ -46,7 +46,7 @@ def run_job(j, jid, p):
             if voice and p["lips"]:
                 j["step"]="Animating, the lips follow the voice"; video=P.talk(start,voice,f'{p["topic"]}. The person speaks, the lips clearly forming the words: "{p["voicetext"]}"',p["seconds"],w,h,OUTDIR/f"{jid}_raw.mp4",fps); P.glide(video,p["motion"])
                 voice=P.build_track([(None,P.LEAD),(voice,P.ff_dur(video))],P.ff_dur(video),OUTDIR/f"{jid}_said.wav"); tmp.append(voice)
-            else: video=P.render_one_scene(bp,frames,start,w,h,f"{jid}_raw",lambda part:j.__setitem__("step","Animating"+(f", {part}" if part else "")),fps)
+            else: video=P.render_one_scene(bp,frames,start,w,h,f"{jid}_raw",lambda part:j.__setitem__("step","Animating"+(f", {part}" if part else "")),fps,model=p["vidmodel"])
             if p["motion"]=="handheld": P.handheld(video)
         if p["detail"]: tmp.append(video); video=P.detail(video,OUTDIR/f"{jid}_large.mp4",fps,lambda part:j.__setitem__("step","Drawing fine detail"+(f", {part}" if part else "")))
         dur=P.ff_dur(video); tmp.append(video)
@@ -71,8 +71,12 @@ def speech(voice, instruct, speed, effect, seed, how):
 NO_CHANGE="Changing a video needs Bernini-R. You can download it on the Models page."
 
 NO_DETAIL="Drawing fine detail needs SeedVR2. You can download it on the Models page, or enlarge without it."
+def can_animate(model):
+    """Refuse a video model that is not whole now, not when it is its turn."""
+    try: animate.pick(model)
+    except RuntimeError as e: raise HTTPException(400,str(e))
 @router.post("/generate")
-def generate(kind:str=Form("video"),topic:str=Form(""),motion:str=Form("static"),seconds:float=Form(5),imgmodel:str=Form("auto"),lora:str=Form(""),
+def generate(kind:str=Form("video"),topic:str=Form(""),motion:str=Form("static"),seconds:float=Form(5),imgmodel:str=Form("auto"),vidmodel:str=Form("auto"),lora:str=Form(""),
     sfx:bool=Form(False),music:bool=Form(False),musicstyle:str=Form(""),voicetext:str=Form(""),voice:str=Form(""),
     musicseconds:float=Form(30),fmt:str=Form("Square 1:1 (640²)"),cw:int=Form(0),ch:int=Form(0),upscale:str=Form("None"),detail:bool=Form(False),
     file:UploadFile=File(None),change:float=Form(0.5),restyle:bool=Form(False),cutout:bool=Form(False),refs:list[UploadFile]=File([]),look:str=Form(""),shot:str=Form(""),angle:str=Form(""),lens:str=Form(""),light:str=Form(""),fps:int=Form(24),lips:bool=Form(False),
@@ -91,6 +95,7 @@ def generate(kind:str=Form("video"),topic:str=Form(""),motion:str=Form("static")
     if refs and kind=="image" and not M.has("references"): raise HTTPException(400,"Drawing from pictures needs FLUX.2 klein. You can download it on the Models page.")
     if sfx and kind=="video" and not M.has("effects"): raise HTTPException(400,"Sound effects need Stable Audio 3. You can download it on the Models page.")
     if detail and upscale in film.LARGE and kind=="video" and not M.has("detail"): raise HTTPException(400,NO_DETAIL)
+    if kind=="video" and not restyle: can_animate(vidmodel)
     if lips and not M.has("lips"): raise HTTPException(400,"Lip sync needs LTX-2. You can download it on the Models page.")
     jid=uuid.uuid4().hex[:12]; w,h=P.resolve_fmt(fmt,cw,ch); src=None
     if file and file.filename:
@@ -101,7 +106,7 @@ def generate(kind:str=Form("video"),topic:str=Form(""),motion:str=Form("static")
             src.unlink(); raise HTTPException(400,f"This file is not {'music' if kind=='music' else 'a picture' if kind=='image' else 'a picture or video'} Slate Studio can read.")
         if restyle and got!="video": src.unlink(); raise HTTPException(400,"Choose a video to change, not a picture.")
     elif restyle: raise HTTPException(400,"Choose the video that should be changed.")
-    p=dict(asked=asked,kind=kind,topic=topic,cutout=cutout,name=Path(file.filename).stem if src else "",restyle=restyle and topic.rstrip(" .")+(f". Give the whole video this look: {LOOKS[look]}" if look in LOOKS else ""),motion=motion,seconds=max(1,min(60,seconds)),imgmodel=imgmodel,lora=lora,sfx=sfx,music=music,musicstyle=musicstyle,
+    p=dict(asked=asked,kind=kind,topic=topic,cutout=cutout,name=Path(file.filename).stem if src else "",restyle=restyle and topic.rstrip(" .")+(f". Give the whole video this look: {LOOKS[look]}" if look in LOOKS else ""),motion=motion,seconds=max(1,min(60,seconds)),imgmodel=imgmodel,vidmodel=vidmodel,lora=lora,sfx=sfx,music=music,musicstyle=musicstyle,
         voicetext=voicetext,musicseconds=max(5,min(240,musicseconds)),w=w,h=h,upscale=upscale,detail=detail and upscale in film.LARGE and min(w,h)<P.LARGE,src=src,change=max(0.05,min(1,change)),
         fps=fps,lips=lips,scene=", ".join(x for x in (LOOKS.get(look),SHOTS.get(shot),ANGLES.get(angle),topic.rstrip(" ,"),LIGHTS.get(light),LENSES.get(lens),"on a plain light background, nothing else in the picture" if cutout else "") if x),refs=[receive(f,jid) for f in refs] if kind=="image" or restyle else [],
         song={k:v for k,v in (("tempo",tempo and max(40,min(220,tempo))),("key",key),("beat",beat if beat!="4" else ""),("lyrics",lyrics.strip()[:4000]),("language",lyrics_lang if lyrics.strip() else "")) if v},

@@ -20,7 +20,7 @@ def fake_engines():
         if "TINY" in prompt: raise P.Wandered("too small")
         CALLS.append(("talk",start)); ASKED.append((prompt,Path(wav).name)); d=max(sec,P.ff_dur(wav)+0.7)
         P.ff("-loop","1","-i",config.COMFY_IN/start,"-vf",f"scale={w}:{h},setsar=1","-r",fps,"-t",d,"-pix_fmt","yuv420p",out); return Path(out)
-    def clip(start,prompt,frames,w,h,fps=32,end=None):
+    def clip(start,prompt,frames,w,h,fps=32,end=None,model="auto"):
         while not HOLD.is_set(): P.check_stop(); time.sleep(0.02)
         P.check_stop(); CALLS.append(("clip",start)); ASKED.append((prompt,end)); up,nth=config.FPS[fps]; f=TMP/f"clip{next(n)}.mp4"
         P.ff("-loop","1","-i",config.COMFY_IN/start,"-vf",f"scale={w}:{h},setsar=1","-r",fps,"-frames:v",str(frames*up//nth),"-pix_fmt","yuv420p",f); return f
@@ -150,6 +150,7 @@ def test_film():
     def broken(*a): raise RuntimeError("out of memory")
     P.comfy_i2v=broken; api("POST",f"/film/{fid}/render",{"what":"film"}); v=wait(fid,ok=False); P.comfy_i2v=good
     assert "out of memory" in v["error"] and v["failed"]=={"what":"film","scene":None} and (OUT/v["file"]).is_file(), v
+    api("POST",f"/film/{fid}",{"settings":{"vidmodel":"gone"}}); api("POST",f"/film/{fid}/render",{"what":"take","scene":v["scenes"][0]["id"]},fail=400); api("POST",f"/film/{fid}",{"settings":{"vidmodel":"auto"}})
     assert edit(v,title="x")["error"] and not api("POST",f"/film/{fid}",{"error":None})["error"] and not api("GET",f"/film/{fid}")["error"]  # it stays until it is closed
     v=run(v); assert v["status"]=="done" and not v["error"], v
 
