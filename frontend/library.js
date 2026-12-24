@@ -105,8 +105,8 @@ function typedEntry(k,v){E[k]=v; if(k!=="say"&&k!=="lang") E.touched=true;}
 
 // ---- between the library and the open film ----
 function bringDialog(id,voice){ // id: the cast member it replaces, or "" for a new one; voice: only the voice (id "" is the narrator)
-  const c=F.cast.find(c=>c.id===id), list=kept.filter(e=>voice?speaksUp(e):e.kind!=="voice"&&(!c||e.kind===c.kind)), d=$("#dialog"); d.className="choices"; d.onclose=()=>d.innerHTML=""; d.dataset.member=id; d.dataset.voice=voice?1:"";
-  d.innerHTML=`<div class="shead"><h2>${voice?"Whose voice?":c?`Who or what is ${esc(nameless(c))}?`:"Add from your library"}</h2><form method="dialog"><button class="icon quiet" aria-label="Close">${icon("x")}</button></form></div>`
+  const c=F.cast.find(c=>c.id===id), list=inTurn(kept.filter(e=>voice?speaksUp(e):e.kind!=="voice"&&(!c||e.kind===c.kind)),ORDERS,"kept"), d=$("#dialog"); d.className="choices"; d.onclose=()=>d.innerHTML=""; d.dataset.member=id; d.dataset.voice=voice?1:""; sifts.bring="";
+  d.innerHTML=`<div class="shead"><h2>${voice?"Whose voice?":c?`Who or what is ${esc(nameless(c))}?`:"Add from your library"}</h2>${siftBox("bring",list.length,"your library",".grid>.tile")}<form method="dialog"><button${touchy} class="icon quiet" aria-label="Close">${icon("x")}</button></form></div>`
     +(list.length?`<div class="grid kept">${list.map(e=>`<div class="tile"><button type="button" class="open" data-act="bringit" data-id="${e.id}">${keptPic(e)}<h3>${esc(e.name)}</h3><p class="dust small">${keptLine(e)}</p></button>${e.sample?listen(e.sample.wav,"Hear "+esc(e.name)):""}</div>`).join("")}</div>`
       :`<div class="empty">${icon("person")}<h2>Nothing fits yet</h2><p>Add people, places, things and voices once, then use them in every film.</p><a class="btn" href="#/library">Open the library</a></div>`);
   d.showModal();

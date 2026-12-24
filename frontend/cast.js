@@ -15,8 +15,8 @@ function unseen(v){ // the writer can leave somebody out: say so while it is eas
 }
 async function castDialog(){
   try{await loadKept();}catch(e){return oops(e);}
-  const list=kept.filter(e=>e.kind!=="voice"), d=$("#dialog"); d.className="choices"; d.onclose=()=>{d.innerHTML=""; if(page==="films"){paintBrief(); $("[data-act=castpick]")?.focus();}};
-  d.innerHTML=`<div class="shead"><h2>Who and what is it about?</h2><form method="dialog"><button class="${list.length?"primary":"icon quiet"}"${list.length?">Done":` aria-label="Close">${icon("x")}`}</button></form></div>`
+  const list=inTurn(kept.filter(e=>e.kind!=="voice"),ORDERS,"kept"), d=$("#dialog"); sifts.cast=""; d.className="choices"; d.onclose=()=>{d.innerHTML=""; if(page==="films"){paintBrief(); $("[data-act=castpick]")?.focus();}};
+  d.innerHTML=`<div class="shead"><h2>Who and what is it about?</h2>${siftBox("cast",list.length,"your library",".grid>.tile")}<form method="dialog"><button${touchy} class="${list.length?"primary":"icon quiet"}"${list.length?">Done":` aria-label="Close">${icon("x")}`}</button></form></div>`
     +(list.length?`<div class="grid kept">${list.map(e=>`<div class="tile"><button type="button" class="open" data-act="casttoggle" data-id="${e.id}" aria-pressed="${DRAFT.cast.includes(e.id)}">${keptPic(e)}<h3>${esc(e.name)}</h3><p class="dust small">${keptLine(e)}</p></button></div>`).join("")}</div>`
       :`<div class="empty">${icon("person")}<h2>Your library is empty</h2><p>Add people, places and products once, then use them in every film.</p><a class="btn" href="#/library">Open the library</a></div>`);
   d.showModal();

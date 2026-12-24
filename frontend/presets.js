@@ -9,10 +9,10 @@ async function presetDialog(){
   try{presets=(await api("/presets")).items;}catch(e){return oops(e);}
   const d=$("#dialog"), first=page==="films", now=first&&DRAFT.preset; d.className="choices presets"; d.onclose=()=>d.innerHTML="";
   const tile=(id,name,line,look)=>`<div class="tile"><button type="button" class="open" data-act="usepreset" data-id="${esc(id)}"${first?` aria-pressed="${id===now}"`:""}><span class="pic">${look?example("look",look,true):icon("spark")}</span><h3>${esc(name)}</h3><p class="dust small">${esc(line)}</p></button>${id?`<div class="tools"><button type="button" data-act="namepreset" data-id="${esc(id)}" aria-label="Rename ${esc(name)}">Rename</button><button type="button" data-act="droppreset" data-id="${esc(id)}" aria-label="Delete ${esc(name)}">Delete</button></div>`:""}</div>`;
-  d.innerHTML=`<div class="shead"><h2>${first?"Start with which preset?":"Use which preset in this film?"}</h2><form method="dialog"><button class="icon quiet" aria-label="Close">${icon("x")}</button></form></div>`
+  d.innerHTML=`<div class="shead"><h2>${first?"Start with which preset?":"Use which preset in this film?"}</h2>${siftBox("presets",presets.length,"your presets",".grid>.tile")}<form method="dialog"><button class="icon quiet" aria-label="Close">${icon("x")}</button></form></div>`
     +(presets.length?`<div class="grid">${now?tile("","No preset","The usual settings",""):""}${presets.map(p=>tile(p.id,p.name,presetLine(p),lookOf(p.style))).join("")}</div>`
       :`<div class="empty">${icon("spark")}<h2>No presets yet</h2><p>Set up one film the way you like it. Then choose “Save as preset” under Look, and start others from it.</p></div>`);
-  if(!d.open) d.showModal(); d.querySelector("[aria-pressed=true]")?.focus();
+  sift("presets"); if(!d.open) d.showModal(); d.querySelector("[aria-pressed=true]")?.focus();
 }
 // the brief shows most of a preset; without one everything goes back to the usual
 function brief(p){const {lang,dialogue}=DRAFT.settings; Object.assign(DRAFT,{preset:p?.id||"",style:p?.style||"",settings:{lang,dialogue:!!dialogue,...p?.settings,voice:p?.voice||""}});}

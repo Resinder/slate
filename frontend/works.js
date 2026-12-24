@@ -6,10 +6,20 @@ let listed=[], pickedLast="";            // the works, or the entries of the lib
 const handful=new Set();
 const ORDERS={new:["Newest first",(a,b)=>b.at-a.at],old:["Oldest first",(a,b)=>a.at-b.at],name:["By name",(a,b)=>(a.title??a.name).localeCompare(b.title??b.name,undefined,{numeric:true,sensitivity:"base"})]};
 // how the lists stand, also those of the library and the models; this browser remembers it
-const LISTED={work:"new",kept:"new",models:"name",fits:"popular",found:"popular",hide:false}; try{Object.assign(LISTED,JSON.parse(localStorage.getItem("slate.lists")));}catch{}
+const LISTED={work:"new",kept:"new",models:"name",fits:"popular",found:"popular",brands:"new",flows:"name",hide:false}; try{Object.assign(LISTED,JSON.parse(localStorage.getItem("slate.lists")));}catch{}
 const relist=(list,v)=>{LISTED[list]=v; try{localStorage.setItem("slate.lists",JSON.stringify(LISTED));}catch{}};
 const inTurn=(all,orders,list)=>{const by=(orders[LISTED[list]]||Object.values(orders)[0])[1]; return by?[...all].sort(by):all;};
 const orderPick=(list,orders,more="")=>`<select data-k="order-${list}" data-list="${list}" aria-label="Order"${more}>${Object.entries(orders).map(([k,[name]])=>opt(k,name,orders[LISTED[list]]?LISTED[list]:Object.keys(orders)[0])).join("")}</select>`;
+// A field above a shorter list: it hides what does not match, without a repaint. items: a selector in the same page or dialog. Short lists have none.
+const sifts={}, touchy=matchMedia("(pointer:coarse)").matches?" autofocus":"";  // touchy: on a button beside the field, so that no keyboard covers the list when a dialog opens
+const siftBox=(list,n,what,items)=>n>8||sifts[list]?`<input type="search" data-sift="${list}" data-items="${items}" data-k="sift${list}" aria-label="Search ${what}" placeholder="Search" value="${esc(sifts[list]||"")}">`:"";
+function sift(list){
+  const i=document.querySelector(`[data-sift=${list}]`); if(!i) return; sifts[list]=i.value;
+  const root=i.closest("dialog,.page"), all=[...root.querySelectorAll(i.dataset.items)]; let left=0;
+  for(const x of all) if(!(x.hidden=!hasWords([...x.querySelectorAll("h2,h3,b,.dust")].map(y=>y.textContent).join(" "),i.value))) left++;
+  let none=root.querySelector(".sifted"); if(!none&&all.length) all[0].parentElement.after(none=Object.assign(document.createElement("p"),{className:"dust sifted",role:"status"})); if(none) none.textContent=left?"":"Nothing matches.";
+}
+document.addEventListener("input",e=>{if(e.target.dataset.sift) sift(e.target.dataset.sift);});
 const things=n=>n===1?"1 thing":n+" things";
 
 function workPage(){
