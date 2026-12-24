@@ -238,7 +238,8 @@ What Slate Studio needs to work: the picture engine (ComfyUI), models, and the w
 
 1. **Go from top to bottom.** Each line says whether it is ready. Slate Studio downloads what is missing. Only Ollama you install yourself, from ollama.com; then Slate Studio gets its model. <!-- #sheet -->
 2. **Use another disk.** If the programs or models are somewhere else, or should go there, enter the folder here. <!-- #where -->
-3. **Connect other tools.** Claude, Cursor, n8n, Make or your own scripts can order videos and films. Other computers have no access until you allow it. <!-- #connect -->
+3. **Save a backup.** Your library, brands, presets, names and workflows as one file. Bring it back here, or drop it on any page: it only adds what is missing. <!-- #backup -->
+4. **Connect other tools.** Claude, Cursor, n8n, Make or your own scripts can order videos and films. Other computers have no access until you allow it. <!-- #connect -->
 
 “Put Slate Studio on the desktop” makes a shortcut there and in the Start menu. Press it again when the icon is an old one, or after you have moved the folder of Slate Studio.
 
