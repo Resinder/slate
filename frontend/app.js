@@ -464,8 +464,8 @@ document.addEventListener("dragover",e=>{
 });
 document.addEventListener("dragleave",e=>{if(!e.relatedTarget) undrop();});
 document.addEventListener("drop",e=>{
-  undrop(); if(e.target.matches?.("input[type=file]")||!e.dataTransfer.files.length) return; e.preventDefault(); const files=[...e.dataTransfer.files], saved=files.find(isFilm);
-  if(saved) return openFilm(saved);
+  undrop(); if(e.target.matches?.("input[type=file]")||!e.dataTransfer.files.length) return; e.preventDefault(); const files=[...e.dataTransfer.files], saved=files.find(isFilm), backup=files.find(isBackup);
+  if(saved) return openFilm(saved); if(backup) return bringBack(backup);
   if(page==="film"){if(e.target.closest?.("#strip")) addClips(files,slot(e.clientX),place2(e)); else if(e.target.closest?.("#screen")) dropped(files);}
   else if(page==="films"){if(writing) return; DRAFT.mode==="edit"?startEdit(files):isScript(files[0])?scriptTake(files[0]):addPics(files.filter(f=>!isSound(f)));} else if(page==="flows") flowTake(files[0]); else if(["home","work","quick"].includes(page)) offer(files);
 });

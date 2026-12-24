@@ -2,8 +2,8 @@
 
 ## Layout
 ```
-backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, posed.py, logo.py, poster.py, brands.py, solid.py, filmfile.py, dub.py, split.py, spoken.py, trash.py, report.py, fresh.py, library.py, webpage.py, screenplay.py, presets.py, models.py, setup.py, help.py, flow.py, api.py, mcp.py, server.py, web/ (the endpoints), fonts/, test_*.py (with scratch.py for their folders)
-frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, vector.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, flow.js, library.js, writer.js, presets.js, names.js, pictures.js, cast.js, script.js, export.js, filmfile.js, print.js, stage.js, tell.js, trash.js, models.js, setup.js, connect.js, help.js, icons.js, app.css, fonts/, examples/, viewer/ (model-viewer)
+backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, posed.py, logo.py, poster.py, brands.py, solid.py, filmfile.py, backup.py, dub.py, split.py, spoken.py, trash.py, report.py, fresh.py, library.py, webpage.py, screenplay.py, presets.py, models.py, setup.py, help.py, flow.py, api.py, mcp.py, server.py, web/ (the endpoints), fonts/, test_*.py (with scratch.py for their folders)
+frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, vector.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, flow.js, library.js, writer.js, presets.js, names.js, pictures.js, cast.js, script.js, export.js, filmfile.js, print.js, stage.js, tell.js, trash.js, models.js, setup.js, backup.js, connect.js, help.js, icons.js, app.css, fonts/, examples/, viewer/ (model-viewer)
             (plain JavaScript, no build step)
 docs/       roadmap, needs analysis and design docs; help.md, which the program shows to its users
 ```
@@ -65,6 +65,9 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
     Final Cut Pro 7 XML (`film.xml`). `test_export.py` plays it back and compares every picture with the film.
   - a key of `PLATFORMS` (`config.py`: frame and length limits): the takes are cropped to the faces or put on a blurred copy
     of themselves, joined again, and `titles.finish` draws the text for the new frame.
+- **backup.py**: what is kept for every film (library, brands, presets, names, workflows) as one `.slatebackup` file, a zip with `kept.json` and the
+  pictures and voices. Ids stay the same, because films, posters and presets refer to them. Bringing it back only adds; every field is read anew, and all
+  files are written beside the data first, so that a damaged backup changes nothing. Keys, folders and models stay out.
 - **filmfile.py**: a film as a copy, or as one `.slate` file: a zip with the manifest (`film.json`) and the film's files. Every file name begins with
   the film's id, so with a new id in the names and the manifest the film stays finished. A `.slate` file may come from a stranger: only flat names with known
   endings are unpacked, text that is not the user's own words may hold no sign that means something in a page or a path (`checked`; a new manifest field

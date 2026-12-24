@@ -105,7 +105,7 @@ function unpack(){ // the room is open
 const kindOf=f=>isSound(f)?"sound":/^(video|image)\//.exec(f.type)?.[1]||"";
 let offered=[];                          // the user's own files and what they can be used for, in the dialog that asks
 function offer(files){
-  const saved=files.find(isFilm); if(saved) return openFilm(saved);
+  const saved=files.find(isFilm), backup=files.find(isBackup); if(saved) return openFilm(saved); if(backup) return bringBack(backup);
   if(files.length===1&&isFlow(files[0])) return flowTake(files[0]);
   const kinds=[...new Set(files.map(kindOf))], d=$("#dialog"); if(!files.length||d.open) return;
   if(kinds.includes("")) return toast("Slate Studio works with pictures, videos and sound.");
@@ -124,7 +124,7 @@ async function fetched(x){ // something made here, as a file
   const r=await fetch(x.kind==="logo"?`/logo/${x.id}/paper.png`:url(x.file)); if(!r.ok) throw new Error("This file is not there any more."); const blob=await r.blob(); return new File([blob],saveAs(x),{type:blob.type});
 }
 const homeActs={
-  start:()=>{const f=document.createElement("input"); Object.assign(f,{type:"file",accept:"image/*,video/*,audio/*,.slate,.json",multiple:true,onchange:()=>offer([...f.files])}); f.click();},
+  start:()=>{const f=document.createElement("input"); Object.assign(f,{type:"file",accept:"image/*,video/*,audio/*,.slate,.slatebackup,.json",multiple:true,onchange:()=>offer([...f.files])}); f.click();},
   offered:async b=>{const [files,uses]=offered, u=uses[b.dataset.n]; await closed(); await carry(files,u).catch(oops);},
   show:b=>{showing=b.dataset.v; paintAll();},
   // something made here goes on like any other file

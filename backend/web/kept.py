@@ -1,11 +1,11 @@
-"""Slate Studio — HTTP: what is kept for every film: the library, brands, presets and how names are said."""
-import re, uuid
-import brands, film, library, logo, poster, presets, reviewer, spoken, webpage
+"""Slate Studio — HTTP: what is kept for every film: the library, brands, presets and how names are said, and all of it as one file."""
+import re, time, uuid
+import backup, brands, film, library, logo, poster, presets, reviewer, spoken, webpage
 import pipeline as P
 from config import OUTDIR
 import cv2, numpy as np
 from fastapi import APIRouter, Form, Body, File, UploadFile, HTTPException
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from web.common import from_library, inside, picture_in, receive, swept
 from web.films import get_film
 from web.jobs import start_job
@@ -104,6 +104,19 @@ def names_all(): return {"items":from_library(spoken.names)}
 def names_keep(items:list[dict]=Body(...,embed=True)):
     """How names are said, the whole list: [{write, say, lang}]. Lines with a name that sounds different now count as not spoken yet."""
     from_library(spoken.keep,items); return names_all()
+
+@router.get("/backup")
+def backup_counts():
+    """How many of each a backup would hold."""
+    return {k:len(v) for k,v in from_library(backup.kept).items()}
+@router.get("/backup/file")
+def backup_file():
+    """What is kept, as one file. Films are saved one by one, see /film/{fid}/file."""
+    return StreamingResponse(backup.pack(from_library(backup.kept)),media_type="application/octet-stream",headers={"Content-Disposition":f'attachment; filename="Slate Studio {time.strftime("%Y-%m-%d")}.slatebackup"'})
+@router.post("/backup")
+def backup_open(file:UploadFile=File(...)):
+    """Bring back what is not here yet: {what: [how many came, how many were here]}."""
+    return from_library(backup.unpack,file.file)
 
 @router.post("/describe")
 def describe(file:str=Body(...), kind:str=Body("person")):
