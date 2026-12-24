@@ -5,7 +5,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config, scratch
 config.DATA=scratch.folder()/"data"; config.SETTINGS.clear()  # before the imports below copy it
 from test_film import *
-import api as A, export
+import api as A, export, library
 from web import jobs, quick, store, studio
 A.PAUSES=(.1,.1); HEARD=[]; V="/api/v1"; SMALL={"fmt":"Custom","cw":64,"ch":64}
 
@@ -149,6 +149,8 @@ def test_film_in_one():
     def broken(*a,**k): raise RuntimeError("no luck")
     good=P.comfy_i2v; P.comfy_i2v=broken; v=end(make(kind="film",prompt="a robot",settings=SMALL)); P.comfy_i2v=good; assert (v["status"],v["error"],v["files"])==("failed","no luck",[]),v
     jobs.JOBS.clear(); assert end(v["id"])["error"]=="no luck"
+    e=library.put(name="Ada",kind="person",look="a girl"); library.put(name="Voice",kind="voice"); assert api("GET",V+"/options")["library"]==[{"id":e["id"],"name":"Ada","kind":"person","look":"a girl"}]
+    v=end(make(kind="film",prompt="a robot",cast=[e["id"]],settings=SMALL)); assert v["status"]=="done" and "Ada" in [c["name"] for c in api("GET","/film/"+v["id"])["cast"]],v; refused(404,"not_found",ask("POST",V+"/jobs",{"kind":"film","prompt":"x","cast":["0"*12]}))
     plan=planner.plan_film; planner.plan_film=broken; v=end(make(kind="film",prompt="a robot")); planner.plan_film=plan; assert v["status"]=="failed" and v["error"] and not film.manifest(v["id"]).exists(),v
     HOLD.clear(); jid=make(kind="film",prompt="a robot",settings=SMALL)
     for _ in range(300):

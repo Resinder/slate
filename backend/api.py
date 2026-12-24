@@ -22,7 +22,7 @@ from web.common import KINDS, about, inside, receive
 from web.jobs import JOBS, cancel, running, start_job
 from web.dubs import dub_job, dub_words, new_dub
 from web.files import gallery
-from web.films import abroad, film_export, get_film, idle, new_film
+from web.films import abroad, chosen, film_export, get_film, idle, new_film
 from web.flows import flow_run, flow_show, flows
 from web.logos import logo_new
 from web.objects import object_new, object_turn
@@ -150,6 +150,7 @@ class Film(Shapes):
     prompt:str=Field(min_length=1,validation_alias=AliasChoices("prompt","synopsis"),description="What the film is about. May also be called synopsis.")
     scenes:int=Field(4,ge=1,le=MAX_SCENES); mode:Literal["film","ad"]="film"; cta:str=Field("",description="For an ad: what the viewer should do.")
     brand:str=Field("",description="Id of one of the brands in /options: its logo, colours, lettering and line.")
+    cast:list[str]=Field([],description="Ids of people, places and things under library in /options. The film is about them, and they look the same in every scene.")
     style:str=""; settings:dict=Field({},description="See defaults in /options.")
     callback:str=""
 
@@ -271,10 +272,10 @@ def make_film(c):
     if unknown:=set(c.settings)-set(film.DEFAULTS): raise HTTPException(400,f"settings: there is no “{sorted(unknown)[0]}”. {ROOT}/options lists them under defaults.")
     try: choose(**c.settings,brand=c.brand); dry=film.create(c.prompt,c.mode,c.cta,c.settings,{"scenes":[{}]})
     except (ValueError,TypeError) as e: raise HTTPException(400,f"bad settings: {e}")
-    renders(dry); fid=uuid.uuid4().hex[:12]
+    renders(dry); known=chosen(c.cast); fid=uuid.uuid4().hex[:12]
     def write(j):
         j["step"]="Writing the storyboard"; P.release("comfy")
-        try: return new_film(c.prompt,c.mode,c.cta,c.scenes,c.settings,c.style,fid=fid,brand=c.brand)
+        try: return new_film(c.prompt,c.mode,c.cta,c.scenes,c.settings,c.style,fid=fid,brand=c.brand,known=known)
         except HTTPException as e: raise RuntimeError(e.detail)
         finally: reviewer.unload()
     return film_job(fid,c,write)
@@ -391,7 +392,7 @@ def jobs_stop(request:Request, id:str):
 @router.get("/options")
 def options():
     """Every value that a job may have, and which models are missing."""
-    return {**store.options(),**store.models(),"workflows":[{k:w[k] for k in ("id","name","makes")} for w in flows()["items"]],"missing":[{k:s[k] for k in ("id","name","job")} for s in MODEL_SETS if not M.has(s["id"])]}
+    return {**store.options(),**store.models(),"library":[{k:e[k] for k in ("id","name","kind","look")} for e in library.entries() if e["kind"]!="voice"],"workflows":[{k:w[k] for k in ("id","name","makes")} for w in flows()["items"]],"missing":[{k:s[k] for k in ("id","name","job")} for s in MODEL_SETS if not M.has(s["id"])]}
 
 @router.get("/workflows/{id}")
 def workflow(id:str):

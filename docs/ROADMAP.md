@@ -83,6 +83,8 @@ Feature design docs live beside this file in `docs/`.
 - Your own ComfyUI workflows as simple forms, on a page of their own and in the API. Not yet: workflows with add-ons, and for a scene of a film
 - Edit: sounds at any second, words on a clip, its speed, its volume, and how it sits in the frame (#87)
 - Edit: a picture that stands still, taken from under the play head (#87)
+- A film or an ad about people, places and products of your library, chosen before the storyboard is written
+- An ad from a web page: the product's name, description and picture, read from the shop's page
 
 ## Prioritized backlog
 The reasons behind this order are in [needs-analysis.md](needs-analysis.md).

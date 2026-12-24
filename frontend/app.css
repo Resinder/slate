@@ -87,13 +87,15 @@ dialog.report{width:min(94vw,820px)} .report textarea{margin-top:14px;height:46v
 main:has(.page){overflow:clip auto;z-index:0;position:relative}
 .hero{max-width:1040px;margin:3vh auto 0;display:flex;flex-direction:column;align-items:center;animation:rise .45s both}
 @keyframes rise{from{opacity:0;transform:translateY(12px)}}
-.kind{display:flex;flex-wrap:wrap;justify-content:center;gap:10px} .kind>button{max-width:260px} .kind span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kind{display:flex;flex-wrap:wrap;justify-content:center;gap:10px} .kind>button{max-width:260px} .kind span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap} @media (max-width:600px){.kind{gap:0 4px} .kind>button{padding-inline:12px}}
 .hero h1{font-size:clamp(32px,5vw,56px);line-height:1.05;font-stretch:78%;margin:20px 0 26px;text-align:center}
 .composer{width:100%;background:color-mix(in srgb,var(--s1) 88%,transparent);border:1px solid var(--line2);border-radius:20px;padding:8px;box-shadow:0 24px 80px #0009;transition:border-color .2s}
 .composer:focus-within{border-color:color-mix(in srgb,var(--yellow) 60%,transparent)}
 .composer textarea,.composer>input{border:0;background:none;outline:0} .composer textarea{font-size:19px;line-height:1.45;min-height:124px;padding:14px 16px;resize:none}
 .composer>input[type=text]{border-top:1px solid var(--line);border-radius:0;padding:12px 16px}
 .pics{list-style:none;margin:0;padding:4px 8px 12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:12px} .pics li{display:flex;flex-wrap:wrap;justify-content:center;min-width:0} .pics .pic{flex:1 0 100%;border-radius:var(--r)} .pics .icon{flex:1;min-width:0;padding:0}
+.stars{list-style:none;margin:0;padding:4px 8px 12px;display:flex;flex-wrap:wrap;gap:8px} .stars li{display:flex;align-items:center;gap:8px;max-width:100%;background:var(--s2);border-radius:var(--r);overflow:hidden} .stars .pic{flex:none;width:44px;height:44px;aspect-ratio:1;border:0;border-radius:0} .stars li>span:not(.pic){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pageurl{display:flex;gap:8px} .pageurl input{flex:1;min-width:0} .pageurl button{flex:none} .frompage h3{margin:0 0 10px} .pagepics{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px;margin-bottom:18px} .pagepics button{padding:0;aspect-ratio:1;overflow:hidden;border-radius:var(--r);background:#fff} .pagepics img{width:100%;height:100%;object-fit:contain} .pagepics [aria-pressed=true]{outline:3px solid var(--yellow);outline-offset:-3px}
 .setup{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:0 8px 10px} .setup .choice{width:auto;flex:0 0 218px;margin:0;background:none;border-color:transparent} .setup .choice:hover:enabled{background:var(--s2)} .setup .ex{width:88px} .setup .shapes{flex:1 1 500px;padding:0} .composer .shapes button{background:none;border-color:transparent;flex:1 1 56px;padding:10px 2px 7px} .composer .shapes button:hover:enabled{background:var(--s2)} .composer .shapes button[aria-pressed=true]{background:var(--s2);border-color:transparent}
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px;border-top:1px solid var(--line)} .bar .gap{flex:1}
 .bar .primary{margin-left:auto} .pill{display:flex;align-items:center;gap:8px;margin:0;padding-left:12px;border-radius:var(--r);background:var(--s2);max-width:220px} .pill:focus-within{outline:2px solid var(--yellow);outline-offset:2px}
@@ -428,7 +430,7 @@ dialog li{margin:8px 0} dialog ul{list-style:none;padding:0;margin:0 0 16px}
 }
 @media (max-width:600px){
   .newer{grid-template-columns:1fr} .sheet>li{grid-template-columns:34px minmax(0,1fr)} .sheet .num{font-size:26px} .sheet .state,.sets{grid-column:2} .sets .check,.sets .row{grid-template-columns:38px minmax(0,1fr) 56px;gap:4px 12px} .sets .tags{grid-row:2;grid-column:2/-1;justify-content:flex-start} .total button,.total .btn{width:100%}
-  .entrypic{grid-template-columns:96px minmax(0,1fr)} .read{font-size:18px} .grid.kept{grid-template-columns:1fr 1fr}
+  .entrypic{grid-template-columns:96px minmax(0,1fr)} .read{font-size:18px} :is(.grid.kept,dialog.choices .grid){grid-template-columns:repeat(2,minmax(0,1fr))}
   .shelf{flex-direction:column;gap:2px}
   .page{padding:16px 14px 60px} .top{gap:10px;padding:0 12px} .lights span{font-size:0;gap:0} .lights{gap:6px;padding:0 4px}
   .bar .gap{display:none} .pill{flex:1 1 40%;max-width:none} .pill select{flex:1} .bar>button{flex:1} .stages{display:none} .grid{grid-template-columns:1fr 1fr;gap:20px 12px}
