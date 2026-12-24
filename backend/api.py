@@ -111,6 +111,14 @@ class Poster(BaseModel):
     brand:str=Field("",description="Id of one of the brands in /options: its logo, colours, lettering and line. It comes before font.")
     callback:str=""
 
+class Solid(BaseModel):
+    """A 3D model of one object. The files are a GLB, and a PNG of it on a clear ground."""
+    model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
+    kind:Literal["object"]
+    prompt:str=Field("",description="What the object is. Not needed with a picture in start.")
+    start:str=Field("",description="Id of a picture of the object."); keep:bool=Field(True,description="false: do not use your picture as it is, but draw it again first, as prompt says.")
+    callback:str=""
+
 class Film(BaseModel):
     """A whole film from a few words: storyboard, pictures, voice, music and mix in one job."""
     model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
@@ -168,6 +176,12 @@ def make_logo(c):
     finally:
         if f: f.file.close()
 
+def make_object(c):
+    f=UploadFile(upload(c.start).open("rb"),filename=c.start) if c.start else None
+    try: return srv.object_new(topic=c.prompt,keep=c.keep,file=f)["job_id"]
+    finally:
+        if f: f.file.close()
+
 def make_poster(c):
     choose(font=c.font,style=c.style,brand=c.brand); files={}
     try:
@@ -222,6 +236,7 @@ def show(jid, base):
         state="failed" if error else "done"
     files=[f] if f and state in ("done","failed") else []
     if kind=="logo" and files and (line:=f.with_suffix(".svg")).is_file(): files.append(line)
+    if kind=="object" and files and (view:=f.with_suffix(".view.png")).is_file(): files.append(view)
     if kind=="poster" and files: files=[f.with_name(n) for n in (*(f"{jid}.{k}.png" for k in srv.poster.SIZES),f"{jid}.print.pdf")]  # laid out when they are fetched
     return {"id":jid,"kind":kind,"status":state,"step":j["step"] if state in ("queued","running") else None,"error":error,
             "files":[{"url":f"{base}{ROOT}/files/{f.name}","type":"document" if f.suffix==".pdf" else srv.KINDS.get(f.suffix[1:],"image"),"name":f.name} for f in files]}
@@ -239,20 +254,20 @@ def files_add(file:UploadFile=File(...)):
 @router.get("/files/{name}")
 def files_get(name:str):
     """Download a result: a name from a job's files, or the id of the job."""
-    if m:=re.fullmatch(r"([0-9a-f]{12})\.(\w+)\.(png|pdf)",name):
+    if m:=re.fullmatch(r"([0-9a-f]{12})\.(?!view\.)(\w+)\.(png|pdf)",name):
         got=srv.poster_file(*m.groups()); got.headers["Content-Disposition"]=f'attachment; filename="{name}"'; return got
     if re.fullmatch("[0-9a-f]{12}",name): ctx=film.load(name); f=ctx and ctx.get("file") or not ctx and (m:=made(name)) and m.name
-    else: f=re.fullmatch(r"[0-9a-f]{12}(_film[0-9a-f]{8})?\.(\w+)",name) and name.rsplit(".")[-1] in (*srv.KINDS,"svg") and name  # results only: not what a film is made of, and not its manifest
+    else: f=re.fullmatch(r"[0-9a-f]{12}(_film[0-9a-f]{8}|\.view)?\.(\w+)",name) and name.rsplit(".")[-1] in (*srv.KINDS,"svg") and name  # results only: not what a film is made of, and not its manifest
     f=f and srv.inside(OUTDIR,f)
     if not f: raise HTTPException(404,"There is no such file.")
     return FileResponse(f,filename=f.name)
 
 @router.post("/jobs",status_code=202)
-def jobs_add(request:Request, job:Annotated[Clip|Logo|Poster|Film|Dub,Body(discriminator="kind")]):
+def jobs_add(request:Request, job:Annotated[Clip|Logo|Poster|Solid|Film|Dub,Body(discriminator="kind")]):
     """Make something. The answer comes at once; ask for the job with ?wait=60, or give a callback, to hear when it is ready."""
     far=is_far(request.scope); base=base_of(request)
     if job.callback: may_call(job.callback,far)
-    jid={"film":make_film,"logo":make_logo,"poster":make_poster,"dub":make_dub}.get(job.kind,make_clip)(job)
+    jid={"film":make_film,"logo":make_logo,"poster":make_poster,"object":make_object,"dub":make_dub}.get(job.kind,make_clip)(job)
     if job.callback: threading.Thread(target=call_back,args=(job.callback,jid,base,far),daemon=True).start()
     return {"id":jid,"status":"queued","url":f"{base}{ROOT}/jobs/{jid}"}
 

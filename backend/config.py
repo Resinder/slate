@@ -69,6 +69,8 @@ SMOOTH = "film_net_fp16.safetensors"  # draws the pictures between two frames
 _WAN_PARTS = [(_WAN,"split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors","text_encoders",6735906897),
     (_WAN,"split_files/vae/wan_2.1_vae.safetensors","vae",253815318),
     ("Comfy-Org/frame_interpolation",f"frame_interpolation/{SMOOTH}","frame_interpolation",68882302)]
+_CUT = [("Comfy-Org/BiRefNet","background_removal/birefnet.safetensors","background_removal",444473596),
+    ("Comfy-Org/BiRefNet","background_removal/lucida.safetensors","background_removal",884878856)]
 MODEL_SETS = [  # what Slate itself works with. about: the repository that describes it; files: repository, path in it, model folder, bytes
     {"id":"picture","name":"Z-Image Turbo","job":"Draws the first picture of every scene","about":"Tongyi-MAI/Z-Image-Turbo","files":[
         (_ZIT,"split_files/diffusion_models/z_image_turbo_bf16.safetensors","diffusion_models",12309866400),PARTS["qwen_3_4b"],PARTS["ae"]]},
@@ -120,8 +122,13 @@ MODEL_SETS = [  # what Slate itself works with. about: the repository that descr
     {"id":"detail","name":"SeedVR2","job":"Draws the detail of a larger picture when a film is enlarged: skin, hair, cloth","about":"ByteDance-Seed/SeedVR2-3B","ads":True,"licence":"Apache 2.0","files":[  # "old": the newer weights draw patterns on cloth and water
         ("Comfy-Org/SeedVR2","diffusion_models/seedvr2_3b_old_int8_convrot.safetensors","diffusion_models",3458259704),
         ("Comfy-Org/SeedVR2","vae/seedvr2_ema_vae_fp16.safetensors","vae",501324814)]},
-    {"id":"cutout","name":"Cut-out","job":"Removes the background of a picture, for stickers, products and layouts","about":"egeorcun/lucida","ads":True,"licence":"MIT","files":[
-        ("Comfy-Org/BiRefNet","background_removal/birefnet.safetensors","background_removal",444473596),("Comfy-Org/BiRefNet","background_removal/lucida.safetensors","background_removal",884878856)]},
+    {"id":"cutout","name":"Cut-out","job":"Removes the background of a picture, for stickers, products and layouts","about":"egeorcun/lucida","ads":True,"licence":"MIT","files":_CUT},
+    {"id":"solid","name":"TRELLIS.2","job":"Makes a 3D model of an object, from a picture or from words","about":"microsoft/TRELLIS.2-4B","ads":True,"licence":"MIT. DINOv3, which looks at the picture: DINOv3 License, not for military use","files":[
+        ("Comfy-Org/TRELLIS.2","diffusion_models/trellis_2_int8_convrot.safetensors","diffusion_models",5253048192),
+        ("Comfy-Org/TRELLIS.2","vae/trellis_2_shape_vae_bf16.safetensors","vae",1095844024),
+        ("Comfy-Org/TRELLIS.2","vae/trellis_2_texture_vae_bf16.safetensors","vae",948461364),
+        ("Comfy-Org/TRELLIS.2","clip_vision/dino_v3_vit_l.safetensors","clip_vision",1212559776),
+        *_CUT]},
     {"id":"dub","name":"Dubbing","job":"Hears who says what in a video and takes the voices out of its sound, so that it can speak another language","about":"KimberleyJSN/melbandroformer","ads":True,"licence":"MIT, Apache 2.0 and CC BY 4.0","files":[  # setup.py gets the programs that go with them
         ("KimberleyJSN/melbandroformer","MelBandRoformer.ckpt","dub",913106900),
         ("ggerganov/whisper.cpp","ggml-large-v3-turbo-q5_0.bin","dub",574041195)]},

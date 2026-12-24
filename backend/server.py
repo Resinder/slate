@@ -1,6 +1,6 @@
 """Slate Studio — HTTP layer: FastAPI app, the job queue and endpoints.
 Film projects in film.py, media engine in pipeline.py, planning in planner.py, verification in reviewer.py, starting the engines in engines.py, config in config.py."""
-import base64, copy, sys, os, json, re, shutil, subprocess, uuid, threading, time, traceback, urllib.error, webbrowser
+import base64, copy, sys, os, json, mimetypes, re, shutil, subprocess, uuid, threading, time, traceback, urllib.error, webbrowser
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I/embedded python: script dir not on sys.path
 from functools import lru_cache
 from pathlib import Path
@@ -17,6 +17,7 @@ from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 app = FastAPI(); JOBS = {}
+mimetypes.add_type("model/gltf-binary",".glb")
 
 @app.middleware("http")
 async def same_origin_only(request, call_next):
@@ -257,6 +258,31 @@ def lettering_font(font:str):
     if font not in titles.LETTERING: raise HTTPException(404,"There is no such lettering.")
     return FileResponse(titles.FONTS/titles.LETTERING[font][2],media_type="font/ttf",headers={"Cache-Control":"max-age=86400"})
 
+# ================= 3D MODELS =================
+# A 3D model is <id>.glb, with a picture of it on a clear ground beside it: <id>.view.png.
+def stands(f):
+    """Whether what a picture shows already stands on a clear ground, so that nothing has to be cut out."""
+    img=cv2.imdecode(np.fromfile(f,np.uint8),cv2.IMREAD_UNCHANGED); return img.ndim==3 and img.shape[2]==4 and .02<(img[...,3]<128).mean()<.999
+
+@app.post("/object")
+def object_new(topic:str=Form(""),keep:bool=Form(True),file:UploadFile=File(None)):
+    """A 3D model of one object. file: a picture of it, made into 3D as it is, or with keep off drawn first as topic says. Without a file it is drawn from topic alone."""
+    topic=topic.strip()[:2000]; mine=bool(file and file.filename); keep=keep and mine; asked={"topic":topic,"files":mine,**({"keep":keep} if mine else {})}
+    if not M.has("solid"): raise HTTPException(400,"A 3D model needs TRELLIS.2. You can download it on the Models page.")
+    if not (topic or keep): raise HTTPException(400,"Say what the object is, or choose a picture of it.")
+    if mine and not keep and not M.has("references"): raise HTTPException(400,"Drawing your picture again needs FLUX.2 klein. You can download it on the Models page, or use your picture as it is.")
+    if not keep and not (M.has("references") or P.image_models("")): raise HTTPException(400,"No picture model is installed yet. Download one on the Models page, or use your own picture.")
+    jid=uuid.uuid4().hex[:12]; pic=picture_in(file,jid,"thing") if mine else None; title=topic or Path(file.filename).stem
+    def work(j):
+        src=pic
+        if not keep:
+            j["step"]="Drawing the object"; words=f"{topic.rstrip(' .')}. One single whole object, seen from slightly above and from the front at an angle, all of it in the picture, nothing cut off. Plain light grey background, soft even light, no shadow, nothing else"
+            src=P.klein(words+(". The object is the one from image 1" if mine else ""),[pic] if mine else [],1024,1024) if M.has("references") else P.picture(words,planner.pick_model(words,P.image_models("")),1024,1024)
+        if not (keep and stands(src)): j["step"]="Cutting it out"; src=P.cutout(src,OUTDIR/f"{jid}_cut.png")
+        j["step"]="Making it solid"; glb,view=OUTDIR/f"{jid}_made.glb",OUTDIR/f"{jid}_made.png"; P.solid(src,glb,view); P.check_stop()
+        os.replace(view,OUTDIR/f"{jid}.view.png"); film.put(OUTDIR/f"{jid}.json",json.dumps({"title":title[:200],"kind":"object","asked":asked}).encode()); os.replace(glb,OUTDIR/f"{jid}.glb"); return f"{jid}.glb"
+    return start_job(jid,work,done=lambda: swept(jid),kind="object")
+
 # ================= POSTERS AND SOCIAL PICTURES =================
 # A poster is a design in the note <id>.json, laid out anew in every size when it is asked for; <id>.png is its portrait. What it is made of lies beside it: <id>.picture.png, <id>.cut.png and <id>.logo.png.
 poster_lock=threading.Lock(); STUFF=("picture","cut","logo")
@@ -278,7 +304,7 @@ def picture_in(file, jid, tag):
     """An uploaded picture, upright, as a file of the job."""
     raw=receive(file,jid)
     try:
-        if P.probe(raw)[0]=="image": return P.own_photo(raw,OUTDIR/f"{jid}_{tag}.png",clear=tag=="logo")
+        if P.probe(raw)[0]=="image": return P.own_photo(raw,OUTDIR/f"{jid}_{tag}.png",clear=tag in ("logo","thing"))
     except RuntimeError: pass
     finally: raw.unlink(missing_ok=True)
     raise HTTPException(400,"This file is not a picture Slate Studio can read.")
@@ -397,7 +423,7 @@ def poster_file(id:str, size:str, ext:str, w:int=0, draft:str=""):
     return Response(logo.coded(img) if ext=="png" else cv2.imencode(".jpg",img,[cv2.IMWRITE_JPEG_QUALITY,90])[1].tobytes(),media_type=f"image/{'png' if ext=='png' else 'jpeg'}",headers={"Cache-Control":"max-age=3600"} if w else {})
 
 # ================= OUTPUT FILES =================
-KINDS = {"mp4":"video","webm":"video","wav":"audio","flac":"audio","mp3":"audio","png":"image","jpg":"image","jpeg":"image","webp":"image"}
+KINDS = {"mp4":"video","webm":"video","wav":"audio","flac":"audio","mp3":"audio","png":"image","jpg":"image","jpeg":"image","webp":"image","glb":"model"}
 
 def inside(folder, name):
     """The file, when it is right in this folder (on Windows a backslash in the name escapes it), or None."""
@@ -886,7 +912,7 @@ def options():
 
 @app.get("/models")
 def models():
-    return {"image_models":draw.usable(),"loras":P.loras(),"voices":library.voices(),"brands":brands.listed(),"can":{k:M.has(k) for k in ("references","faces","lips","speech","music","effects","detail","dub","cutout","acting","pose","follow")}}
+    return {"image_models":draw.usable(),"loras":P.loras(),"voices":library.voices(),"brands":brands.listed(),"can":{k:M.has(k) for k in ("references","faces","lips","speech","music","effects","detail","dub","cutout","acting","pose","follow","solid")}}
 
 def more_parts(path):
     """Download the text encoders and the VAE that a picture model (its path in MODELS) still needs."""

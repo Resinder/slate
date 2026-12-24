@@ -7,7 +7,7 @@ holds its id and address. A numbered line is a step of the guide on that page; t
 <!-- home #/ -->
 The first page. Every kind of thing Slate Studio makes has a room of its own, and this page leads to all of them.
 
-1. **Choose what to make.** Each door opens a room: a film, an ad, your own clips on a timeline, a video, a picture, a logo, a poster, music, a voice, or a video in another language. <!-- #doors -->
+1. **Choose what to make.** Each door opens a room: a film, an ad, your own clips on a timeline, a video, a picture, a logo, a poster, a 3D model, music, a voice, or a video in another language. <!-- #doors -->
 2. **Or begin with a file.** Pick a picture, a video or a sound, and Slate Studio offers what can be made of it. You can also drop the file on this page. <!-- [data-act=start] -->
 3. **Go on where you stopped.** Your latest work appears here. Everything else is under Your work. <!-- #latest -->
 
@@ -105,6 +105,18 @@ Posters and pictures for social media: words, picture and layout as one design i
 3. **Change what you like.** Words, colours, lettering, layout and the place of the picture: you see every size at once. <!-- #edit -->
 
 Downloads are a PNG for each size, a PDF for printing, or everything as a zip.
+
+## 3D
+<!-- object #/make/object -->
+An object you can turn around, from a description or from a photo of it.
+
+1. **Say what the object is.** One single thing: a chair, a bottle, a toy. Slate Studio draws it first. <!-- [name=topic] -->
+2. **Or bring a photo.** Choose one that shows the whole object, a little from the side. Its background is taken away. <!-- .dropzone -->
+3. **Make it.** Then drag it to turn it, and scroll to come closer. <!-- .send -->
+
+The download is a GLB file with its colours, for Blender, game engines, PowerPoint, web pages and shops. “Save this view” gives a PNG without a background from
+the side you see. The same view goes on into a picture, a video, a poster or the library. What the photo does not show is made up. Logos and small print come out
+garbled, and a flat drawing stays flat. This needs the model TRELLIS.2.
 
 ## Music
 <!-- music #/make/music -->

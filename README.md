@@ -25,6 +25,8 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
   words, layout and colours and see it at once, then take SVG and PNG for light and dark grounds. A film takes it as its logo.
 - **Posters and social pictures** — say what it is for: words, picture and layout come as one design in six sizes, from a square post
   to A4 for print. Change words, colours, lettering and the place of the picture and see every size at once; take PNG and PDF.
+- **3D** — an object from words or a photo, to turn around in the browser and to download as GLB for Blender, game engines and web pages. Any view of it goes on into a
+  picture, a video or a poster (TRELLIS.2).
 - **Music** — genre, tempo, key, time and lyrics (ACE-Step 1.5), standalone or as the score of a film.
 - **Film and ad** — a synopsis or brief becomes a storyboard you can edit, then one narrated film with music. Tell the
   writer what should be different ("make it night", "funnier") and it changes one scene, adds one, or changes the script. Every
@@ -76,7 +78,7 @@ whole picture.
 ## What you need
 
 - A graphics card from NVIDIA. Slate Studio is tested with 16 GB; the Models page says what fits yours.
-- About 80 GB of disk space for the models that every film needs, 150 GB for all of them.
+- About 80 GB of disk space for the models that every film needs, about 215 GB for all of them.
 - Windows 10 or 11 for the easy way below. Elsewhere you install ComfyUI and Python 3.11 or newer yourself.
 
 At the first start Slate Studio opens its **setup page**. It shows what is missing and gets it with one button:
@@ -97,7 +99,7 @@ enter the folder at the bottom of the setup page.
 backend/    Python: server.py (API), film.py (film projects), stage.py (positions and poses), logo.py (logos), poster.py (posters), brands.py (brands), pipeline.py (media
             engine), draw.py (pictures), engines.py (starts ComfyUI and the speech engine), planner.py, writer.py (changes a storyboard), dub.py and split.py (dubbing), reviewer.py (QC), models.py (Models page), setup.py (setup page), help.py (help), api.py (public API), library.py, presets.py, titles.py
             (captions, title, logo, end card), grade.py (matching colours), export.py (platforms, video editors), config.py, tests
-frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, quick.js, logo.js, poster.js, brands.js, dub.js, library.js, writer.js, presets.js, pictures.js, export.js, stage.js, models.js, setup.js, connect.js, help.js, icons.js, app.css, examples/ (no build step)
+frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, library.js, writer.js, presets.js, pictures.js, export.js, stage.js, models.js, setup.js, connect.js, help.js, icons.js, app.css, examples/, viewer/ (no build step)
 docs/       design docs & roadmap, help.md (the help inside the program)
 ```
 
@@ -123,6 +125,6 @@ See [docs/ROADMAP.md](docs/ROADMAP.md), and [docs/needs-analysis.md](docs/needs-
 ## License
 
 Slate Studio's code is MIT, see [LICENSE](LICENSE). The font Instrument Sans is under the SIL Open Font License
-([OFL.txt](frontend/fonts/OFL.txt)). The models have their own licences. **Stable Audio 3 (sound effects),
+([OFL.txt](frontend/fonts/OFL.txt)), the 3D viewer [model-viewer](https://github.com/google/model-viewer) under the Apache License 2.0 ([LICENSE](frontend/viewer/LICENSE)). The models have their own licences. **Stable Audio 3 (sound effects),
 LTX-2 (moving lips) and Drama 3 (acted lines) are free only below a yearly revenue** of 1, 10 and 0.5 million US dollars. Details are in the
 [needs analysis](docs/needs-analysis.md).
