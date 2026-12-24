@@ -160,13 +160,13 @@ class Translation(Shapes):
     callback:str=""
 
 class Dub(BaseModel):
-    """A video in another spoken language, in the voices of its people. What is behind the voices stays."""
+    """A video or a recording in another spoken language, in the voices of its people. What is behind the voices stays."""
     model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
     kind:Literal["dub"]
-    start:str=Field(min_length=1,description="Id of the uploaded video.")
+    start:str=Field(min_length=1,description="Id of the uploaded video or recording.")
     to:str=Field(min_length=1,description="The new language, as langs in /options names it: en, tr, ...")
-    sure:Literal[True]=Field(description="true: you may use the voices of the people in the video.")
-    lang:str=Field("",description="What is spoken in the video, when Slate should not find out."); people:int=Field(0,ge=0,le=20,description="How many people speak, when Slate should not find out.")
+    sure:Literal[True]=Field(description="true: you may use the voices of the people in it.")
+    lang:str=Field("",description="What is spoken in it, when Slate should not find out."); people:int=Field(0,ge=0,le=20,description="How many people speak, when Slate should not find out.")
     title:str=Field("",max_length=120); callback:str=""
 
 class Workflow(BaseModel):
@@ -287,7 +287,7 @@ def make_workflow(c):
 
 def make_dub(c):
     """Listen, translate and speak in one go. The page (#/make/dub) opens the same video, to correct a line and mix it again."""
-    srv.dub_words(to=c.to,lang=c.lang); f=upload(c.start); d=srv.new_dub(f,f"{c.title or 'Video'}.mp4",c.to,c.lang,c.people,shutil.copy); did=d["id"]
+    srv.dub_words(to=c.to,lang=c.lang); f=upload(c.start); d=srv.new_dub(f,c.title and c.title+".x",c.to,c.lang,c.people,shutil.copy); did=d["id"]
     def work(j): dub.analyse(j,did); return dub.make(j,did)
     return srv.dub_job(did,work,kind="dub")["job_id"]
 

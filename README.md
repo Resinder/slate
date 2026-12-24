@@ -53,7 +53,7 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
 - **Voices** — describe a voice in your own words or copy one from a recording, and give every character their own. Voices follow
   the story: who is ill, eats, runs or cries sounds like it, and the narrator stays steady. Every line can be set by hand (VoxCPM2, ZONOS3-Mini).
   With Drama 3 they really sob, gasp, cough, shout and laugh. Built with Fish Audio.
-- **Dubbing** — a video in another language. Slate Studio writes down who says what, translates it, and says it in the voices of the same
+- **Dubbing** — a video, a podcast or a radio spot in another language. Slate Studio writes down who says what, translates it, and says it in the voices of the same
   people; the music and sounds behind the voices stay. Every line can be corrected and said again. Only with voices you may use.
 - **Brands** — a logo, colours, lettering and a line in one place; films, ads and posters wear them. The colours come from your logo.
 - **Your own ComfyUI workflows** — export one from ComfyUI and Slate Studio makes a simple form of it. What it makes goes on into films, posters and the other rooms.

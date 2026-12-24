@@ -1,7 +1,7 @@
 """Self-check for dubbing, with the fake engines of test_film.py: who speaks, what is heard and the translation are made up, the sound is real. Run: python test_dub.py"""
 import sys, os; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from test_film import *
-import numpy as np, dub
+import re, numpy as np, dub
 RATE=dub.RATE; WHO=[(1.0,3.6,0),(4.2,6.9,1),(7.1,10.0,0)]; SAID=[("Good",1.4),("morning",2.2),("to",2.5),("you.",3.5),("Is",4.6),("it",5.0),("late?",6.7),("Nearly",7.8),("noon.",9.8)]
 GO=threading.Event(); GO.set(); MIXES=[]; WRITER=[]; DOWN=[]
 
@@ -88,10 +88,31 @@ def test_dub():
     v=e(**one(1,said="")); v=make(v); voice,old,new=MIXES[-1]; a,b=int(4.2*RATE),int(6.9*RATE); assert v["ready"] and not LIKE and (new[a:b]==old[a:b]).all()   # without a translation the original voice stays
     api("POST",f"/dub/{did}/make",{"what":"say","line":s[1]["id"]},400); api("POST",f"/dub/{did}/make",{"what":"dance"},400)
 
+    # somebody who never speaks alone cannot be copied: the message says so, and no large file stays
+    v=e(lines=[{"id":s[1]["id"],"said":"Geç mi?","who":"s1"},{"id":s[2]["id"],"said":"Öğlen.","start":4.3,"end":6.8}]); v=make(v,False); assert "never speaks alone" in v["error"] and not list(OUT.glob("*.f32")),v
+    v=make(e(lines=[{"id":s[1]["id"],"who":"s2","said":""},{"id":s[2]["id"],"start":7.1,"end":10}]))
+
     # too long: the writer's words are shortened; the user's own are spoken faster, and the line says when that is not enough
     d=dub.load(did); d["lines"][0]["said"]="y"*90; dub.save(d); v=e(**one(1,said="z"*90)); v=make(v); a,b=v["lines"][:2]
     assert [w[1] for w in WRITER][:1]==[True] and all(len(w[2])==1 for w in WRITER) and len(a["said"])<60 and a["sec"]/3.08<=dub.FAST+.05 and b["said"]=="z"*90 and "too long" in b["note"] and v["ready"],(WRITER,v["lines"])
     assert abs(P.ff_dur(OUT/v["file"])-12)<.1
+
+    # lines that were not heard as they were spoken
+    v=make(v,what="listen",to="tr"); v=make(v); s=v["lines"]; cut=lambda what,i=0,fail=None,**x: api("POST",f"/dub/{did}/lines",{"what":what,"line":s[i]["id"] if i is not None else "",**x},fail)
+    for bad in ({"what":"undo"},{"what":"join","i":2},{"what":"add","i":None,"line":"x","at":-1},{"what":"dance"}): cut(**bad,fail=422 if bad.get("at") or bad["what"]=="dance" else 400)
+    api("POST",f"/dub/{did}/lines",{"what":"drop","line":"zzzzzz"},400)
+    w=cut("split"); a,b=w["lines"][:2]; assert (a["text"],b["text"],a["who"],b["who"])==("Good morning","to you.","s1","s1") and a["end"]==b["start"] and 1.5<a["end"]<3.1 and (a["start"],b["end"])==(1,3.6) and not a["fresh"] and not w["ready"],w["lines"]
+    assert a["said"]+b["said"]==s[0]["said"] or not b["said"],(a,b); w=cut("undo"); assert w["lines"]==s and w["ready"]; cut("undo",fail=400)
+    w=cut("split",at=4); assert [l["text"] for l in w["lines"][:2]]==["Good","morning to you."]; e(names={}); cut("undo",fail=400)   # something else was changed since
+    s=api("GET",f"/dub/{did}")["lines"]; e(lines=[{"id":s[0]["id"],"said":"Gün"},{"id":s[1]["id"],"said":"aydın."}]); w=cut("join"); assert (w["lines"][0]["text"],w["lines"][0]["said"],w["lines"][0]["end"],len(w["lines"]))==("Good morning to you.","Gün aydın.",3.6,3),w["lines"]
+    w=cut("drop",0); s=w["lines"]; assert len(s)==2; v=make(w); voice,old,new=MIXES[-1]; a,b=int(1.2*RATE),int(3.4*RATE); assert v["ready"] and (new[a:b]==old[a:b]).all() and all(re.match(r"(dub|source|voices)\.|json|mp4",f) or f"{did}_{f}" in {*[l["wav"] for l in v["lines"]],*[x["sample"] for x in v["speakers"]]} for f in parts(did)),parts(did)   # the original is back, and nothing of the line stays
+    # a line where nobody was heard, said by somebody new: as loud as the others
+    w=cut("add",None,at=10.4); s=w["lines"]; assert (s[-1]["start"],s[-1]["end"],s[-1]["text"],s[-1]["who"])==(10.4,12,"","s1") and w["ready"],s
+    api("POST",f"/dub/{did}/make",{"what":"translate","line":s[-1]["id"]},400); w=e(**one(-1,said="Merhaba.",who="new")); assert [x["name"] for x in w["speakers"]][-1]=="Speaker 3" and w["lines"][-1]["who"]=="s3",w["speakers"]
+    v=make(w); assert LIKE==[None] and v["speakers"][-1]["sample"]; v=make(v,what="say",line=s[-1]["id"]); assert LIKE==[v["speakers"][-1]["sample"]]; v=make(v); voice,old,new=MIXES[-1]; a,b=int(10.5*RATE),int(10.8*RATE); assert v["ready"] and dub.rms(voice[a:b])<.003 and .05<dub.rms((new-old)[a:b])<.3,dub.rms((new-old)[a:b])
+    v=e(**one(-1,who="s1")); assert len(v["speakers"])==2      # nobody says anything as Speaker 3
+    get=lambda q="": urllib.request.urlopen(f"http://127.0.0.1:{PORT}/dub/{did}/subtitles.srt{q}").read().decode(); assert "00:00:10,400 --> 00:00:12,000\nMerhaba." in get().replace("\r","") and "Is it late?" in get("?of=text") and "Merhaba" not in get("?of=text"),get()
+    w=cut("drop",-1); s=w["lines"]; cut("split",0,at=2); cut("undo"); v=make(v,what="listen"); v=make(v); s=v["lines"]
 
     # the writer does not answer: what was heard is kept
     DOWN.append(1); v=make(v,False,what="listen",to="de",people=2); assert v["error"]=="The writer did not answer." and len(v["lines"])==3 and not v["lines"][0]["said"] and v["to"]=="de",v
@@ -103,6 +124,12 @@ def test_dub():
     live=media("live.webm","-i",TMP/"talk.mov","-c:v","libvpx","-c:a","libopus","-live","1"); w=send("/dub",live,**ok); assert 11.9<w["seconds"]<12.1 and len(done(w["id"])["lines"])==3 and api("DELETE",f"/item/{w['id']}")["ok"] and not parts(w["id"]),w
     try: P.ff_dur(TMP/"live.webm"); assert False
     except ValueError: pass
+
+    # a recording without a picture, also one with a cover: the same work, and a sound comes out
+    for name,more,end in (("talk.wav",(),".wav"),("talk.mp3",("-i",TMP/"cover.png","-map","0:a","-map","1:v","-c:v","copy","-disposition:v","attached_pic"),".mp3")):
+        media("cover.png","-f","lavfi","-i","color=red:s=64x64","-frames:v","1"); data=media(name,"-i",TMP/"talk.mov",*(more or ("-vn",))); w=send("/dub",data,**ok,_name=name); assert w["sound"] and w["src"].endswith("_source.flac") and abs(w["seconds"]-12)<.1,w
+        assert b"<svg" in urllib.request.urlopen(f"http://127.0.0.1:{PORT}/wave/{w['src']}").read(); w=make(done(w["id"])); assert w["ready"] and w["file"]==w["id"]+end and P.probe(OUT/w["file"])==("audio",True) and abs(P.ff_dur(OUT/w["file"])-12)<.1 and [x["type"] for x in api("GET","/gallery")["items"] if x["id"]==w["id"]]==["audio"],w
+        assert [x["sound"] for x in api("GET","/dubs")["items"]]==[True,False] and api("DELETE",f"/item/{w['id']}")["ok"] and not parts(w["id"])
 
     # stopped, and deleted: nothing stays behind
     GO.clear(); w=send("/dub",clip,**ok); assert [x["id"] for x in api("GET","/dubs")["items"]]==[w["id"],did]; api("POST",f"/cancel/{w['id']}",{}); w=done(w["id"]); GO.set(); assert parts(w["id"])==["dub.json","source.mp4","voices.flac"] and not w["lines"],w

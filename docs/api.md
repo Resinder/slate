@@ -115,7 +115,7 @@ makes a second film: what is said and written is translated and spoken again, an
 The id of the job is the id of the new film. Both `versions` and `translation` need a film that is up to date with its last changes.
 
 ## A video in another language
-This is for videos that Slate Studio did not make. Upload the video ([below](#your-own-files)), then:
+This is for videos that Slate Studio did not make. Upload the video or the recording ([below](#your-own-files)), then:
 ```json
 {"kind": "dub", "start": "b81e5c0f7a36", "to": "tr", "sure": true}
 ```
@@ -123,7 +123,8 @@ Slate Studio writes down what is said and by whom, translates it, and says it in
 stay. `to` is one of the `langs` in `/options`. `"sure": true` says that you may use the voices of the people in the video; without it the job
 is refused. When Slate Studio hears the wrong language or number of speakers, say them: `"lang": "en"`, `"people": 2`. `title` names the result.
 
-The id of the job is the id of the dub: at `http://127.0.0.1:7860/#/make/dub/<id>` every line can be corrected and the video made again.
+The id of the job is the id of the dub: at `http://127.0.0.1:7860/#/make/dub/<id>` every line can be corrected and the video made again. From a video comes an MP4, from a WAV or FLAC file a WAV, from any other sound an MP3.
+`http://127.0.0.1:7860/dub/<id>/subtitles.srt` is what is said as subtitles, with `?of=text` in the original language; this address answers only on the computer itself.
 
 ## Your own ComfyUI workflow
 Add it once on the page Workflow. `/options` then lists it under `workflows`, and `GET /workflows/{id}` says which fields it has: `key`, `label`,

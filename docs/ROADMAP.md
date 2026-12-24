@@ -69,6 +69,7 @@ Feature design docs live beside this file in `docs/`.
   The photo itself is on the front, so that print stays readable, and it can turn round in a video (#107)
 - An API for n8n, Make, scripts and other apps, also from other computers with a key — see [api.md](api.md) (#77)
 - Dubbing: a video in another language, in the voices of its people, with the sounds behind the voices kept; every line can be corrected (#78).
+  Also recordings without a picture, lines to split, join, add and take out, and subtitles in both languages.
   Not yet: lips that follow the new words
 - Pages that follow the job: a room for each kind of work, and one page for everything made (#81)
 - A render that runs out of memory makes room and goes on, and says which programs use the memory when that does not help

@@ -56,7 +56,7 @@ def wait(fid, ok=True):
         time.sleep(0.1)
     raise AssertionError("render hangs")
 def send(path, data, fail=None, **fields):
-    refs=fields.pop("refs",[]); form="".join(f'--B\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{x}\r\n' for k,x in fields.items())+('' if data is None else '--B\r\nContent-Disposition: form-data; name="file"; filename="mine"\r\n\r\n')
+    refs=fields.pop("refs",[]); called=fields.pop("_name","mine"); form="".join(f'--B\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{x}\r\n' for k,x in fields.items())+('' if data is None else f'--B\r\nContent-Disposition: form-data; name="file"; filename="{called}"\r\n\r\n')
     more=b"".join(b'--B\r\nContent-Disposition: form-data; name="refs"; filename="r"\r\n\r\n'+x+b"\r\n" for x in refs)
     r=urllib.request.Request(f"http://127.0.0.1:{PORT}{path}",data=form.encode()+(b"" if data is None else data+b"\r\n")+more+b"--B--\r\n",headers={"Content-Type":"multipart/form-data; boundary=B"})
     try: d=json.loads(urllib.request.urlopen(r,timeout=30).read())
