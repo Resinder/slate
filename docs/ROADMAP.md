@@ -70,6 +70,7 @@ Feature design docs live beside this file in `docs/`.
 - Dubbing: a video in another language, in the voices of its people, with the sounds behind the voices kept; every line can be corrected (#78).
   Not yet: lips that follow the new words
 - Pages that follow the job: a room for each kind of work, and one page for everything made (#81)
+- Copy a film, save it as one `.slate` file, and open such a file on another computer
 - People who answer each other in one scene, each in their own voice, with a caption per line (#114, first part)
 - Edit: own videos, photos and music on a timeline, without any model; the same timeline for films and ads (#87)
 - Edit: sounds at any second, words on a clip, its speed, its volume, and how it sits in the frame (#87)

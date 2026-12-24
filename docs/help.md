@@ -270,6 +270,8 @@ Open a finished film and press Export. You can download the film as it is, make 
 
 Everything else has a download button under its result, and it is also under Your work.
 
+The button with two sheets beside the film's title opens “Copy or save”. “Make a copy” gives a second film with the same scenes, takes, voices and music, for example for another format or another language; the first one stays as it is. “Save the file” puts the whole film in one .slate file, as a backup or for another computer. To open such a file, drop it on any page or choose “Start from a file” on the first page. The models are not in it.
+
 ## Privacy, licences and costs
 <!-- private #/models -->
 Slate Studio works on your computer. Your films, pictures, voices and questions are not sent to a server, unless you set up a writer that runs somewhere else. The internet is used to download models and programs, and to search for models.
