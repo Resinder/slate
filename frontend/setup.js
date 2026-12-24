@@ -3,17 +3,20 @@
 // Uses the helpers of app.js and, for models and downloads, of models.js (I, loads, got, coming, gb, tags).
 let S=null, setupTimer=0;
 let wanted=null;                     // ids of the model sets to download; null until the page knows what suits this computer
+let lacked=false;                    // Windows lacked something when the page last looked
 let adding=false, sought=false;      // adding: the button was pressed; sought: Slate was started again once because something was installed
 
 function setupPage(){
   page="setup"; document.title="Setup · Slate Studio";
-  app.innerHTML=`<div class="page"><div class="mhead"><h1>Setup</h1></div><p id="pc" class="dust">Looking at what this computer has…</p><div id="locked"></div><div id="version"></div><div id="loads" aria-live="polite"></div><div id="sheet"></div><div id="where"></div><div id="connect"></div></div>`;
+  app.innerHTML=`<div class="page"><div class="mhead"><h1>Setup</h1></div><p id="pc" class="dust">Looking at what this computer has…</p><div id="lacks"></div><div id="locked"></div><div id="version"></div><div id="loads" aria-live="polite"></div><div id="sheet"></div><div id="where"></div><div id="connect"></div></div>`;
   loadSetup(true); watchLoads(); loadVersion();
 }
 async function loadSetup(all){
   clearTimeout(setupTimer);
   try{const [s,i]=await Promise.all([api("/setup"),all||!I?api("/models/installed"):I]); S=s; I=i;}catch{if(page==="setup") setupTimer=setTimeout(loadSetup,3000,all); return;}
   if(page!=="setup") return;
+  if(lacked&&!S.lacks.length) api("/engines/start",{}).then(health).catch(()=>{});  // they may have given up without it
+  lacked=S.lacks.length>0;
   wanted??=new Set(I.sets.filter(s=>s.advised).map(s=>s.id));
   paintSetup(); if(all&&!$("#where").contains(document.activeElement)) paintPlaces(); if(all) loadConnect();
   if(S.found&&!sought){sought=true; toast("Slate Studio found a program that you installed, and starts again to use it."); H=await api("/setup/restart",{}).catch(()=>H); health();}
@@ -26,6 +29,8 @@ async function loadVersion(){ // asks GitHub, only when this page is opened
       <details><summary>${n===1?"One change":n+" changes"}</summary><ul>${v.new.map(t=>`<li>${esc(t)}</li>`).join("")}</ul></details></section>`
     :`<p class="dust small">${n?"A new version is on GitHub. "+esc(v.note):v.note?esc(v.note):`Slate Studio is up to date. This version is from ${made}.`}${v.note&&v.source?` <a href="${esc(v.source)}" target="_blank" rel="noopener noreferrer">Open GitHub</a>`:""}</p>`);
 }
+const LACKS={runtime:["Windows needs one more part from Microsoft","The engines for pictures and speech do not start without Microsoft’s C++ runtime. Open the file that you get and press Install; Slate Studio notices it by itself.","Get it from Microsoft"],
+  driver:["The driver of your graphics card is too old","The picture engine needs a newer one. Install it from NVIDIA, then start the computer again.","Get the driver"]};
 const onWay=how=>loads.some(d=>d.how===how&&(d.status==="waiting"||d.status==="running"));
 // what the button gets: [what to ask the server for, bytes]
 function toGet(){
@@ -41,6 +46,7 @@ function paintSetup(){
   const row=(n,done,name,what,text,state,more="")=>`<li${done?` class="done"`:""}><span class="num">${done?icon("check"):n}</span><div><h2>${name}</h2><p class="dust">${what}</p>${text?`<p class="small path">${text}</p>`:""}</div><div class="state small">${done?"Ready":state}</div>${more}</li>`;
   const base=s=>s.needed, need=I.sets.filter(s=>base(s)&&s.missing&&H?.needs.includes(s.id==="video"?"video":"picture")), sets=[...I.sets].sort((a,b)=>base(b)-base(a));
   put($("#pc"),`${h.vram?`${esc(h.gpu)} with ${Math.round(h.vram/2**30)} GB, ${Math.round(h.ram/2**30)} GB of system memory. `:""}Everything runs on this computer. Slate Studio downloads what is ticked, one after the other, and goes on after a restart.`);
+  put($("#lacks"),S.lacks.map(({what,get})=>`<section class="newer"><div><h2>${LACKS[what][0]}</h2><p class="dust">${LACKS[what][1]}</p></div><a class="btn primary" href="${esc(get)}" target="_blank" rel="noopener noreferrer">${icon("download")}${LACKS[what][2]}</a></section>`).join(""));
   put($("#sheet"),`<ol class="sheet">`
     +row(1,!!S.comfyui,"Picture engine","ComfyUI runs the models for pictures, video, music and effects.",S.comfyui?esc(S.comfyui):S.windows?"Slate Studio installs it in its own folder.":"Install it as its site describes, then enter its folder below.",onWay("comfyui")?way:S.windows?"Needed":link("https://docs.comfy.org/installation/manual_install","How to install"))
     +row(2,!need.length,"Models","What suits your graphics card is ticked. No film is made without the first two; the others add what they say.","",need.length?"Needed":"",`<div class="sets">${sets.map(s=>{
@@ -56,7 +62,7 @@ function paintPlaces(){
   const place=(k,name,at)=>field(name,`<input type="text" name="${k}" spellcheck="false" value="${esc(S.own[k])}" placeholder="${esc(at||"Not found")}">`);
   $("#where").innerHTML=`<details><summary>Folders</summary><p class="dust small" style="max-width:70ch;margin-bottom:14px">Leave a field empty and Slate Studio finds the folder itself. A new model folder starts empty: files are not moved, but you can move them yourself. Slate Studio starts again when you save.</p>
     <form id="places">${place("models","Models",S.models)}<div class="drives" role="group" aria-label="Put the models on another disk">${S.disks.map(d=>`<button type="button" data-act="drive" data-v="${esc(d.path+(S.windows?"Slate models":d.path.endsWith("/")?"slate-models":"/slate-models"))}">${esc(d.path)} ${gb(d.free)} free</button>`).join("")}</div>
-    ${place("comfyui","ComfyUI",S.comfyui)}<button>Save folders</button></form></details>`;
+    ${place("comfyui","ComfyUI",S.comfyui)}<button>Save folders</button></form></details>${S.windows?`<div class="btnrow"><button type="button" data-act="shortcut">Put Slate Studio on the desktop</button><span class="dust small">and in the Start menu. This also renews an old icon.</span></div>`:""}`;
 }
 async function savePlaces(form){
   const all=Object.fromEntries(new FormData(form)), changed=Object.fromEntries(Object.entries(all).filter(([k,v])=>v.trim()!==S.own[k])); if(!Object.keys(changed).length) return toast("No folder has changed.");
@@ -69,5 +75,6 @@ Object.assign(acts,together(acts,{
     adding=false; paintSetup(); $("#loads")?.scrollIntoView({block:"center"});},  // the button is far below the progress
   renew:async b=>{if(!await ask("Update Slate Studio?","It gets the new version and starts again. You cannot render for a few minutes.","Update")) return; b.disabled=true;
     try{const j=await api("/setup/version",{}); toast("The update has started."); await jobDone(j);}catch(e){oops(e); b.disabled=false;} health();},
+  shortcut:async b=>{b.disabled=true; try{await api("/setup/shortcut",{}); toast("Slate Studio is on your desktop and in the Start menu.");}catch(e){oops(e);} b.disabled=false;},
   drive:b=>{$("#places [name=models]").value=b.dataset.v;},
 }));

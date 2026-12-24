@@ -350,6 +350,7 @@ function paintEngines(){
     <ul>${row(H?.engine,"ComfyUI","pictures, video, music and effects")}${row(H?.voice,"Speech","narration and dialogue")}${row(H?.writer,"Ollama","storyboards and picture checks")}</ul>
     ${H&&H.writer.state!=="ready"?`<p class="note small">Slate Studio does not start Ollama. Open it from your Start menu, or install it from <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer">ollama.com</a>.</p>`:""}
     ${disk?`<h3>On your disk</h3><p class="dust">${disk.count?`${disk.count===1?"Your film takes":`Your ${disk.count} films take`} <b>${gb(disk.films)}</b>, everything else you made`:"What you made takes"} <b>${gb(disk.other)}</b>. ${gb(disk.free)} are free. Files that are only needed during a render are removed when it ends.</p>`:""}
+    ${H?`<h3>Done for now?</h3><p class="dust">This ends Slate Studio and its engines, and closes the window they run in. Downloads go on the next time.</p><button type="button" data-act="quit" data-k="quit">Shut down Slate Studio</button>`:""}
     <form method="dialog" class="end"><a class="btn quiet" href="#/setup" data-k="setup">Setup and folders</a><button type="button" data-act="update" data-k="update"${H?"":" disabled"}>Update ComfyUI</button>${up(H?.engine)||up(H?.voice)?`<button type="button" data-act="engines" data-v="stop" data-k="engines">Stop engines</button>`:`<button type="button" data-act="engines" data-v="start" data-k="engines"${H?"":" disabled"}>Start engines</button>`}<button class="primary" data-k="close" autofocus>Close</button></form>`);
 }
 
@@ -376,6 +377,7 @@ const acts=together(craftActs,panelActs,homeActs,quickActs,logoActs,posterActs,b
   shut:()=>$("#dialog").close(),
   reload:async()=>{try{if(F) await settle();}catch(e){return oops(e);} location.reload();},
   anew:async()=>{try{H=await api("/setup/restart",{});}catch(e){oops(e);} health();},
+  quit:async b=>{b.disabled=true; try{if(page==="film") await settle(); await api("/quit",{}); $("#dialog").close(); setTimeout(health,2500);}catch(e){oops(e); b.disabled=false;}},
   engines:async b=>{b.disabled=true; try{H=await api("/engines/"+b.dataset.v,{});}catch(e){oops(e);} health();},
   update:async()=>{if(!await ask("Update ComfyUI?","It stops, is updated and starts again. You cannot render for a few minutes.","Update")) return;
     try{const j=await api("/update",{}); toast("The update has started."); await jobDone(j); toast("ComfyUI is up to date and starts again.");}catch(e){oops(e);} health();},

@@ -86,6 +86,10 @@ def main():
         if api("GET","/status/"+j)["status"]!="running": break
         time.sleep(.05)
     assert api("GET","/status/"+j)["status"]=="done" and got==starts==[1]
+    # shutting down from the page: not in the middle of a render, and only after the answer
+    server.SERVER=type("S",(),{"should_exit":False})(); end=threading.Event(); server.start_job("busy",lambda j: end.wait(20)); api("POST","/quit",fail=409); end.set()
+    while server.JOBS["busy"]["status"]=="running": time.sleep(.05)
+    api("POST","/quit"); assert not server.SERVER.should_exit; time.sleep(1); assert server.SERVER.should_exit; server.SERVER=None
     def broken(step): raise M.Problem("No space")
     server.fresh.get=broken; j=api("POST","/setup/version")["job_id"]; time.sleep(.5); s=api("GET","/status/"+j); assert s["error"]=="No space" and starts==[1],s
 

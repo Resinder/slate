@@ -102,6 +102,20 @@ def main():
     setup.set_folders({"models":f' "{TMP/"new"}" ',"comfyui":str(app),"x":"y"}); assert (TMP/"new").is_dir() and M.stored("settings.json")=={"models":str(TMP/"new"),"comfyui":str(app)} and len(starts)==n+1
     setup.set_folders({"comfyui":""}); assert "comfyui" not in M.stored("settings.json")
 
+    # what only Windows can lack: Microsoft's runtime, and a driver that is new enough for the ComfyUI that Slate installs
+    if os.name=="nt":
+        real=os.environ["SYSTEMROOT"]; lacks=lambda: [x["what"] for x in setup.status()["lacks"]]; mine,setup.COMFY_APP=setup.COMFY_APP,None; setup.card=lambda: (13,8.9)
+        (TMP/"System32").mkdir(); os.environ["SYSTEMROOT"]=str(TMP); assert lacks()==["runtime"]
+        (TMP/"System32/msvcp140.dll").write_bytes(b""); assert lacks()==[]
+        for card,want in (((12,8.9),["driver"]),((0,8.9),[]),(None,[])): setup.card=lambda: card; assert lacks()==want,(card,lacks())
+        setup.card=lambda: (12,8.9); setup.COMFY_APP=app; assert lacks()==[]  # somebody's own ComfyUI may be made for that driver
+        os.environ["SYSTEMROOT"]=real; setup.COMFY_APP=mine
+        # a shortcut, also in folders with spaces and letters of other languages
+        root=Path(__file__).parent.parent; (HOME/"tools").mkdir(); shutil.copy(root/"tools/make_shortcut.ps1",HOME/"tools"); desk=TMP/"Masaüstü 1"; desk.mkdir()
+        setup.shortcut("-To",desk); link=(desk/"Slate Studio.lnk").read_bytes(); assert "start-slate.bat".encode("utf-16-le") in link and "slate.ico".encode("utf-16-le") in link
+        assert "did not let" in refused(setup.shortcut,"-To",TMP/"nowhere")
+    else: assert setup.status()["lacks"]==[] and "on Windows only" in refused(setup.shortcut)
+
     # Slate starts again: the list waits, is kept, and goes on, without what only an older Slate needed
     M.hold=True; setup.get("speech"); time.sleep(0.2); assert M.downloads()["items"][0]["status"]=="waiting"
     M.store("downloads.json",[{**M.stored("downloads.json")[0],"id":"old","how":"nodes"},*M.stored("downloads.json")])

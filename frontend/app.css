@@ -64,7 +64,7 @@ body{--menu:212px;padding-left:var(--menu)} body.infilm{--menu:0px}
 .menu .lights{margin-top:auto;gap:12px;padding:8px 4px} body:not(.infilm) .top{display:none}
 .top{display:flex;align-items:center;gap:20px;padding:0 18px;min-height:60px;flex:none;position:relative;z-index:2}
 .brand{display:flex;align-items:center;gap:10px;font-size:19px;font-weight:700;font-stretch:88%;letter-spacing:-.02em;text-decoration:none}
-.mark{width:26px;height:21px;border-radius:5px;background:linear-gradient(var(--yellow),var(--yellow)) 0 100%/100% 60% no-repeat,repeating-linear-gradient(-60deg,var(--chalk) 0 5px,#000 5px 10px)}
+.mark{width:27px;height:27px;background:url(mark.svg) center/contain no-repeat}
 .lights{background:none;border-color:transparent;color:var(--dust);font-size:13px;gap:14px}
 .lights span{display:flex;align-items:center;gap:7px}
 .lamp{width:7px;height:7px;border-radius:50%;background:var(--line2)} .lamp.on{background:var(--ok)} .lamp.off{background:var(--tally)} .lamp.wait{background:var(--yellow)} .lamp.rest{background:none;box-shadow:inset 0 0 0 1.5px var(--ok)}

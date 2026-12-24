@@ -1111,6 +1111,14 @@ def setup_get(what:str=Body(...,embed=True)): ask_site(setup.get,what); return M
 def setup_folders(folders:dict=Body(...)): ask_site(setup.set_folders,folders); return health()
 @app.post("/setup/restart")
 def setup_restart(): restart(); return health()
+@app.post("/setup/shortcut")
+def setup_shortcut(): ask_site(setup.shortcut); return {"ok":True}
+@app.post("/quit")
+def quit():
+    """End Slate and its engines, as closing its window does. Downloads go on with the next start."""
+    no_job("Shut down Slate Studio")
+    if SERVER: threading.Timer(.5,setattr,(SERVER,"should_exit",True)).start()  # after this answer
+    return {"ok":True}
 @app.get("/setup/version")
 def setup_version(): return ask_site(fresh.news)
 @app.post("/setup/version")
