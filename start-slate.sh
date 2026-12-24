@@ -24,6 +24,6 @@ while :; do
   fi
   $py -I -s -X utf8 backend/server.py $open && exit 0
   open=
-  echo "Slate Studio ended with an error and starts again in 5 seconds. Press Ctrl+C to end it."
+  echo "Slate Studio ended with an error and starts again in 5 seconds. The end of data/slate.log says why. Press Ctrl+C to end it."
   sleep 5
 done

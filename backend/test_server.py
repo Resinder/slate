@@ -67,10 +67,20 @@ def test_memory_guard():
     print("memory guard OK")
 
 def test_report():
-    """The log keeps what matters, not every request, and the report holds neither keys nor the user's name."""
+    """The log keeps what matters, not every request; the window shows less; and the report holds neither keys nor the user's name."""
     import io, report; tmp=scratch.folder(); report.LOG=tmp/"slate.log"; out=io.StringIO(); w=report.Both(out)
     print('INFO:     127.0.0.1:1 - "GET /health HTTP/1.1" 200 OK',file=w); print('\x1b[31mINFO\x1b[0m:     127.0.0.1:1 - "GET /x HTTP/1.1" 500 Internal Server Error',file=w); w.write("half "); w.write("a line\nnot ended")
-    lines=report.LOG.read_text(encoding="utf-8").splitlines(); assert len(lines)==2 and "/x" in lines[0] and "\x1b" not in lines[0] and lines[1].endswith(" half a line") and "/health" in out.getvalue(), lines
+    lines=report.LOG.read_text(encoding="utf-8").splitlines(); assert len(lines)==2 and "/x" in lines[0] and "\x1b" not in lines[0] and lines[1].endswith(" half a line") and not out.getvalue(), lines
+    print(file=w); print("ERROR:    Exception in ASGI application\nTraceback",file=w); assert out.getvalue()=="ERROR:    Exception in ASGI application\n", out.getvalue()
+    print("ERROR:    Cancel 0 running task(s), timeout graceful shutdown exceeded",file=w); assert "Cancel" not in out.getvalue()
+    real_out=sys.stdout; sys.stdout=w
+    try: report.say("Film:\n finished")
+    finally: sys.stdout=real_out
+    assert out.getvalue().endswith("  Film: finished\n") and report.LOG.read_text(encoding="utf-8").endswith(" Film: finished\n"), out.getvalue()
+    log,report.LOG=report.LOG,tmp/"no folder"/"slate.log"; print("not lost",file=w); assert out.getvalue().endswith("\nnot lost\n"); report.LOG=log
+    # a browser that hangs up is no error; everything else asyncio reports is
+    rec=lambda e,text="Exception in callback _ProactorBasePipeTransport._call_connection_lost()": report.logging.LogRecord("asyncio",40,"",1,text,(),e and (type(e),e,None))
+    assert report.hung_up(rec(ConnectionResetError())) and not report.hung_up(rec(OSError())) and not report.hung_up(rec(ConnectionResetError(),"Task exception was never retrieved")) and not report.hung_up(rec(None))
     report.MOST=10; print("new",file=w); assert (tmp/"slate.old.log").is_file() and len(report.LOG.read_text().splitlines())==1
     stored,report.M.stored=report.M.stored,lambda name: {"civitai":"k3y-of-the-user"}; home=str(Path.home())
     text=report.clean(f"{home}{os.sep}x {home.replace(os.sep,'/')}/y {home.replace(os.sep,os.sep*2)} k3y-of-the-user ?token=abcdefgh123 Authorization: Bearer qwertyuiop"); report.M.stored=stored
