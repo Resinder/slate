@@ -3,7 +3,7 @@ decides who gets in. The work is done by the functions of web/, the same that th
 import asyncio, ipaddress, json, os, re, shutil, socket, threading, time, urllib.request, uuid
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
-import brands, draw, dub, export, film, library, logo, poster, reviewer, setup, titles
+import animate, brands, draw, dub, export, film, library, logo, poster, reviewer, setup, titles
 import models as M
 import pipeline as P
 from config import *
@@ -85,7 +85,7 @@ class Gate:
 
 # ================= WHAT CAN BE ASKED FOR =================
 class Clip(BaseModel):
-    """One picture, video, piece of music or spoken text. /options has the words for fmt (formats), look (looks), shot, angle, lens, light, motion (cameras), voice (voices), how (voice_how), effect (voice_effects), key (keys), imgmodel (image_models) and lora (loras)."""
+    """One picture, video, piece of music or spoken text. /options has the words for fmt (formats), look (looks), shot, angle, lens, light, motion (cameras), voice (voices), how (voice_how), effect (voice_effects), key (keys), imgmodel (image_models), vidmodel (video_models) and lora (loras)."""
     model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
     kind:Literal["image","video","music","voice"]
     prompt:str=Field("",description="What it shows or sounds like. For voice: the words that are spoken. Only a cutout of start does without.")
@@ -93,7 +93,7 @@ class Clip(BaseModel):
     refs:list[str]=Field([],max_length=4,description="Ids of pictures: image 1, image 2, ... in the prompt.")
     seconds:float|None=Field(None,gt=0,description="Video: 1 to 60, or 5. Music: 5 to 240, or 30.")
     fmt:str=Field("Square 1:1 (640²)",description="The size. Custom takes cw and ch, in pixels."); cw:int=Field(0,ge=0,le=4096); ch:int=Field(0,ge=0,le=4096); fps:int=24; upscale:str=Field("None",description="A video made larger at the end: 1080p or 4K."); detail:bool=Field(False,description="With upscale: draw finer detail. It takes much longer.")
-    look:str=""; shot:str=""; angle:str=""; lens:str=""; light:str=""; motion:str=Field("static",description="What the camera does in a video."); imgmodel:str="auto"; lora:str=""
+    look:str=""; shot:str=""; angle:str=""; lens:str=""; light:str=""; motion:str=Field("static",description="What the camera does in a video."); imgmodel:str="auto"; vidmodel:str="auto"; lora:str=""
     change:float=Field(0.5,description="How far a redrawn picture or remixed song may go, 0 to 1."); restyle:bool=Field(False,description="Change the video in start as the prompt says.")
     cutout:bool=Field(False,description="A picture without its background, as a PNG with a clear ground. With start and no prompt, that picture is cut out as it is.")
     voicetext:str=Field("",description="What is said in a video."); lips:bool=Field(False,description="The person in the picture says voicetext, with moving lips."); voice:str=""; instruct:str=Field("",description="A voice in words, when no voice is chosen."); how:str=""; speed:float=1; effect:str=""; seed:int=0
@@ -194,6 +194,7 @@ def choose(**values):
     """Refuse a word that is not in the vocabulary: the pages only offer what there is, so the pages' endpoints go on without it."""
     known={"fmt":FORMATS,"upscale":("None",*film.LARGE),"look":LOOKS,"shot":SHOTS,"angle":ANGLES,"lens":LENSES,"light":LIGHTS,"motion":MOTION_EN,"lang":LANG_NAMES,"lyrics_lang":LANG_NAMES,"font":titles.LETTERING,"mark":logo.MARKS,"style":poster.STYLES}
     if values.get("imgmodel","auto")!="auto": known["imgmodel"]=draw.usable()
+    if values.get("vidmodel","auto")!="auto": known["vidmodel"]=animate.usable()
     if values.get("lora"): known["lora"]=[l["id"] for l in P.loras()]
     if values.get("voice"): known["voice"]=[v["id"] for v in library.voices()]
     if values.get("brand"): known["brand"]=[b["id"] for b in brands.listed()]

@@ -89,6 +89,7 @@ Feature design docs live beside this file in `docs/`.
 - Other openings of a film or an ad to compare: three first scenes to choose from, each a film of its own
 - The storyboard on paper or as a PDF, for a client to approve
 - Title, text and tags for YouTube, TikTok and Instagram, and a cover picture out of the film
+- Your own Wan 2.2 video models in films and videos; both halves are found, downloaded and deleted together
 
 ## Prioritized backlog
 The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
