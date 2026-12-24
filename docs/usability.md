@@ -19,10 +19,12 @@ What a person expects to be able to do with anything they made or keep, whatever
 |---|---|---|---|---|---|---|
 | Films, logos, posters | yes | yes | yes | yes | yes | yes |
 | Clips, pictures, music, voices, objects, dubs | yes | "Again" makes another | yes | yes | yes | yes |
-| Library | yes | yes | in the backup | yes | yes | – |
+| Library | yes | yes | in the backup | yes | yes | yes |
 | Brands | yes | yes | in the backup | yes | Ctrl+K | – |
 | Presets | yes | "Save as preset" makes another | in the backup | yes | Ctrl+K | – |
 | Workflows | yes | – (nothing in one can be changed) | in the backup | yes | Ctrl+K | – |
+
+Of brands, presets and workflows there are few, so nobody needs to choose many at once there.
 
 ## Rules that came out of it
 

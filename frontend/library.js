@@ -19,9 +19,9 @@ async function loadKept(){
   M.voices=kept.filter(speaksUp).map(e=>({id:"lib:"+e.id,name:e.name}));
 }
 async function libraryPage(){
-  page="library"; document.title="Library · Slate Studio";
+  page="library"; document.title="Library · Slate Studio"; handful.clear();
   app.innerHTML=`<div class="page"><div class="mhead"><h1>Library</h1><div class="btnrow">${binButton()}<input type="search" id="seek" aria-label="Search the library" placeholder="Search" value="${esc(keptSeek)}"><button type="button" class="primary" data-act="entry">${icon("plus")}Add</button></div></div>
-    <p class="dust lead">Faces, places, products and voices you use again. Put them in any film, and they look and sound the same.</p><div id="kept"></div></div>`;
+    <p class="dust lead">Faces, places, products and voices you use again. Put them in any film, and they look and sound the same.</p><div id="kept"></div>${pickBar}</div>`;
   $("#seek").oninput=e=>{keptSeek=e.target.value; paintKept();};
   try{await loadKept();}catch(e){return page==="library"&&failed($("#kept"),e);}
   if(page==="library") paintKept();
@@ -31,7 +31,8 @@ function paintKept(){
   const n=k=>found.filter(e=>e.kind===k).length, shown=()=>found.filter(e=>!sortBy||e.kind===sortBy); if(sortBy&&!n(sortBy)) sortBy="";
   put($("#kept"),!kept.length?`<div class="empty">${icon("person")}<h2>Nobody here yet</h2><p>Add yourself with a photo and a short recording, and star in your own film. You can also save anyone from a film’s cast.</p><button type="button" class="primary" data-act="entry">${icon("plus")}Add the first one</button></div>`
     :`<div class="chips" role="group" aria-label="Show">${[["","All",found.length],...Object.entries(SORTS).map(([k,[name]])=>[k,name,n(k)])].filter(x=>x[2]).map(([k,name,c])=>`<button type="button" class="chip" data-act="sort" data-k="s${k}" data-v="${k}" aria-pressed="${k===sortBy}">${name} <span class="dust">${c}</span></button>`).join("")}</div>
-      <div class="grid kept">${shown().map(e=>`<article class="tile"><button type="button" class="open" data-act="entry" data-id="${e.id}" data-k="e${e.id}">${keptPic(e)}<h3>${esc(e.name)}</h3><p class="dust small">${keptLine(e)}</p></button>${e.sample?listen(e.sample.wav,"Hear "+esc(e.name)):""}${keptDots("library",e)}</article>`).join("")}</div>${found.length?"":`<p class="dust">Nothing matches.</p>`}`);
+      <div class="grid kept">${shown().map(e=>`<article class="tile"><button type="button" class="open" data-act="entry" data-id="${e.id}" data-k="e${e.id}">${keptPic(e)}<h3>${esc(e.name)}</h3><p class="dust small">${keptLine(e)}</p></button>${e.sample?`<span class="onpic">${listen(e.sample.wav,"Hear "+esc(e.name))}</span>`:""}${pickButton(e)}${keptDots("library",e)}</article>`).join("")}</div>${found.length?"":`<p class="dust">Nothing matches.</p>`}`);
+  offerPicks(shown());
 }
 
 // ---- one entry ----
