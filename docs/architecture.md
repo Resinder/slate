@@ -3,7 +3,7 @@
 ## Layout
 ```
 backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, posed.py, logo.py, poster.py, brands.py, solid.py, filmfile.py, dub.py, split.py, spoken.py, trash.py, report.py, fresh.py, library.py, webpage.py, screenplay.py, presets.py, models.py, setup.py, help.py, flow.py, api.py, mcp.py, server.py, web/ (the endpoints), fonts/, test_*.py (with scratch.py for their folders)
-frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, flow.js, library.js, writer.js, presets.js, pictures.js, cast.js, script.js, export.js, filmfile.js, print.js, stage.js, tell.js, trash.js, models.js, setup.js, connect.js, help.js, icons.js, app.css, fonts/, examples/, viewer/ (model-viewer)
+frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, vector.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, flow.js, library.js, writer.js, presets.js, pictures.js, cast.js, script.js, export.js, filmfile.js, print.js, stage.js, tell.js, trash.js, models.js, setup.js, connect.js, help.js, icons.js, app.css, fonts/, examples/, viewer/ (model-viewer)
             (plain JavaScript, no build step)
 docs/       roadmap, needs analysis and design docs; help.md, which the program shows to its users
 ```
@@ -80,7 +80,7 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   wherever a voice can be chosen, except in a film's manifest.
   A new film can start with some of them (`cast`): `planner` tells the writer their names, puts them first in the cast, so nothing the writer
   says of them counts, and adds them to every scene whose words name them.
-- **webpage.py**: what a page on the internet says about a product, for the brief of an ad. The page is a stranger's: only addresses that were
+- **webpage.py**: what a page on the internet says about a product, for the brief of an ad (`read`), and whose page it is, for a brand (`owner`). The page is a stranger's: only addresses that were
   checked to be on the internet are connected to, also after a redirect and for pictures, and everything has a limit in size and time. shortcut: it does not run the
   page's scripts, so a shop that builds its pages in the browser gives nothing.
 - **screenplay.py**: a finished script divided into scenes and lines: a screenplay, names with colons, a table with picture and sound, or plain
@@ -277,6 +277,7 @@ Somebody who says only a few words gets a voice that is less like theirs. The so
 - `trim.js`: the two handles under the player.
 - `panels.js`: the settings of the film (look, cast, voice, music, finish, story) and of a scene (picture, movement, sound, text).
 - `craft.js`: choosing by example, listening, and the voice dialog.
+- `vector.js`: draws an SVG into a PNG. `api()` does so with every SVG in a form, so the server never reads one; in an `<img>` nothing of it can run or load.
 - `writer.js`: asking the writer, and putting its changes into the open film; other openings (`POST /film/{fid}/openings`), each of which becomes a copy (`/copy` with `opening`).
 - `presets.js`: saving a film's settings, and using them in a new film or, as an edit that can be undone, in the open one.
 - `pictures.js`: the pictures in the brief of a new film (`POST /film/pictures`, a job: look at each, write, save the film).

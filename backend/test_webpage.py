@@ -1,4 +1,4 @@
-"""Self-check for reading a product page, against a small site on this computer. Run: python test_webpage.py"""
+"""Self-check for reading the page of a product and of a company, against a small site on this computer. Run: python test_webpage.py"""
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import base64, ipaddress, json, threading, time
@@ -62,10 +62,32 @@ def test_page():
         was=W.PAGE_SEC; W.PAGE_SEC=-1; refused(HOME+"/plain","did not answer"); W.PAGE_SEC=was
     finally: W.public=real
 
+def test_owner():
+    real=W.public; W.public=lambda ip: True; svg='<svg viewBox="0 0 9 9"><title>A & B</title><path d="M0 0h9v9z"/></svg>'; read=lambda path: W.owner(HOME+path)
+    try:
+        page("/img/logo.png",drawn(2000,500,".png",clear=True),"image/png"); page("/tiny.png",drawn(20,20,".png"),"image/png"); page("/icon.svg",'<?xml version="1.0"?>\n'+svg.replace("9z","8z"),"image/svg+xml"); page("/team.jpg",drawn(),"image/jpeg")
+        page("/shop",f'''<title>Good shoes | Acme</title><meta property="og:site_name" content="Acme &amp; Co"><meta name="theme-color" content="#0A5"><link rel="icon" href="/icon.svg"><link rel="apple-touch-icon" href="/tiny.png">
+            <a href="/men"><svg viewBox="0 0 1 1"><path d="menu"/></svg></a><img src="/team.jpg" alt="Our whole team in front of the new building, with the logo"><a href="/"><span>{svg}</span></a>
+            <div class="site-logo"><img src="data:image/gif;base64,x" data-src="img/logo.png"></div>'''+data({"@type":"Organization","name":"Acme Ltd","slogan":"Walk on","logo":{"@type":"ImageObject","url":"/img/logo.png"}}))
+        r=read("/shop"); assert (r["name"],r["line"],r["hue"],len(r["logos"]))==("Acme & Co","Walk on","#00aa55",3),r
+        a,b,c=r["logos"]; assert a.startswith("<svg") and "A &amp; B" in a and a.endswith("</svg>") and "menu" not in a and c.startswith("<svg") and "8z" in c,(a,c)  # what leads home first, the icon last
+        b=cv2.imdecode(np.frombuffer(base64.b64decode(b.split(",")[1]),np.uint8),-1); assert b.shape==(250,1000,4) and not b[...,3].any(),b.shape  # smaller, and what is clear stays clear
+
+        # a page that says little: the name from its address; and nothing of it breaks the reading
+        page("/bare","<title>127.0.0.1</title><svg class=logo><path>"); r=read("/bare"); assert r["line"]=="127.0.0.1" and r["name"] and r["logos"]==[] and r["hue"]=="",r
+        page("/odd",'<meta name="theme-color" content="red"><title>Odd</title><a href="http://["><img src="x"></a><img class="logo" src="http://["><img class="logo" src="/gone.png">'+data({"logo":[{"url":3},None],"name":["x"]})); assert read("/odd")["logos"]==[]
+        page("/shut2","",code=403)
+        try: read("/shut2")
+        except ValueError as e: assert "add its logo" in str(e),e
+        else: raise AssertionError
+        W.public=lambda ip: str(ip)=="127.0.0.1" or real(ip); ASKED.clear(); page("/trap2",f'<title>t</title><img class="logo" src="http://127.0.0.2:{PORT}/img/logo.png">'); assert read("/trap2")["logos"]==[] and ASKED==["/trap2"],ASKED
+    finally: W.public=real
+    assert W.sign(b"<svg>"+b" "*W.SVG_MAX) is None and W.sign(b"GIF89a") is None and W.sign(b"\x89PNG broken") is None
+
 def test_pictures():
     big=np.zeros((17000,17000),np.uint8); raw=cv2.imencode(".png",big)[1].tobytes(); assert len(raw)<2<<20 and W.picture(raw) is None  # 289 million pixels in a small file
     assert W.picture(cv2.imencode(".png",np.full((300,300,3),900,np.uint16))[1].tobytes()) and W.picture(b"\x89PNG broken") is None and W.picture(drawn(300,300,".webp")) and W.picture(cv2.imencode(".png",np.zeros((300,300),np.uint8))[1].tobytes())
 
 if __name__ == "__main__":
     s=ThreadingHTTPServer(("127.0.0.1",0),Site); PORT=s.server_port; HOME=f"http://127.0.0.1:{PORT}"; threading.Thread(target=s.serve_forever,daemon=True).start()
-    for t in (test_short,test_doors,test_page,test_pictures): t(); print("ok:",t.__name__,flush=True)
+    for t in (test_short,test_doors,test_page,test_owner,test_pictures): t(); print("ok:",t.__name__,flush=True)

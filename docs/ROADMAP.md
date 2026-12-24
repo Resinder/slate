@@ -62,7 +62,7 @@ Feature design docs live beside this file in `docs/`.
 - A storyboard from up to 8 of your own pictures and videos, one scene for each (#54)
 - Lower music while somebody speaks in an uploaded video (#55)
 - Exact position, pose, gaze and action of the people in a scene, at its beginning and its end (#76); arms, legs and upper body moved by hand, the whole pose read from a photo, or the movement taken from a video
-- Brands: a logo, colours, lettering and a line that films, ads and posters share; the colours come from the logo (#80)
+- Brands: a logo, colours, lettering and a line that films, ads and posters share; the colours come from the logo (#80), and name and logo from the company’s own web page
 - Updates of Slate Studio itself from the Setup page, with git or from a ZIP file (#108)
 - Setup says what Windows itself lacks, makes the shortcuts, and Slate Studio can be shut down from its page; a start script for Linux; every change is installed and started on a clean Windows and Linux before it is taken
 - What was deleted can be brought back for 30 days; a notification when a long job is done; a log that stays, and a problem report to copy

@@ -209,6 +209,7 @@ A photo of a person works best with one large, clear face. For a recorded voice 
 A brand keeps a logo, colours, a lettering and a line together, so that all your films, ads and posters match.
 
 1. **Make a brand.** Give it a name, then add the logo. Slate Studio takes the colours from the logo, and you can change them. <!-- [data-act=brandnew] -->
+1. **Or take it from your website.** Choose “From your website” and give the address. Slate Studio reads the name and shows what could be the logo; you choose. <!-- [data-act=brandsite] -->
 
 Open a brand to change it. You see at once how an end card and a poster look in it, and everything is saved by itself. A logo from the Logo room becomes a brand with “Make a brand of it”.
 
