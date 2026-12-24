@@ -476,6 +476,17 @@ def prepare(ctx, use, raw, name):
     os.replace(raw, OUTDIR/t["source"])  # kept: another film format is cut from the original again
     return {"image":first.name,"take":t}
 
+def still(ctx, sid, at, out):
+    """The picture that a scene's take shows at this second, as the file out. Returns what the photo of it takes over from the scene; attach() sets it. A video of the user's own gives it at its own size."""
+    s=next((s for s in ctx["scenes"] if s["id"]==sid),None)
+    if not s: raise KeyError(sid)
+    if not (t:=take(ctx,s)): raise ValueError("Render this scene first.")
+    fps=t.get("fps",32); at=(int(max(0,min(at,t["sec"]-1/fps))*fps+.01)-.5)/fps  # ffmpeg takes the first picture after it
+    for src,sec in ([(t["source"],at*t.get("speed",1))] if t.get("source") else [])+[(t["clip"],at)]:
+        P.ff("-ss",f"{max(0,sec):.5f}","-i",OUTDIR/src,"-map","0:v:0","-frames:v","1",out)
+        if out.is_file(): break  # the user's video can be shorter than its clip, which holds the last picture
+    return {"of":sid,"fit":t.get("fit","")}
+
 def fit(ctx, t, src, sec=0):
     """(Re)make the clip of an uploaded video in the film's format, at its speed, at least sec long."""
     w,h=frame_size(ctx); t["blur"]=shown_whole(ctx,t.get("fit"),t.get("shape")); name=f"{ctx['fid']}_{uuid.uuid4().hex[:6]}_own"
@@ -514,7 +525,7 @@ def attach(ctx, use, sid, new, at=-1):
         else: c.update(image=new["image"],own=True); redrawn(ctx,c)
         return
     empty=[s for s in ctx["scenes"] if not (s["visual"] or s["image"] or s["takes"])]; at=int(at) if 0<=at<len(ctx["scenes"]) else len(ctx["scenes"])
-    s=next((s for s in ctx["scenes"] if s["id"]==sid),None) if sid else empty[0] if empty and (at==len(ctx["scenes"]) or len(ctx["scenes"])==1) else None
+    s=next((s for s in ctx["scenes"] if s["id"]==sid),None) if sid else empty[0] if empty and "still" not in new and (at==len(ctx["scenes"]) or len(ctx["scenes"])==1) else None
     if not s:
         if sid or use!="picture": raise KeyError(sid)
         s=new_scene(); ctx["scenes"].insert(at,s)
@@ -524,6 +535,11 @@ def attach(ctx, use, sid, new, at=-1):
     s["image"]=new["image"]; s["own"]=True; image_changed(s)
     if "shape" in new: s["shape"]={new["image"]:new["shape"]}
     if not sid and "take" not in new: s["photo"]=ctx["mode"]=="edit"
+    if x:=new.get("still"):
+        s.update(photo=True,seconds=2,fit=x["fit"])
+        for y in ctx["scenes"][at+1:at+2]:  # it goes on from the still picture now
+            y["continues"]=False
+            if y["id"]==x["of"]: s["enter"],s["enter_sec"],y["enter"]=y["enter"],y["enter_sec"],""
     if "take" in new: s["takes"].append(new["take"]); s["take"]=len(s["takes"])-1; s["stale"]=False
 
 # ---------------- rendering (j = the job the UI follows: step, scene, eta) ----------------

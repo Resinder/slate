@@ -39,6 +39,7 @@ const ICONS={
   story:'<path d="M12 6.500C10 5 7 4.500 3.500 5v13.500c3.500-.5 6.500 0 8.500 1.500c2-1.500 5-2 8.500-1.500V5C17 4.500 14 5 12 6.500zM12 6.500V20"/>',
   globe:'<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c5 5.5 5 11.5 0 17c-5-5.5-5-11.5 0-17"/>',
   pen:'<path d="M4 20l1-4.5L16.5 4l3.5 3.5L8.5 19z"/>',
+  freeze:'<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M10 9.5v5M14 9.5v5"/>',
   split:'<path d="M12 3v18M8.5 7H4v10h4.5M15.5 7H20v10h-4.5"/>',
   cutbefore:'<path d="M9 3v18M13 7h7v10h-7"/><path d="M5.5 7H3M5.5 17H3M3 11v2" opacity=".55"/>',
   cutafter:'<path d="M15 3v18M11 7H4v10h7"/><path d="M18.5 7H21M18.5 17H21M21 11v2" opacity=".55"/>',

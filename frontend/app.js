@@ -32,6 +32,14 @@ function put(el,html){
   el.querySelectorAll("video[data-near]").forEach(v=>near.observe(v));
   if(k) el.querySelector(`[data-k="${k}"]`)?.focus();
 }
+// A screen reader says what a dialog is about when it opens: its heading. When it closes, the browser gives the focus back,
+// unless a refresh has replaced the button that opened it: then the new one gets it.
+let opener=null;
+document.addEventListener("focusin",e=>{if(!$("#dialog").contains(e.target)) opener=e.target;});
+new MutationObserver(()=>{const d=$("#dialog"), k=opener?.dataset.k, a=document.activeElement;
+  if(d.open) d.setAttribute("aria-label",d.querySelector("h2")?.textContent||"");
+  else if(k&&!opener.isConnected&&(a===document.body||d.contains(a))) document.querySelector(`[data-k="${CSS.escape(k)}"]`)?.focus();
+}).observe($("#dialog"),{attributes:true,attributeFilter:["open"]});
 let toastTimer=0;
 function toast(msg,act,label){
   const t=$("#toast"); t.innerHTML=`<span>${esc(msg)}</span>`+(act?`<button data-act="${act}">${label}</button>`:""); t.hidden=false; t.hidePopover(); t.showPopover();  // above an open dialog
@@ -163,7 +171,7 @@ async function filmPage(id){
   if(location.hash!=="#/film/"+id) return;
   sel=tone=null; also.clear(); board=F.mode!=="edit"&&(busy()||!F.file); T=0; watching=ahead=false; zoom=0; panel="look"; side="picture"; member=null; forget(); rewritten.clear(); pending=false; document.body.classList.add("infilm");
   $("#slot").innerHTML=`<a class="btn quiet icon" href="#/make/${madeIn(F.mode).id}" title="Back" aria-label="Back">${icon("left")}</a><input type="text" id="title" aria-label="Title" data-g="title" value="${esc(F.title)}" maxlength="120"><span id="state" class="dust small"></span><div id="acts"></div>`;
-  app.innerHTML=`<div class="film"><div id="prog" aria-live="polite"></div><section id="view" aria-label="Viewer"><div id="vtabs"></div><div class="screen" id="screen"></div><div id="trim"></div><div id="cap"></div></section><div id="strip" role="group" aria-label="Timeline">${TIMELINE}</div>
+  app.innerHTML=`<div class="film"><h1 class="sr">${madeIn(F.mode).name}</h1><div id="prog" aria-live="polite"></div><section id="view" aria-label="Viewer"><div id="vtabs"></div><div class="screen" id="screen"></div><div id="trim"></div><div id="cap"></div></section><div id="strip" role="group" aria-label="Timeline">${TIMELINE}</div>
     <aside id="side" aria-label="Settings"><div id="info"></div><fieldset id="fields"></fieldset></aside></div>`;
   paint(); paintFields(); poll(); if(waiting?.fid===id){const {files}=waiting; waiting=null; addClips(files,0).then(()=>{if(page==="film"&&F.fid===id) seek(0);});}
 }
@@ -210,10 +218,10 @@ const boardHtml=()=>`<div class="board">${F.scenes.map((s,i)=>{const p=thumb(s),
 function paintView(){
   const s=scene(), t=s&&current(s), film=onFilm(), quick=film&&rough(), edit=F.mode==="edit"; let media, note="";
   const blank=html=>`<div class="blank">${html}</div>`;
-  if(film) media=!quick?`<video src="${url(F.file)}" controls playsinline></video>`:edit&&F.scenes.every(bare)?blank(`<p>Drop your videos, photos and music here.</p><p class="small">Or straight on the timeline, where they should go.</p>${busy()?"":`<button data-act="addfiles" data-k="firstfiles">${icon("upload")}Choose files</button>`}`):ROUGH;
+  if(film) media=!quick?`<video src="${url(F.file)}" controls playsinline aria-label="The whole film"></video>`:edit&&F.scenes.every(bare)?blank(`<p>Drop your videos, photos and music here.</p><p class="small">Or straight on the timeline, where they should go.</p>${busy()?"":`<button data-act="addfiles" data-k="firstfiles">${icon("upload")}Choose files</button>`}`):ROUGH;
   else if(!s) media=boardHtml();
   else if(next(s)&&!old) media=`<img src="${url(s.image)}" alt="Picture for the next take">`;
-  else if(t&&s.state!=="new") media=`<video src="${url(t.clip)}" poster="${url(t.thumb)}" controls autoplay muted loop playsinline></video>`;
+  else if(t&&s.state!=="new") media=`<video src="${url(t.clip)}" poster="${url(t.thumb)}" controls autoplay muted loop playsinline aria-label="This clip"></video>`;
   else if(s.image) media=`<img src="${url(s.image)}" alt="First picture of this scene">`;
   else media=blank(`<p>${esc(s.visual)||"Describe this scene on the right."}</p>`+(s.continues&&F.scenes[0]!==s?`<p class="small">Starts where the previous scene ends.</p>`:busy()?"":`<p class="small">Drop your own picture or video here to start from it.</p>`));
   if(s&&!film&&says(s)) note=`<p class="cap">${quote(s)}</p>`;
@@ -336,7 +344,7 @@ function paintEngines(){
     <ul>${row(H?.engine,"ComfyUI","pictures, video, music and effects")}${row(H?.voice,"Speech","narration and dialogue")}${row(H?.writer,"Ollama","storyboards and picture checks")}</ul>
     ${H&&H.writer.state!=="ready"?`<p class="note small">Slate Studio does not start Ollama. Open it from your Start menu, or install it from <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer">ollama.com</a>.</p>`:""}
     ${disk?`<h3>On your disk</h3><p class="dust">${disk.count?`${disk.count===1?"Your film takes":`Your ${disk.count} films take`} <b>${gb(disk.films)}</b>, everything else you made`:"What you made takes"} <b>${gb(disk.other)}</b>. ${gb(disk.free)} are free. Files that are only needed during a render are removed when it ends.</p>`:""}
-    <form method="dialog" class="end"><a class="btn quiet" href="#/setup">Setup and folders</a><button type="button" data-act="update"${H?"":" disabled"}>Update ComfyUI</button>${up(H?.engine)||up(H?.voice)?`<button type="button" data-act="engines" data-v="stop">Stop engines</button>`:`<button type="button" data-act="engines" data-v="start"${H?"":" disabled"}>Start engines</button>`}<button class="primary">Close</button></form>`);
+    <form method="dialog" class="end"><a class="btn quiet" href="#/setup" data-k="setup">Setup and folders</a><button type="button" data-act="update" data-k="update"${H?"":" disabled"}>Update ComfyUI</button>${up(H?.engine)||up(H?.voice)?`<button type="button" data-act="engines" data-v="stop" data-k="engines">Stop engines</button>`:`<button type="button" data-act="engines" data-v="start" data-k="engines"${H?"":" disabled"}>Start engines</button>`}<button class="primary" data-k="close" autofocus>Close</button></form>`);
 }
 
 // ================= events =================
@@ -414,18 +422,18 @@ const ACCEPT={image:"image/*",end:"image/*",follow:"video/*",cast:"image/*",pict
 const isSound=f=>/^audio\//.test(f.type)||/\.(mp3|wav|m4a|aac|flac|ogg|opus|wma)$/i.test(f.name);
 let use="", whose="";                // what the chosen file is for, and the cast member it belongs to
 function choose(u,id=""){use=u; whose=id; const f=$("#file"); f.accept=ACCEPT[u]; f.multiple=u==="clips"||u==="sound"||u==="picture"&&!sel; f.click();}
-async function upload(files,use,id="",at=-1){ // at: a place in the film; there every file becomes a scene of its own. A sound: the second where it begins, the next one behind it
+async function upload(files,use,id="",at=-1){ // files: or {of, frame, name}, a picture of a scene that is there. at: a place in the film; there every file becomes a scene of its own. A sound: the second where it begins, the next one behind it
   if(!files.length||busy()) return;
   if(use==="voice"&&!await ask("Is this your voice?","Slate Studio copies the voice in this recording. Use your own voice, or one whose speaker agreed to it.","Yes, use it")) return;
   const fid=F.fid, to=use==="cast"||use==="voice"?id:at<0&&sel&&["picture","recording","end","follow"].includes(use)?sel:"", had=new Set(F.scenes.map(s=>s.id)); let v=null, n=0;
   try{
-    await settle(); uploading="Adding your file…"; still(); paint(); paintFields();
+    await settle(); uploading=files[0].of?"Freezing the picture…":"Adding your file…"; still(); paint(); paintFields();
     for(const f of files){if(files.length>1){uploading=`Adding file ${n+1} of ${files.length}…`; paint();}
-      const fd=new FormData(); fd.set("file",f); fd.set("use",use); if(to) fd.set("scene",to); if(at>=0) fd.set("at",use==="sound"?at:at+n); v=await api(`/film/${fid}/upload`,fd); n++; if(use==="sound") at+=v.sounds.at(-1).sec;}
+      const fd=new FormData(); if(f.of){fd.set("of",f.of); fd.set("frame",f.frame);} else fd.set("file",f); fd.set("use",use); if(to) fd.set("scene",to); if(at>=0) fd.set("at",use==="sound"?at:at+n); v=await api(`/film/${fid}/upload`,fd); n++; if(use==="sound") at+=v.sounds.at(-1).sec;}
   }catch(e){oops(e);}
   uploading=""; if(page!=="film") return;
   if(v&&F.fid===fid){
-    const more=use==="sound"||at>=0&&!F.scenes.some(bare); if(more) snap(); F=v; if(!more) forget(); old=false; drawn++;  // new scenes can be undone; a file in a scene that was there cannot
+    const more=use==="sound"||files[0].of||at>=0&&!F.scenes.some(bare); if(more) snap(); F=v; if(!more) forget(); old=false; drawn++;  // new scenes can be undone; a file in a scene that was there cannot
     const first=F.scenes.findIndex(s=>!had.has(s.id)); if(use==="sound") ahead=true; else if(at>=0){T=starts()[first<0?0:first]; if(F.mode==="edit"&&first>=0){sel=F.scenes[first].id; also.clear();}}
     if(F.mode==="edit"&&F.title==="Untitled"){F.title=files[0].name.replace(/\.\w+$/,"").slice(0,60); $("#title").value=F.title; dirty();}
   }

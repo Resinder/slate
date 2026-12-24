@@ -109,7 +109,7 @@ function offer(files){
   const uses=kinds[0]==="sound"?[...USES.music,...USES.voice]:usesOf(kinds,files.length), show=URL.createObjectURL(files[0]), many=files.length>1; offered=[files,uses];
   d.className="offer"; d.onclose=()=>{URL.revokeObjectURL(show); d.innerHTML="";};
   d.innerHTML=`<div class="shead"><h2>What should happen with ${many?`these ${files.length} files`:"it"}?</h2><form method="dialog"><button class="icon quiet" aria-label="Close">${icon("x")}</button></form></div>
-    ${kinds[0]==="sound"?`<audio src="${show}" controls></audio>`:kindOf(files[0])==="video"?`<video src="${show}" controls muted playsinline></video>`:`<img src="${show}" alt="">`}<p class="dust small">${esc(files.map(f=>f.name).join(", "))}</p>
+    ${kinds[0]==="sound"?`<audio src="${show}" controls aria-label="Your file"></audio>`:kindOf(files[0])==="video"?`<video src="${show}" controls muted playsinline aria-label="Your file"></video>`:`<img src="${show}" alt="">`}<p class="dust small">${esc(files.map(f=>f.name).join(", "))}</p>
     <div class="uses">${uses.map((u,i)=>`<button type="button" data-act="offered" data-n="${i}">${icon(u.pic)}${many?u.name.replace(/\bit\b/,"them").replace("its background","their backgrounds"):u.name}</button>`).join("")}</div>`;
   d.showModal(); d.querySelector(".uses button").focus();
 }

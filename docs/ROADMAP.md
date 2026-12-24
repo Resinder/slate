@@ -72,12 +72,13 @@ Feature design docs live beside this file in `docs/`.
 - Pages that follow the job: a room for each kind of work, and one page for everything made (#81)
 - Edit: own videos, photos and music on a timeline, without any model; the same timeline for films and ads (#87)
 - Edit: sounds at any second, words on a clip, its speed, its volume, and how it sits in the frame (#87)
+- Edit: a picture that stands still, taken from under the play head (#87)
 
 ## Prioritized backlog
 The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
 
 **P1 — a studio for everything (next)**
-- #87 Edit, later: freeze frames, dropping files and results into the fields of the other rooms
+- #114 Several people in one scene who talk to each other
 
 **P2 — creative control**
 - #46 Compare newer video models with Wan 2.2

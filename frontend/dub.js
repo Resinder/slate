@@ -40,7 +40,7 @@ async function dubPage(id){
   if(location.hash!=="#/make/dub/"+id) return;
   dub=d; document.title=`${d.title} · Slate Studio`;
   app.innerHTML=`<div class="page quick"><div class="dubside"><div><a class="btn quiet" href="#/make/dub">${icon("left")}All dubs</a><h1>${esc(d.title)}</h1><p class="dust" id="dubwhat"></p></div>
-    <div id="dubnow"></div><div id="dubtabs"></div><video id="dubplay" controls playsinline preload="metadata"></video><fieldset id="dubmore"></fieldset></div><fieldset id="dublines"></fieldset></div>`;
+    <div id="dubnow"></div><div id="dubtabs"></div><video id="dubplay" aria-label="The dubbed video" controls playsinline preload="metadata"></video><fieldset id="dubmore"></fieldset></div><fieldset id="dublines"></fieldset></div>`;
   const v=$("#dubplay"); v.ontimeupdate=()=>{if(dubEnd&&v.currentTime>=dubEnd) v.pause();}; v.onpause=()=>{dubEnd=0;};
   dubShow(!!d.file); paintDub(); if(d.step!==null) pollTimer=setTimeout(dubPoll,1500);
 }
