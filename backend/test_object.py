@@ -3,6 +3,7 @@ import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_film import *
 import cv2, numpy as np, re, solid
+from web import objects
 from test_library import fetch
 from test_logo import done, picture
 
@@ -56,7 +57,7 @@ def test_object():
         try: assert api("GET","/models")["can"]["solid"] is True; break
         except OSError: time.sleep(.2)
     order=lambda fail=None,file=None,**f: send("/object",file,fail,**f); files=lambda id: sorted(f.name for f in OUT.glob(id+"*")); last=lambda: CALLS[at:]
-    assert server.stands(picture("a.png",cup(True))) and not server.stands(picture("b.png",cup())) and not server.stands(picture("c.png",png(np.full((9,9,4),255,np.uint8)))) and not server.stands(picture("d.png",png(np.zeros((9,9,4),np.uint8))))
+    assert objects.stands(picture("a.png",cup(True))) and not objects.stands(picture("b.png",cup())) and not objects.stands(picture("c.png",png(np.full((9,9,4),255,np.uint8)))) and not objects.stands(picture("d.png",png(np.zeros((9,9,4),np.uint8))))
     order(400); order(400,topic="  "); order(400,file=cup(),keep="false"); order(400,file=b"nothing"); assert not list(OUT.iterdir())
 
     # from words: drawn, cut out, made solid

@@ -1,9 +1,9 @@
 """Slate Studio — the public API under /api/v1, for n8n, Make, scripts and other apps (docs/api.md), and the gate that
-decides who gets in. The work is done by the functions of server.py; `srv` is that module."""
+decides who gets in. The work is done by the functions of web/, the same that the pages use."""
 import asyncio, ipaddress, json, os, re, shutil, socket, threading, time, urllib.request, uuid
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
-import dub, export, film, library, setup
+import brands, draw, dub, export, film, library, logo, poster, reviewer, setup, titles
 import models as M
 import pipeline as P
 from config import *
@@ -17,8 +17,18 @@ from fastapi.openapi.utils import get_openapi
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 from starlette.datastructures import Headers
+from web import store
+from web.common import KINDS, about, inside, receive
+from web.jobs import JOBS, cancel, running, start_job
+from web.dubs import dub_job, dub_words, new_dub
+from web.files import gallery
+from web.films import abroad, film_export, get_film, idle, new_film
+from web.flows import flow_run, flow_show, flows
+from web.logos import logo_new
+from web.objects import object_new, object_turn
+from web.posters import poster_file, poster_new
+from web.quick import NO_DETAIL, generate
 
-srv = None  # set by server.py, which runs as __main__: importing it here would load it a second time
 ROOT = "/api/v1"; router = APIRouter(prefix=ROOT)
 DAY = 86400; MAX_FILE = 2*2**30; MAX_JSON = 2**20  # bytes
 PAUSES = (5,30,120)  # seconds between the tries of a callback
@@ -179,12 +189,12 @@ class Workflow(BaseModel):
     callback:str=""
 
 def choose(**values):
-    """Refuse a word that is not in the vocabulary: the pages only offer what there is, so server.py goes on without it."""
-    known={"fmt":FORMATS,"upscale":("None",*film.LARGE),"look":LOOKS,"shot":SHOTS,"angle":ANGLES,"lens":LENSES,"light":LIGHTS,"motion":MOTION_EN,"lang":LANG_NAMES,"lyrics_lang":LANG_NAMES,"font":srv.titles.LETTERING,"mark":srv.logo.MARKS,"style":srv.poster.STYLES}
-    if values.get("imgmodel","auto")!="auto": known["imgmodel"]=srv.draw.usable()
+    """Refuse a word that is not in the vocabulary: the pages only offer what there is, so the pages' endpoints go on without it."""
+    known={"fmt":FORMATS,"upscale":("None",*film.LARGE),"look":LOOKS,"shot":SHOTS,"angle":ANGLES,"lens":LENSES,"light":LIGHTS,"motion":MOTION_EN,"lang":LANG_NAMES,"lyrics_lang":LANG_NAMES,"font":titles.LETTERING,"mark":logo.MARKS,"style":poster.STYLES}
+    if values.get("imgmodel","auto")!="auto": known["imgmodel"]=draw.usable()
     if values.get("lora"): known["lora"]=[l["id"] for l in P.loras()]
     if values.get("voice"): known["voice"]=[v["id"] for v in library.voices()]
-    if values.get("brand"): known["brand"]=[b["id"] for b in srv.brands.listed()]
+    if values.get("brand"): known["brand"]=[b["id"] for b in brands.listed()]
     for k,v in values.items():
         if v and k in known and v not in known[k] and (k,v)!=("fmt","Custom"): raise HTTPException(400,f"{k}: there is no “{v}”. {ROOT}/options lists what there is.")
 
@@ -207,25 +217,25 @@ def make_clip(c):
     try:
         for i in filter(None,(c.start,*c.refs)): files.append(UploadFile(upload(i).open("rb"),filename=i))
         said=c.model_dump(exclude={"prompt","start","refs","seconds","callback"})
-        return srv.generate(topic=c.prompt,file=files[0] if c.start else None,refs=files[bool(c.start):],seconds=c.seconds or 5,musicseconds=c.seconds or 30,**said)["job_id"]
+        return generate(topic=c.prompt,file=files[0] if c.start else None,refs=files[bool(c.start):],seconds=c.seconds or 5,musicseconds=c.seconds or 30,**said)["job_id"]
     finally:
         for f in files: f.file.close()
 
 def make_logo(c):
     choose(font=c.font,mark=c.mark); f=UploadFile(upload(c.start).open("rb"),filename=c.start) if c.start else None
-    try: return srv.logo_new(topic=c.prompt,file=f,**c.model_dump(exclude={"kind","prompt","start","callback"}))["job_id"]
+    try: return logo_new(topic=c.prompt,file=f,**c.model_dump(exclude={"kind","prompt","start","callback"}))["job_id"]
     finally:
         if f: f.file.close()
 
 def make_object(c):
     f=UploadFile(upload(c.start).open("rb"),filename=c.start) if c.start else None
-    try: return srv.object_new(topic=c.prompt,keep=c.keep,label=c.label,file=f)["job_id"]
+    try: return object_new(topic=c.prompt,keep=c.keep,label=c.label,file=f)["job_id"]
     finally:
         if f: f.file.close()
 
 def make_turntable(c):
     f=UploadFile(upload(c.picture).open("rb"),filename=c.picture) if c.picture else None
-    try: return srv.object_turn(c.start,shape=c.shape,seconds=c.seconds,ground=c.ground,yaw=None,file=f)["job_id"]
+    try: return object_turn(c.start,shape=c.shape,seconds=c.seconds,ground=c.ground,yaw=None,file=f)["job_id"]
     finally:
         if f: f.file.close()
 
@@ -234,7 +244,7 @@ def make_poster(c):
     try:
         for k,i in (("file",c.start),("logo",c.logo)):
             if i: files[k]=UploadFile(upload(i).open("rb"),filename=i)
-        return srv.poster_new(topic=c.prompt,file=files.get("file"),logo=files.get("logo"),**c.model_dump(exclude={"kind","prompt","start","logo","callback"}))["job_id"]
+        return poster_new(topic=c.prompt,file=files.get("file"),logo=files.get("logo"),**c.model_dump(exclude={"kind","prompt","start","logo","callback"}))["job_id"]
     finally:
         for f in files.values(): f.file.close()
 
@@ -244,7 +254,7 @@ def shapes(c):
 def renders(ctx):
     """Refuse a film that needs a model which is not here."""
     if ctx["settings"]["sfx"] and not M.has("effects"): raise HTTPException(400,"Sound effects need Stable Audio 3. You can download it on the Models page.")
-    if film.finer(ctx) and not M.has("detail"): raise HTTPException(400,srv.NO_DETAIL)
+    if film.finer(ctx) and not M.has("detail"): raise HTTPException(400,NO_DETAIL)
 def film_job(fid, c, write):
     """One job from the storyboard, which write(j) gives, to the finished film and its versions."""
     def work(j):
@@ -253,7 +263,7 @@ def film_job(fid, c, write):
     def failed(msg):
         with film.lock:
             if ctx:=film.load(fid): ctx["error"]=msg; film.save(ctx)
-    return srv.start_job(fid,work,failed,kind="film",what="film")["job_id"]
+    return start_job(fid,work,failed,kind="film",what="film")["job_id"]
 
 def make_film(c):
     """Write the storyboard and render it. What can be refused is refused now, not after the writer has worked for minutes."""
@@ -264,51 +274,51 @@ def make_film(c):
     renders(dry); fid=uuid.uuid4().hex[:12]
     def write(j):
         j["step"]="Writing the storyboard"; P.release("comfy")
-        try: return srv.new_film(c.prompt,c.mode,c.cta,c.scenes,c.settings,c.style,fid=fid,brand=c.brand)
+        try: return new_film(c.prompt,c.mode,c.cta,c.scenes,c.settings,c.style,fid=fid,brand=c.brand)
         except HTTPException as e: raise RuntimeError(e.detail)
-        finally: srv.reviewer.unload()
+        finally: reviewer.unload()
     return film_job(fid,c,write)
 
-def make_versions(c): shapes(c); srv.film_export(c.start,c.platforms,c.frame); return c.start
+def make_versions(c): shapes(c); film_export(c.start,c.platforms,c.frame); return c.start
 
 def make_translation(c):
-    choose(lang=c.to); shapes(c); srv.idle(c.start); ctx=srv.get_film(c.start); renders(ctx)
+    choose(lang=c.to); shapes(c); idle(c.start); ctx=get_film(c.start); renders(ctx)
     if c.to==ctx["settings"]["lang"]: raise HTTPException(400,f"to: this film is in {LANG_NAMES[c.to]} already.")
     if film.view(ctx)["status"]!="done": raise HTTPException(400,"The film is not up to date. Update it first.")
-    fid=uuid.uuid4().hex[:12]; return film_job(fid,c,lambda j: film.load(srv.abroad(j,ctx,c.to,fid)))
+    fid=uuid.uuid4().hex[:12]; return film_job(fid,c,lambda j: film.load(abroad(j,ctx,c.to,fid)))
 
 def make_workflow(c):
     files=[]
     try:
         for i in c.files.values(): f=upload(i); files.append(UploadFile(f.open("rb"),filename=f.name))
-        return srv.flow_run(c.workflow,json.dumps(c.values),list(c.files),files)["job_id"]
+        return flow_run(c.workflow,json.dumps(c.values),list(c.files),files)["job_id"]
     finally:
         for f in files: f.file.close()
 
 def make_dub(c):
     """Listen, translate and speak in one go. The page (#/make/dub) opens the same video, to correct a line and mix it again."""
-    srv.dub_words(to=c.to,lang=c.lang); f=upload(c.start); d=srv.new_dub(f,c.title and c.title+".x",c.to,c.lang,c.people,shutil.copy); did=d["id"]
+    dub_words(to=c.to,lang=c.lang); f=upload(c.start); d=new_dub(f,c.title and c.title+".x",c.to,c.lang,c.people,shutil.copy); did=d["id"]
     def work(j): dub.analyse(j,did); return dub.make(j,did)
-    return srv.dub_job(did,work,kind="dub")["job_id"]
+    return dub_job(did,work,kind="dub")["job_id"]
 
 # ================= JOBS =================
 TYPES={".pdf":"document",".zip":"archive"}
 def made(jid):
     """The finished file of a quick creation, or None."""
-    return next((f for f in OUTDIR.glob(jid+".*") if f.stem==jid and f.suffix[1:] in srv.KINDS),None)
+    return next((f for f in OUTDIR.glob(jid+".*") if f.stem==jid and f.suffix[1:] in KINDS),None)
 
 def result(jid):
     """The file of a finished job, a film too, or None."""
-    ctx=film.load(jid); return made(jid) if not ctx else srv.inside(OUTDIR,ctx["file"]) if ctx.get("file") else None
+    ctx=film.load(jid); return made(jid) if not ctx else inside(OUTDIR,ctx["file"]) if ctx.get("file") else None
 
 def show(jid, base):
     """What a job is and what came out of it: from memory while it is there, and after a restart from what is on the disk."""
     if not re.fullmatch("[0-9a-f]{12}",jid): raise HTTPException(404,"There is no such job.")
-    j=dict(srv.JOBS.get(jid) or {}); ctx=film.load(jid)  # the job first: one that ends in between must not show the film from before its last step
+    j=dict(JOBS.get(jid) or {}); ctx=film.load(jid)  # the job first: one that ends in between must not show the film from before its last step
     if ctx: kind="film"; f=OUTDIR/ctx["file"] if ctx.get("file") else None; error=ctx.get("error")
     else:
-        f=made(jid); kind=j.get("kind") or (srv.about(f)["kind"] if f else None); error=j.get("error")
-        if kind=="flow" or f and (srv.about(f)["asked"] or {}).get("flow"): kind="workflow"
+        f=made(jid); kind=j.get("kind") or (about(f)["kind"] if f else None); error=j.get("error")
+        if kind=="flow" or f and (about(f)["asked"] or {}).get("flow"): kind="workflow"
     if not kind: raise HTTPException(404,"There is no such job.")
     state=j.get("status","done")
     if state=="running": state="running" if j["active"] else "queued"; error=None
@@ -319,17 +329,17 @@ def show(jid, base):
     files=[f] if f and (state in ("done","failed") or ctx and state=="cancelled") else []  # a film that was there stays when its next job is stopped
     shaped={x["file"]:x["to"] for x in ctx["exports"]} if ctx and files else {}; files+=[g for n in shaped if (g:=OUTDIR/n).is_file()]
     if kind=="logo" and files and (line:=f.with_suffix(".svg")).is_file(): files.append(line)
-    if kind=="workflow" and files: files=[g for n in srv.about(f).get("made") or [f.name] if (g:=OUTDIR/n).is_file()]
+    if kind=="workflow" and files: files=[g for n in about(f).get("made") or [f.name] if (g:=OUTDIR/n).is_file()]
     if kind=="object" and files and (view:=f.with_suffix(".view.png")).is_file(): files.append(view)
-    if kind=="poster" and files: files=[f.with_name(n) for n in (*(f"{jid}.{k}.png" for k in srv.poster.SIZES),f"{jid}.print.pdf")]  # laid out when they are fetched
+    if kind=="poster" and files: files=[f.with_name(n) for n in (*(f"{jid}.{k}.png" for k in poster.SIZES),f"{jid}.print.pdf")]  # laid out when they are fetched
     return {"id":jid,"kind":kind,"status":state,"step":": ".join(filter(None,(j.get("part"),j["step"]))) if state in ("queued","running") else None,"error":error,
-            "files":[{"url":f"{base}{ROOT}/files/{f.name}","type":TYPES.get(f.suffix) or srv.KINDS.get(f.suffix[1:],"image"),"name":f.name,**({"platform":shaped[f.name]} if f.name in shaped else {})} for f in files]}
+            "files":[{"url":f"{base}{ROOT}/files/{f.name}","type":TYPES.get(f.suffix) or KINDS.get(f.suffix[1:],"image"),"name":f.name,**({"platform":shaped[f.name]} if f.name in shaped else {})} for f in files]}
 def base_of(request): return str(request.base_url).rstrip("/")
 
 @router.post("/files",status_code=201)
 def files_add(file:UploadFile=File(...)):
     """Send a picture, video or sound that jobs can use by its id."""
-    sweep(); fid=uuid.uuid4().hex[:12]; f=srv.receive(file,f"api_{fid}")
+    sweep(); fid=uuid.uuid4().hex[:12]; f=receive(file,f"api_{fid}")
     try: kind,_=P.probe(f)
     except RuntimeError: kind=None
     if not kind: f.unlink(); raise HTTPException(400,"Slate Studio cannot read this file. Save it as JPG, PNG, MP4, MP3 or WAV and try again.")
@@ -339,10 +349,10 @@ def files_add(file:UploadFile=File(...)):
 def files_get(name:str):
     """Download a result: a name from a job's files, or the id of the job."""
     if m:=re.fullmatch(r"([0-9a-f]{12})\.(?!view\.)(\w+)\.(png|pdf)",name):
-        got=srv.poster_file(*m.groups()); got.headers["Content-Disposition"]=f'attachment; filename="{name}"'; return got
+        got=poster_file(*m.groups()); got.headers["Content-Disposition"]=f'attachment; filename="{name}"'; return got
     if re.fullmatch("[0-9a-f]{12}",name): f=(m:=result(name)) and m.name
-    else: f=re.fullmatch(r"[0-9a-f]{12}(_(film|export)[0-9a-f]{8}|\.view)?\.(\w+)",name) and name.rsplit(".")[-1] in (*srv.KINDS,"svg","zip") and name  # results only: not what a film is made of, and not its manifest
-    f=f and srv.inside(OUTDIR,f)
+    else: f=re.fullmatch(r"[0-9a-f]{12}(_(film|export)[0-9a-f]{8}|\.view)?\.(\w+)",name) and name.rsplit(".")[-1] in (*KINDS,"svg","zip") and name  # results only: not what a film is made of, and not its manifest
+    f=f and inside(OUTDIR,f)
     if not f: raise HTTPException(404,"There is no such file.")
     return FileResponse(f,filename=f.name)
 
@@ -358,8 +368,8 @@ def jobs_add(request:Request, job:Annotated[Clip|Logo|Poster|Solid|Turntable|Fil
 @router.get("/jobs")
 def jobs_all(request:Request, limit:int=Query(20,ge=1,le=200)):
     """Jobs and finished work, the newest first."""
-    at={i["id"]:i["at"] for i in srv.gallery()["items"]}|{c["fid"]:film.manifest(c["fid"]).stat().st_mtime for c in film.all_films() if c and c.get("file")}
-    at|={i:j["at"] for i,j in list(srv.JOBS.items()) if j.get("kind")}
+    at={i["id"]:i["at"] for i in gallery()["items"]}|{c["fid"]:film.manifest(c["fid"]).stat().st_mtime for c in film.all_films() if c and c.get("file")}
+    at|={i:j["at"] for i,j in list(JOBS.items()) if j.get("kind")}
     out=[]
     for jid in sorted(at,key=at.get,reverse=True):
         if len(out)==limit: break
@@ -370,23 +380,23 @@ def jobs_all(request:Request, limit:int=Query(20,ge=1,le=200)):
 @router.get("/jobs/{id}")
 async def jobs_get(request:Request, id:str, wait:float=Query(0,ge=0,le=60,description="Seconds to wait for the end of the job.")):
     end=time.monotonic()+wait
-    while srv.running(id) and time.monotonic()<end: await asyncio.sleep(.2)
+    while running(id) and time.monotonic()<end: await asyncio.sleep(.2)
     return await run_in_threadpool(show,id,base_of(request))
 
 @router.delete("/jobs/{id}")
 def jobs_stop(request:Request, id:str):
     """Stop a job. What is finished of a film stays."""
-    show(id,""); srv.cancel(id); return show(id,base_of(request))
+    show(id,""); cancel(id); return show(id,base_of(request))
 
 @router.get("/options")
 def options():
     """Every value that a job may have, and which models are missing."""
-    return {**srv.options(),**srv.models(),"workflows":[{k:w[k] for k in ("id","name","makes")} for w in srv.flows()["items"]],"missing":[{k:s[k] for k in ("id","name","job")} for s in MODEL_SETS if not M.has(s["id"])]}
+    return {**store.options(),**store.models(),"workflows":[{k:w[k] for k in ("id","name","makes")} for w in flows()["items"]],"missing":[{k:s[k] for k in ("id","name","job")} for s in MODEL_SETS if not M.has(s["id"])]}
 
 @router.get("/workflows/{id}")
 def workflow(id:str):
     """One of your workflows with its fields: what you can give, and what it does without it."""
-    return srv.flow_show(id)
+    return flow_show(id)
 
 @router.get("/openapi.json",include_in_schema=False)
 def openapi(): return get_openapi(title="Slate Studio API",version="1",routes=router.routes)
@@ -409,7 +419,7 @@ class Straight(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args): return None  # it could lead to where may_call refuses to go
 def call_back(url, jid, base, far):
     """Tell another tool that the job has ended. shortcut: a callback is lost when Slate stops before it, keep them on the disk when that matters."""
-    while srv.running(jid): time.sleep(.2)
+    while running(jid): time.sleep(.2)
     for pause in (*PAUSES,None):
         try:
             may_call(url,far); ask=urllib.request.Request(url,json.dumps(show(jid,base)).encode(),{"Content-Type":"application/json","User-Agent":"slate-studio"})

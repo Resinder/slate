@@ -33,7 +33,7 @@ DUB_PARTS = {  # the same on every computer
     "embedding":(_SHERPA+"speaker-recongition-models/wespeaker_en_voxceleb_resnet34_LM.onnx",26530589,"ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b")}
 OLLAMA = planner.LLM_BASE.removesuffix("/v1")
 UNPACKED = 9*M.GB  # what the portable ComfyUI takes, and some room
-changed = lambda: None  # server.py: start Slate again, so that it finds what is new
+changed = lambda: None  # web/studio.py: start Slate again, so that it finds what is new
 
 # ---------------- what is there ----------------
 def writer():

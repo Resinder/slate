@@ -44,7 +44,7 @@ def test_protocol():
     # who gets in is the business of the API
     refused(403,"forbidden",ask("POST",AT,{},origin="https://evil.example")); refused(403,"forbidden",ask("POST",AT,{},**FAR))
     most=A.MAX_JSON; A.MAX_JSON=100; refused(413,"too_large",ask("POST",AT,raw=[b" "*80]*2)); A.MAX_JSON=most
-    server.restart=lambda: None; key=ask("POST","/setup/api/keys",{"name":"claude"})[1]["key"]; ask("POST","/setup/api",{"on":True}); bearer={"authorization":"Bearer "+key}
+    studio.restart=lambda: None; key=ask("POST","/setup/api/keys",{"name":"claude"})[1]["key"]; ask("POST","/setup/api",{"on":True}); bearer={"authorization":"Bearer "+key}
     d=rpc("initialize",**FAR,headers=bearer); assert "http://192.168.1.5:7860/api/v1/files" in d["instructions"],d; refused(403,"forbidden",ask("POST",AT,{},**FAR,authorization="Bearer x")); ask("POST","/setup/api",{"on":False})
     print("mcp protocol OK")
 
@@ -75,7 +75,7 @@ def test_tools():
     # what is wrong with a call is told to the assistant, in words it knows
     for name,given,word in (("make_clip",{"kind":"image","prompt":"x","shot":"huge"},"get_options lists"),("make_clip",{"prompt":"x"},"kind"),("make_film",{},"prompt"),("make_film",{"prompt":"x","kind":"dub"},"kind"),("make_logo",{"colour":"red"},"colour"),("get_job",{"id":"nope"},"no such job"),
         ("get_job",{"id":a,"wait":60},"45"),("make_clip",{"kind":"image","prompt":"x","start":"0"*12},"no finished job"),("make_dub",{"start":f,"to":"tr"},"sure"),("get_workflow",{"id":"0"*12},"")): said=use(name,wrong=True,**given); assert word in said and "/options" not in said,(name,said)
-    real=server.models; server.models=lambda: 1/0; assert "Its window" in use("get_options",wrong=True); server.models=real
+    real=store.models; store.models=lambda: 1/0; assert "Its window" in use("get_options",wrong=True); store.models=real
     print("mcp tools OK")
 
 if __name__ == "__main__":

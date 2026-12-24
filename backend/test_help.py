@@ -2,7 +2,9 @@
 import json, re, shutil, threading, time
 from pathlib import Path
 from test_film import PORT, TMP, api, fake_engines  # first: it gives the films a folder of their own
-import uvicorn, help, planner, server
+import uvicorn, help, planner, server, setup
+import pipeline as P
+from web import jobs
 
 WEB=Path(__file__).parent.parent/"frontend"
 code="\n".join(f.read_text(encoding="utf-8") for f in [*WEB.glob("*.js"),WEB/"index.html"] if f.name!="help.js")
@@ -59,8 +61,8 @@ fake_engines(); planner._llm_chat=writer; threading.Thread(target=lambda: uvicor
 for _ in range(50):
     try: api("GET","/films"); break
     except OSError: time.sleep(.2)
-ready={"running":True,"has":True}; server.setup.writer=lambda: ready
-freed=[]; server.P.release=lambda *a: freed.append(a)
+ready={"running":True,"has":True}; setup.writer=lambda: ready
+freed=[]; P.release=lambda *a: freed.append(a)
 def asked(q,**k):
     r=api("POST","/help/ask",{"question":q,**k})
     if "job_id" not in r: return r
@@ -76,9 +78,9 @@ assert asked("How do I make a song?",page="home")=={"answer":"Open Music.","know
 said[:]=[OSError("refused")]
 assert asked("Can I export for TikTok?")=={"parts":help.matching("Can I export for TikTok?"),"why":"writer"}
 heard.clear(); freed.clear()
-server.JOBS["b"*12]={"status":"running","step":"Rendering"}
+jobs.JOBS["b"*12]={"status":"running","step":"Rendering"}
 assert asked("Is this private?")["why"]=="busy" and not heard and not freed  # the render keeps the graphics card
-del server.JOBS["b"*12]; ready["has"]=False
+del jobs.JOBS["b"*12]; ready["has"]=False
 assert asked("Is this private?")=={"parts":help.matching("Is this private?"),"why":"writer"} and not heard and not freed
 
 shutil.rmtree(TMP,ignore_errors=True)

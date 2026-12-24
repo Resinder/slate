@@ -1,0 +1,104 @@
+"""Slate Studio — HTTP: what is kept for every film: the library, brands and presets."""
+import re, uuid
+import brands, film, library, logo, poster, presets, reviewer
+import pipeline as P
+from config import OUTDIR
+import cv2, numpy as np
+from fastapi import APIRouter, Form, Body, File, UploadFile, HTTPException
+from fastapi.responses import FileResponse, Response
+from web.common import from_library, inside, picture_in, receive, swept
+from web.films import get_film
+from web.jobs import start_job
+from web.logos import read_logo
+
+router=APIRouter()
+
+@router.get("/library")
+def library_all(): return {"items":[library.show(e) for e in library.entries()]}
+
+@router.post("/library")
+def library_put(id:str=Form(""), kind:str=Form("person"), name:str=Form(""), look:str=Form(""), speed:float=Form(1.0), photo:UploadFile=File(None),
+    recording:UploadFile=File(None), without:list[str]=Form([])):
+    """Create or change an entry. without: photo and/or voice, to remove them."""
+    if not name.strip(): raise HTTPException(400,"Give it a name.")
+    tag=f"lib_{uuid.uuid4().hex[:12]}"; new={}
+    try:
+        if photo and photo.filename:
+            raw=receive(photo,tag)
+            if P.probe(raw)[0]!="image": raise ValueError("There is no picture in this file.")
+            new.update(image=P.own_photo(raw,OUTDIR/f"{tag}.png"),own=True)
+        elif "photo" in without: new.update(image=False,own=False)
+        if recording and recording.filename:
+            raw=receive(recording,tag)
+            if not P.probe(raw)[1]: raise ValueError("There is no sound in this file.")
+            wav=P.own_voice(raw,OUTDIR/f"{tag}.wav"); new.update(voice="",sample={"wav":wav,"name":recording.filename[:120],"sec":P.ff_dur(wav)})
+        elif "voice" in without: new.update(voice="",sample=False)
+        return library.show(from_library(library.put,id,kind=kind,name=name.strip()[:60],look=look.strip()[:1000],speed=max(0.5,min(1.5,speed)),**new))
+    except ValueError as e: raise HTTPException(400,str(e))
+    except RuntimeError as e: print("library:",e); raise HTTPException(400,"Slate Studio cannot read this file. Save it as JPG, PNG, MP3 or WAV and try again.")
+    finally:
+        for f in OUTDIR.glob(f"{tag}*"): f.unlink(missing_ok=True)
+
+@router.get("/library/{id}/{name}")
+def library_file(id:str, name:str):
+    f=inside(from_library(library.folder,id),name)
+    if not f: raise HTTPException(404,"not found")
+    return FileResponse(f)
+
+@router.delete("/library/{id}")
+def library_delete(id:str): from_library(library.delete,id); return {"ok":True}
+
+@router.get("/brands")
+def brands_all(): return {"items":[brands.show(b) for b in brands.entries()]}
+@router.post("/brands")
+def brand_new(name:str=Form(""), made:str=Form("")):
+    """A new brand, empty or (made) from a logo of the Logo room, with its name, tagline and lettering."""
+    note=read_logo(made) if made else None; l=note["logo"] if note else {}
+    return brands.show(from_library(brands.put,"",logo.png(l,1000) if l else None,name=name or (l["name"] or note["title"] if l else ""),line=l.get("tagline"),font=l.get("font")))
+@router.post("/brands/{id}")
+def brand_change(id:str, change:dict=Body(...)):
+    """Change its name, line, colours or lettering; {"logo": false} takes the logo away."""
+    try: return brands.show(from_library(brands.put,id,False if change.get("logo") is False else None,**{k:v for k,v in change.items() if k in ("font",*brands.FIELDS,*poster.COLOURS)}))
+    except (TypeError,AttributeError): raise HTTPException(400,"unknown choice")
+@router.post("/brands/{id}/logo")
+def brand_logo(id:str, file:UploadFile=File(...)):
+    tag=uuid.uuid4().hex[:12]
+    try: return brands.show(from_library(brands.put,id,cv2.imdecode(np.fromfile(picture_in(file,tag,"logo"),np.uint8),cv2.IMREAD_UNCHANGED)))
+    except RuntimeError as e: raise HTTPException(400,str(e))
+    finally: swept(tag)
+@router.get("/brands/{id}/{name}")
+def brand_file(id:str, name:str, w:int=720):
+    """Its logo, or how it looks: poster.jpg or card.jpg (the end card of an ad), w pixels wide."""
+    b=from_library(brands.get,id); w=max(120,min(1920,w))&~1; more={"headers":{"Cache-Control":"max-age=3600"}}
+    if name=="poster.jpg": return Response(cv2.imencode(".jpg",brands.poster_sample(b,w),[cv2.IMWRITE_JPEG_QUALITY,90])[1].tobytes(),media_type="image/jpeg",**more)
+    if name=="card.jpg": return Response(brands.card_sample(b,w,round(w*9/32)*2),media_type="image/jpeg",**more)
+    if not (f:=inside(brands.folder(id),name)): raise HTTPException(404,"not found")
+    return FileResponse(f)
+@router.delete("/brands/{id}")
+def brand_delete(id:str): from_library(brands.delete,id); return {"ok":True}
+
+@router.get("/presets")
+def presets_all(): return {"items":from_library(presets.entries)}
+
+@router.post("/presets")
+def presets_put(id:str=Body(""), fid:str=Body(""), name:str=Body("")):
+    """Rename a preset (id), or make one from a film (fid)."""
+    if id: from_library(presets.rename,id,name)
+    else:
+        with film.lock: ctx=get_film(fid); from_library(presets.from_film,ctx,name); film.save(ctx)
+    return presets_all()
+
+@router.delete("/presets/{id}")
+def presets_delete(id:str): from_library(presets.delete,id); return {"ok":True}
+
+@router.post("/describe")
+def describe(file:str=Body(...), kind:str=Body("person")):
+    """Put a picture into words. file: as the UI knows it, a name in outputs or /library/<entry>/<name>."""
+    if kind not in reviewer.LOOK: raise HTTPException(400,"unknown kind")
+    m=re.fullmatch("/library/([0-9a-f]{12})/([^/]+)",file); f=inside(library.folder(m[1]),m[2]) if m else inside(OUTDIR,file)
+    if not f: raise HTTPException(404,"This picture is not there any more.")
+    def work(j):
+        j["step"]="Looking at the picture"; P.release("comfy")
+        try: return reviewer.describe(f,kind)
+        except OSError as e: print("describe:",e); raise RuntimeError("The scene checker (Ollama) did not answer. Check that it is running.")
+    return start_job(uuid.uuid4().hex[:12],work)

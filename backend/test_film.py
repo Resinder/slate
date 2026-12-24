@@ -4,7 +4,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config, scratch
 TMP=scratch.folder(); config.OUTDIR=TMP/"out"; config.COMFY_IN=TMP/"in"; config.COMFY_OUT=TMP/"back"; config.OUTDIR.mkdir(); config.COMFY_IN.mkdir()  # before the imports below copy them
-import cv2, numpy as np, engines, faces, film, models, pipeline as P, planner, reviewer, server, uvicorn
+import cv2, numpy as np, engines, faces, film, models, pipeline as P, planner, posed, reviewer, server, trash, uvicorn
 with socket.socket() as free: free.bind(("127.0.0.1",0)); PORT=free.getsockname()[1]  # several copies may be tested at once
 OUT=config.OUTDIR; CALLS=[]; SCORES=[]; LIKE=[]; MUSIC=[]; ASKED=[]; HAVE=set(); HOLD=threading.Event(); HOLD.set()
 
@@ -294,10 +294,10 @@ def test_direction():
     ask={"scene":v["scenes"][1],"w":480,"h":832,"id":"a"}; x,y=seen["start"]["camera"]["grips"]["a"]["lwri"]; got=api("POST","/stage/pull",{**ask,"grip":"lwri","x":x,"y":y-.1}); assert set(got["limbs"])=={"larm","lfore"} and got["image"].startswith("data:image/jpeg"), got
     at=got["camera"]["grips"]["a"]["lwri"]; assert abs(at[0]-x)<.02 and abs(at[1]-y+.1)<.02 and "limbs" not in api("GET",f"/film/{fid}")["scenes"][1]["stage"][0], (x,y,at)
     for wrong in ({"grip":"nose"},{"grip":"lwri","id":"z"},{"grip":"lwri","x":.5},{"grip":"lwri","near":1e9}): api("POST","/stage/pull",{**ask,**wrong},fail=400)
-    jpg=base64.b64decode(seen["start"]["image"].split(",")[1]); read=server.posed.read; HAVE.discard("pose"); send("/stage/photo",jpg,400); HAVE.add("pose")
-    server.posed.read=lambda im: None; send("/stage/photo",jpg,422); send("/stage/photo",b"no picture",400)
-    server.posed.read=lambda im: {"pose":"wave","limbs":{"larm":[0,2,0],"tail":[1,0,0]},"turn":30}; got=send("/stage/photo",jpg); assert got["pose"]=="wave" and got["turn"]==30 and got["limbs"]=={"larm":[0,1,0]}, got
-    server.posed.read=read; HAVE.discard("pose"); assert not list(OUT.glob("pose_*")), list(OUT.glob("pose_*"))
+    jpg=base64.b64decode(seen["start"]["image"].split(",")[1]); read=posed.read; HAVE.discard("pose"); send("/stage/photo",jpg,400); HAVE.add("pose")
+    posed.read=lambda im: None; send("/stage/photo",jpg,422); send("/stage/photo",b"no picture",400)
+    posed.read=lambda im: {"pose":"wave","limbs":{"larm":[0,2,0],"tail":[1,0,0]},"turn":30}; got=send("/stage/photo",jpg); assert got["pose"]=="wave" and got["turn"]==30 and got["limbs"]=={"larm":[0,1,0]}, got
+    posed.read=read; HAVE.discard("pose"); assert not list(OUT.glob("pose_*")), list(OUT.glob("pose_*"))
     # the movement of people in the user's video: instead of the end pose and the lips, and only the movement of that video is kept
     HAVE.add("follow"); was=v["scenes"][1]; send(f"/film/{fid}/upload",pic,400,use="follow",scene=b["id"]); lead=media("lead.mp4","-f","lavfi","-i","testsrc=s=321x240:d=3:r=25","-f","lavfi","-i","sine=d=3","-shortest"); send(f"/film/{fid}/upload",lead,404,use="follow",scene="ffffff")
     v=send(f"/film/{fid}/upload",lead,use="follow",scene=b["id"]); one=v["scenes"][1]; f=one["follow"]; assert one["seconds"]==3 and one["image"]==was["image"] and states(v)==["ok","stale"] and f["name"]=="mine" and P.probe(OUT/f["clip"])==("video",False) and (OUT/f["thumb"]).is_file(), one
@@ -384,8 +384,8 @@ def test_leftovers():
     assert api("DELETE",f"/item/{fid}")["ok"] and not files(OUT) and fid not in [f["fid"] for f in api("GET","/films")["items"]]
     x,=api("GET","/deleted")["items"]; assert (x["id"],x["kind"],x["mode"])==(fid,"film","film") and x["size"]==sum(map(len,was.values()))==api("GET","/disk")["deleted"], x
     api("POST",f"/deleted/{fid}/restore",{}); assert files(OUT)==was and api("GET",f"/film/{fid}")["fid"]==fid and not list(bin.iterdir())
-    api("POST","/deleted/..%5Cout/restore",{},fail=404); assert api("DELETE",f"/item/{fid}")["ok"]; server.trash.empty(server.trash.KEEP); assert (bin/fid).is_dir()
-    os.utime(bin/fid,(0,time.time()-31*86400)); server.trash.empty(server.trash.KEEP); assert not (bin/fid).exists() and api("DELETE","/deleted")["ok"] and api("GET","/disk")["deleted"]==0
+    api("POST","/deleted/..%5Cout/restore",{},fail=404); assert api("DELETE",f"/item/{fid}")["ok"]; trash.empty(trash.KEEP); assert (bin/fid).is_dir()
+    os.utime(bin/fid,(0,time.time()-31*86400)); trash.empty(trash.KEEP); assert not (bin/fid).exists() and api("DELETE","/deleted")["ok"] and api("GET","/disk")["deleted"]==0
 
 def test_match():
     """Colours are matched in new films, and films from before stay as they were."""

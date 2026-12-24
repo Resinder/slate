@@ -1,5 +1,5 @@
 """Slate Studio — models: what is installed, what each file is (asked from Civitai and Hugging Face), what fits this
-computer, and downloads. Knows nothing about films; server.py exposes it, pipeline.py asks it how to draw with a model."""
+computer, and downloads. Knows nothing about films; web/store.py exposes it, pipeline.py asks it how to draw with a model."""
 import ctypes, hashlib, html, json, os, re, shutil, struct, subprocess, sys, threading, time, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -12,7 +12,7 @@ NAMES = {"civitai":"Civitai", "huggingface":"Hugging Face"}
 site_of = lambda url: next((s for s,home in SITES.items() if url.startswith(home+"/")),"")
 GB = 2**30
 lock = threading.RLock()  # hold it around reading and writing models.json and the download list
-busy = lambda: False      # server.py: is a render running? Reading 40 GB files would slow it down
+busy = lambda: False      # web/store.py: is a render running? Reading 40 GB files would slow it down
 
 class Problem(Exception):
     """Something the user can act on; the message is shown as it is."""
@@ -325,7 +325,7 @@ def start_scan(have, mine):
 
 # ---------------- downloads, one at a time ----------------
 DOWNLOADS = {}  # id -> what the UI shows and what the download needs; what is not done yet is also in downloads.json
-arrived = lambda path: None  # server.py: there is a new model (its path in MODELS); it may need more files
+arrived = lambda path: None  # web/store.py: there is a new model (its path in MODELS); it may need more files
 GET = {}      # how to get something that is not a model: "how" of the download -> function; setup.py adds its own
 hold = False  # Slate is about to start again: the rest of the list waits for that
 def downloads():
