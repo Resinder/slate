@@ -332,7 +332,7 @@ def show(jid, base):
         if not error and not f: error="It was not finished: Slate Studio was stopped, or the result was deleted."
         state="failed" if error else "done"
     files=[f] if f and (state in ("done","failed") or ctx and state=="cancelled") else []  # a film that was there stays when its next job is stopped
-    shaped={x["file"]:x["to"] for x in ctx["exports"]} if ctx and files else {}; files+=[g for n in shaped if (g:=OUTDIR/n).is_file()]
+    shaped={x["file"]:x["to"] for x in ctx["exports"] if x["to"]!="review"} if ctx and files else {}; files+=[g for n in shaped if (g:=OUTDIR/n).is_file()]
     if kind=="logo" and files and (line:=f.with_suffix(".svg")).is_file(): files.append(line)
     if kind=="workflow" and files: files=[g for n in about(f).get("made") or [f.name] if (g:=OUTDIR/n).is_file()]
     if kind=="object" and files and (view:=f.with_suffix(".view.png")).is_file(): files.append(view)

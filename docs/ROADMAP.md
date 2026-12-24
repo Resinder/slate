@@ -96,6 +96,7 @@ Feature design docs live beside this file in `docs/`.
 - With the keyboard: past the menu in one step, and into each new page; a page that cannot be read says why and tries again
 - Subtitles of a film as files, in any of the languages, without a new mix
 - The storyboard on paper or as a PDF, for a client to approve
+- A finished film goes out for review as one page that opens without a server or an account; the client's notes come back to the scenes they are about, as a list to tick off
 - Title, text and tags for YouTube, TikTok and Instagram, and a cover picture out of the film
 - A poster of a finished film or ad from one of its scenes, with words from its script and its logo, lettering and brand
 - Posts to swipe through: up to ten pictures in one design, with the words from the writer, as folders of PNG and as a PDF for LinkedIn

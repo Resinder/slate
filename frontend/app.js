@@ -216,7 +216,7 @@ const differs=s=>(F.same?.things||[]).flatMap(x=>{const q=x.scenes.find(q=>q.id=
 // what a small picture of a scene says about it
 function flag(s){
   const m=current(s)?.qc?.match;
-  return busy()&&F.job?.scene===s.id?`<span class="live">Now</span>`:rewritten.has(s.id)?`<span class="flag">Rewritten</span>`:s.state==="stale"?`<span class="flag">Edited</span>`:s.state==="new"?(thumb(s)&&!s.photo?`<span class="dust">Preview</span>`:""):differs(s).length?`<span class="flag">Looks different</span>`:m==null?"":`<span class="${m>=70?"":m>=F.settings.qc_threshold?"flag":"bad"}">${m}%</span>`;
+  return busy()&&F.job?.scene===s.id?`<span class="live">Now</span>`:rewritten.has(s.id)?`<span class="flag">Rewritten</span>`:s.state==="stale"?`<span class="flag">Edited</span>`:s.state==="new"?(thumb(s)&&!s.photo?`<span class="dust">Preview</span>`:""):todo(s).length?`<span class="flag">${todo(s).length>1?todo(s).length+" notes":"Note"}</span>`:differs(s).length?`<span class="flag">Looks different</span>`:m==null?"":`<span class="${m>=70?"":m>=F.settings.qc_threshold?"flag":"bad"}">${m}%</span>`;
 }
 const linesOf=s=>[s,...s.replies||[]].filter(x=>x.narration.trim());  // what is said in a scene, one after the other
 const says=s=>F.settings.narrate?s.recording||linesOf(s).map(x=>x.narration).join(" "):"";
@@ -260,6 +260,7 @@ function paintInfo(){ // the selected scene's takes and actions
   if(done&&q&&(q.match<70||(q.issues&&!/^none\b/i.test(q.issues)))) h+=`<div class="note ${q.match<F.settings.qc_threshold?"bad":""}"><b>${q.match}% match.</b> ${esc(/^none\b/i.test(q.issues)?q.depicts:q.issues||q.depicts)}</div>`;
   if(s.strangers?.length) h+=`<div class="note">${esc(s.strangers.join(" and "))} may look like somebody else in this picture. A new picture often helps, or a photo with the face large and in even light.</div>`;
   if(done&&!pic) for(const x of differs(s)) h+=`<div class="note warn"><b>${esc(cap(x.name))} looks different here</b> than in the other scenes: ${esc(x.clash)}.<br><button data-act="fine" data-k="fine"${run}>It is fine like this</button><button data-act="looks" data-k="looks">Compare the scenes</button></div>`;
+  if(todo(s).length) h+=`<ul class="notes">${todo(s).map(n=>noteRow(n,true)).join("")}</ul>`;
   const main=(act,name,on,hint="")=>`<button class="wide${on?" primary":""}" data-act="${act}" data-k="${act}"${run} title="${hint}">${icon(done&&!pic?"redo":"motion")}${name}</button>`;
   const ai=edit&&(s.photo||t?.source); if(ai) h+=`<button class="wide fold" data-act="aitools" data-k="aitools" aria-expanded="${aiOpen}">${icon("spark")}Change it with AI</button>`;
   if(!ai||aiOpen) h+=`<div class="do">`+(s.photo?"":pic?main("animate","Render with this picture",true):done?main("retake",t.source&&!t.changed?"Make an AI version":"New take",s.state==="stale"||(q&&q.match<F.settings.qc_threshold),chained?s.meets?"New movement between the scene before and the scene after":"New movement from the last frame of the previous scene":s.own?"New movement from your picture":"A new picture and new movement")
@@ -295,7 +296,7 @@ function flush(){
   delete f.tune; f.cast.forEach(c=>{delete c.unown; delete c.unsaid;}); f.scenes.forEach(s=>{delete s.keep; delete s.fine; delete s.drop; delete s.unend; delete s.unlead;});
   return saving=api("/film/"+f.fid,sent).then(v=>{
     if(f.again===sent.narrator) delete f.again;
-    for(const k of ["file","status","size","change_time","estimate","error","failed","job","song","narrator","narrator_file","logo","subtitles","tunes","references","exports","music","post","cover","same"]) f[k]=v[k];
+    for(const k of ["file","status","size","change_time","estimate","error","failed","job","song","narrator","narrator_file","logo","subtitles","tunes","references","exports","music","post","cover","review","same"]) f[k]=v[k];
     v.cast.forEach(n=>{const c=f.cast.find(x=>x.id===n.id); if(c) for(const k of ["image","own","sample"]) c[k]=n[k];});
     v.scenes.forEach((n,i)=>{const s=f.scenes.find(x=>x.id===n.id); if(!s) return; delete s.like;
       if(s.take===sent.scenes[i].take) s.take=n.take;
@@ -371,7 +372,7 @@ function paintEngines(){
 
 // ================= events =================
 const together=(...parts)=>parts.reduce((all,p)=>{for(const k in p){if(k in all) throw new Error(`Two buttons are called ${k}`); all[k]=p[k];} return all;},{});
-const acts=together(craftActs,panelActs,homeActs,worksActs,keptActs,quickActs,logoActs,posterActs,brandActs,solidActs,dubActs,flowActs,libraryActs,trimActs,toneActs,timelineActs,writerActs,presetActs,namesActs,pictureActs,castActs,scriptActs,exportActs,postActs,fileActs,parcelActs,stageActs,tellActs,trashActs,{
+const acts=together(craftActs,panelActs,homeActs,worksActs,keptActs,quickActs,logoActs,posterActs,brandActs,solidActs,dubActs,flowActs,libraryActs,trimActs,toneActs,timelineActs,writerActs,presetActs,namesActs,pictureActs,castActs,scriptActs,exportActs,reviewActs,postActs,fileActs,parcelActs,stageActs,tellActs,trashActs,{
   skip:intoPage, tryagain:()=>route(), example:b=>{DRAFT.synopsis=b.textContent.trim(); paintBrief(); $("#synopsis").focus();}, blank:()=>DRAFT.mode==="edit"?startEdit([]):newFilm(true),
   pick:b=>pick(b.dataset.id), film:()=>render("film"), stills:()=>render("stills"),
   rest:()=>render("rest",sel), meet:()=>{const s=F.scenes[F.scenes.indexOf(scene())-1]; pick(s.id); render("animate",s.id);}, repair:()=>{const s=F.scenes.find(s=>s.broken); if(s){pick(s.id); render("rest",s.id);}},

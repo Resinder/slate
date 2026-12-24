@@ -24,6 +24,7 @@ const stamp=t=>`${Math.floor(t/60)}:${(t%60<10?"0":"")+(Math.floor(t%60*10+1e-6)
 function paintRuler(){
   const all=planned(), step=[.5,1,2,5,10,15,30,60,120,300,600].find(x=>x*pps>=64)||1200; let h="";
   for(let t=0;t<=all+.01;t+=step) h+=`<span style="left:${t*pps}px">${step<1?stamp(t):clock(t)}</span>`;
+  for(const n of todo()){const t=noteAt(n); if(t!=null) h+=`<i class="pin" style="left:${t*pps}px"></i>`;}
   put($("#ruler"),h); $("#ruler").setAttribute("aria-valuemax",all.toFixed(1));
 }
 function paintStrip(){

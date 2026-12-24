@@ -38,13 +38,13 @@ def save(ctx):
     with lock: put(manifest(ctx["fid"]),json.dumps(ctx).encode())
 
 def beside(fid, **new):
-    """What goes with a film where it is put online: post {title, words, tags} and cover, a file name. new: what to change. It has a file of its own, because a running job saves the manifest as it was when it began."""
+    """What goes with a film where it is put online: post {title, words, tags} and cover, a file name; and review, what review.py keeps. new: what to change. It has a file of its own, because a running job saves the manifest as it was when it began."""
     p=manifest(fid).with_name(f"{fid}_post.json")
     with lock:
         try: got=json.loads(p.read_text(encoding="utf-8"))
         except (OSError,ValueError): got={}
         if new and manifest(fid).is_file(): got.update(new); put(p,json.dumps(got).encode())
-    return got
+    return {"review":{"notes":[],"answer":None,"sent":[]},**got}
 
 def load(fid):
     """The film's manifest, or None if there is no such film."""
@@ -531,7 +531,7 @@ def view(ctx, job=None):
     kept=beside(ctx["fid"])
     status=("running" if job else "done" if f and set(states)<={"ok"} and ctx.get("built")==signature(ctx)
             else "changed" if f else "partial" if set(states)-{"new"} else "draft")
-    return {**{k:ctx.get(k) for k in ("fid","title","synopsis","mode","cta","style","settings","error","failed","brand")},"sounds":ctx.get("sounds",[]),**{k:(ctx.get(k) or {}).get("name") for k in ("song","narrator")},"narrator_file":(ctx.get("narrator") or {}).get("wav"),"logo":ctx.get("logo"),"music":(m if (m:=ctx.get("score")) and m["tags"]==music_key(ctx) else None) or ctx.get("song"),"subtitles":list(subtitles(ctx)) if f else [],**{k:kept.get(k) for k in ("post","cover")},"file":f,"exports":[x for x in ctx.get("exports",[]) if x["film"]==f],"status":status,
+    return {**{k:ctx.get(k) for k in ("fid","title","synopsis","mode","cta","style","settings","error","failed","brand")},"sounds":ctx.get("sounds",[]),**{k:(ctx.get(k) or {}).get("name") for k in ("song","narrator")},"narrator_file":(ctx.get("narrator") or {}).get("wav"),"logo":ctx.get("logo"),"music":(m if (m:=ctx.get("score")) and m["tags"]==music_key(ctx) else None) or ctx.get("song"),"subtitles":list(subtitles(ctx)) if f else [],**{k:kept.get(k) for k in ("post","cover","review")},"file":f,"exports":[x for x in ctx.get("exports",[]) if x["film"]==f],"status":status,
             "cast":ctx["cast"],"tunes":[{"wav":t["wav"],"sec":t["sec"],"used":t["wav"]==(ctx.get("score") or {}).get("wav")} for t in ctx["tunes"]],"references":with_klein(ctx),"same":compared(ctx),
             "size":frame_size(ctx),"change_time":round(change_time(ctx)),"estimate":round(estimate(ctx)),"scenes":scenes,
             "job":job and {"what":job.get("what"),"part":job.get("part"),"step":job["step"],"scene":job.get("scene"),"eta":left(ctx,job)}}

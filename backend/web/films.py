@@ -2,7 +2,7 @@
 import json, re, shutil, uuid
 from urllib.parse import quote
 import cv2
-import brands, export, faces, film, filmfile, library, planner, projects, reviewer, screenplay, stars, titles, webpage, writer
+import brands, export, faces, film, filmfile, library, planner, projects, review, reviewer, screenplay, stars, titles, webpage, writer
 import models as M
 import pipeline as P
 from config import LANG_NAMES, MAX_PICTURES, MAX_SCENES, OUTDIR, PLATFORMS
@@ -238,14 +238,35 @@ def film_render(fid:str, what:str=Body("film"), scene:str=Body(""), text:str=Bod
 
 @router.post("/film/{fid}/export")
 def film_export(fid:str, to:str|list[str]=Body(...), look:str=Body("fill")):
-    """The finished film for a video editor (to: editor, a zip) or for PLATFORMS, one or several. look: fill the frame, or fit into it."""
+    """The finished film for a video editor (to: editor, a zip), as a page for whoever has to approve it (review) or for PLATFORMS, one or several. look: fill the frame, or fit into it."""
     to=list(dict.fromkeys([to] if isinstance(to,str) else to))
     with film.lock:
         idle(fid); ctx=get_film(fid)
-        if not to or not {*to}<={"editor",*PLATFORMS} or look not in ("fill","fit"): raise HTTPException(400,"unknown export")
+        if not to or not {*to}<={"editor","review",*PLATFORMS} or look not in ("fill","fit"): raise HTTPException(400,"unknown export")
         if film.view(ctx)["status"]!="done": raise HTTPException(400,"The film is not up to date. Update it first.")
         film_job(ctx, lambda j: export.make(j,ctx,to,look), what="export")
     return show(ctx)
+
+@router.post("/film/{fid}/notes")
+def film_note(fid:str, text:str=Body(...), at:float|None=Body(None)):
+    """What should be different. at: the second of the film that the user's own note is about; without it the text is the answer to a review page, or a message with times in it. Works while the film renders."""
+    if at is not None and not 0<=at<=86400: raise HTTPException(400,"This is not a second of the film.")
+    if not text.strip(): raise HTTPException(400,"Write something first.")
+    with film.lock:
+        ctx=get_film(fid)
+        try: new=review.answer(ctx,text[:500_000]) if at is None else review.note(ctx,text,at)
+        except ValueError as e: raise HTTPException(400,str(e))
+    return {"review":review.of(fid),"new":new}
+@router.post("/film/{fid}/notes/{id}")
+def film_note_done(fid:str, id:str, done:bool=Body(...,embed=True)): return changed(fid,id,lambda notes,n: n.update(done=done))
+@router.delete("/film/{fid}/notes/{id}")
+def film_note_delete(fid:str, id:str): return changed(fid,id,lambda notes,n: notes.remove(n))
+def changed(fid, id, fn):
+    with film.lock:
+        get_film(fid); r=review.of(fid); n=next((n for n in r["notes"] if n["id"]==id),None)
+        if not n: raise HTTPException(404,"This note does not exist any more.")
+        fn(r["notes"],n); film.beside(fid,review=r)
+    return {"review":r}
 
 @router.post("/film/{fid}/rewrite")
 def film_rewrite(fid:str, wish:str=Body(""), scene:str=Body(""), add:bool=Body(False)):

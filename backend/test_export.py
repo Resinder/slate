@@ -2,9 +2,9 @@
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_film import *
-import io, uuid, zipfile
+import base64, io, re, uuid, zipfile
 import xml.etree.ElementTree as ET
-import export, faces
+import export, faces, review
 from test_titles import grey
 
 def moving(start, prompt, frames, w, h, fps=32, end=None, model="auto"):
@@ -113,6 +113,28 @@ def test_package(v):
     try: v=make(v,"editor"); z=zipfile.ZipFile(OUT/v["exports"][-1]["file"]); assert {"subtitles.srt","subtitles.de.srt"}<{*z.namelist()} and b"Hallo" in z.read("subtitles.de.srt") and b"each language" in z.read("read me.txt"),z.namelist()
     finally: film.subtitles=said
 
+def test_review(v):
+    # what people write: the page's own text, an e-mail, and times that are none
+    r=review.read("Notes on “A”\nVersion: 2\nFrom: Ayşe\nAnswer: Changes, please\n\nMore calm\n0:12.7 The logo\n0:20 Too dark",48)
+    assert r=={"no":2,"by":"Ayşe","ok":False,"notes":[{"at":None,"text":"More calm"},{"at":12.7,"text":"The logo"},{"at":20.0,"text":"Too dark"}]}, r
+    r=review.read("Hi,\r\n\r\n> - 0:03 - 0:05: louder\r\n>   and warmer\r\n[00:00:07] -3 dB here\r\n0:09\r\nthe hat\r\n\r\nIs the cat at 0:30 yours?\r\nCall me at 15:30, ratio 16:9",48)["notes"]
+    assert r==[{"at":None,"text":"Hi,"},{"at":3.0,"text":"louder and warmer"},{"at":7.0,"text":"-3 dB here"},{"at":9.0,"text":"the hat"},{"at":30.0,"text":"Is the cat at 0:30 yours?"},{"at":None,"text":"Call me at 15:30, ratio 16:9"}], r
+    # the page: the film in it is as long as the film, and no title can break out of it
+    fid=v["fid"]; to=f"/film/{fid}/notes"; v=run(edit(v,title='</script><b>"x" & Co')); v=make(v,"review"); x=v["exports"][-1]; page=(OUT/x["file"]).read_text(encoding="utf-8")
+    assert x["to"]=="review" and x["file"].endswith(".html") and page.count("</script>")==3 and "<b>" not in page and "{{" not in page and [s["no"] for s in v["review"]["sent"]]==[1]
+    small=TMP/"small.mp4"; small.write_bytes(base64.b64decode(re.search(r'id="film">([^<]+)<',page)[1])); assert abs(P.ff_dur(small)-P.ff_dur(OUT/v["file"]))<.1 and min(P.ff_size(small))<=720
+    facts=json.loads(re.search(r'id="facts">([^<]+)<',page)[1]); assert facts["title"]==v["title"] and len(facts["scenes"])==len(v["scenes"])==3, facts
+    # the answer: a note hangs on its scene, the same answer twice is one, and an answer to an old version is about that version
+    at=facts["scenes"][1]+.5; text=f"Version: 1\nFrom: Ayşe\nAnswer: Changes, please\n\nMore calm\n0:{at:04.1f} The logo"; r=api("POST",to,{"text":text}); calm,logo=r["review"]["notes"]
+    assert r["new"]==2 and logo["scene"]==v["scenes"][1]["id"] and .3<logo["into"]<.7 and logo["by"]=="Ayşe" and not calm["scene"] and r["review"]["answer"]["ok"] is False and r["review"]["answer"]["film"]==v["file"], r
+    assert api("POST",to,{"text":text})["new"]==0; own=api("POST",to,{"text":"mine\nhere","at":0})["review"]["notes"][-1]; assert (own["text"],own["scene"],own["by"])==("mine here",v["scenes"][0]["id"],"")
+    v=run(edit(v,scenes=[v["scenes"][0],*v["scenes"][2:]],title="B")); v=make(v,"review"); assert [s["no"] for s in v["review"]["sent"]]==[1,2] and len(v["review"]["notes"])==3
+    r=api("POST",to,{"text":text.replace("The logo","The hat").replace("Changes, please","Approved")})["review"]; assert r["notes"][-1]["scene"]==logo["scene"] and r["answer"]["ok"] and r["answer"]["film"]!=v["file"], r
+    # ticking off, deleting, and what is refused
+    assert [n["done"] for n in api("POST",f"{to}/{own['id']}",{"done":True})["review"]["notes"]]==[False,False,True,False]; r=api("DELETE",f"{to}/{calm['id']}")["review"]["notes"]; assert len(r)==3 and api("GET",f"/film/{fid}")["review"]["notes"]==r
+    for bad in ({"text":" "},{"text":"Version: 1"},{"text":"x","at":-1}): api("POST",to,bad,fail=400)
+    api("POST",f"{to}/{calm['id']}",{"done":True},fail=404); api("DELETE",f"{to}/{calm['id']}",fail=404); api("POST","/film/f_nothing/notes",{"text":"x"},fail=404)
+
 def test_window():
     was=faces.ready,faces.read,faces.find; media("wide.mp4","-f","lavfi","-i","testsrc=s=320x180:d=1"); clip=[(TMP/"wide.mp4",0,1)]
     class Im: shape=(180,320,3)
@@ -126,4 +148,4 @@ def test_window():
     finally: faces.ready,faces.read,faces.find=was
 
 if __name__ == "__main__":
-    test_window(); test_package(test_platform(test_editor())); shutil.rmtree(TMP,ignore_errors=True); print("export self-check OK")
+    test_window(); v=test_platform(test_editor()); test_package(v); test_review(api("GET",f"/film/{v['fid']}")); shutil.rmtree(TMP,ignore_errors=True); print("export self-check OK")
