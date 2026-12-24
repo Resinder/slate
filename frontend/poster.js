@@ -57,9 +57,10 @@ async function draftPoster(){ // shown at once, small and not saved
   do{billAgain=false; p.src=billFile(billSize,480)+"&draft="+encodeURIComponent(JSON.stringify({...design(),...Object.fromEntries(LEAF.map(k=>[k,leaf()[k]])),pages:[]})); await p.decode().catch(()=>{});}while(billAgain&&bill&&p.isConnected);
   billBusy=false;
 }
+let billLeft=null;                                                            // could not be saved while Slate was away
 async function savePoster(b){
   clearTimeout(billTimer); billTimer=0;
-  try{const got=await api("/poster/"+b.id,design(b)); b.v=got.v; if(bill===b&&!billTimer){tellPoster(); paintLibrary();}}catch(e){oops(e);}
+  try{const got=await api("/poster/"+b.id,design(b)); if(billLeft?.id===b.id) billLeft=null; b.v=got.v; if(bill===b&&!billTimer){tellPoster(); paintLibrary();}}catch(e){if(!e.status) billLeft=b; oops(e);}
 }
 async function setLeaves(pages,to){ // a picture more or less, or another order
   billMark(); billStep=0; bill.pages=pages; billPage=to; const b=bill; await savePoster(b); if(bill!==b||billPage!==to) return;

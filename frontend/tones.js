@@ -64,7 +64,7 @@ function pullTone(e){
   for(const k of ["at","len","from"]) g.el.style.setProperty("--"+k,x[k]); mark(caught<0?-1:0,caught);
 }
 function layDown(g,cancel){
-  $("#tracks")._html=null; if(cancel){undo(); future.pop(); return paintTools();}
+  $("#tracks")._html=null; if(cancel) return unmoved();
   sel=null; also.clear(); tone=g.id; if(F.mode!=="edit"){board=false; watching=true;} paint(); paintFields(); dirty();
 }
 

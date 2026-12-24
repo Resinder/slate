@@ -16,7 +16,7 @@ async function flowsPage(){
   await paintFlows();
 }
 async function paintFlows(){
-  let all; try{[all]=[(await api("/flows")).items]; library=(await api("/gallery")).items;}catch(e){return oops(e);} if(page!=="flows") return; all=inTurn(all,ORDERS,"flows");
+  clearTimeout(pollTimer); let all; try{[all]=[(await api("/flows")).items]; library=(await api("/gallery")).items;}catch(e){if(page==="flows"){if($("#flowlist .tile")) pollTimer=setTimeout(paintFlows,4000); else failed($("#flowlist"),e);} return;} if(page!=="flows") return; all=inTurn(all,ORDERS,"flows");
   const what={image:"pictures",video:"videos",audio:"sound",model:"3D models"}, tile=w=>{const last=library.find(x=>x.asked?.flow===w.id);
     return `<article class="tile"><a href="#/make/flow/${w.id}" data-k="w${w.id}"><div class="pic">${last?clipWork(last).media:icon("flow")}</div><h3>${esc(w.name)}</h3><p class="dust small">Makes ${w.makes.map(m=>what[m]).join(" and ")}</p></a>
       ${keptDots("flows",w)}</article>`;};

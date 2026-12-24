@@ -162,7 +162,7 @@ async function openModel(from,n){
 
 // ---- downloads ----
 const got=r=>{loads=r.items; paintLoads(); watchLoads();};
-const queue=(...all)=>all.reduce((p,body)=>p.then(()=>api("/models/download",body)),Promise.resolve()).then(r=>{got(r); if(card) paintModel(); if(page==="models"&&Z.tab==="mine") paintMine(); toast("The download has started. You can go on working.");},oops);
+const queue=(b,...all)=>{b.disabled=true; return all.reduce((p,body)=>p.then(()=>api("/models/download",body)),Promise.resolve()).then(r=>{got(r); if(card) paintModel(); if(page==="models"&&Z.tab==="mine") paintMine(); toast("The download has started. You can go on working.");},e=>{b.disabled=false; watchLoads(); oops(e);});};
 // files that a site keeps for people with an account: said once, with the way to get them
 function paintLocked(){
   const box=$("#locked"), all=loads.filter(d=>d.needs); if(!box) return;
@@ -209,12 +209,12 @@ document.addEventListener("input",e=>{
 Object.assign(acts,together(acts,{
   tab:b=>{Z.tab=b.dataset.v; paintTab();}, model:b=>openModel(b.dataset.from,+b.dataset.n), more:()=>find(true),
   hidemine:()=>{relist("hide",!LISTED.hide); paintFound();}, widen:b=>{wider.add(b.dataset.v); paintFound();},
-  get:b=>{const {c,v,files}=card, n=+b.dataset.n; b.disabled=true; queue(c.versions?{site:"civitai",id:c.versions[v].id,file:c.versions[v].files[n].name}:{site:"huggingface",id:c.id,file:files[n].name});},
+  get:b=>{const {c,v,files}=card, n=+b.dataset.n; queue(b,c.versions?{site:"civitai",id:c.versions[v].id,file:c.versions[v].files[n].name}:{site:"huggingface",id:c.id,file:files[n].name});},
   fast:async b=>{try{I=await api("/models/fast",{name:b.dataset.name,on:b.checked}); if(card?.own) card.c=I.items.find(i=>i.pair===b.dataset.name)||card.c;}catch(e){b.checked=!b.checked; oops(e);}},
-  getparts:b=>{b.disabled=true; queue({site:"parts",id:b.dataset.path,file:""});},
-  renewmodel:b=>{b.disabled=true; queue({site:"again",id:b.dataset.path,file:""});},
-  getset:b=>{b.disabled=true; queue({site:"set",id:b.dataset.id,file:""});},
-  getrig:b=>{b.disabled=true; queue(...I.sets.filter(s=>s.advised&&lacks(s)&&!coming(s)).map(s=>({site:"set",id:s.id,file:""})));},
+  getparts:b=>{queue(b,{site:"parts",id:b.dataset.path,file:""});},
+  renewmodel:b=>{queue(b,{site:"again",id:b.dataset.path,file:""});},
+  getset:b=>{queue(b,{site:"set",id:b.dataset.id,file:""});},
+  getrig:b=>{queue(b,...I.sets.filter(s=>s.advised&&lacks(s)&&!coming(s)).map(s=>({site:"set",id:s.id,file:""})));},
   unfind:()=>{asked++; Object.assign(Z,{on:false,loading:false,items:null,error:"",q:"",kind:"picture",base:""}); paintFind(); paintFound(); $("#find [data-z=q]").focus();},
   findown:()=>{Object.assign(Z,{q:ownSeek,base:"",kind:"picture",site:"civitai"}); ownSeek=""; acts.tab({dataset:{v:"find"}}); find();},
   showloads:()=>{$("#dialog").close(); if(!$("#loads")) location.hash="#/models"; else ($("#locked form")||$("#loads")).scrollIntoView({block:"center"});},
