@@ -309,9 +309,9 @@ def test_direction():
     n=P.ff_dur(OUT/v["file"]); s=v["scenes"]; s[1]["enter"]=next(iter(config.TRANSITIONS)); v=edit(v,scenes=s,settings={"fade":True,"vol_music":0}); assert v["scenes"][1]["enter"] and v["status"]=="changed" and states(v)==["ok"]*2
     v=run(v); assert not CALLS and v["status"]=="done" and abs(P.ff_dur(OUT/v["file"])-n)<0.1, (CALLS,n)
     # versions of the music
-    assert len(v["tunes"])==1; first=v["tunes"][0]["wav"]; v=run(v,"score"); assert len(v["tunes"])==2 and v["tunes"][1]["used"] and CALLS==["music"] and v["status"]=="changed", v
-    v=edit(v,tune=first); assert v["tunes"][0]["used"]; v=run(v); assert not CALLS and v["status"]=="done", CALLS; api("POST",f"/film/{fid}",{"tune":"x"},fail=400)
-    v=run(edit(v,settings={"tempo":90,"key":config.KEYS[0],"lyrics":"la la"})); assert CALLS==["music"] and ASKED[0][1]=={"tempo":90,"key":config.KEYS[0],"lyrics":"la la","language":"tr"} and len(v["tunes"])==3, ASKED
+    had=len(v["tunes"]); first=v["tunes"][-1]["wav"]; v=run(v,"score"); assert len(v["tunes"])==had+1 and v["tunes"][-1]["used"] and CALLS==["music"] and v["status"]=="changed", v
+    v=edit(v,tune=first); assert v["tunes"][-2]["used"]; v=run(v); assert not CALLS and v["status"]=="done", CALLS; api("POST",f"/film/{fid}",{"tune":"x"},fail=400)
+    v=run(edit(v,settings={"tempo":90,"key":config.KEYS[0],"lyrics":"la la"})); assert CALLS==["music"] and ASKED[0][1]=={"tempo":90,"key":config.KEYS[0],"lyrics":"la la","language":"tr"} and len(v["tunes"])==had+2, ASKED
     # without the models: words only, no lip sync, and the finished film stays finished
     # with the face check: a close-up of the face as another reference, except in wide shots, and a word about who came out wrong
     HAVE.add("faces"); up=TMP/"up.png"; shutil.copy(OUT/v["cast"][0]["image"],up); real=(faces.cv2,faces.close_up,faces.likest); faces.cv2=True; faces.close_up=lambda pic: up

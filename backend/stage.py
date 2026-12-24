@@ -75,7 +75,7 @@ def held(who):
         if moved(k+"arm",k+"fore"):
             hand=J[k+"wri"]; reach=unit(hand-J[k+"sho"]); straight=unit(J[k+"elb"]-J[k+"sho"])@unit(hand-J[k+"elb"])>.6
             out.append(f"the {name} "+("hand is near the face" if np.linalg.norm(hand-J["head"])<.27 else ("arm is raised high above the head" if straight else "hand is above the head") if hand[1]>J["head"][1]+.1 else
-                ("arm hangs down" if reach[1]<-.85 else f"arm is stretched out {side_(reach,s)}{' and up' if reach[1]>.4 else ' and down' if reach[1]<-.5 else ''}") if straight else "elbow is bent, the hand "+("at the hip" if hand[1]<J["chest"][1]-.3 else "in front of the chest" if hand[2]-J["chest"][2]>.12 else "beside the body" if (hand[0]-J["chest"][0])*s>.2 else "at the chest")))
+                ("arm hangs down" if reach[1]<-.85 else f"arm is stretched out {side_(reach,s)}{' and up' if reach[1]>.4 else ' and down' if reach[1]<-.5 else ''}") if straight else "elbow is bent, the hand "+("raised beside the head" if hand[1]>J["neck"][1] else "low in front of the body" if hand[2]-J["chest"][2]>.25 and hand[1]<J["chest"][1]-.2 else "at the hip" if hand[1]<J["chest"][1]-.3 else "in front of the chest" if hand[2]-J["chest"][2]>.12 else "beside the body" if (hand[0]-J["chest"][0])*s>.2 else "at the chest")))
         if moved(k+"thigh",k+"shin"):
             thigh=unit(J[k+"kne"]-J[k+"hip"]); reach=unit(J[k+"ank"]-J[k+"hip"]); straight=thigh@unit(J[k+"ank"]-J[k+"kne"])>.75
             out.append(f"the {name} "+(("leg is straight under the body" if reach[1]<-.9 else f"leg is stretched out {side_(reach,s)}") if straight else f"knee is raised {side_(thigh,s)}" if thigh[1]>-.5 else "knee is bent"))

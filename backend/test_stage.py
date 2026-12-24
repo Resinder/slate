@@ -62,6 +62,7 @@ bent=stage.checked([{"id":"a","pose":"sit","limbs":{"larm":[0,3,0],"rarm":[0,0,0
 assert bent[0]["limbs"]=={"larm":[0,1,0]} and all("limbs" not in p for p in bent[1:]) and stage.checked(bent)==bent and stage.posture(bent[0])["seat"]==stage.POSES["sit"]["seat"]
 up={"larm":[0,1,0],"lfore":[0,1,0]}; one=stage.checked([{"id":"a","pose":"stand"}]); raised=stage.checked([{"id":"a","pose":"stand","limbs":up}])
 assert stage.held(one[0])==stage.POSES["stand"]["words"] and "the left arm is raised high above the head" in stage.held(raised[0]) and "the right" not in stage.held(raised[0]) and "hanging" not in stage.held(raised[0])
+assert "the hand raised beside the head" in stage.held(stage.checked([{"id":"a","pose":"stand","limbs":{"larm":[1,0,0],"lfore":[.3,1,0]}}])[0])
 assert "raised high" in stage.moves({"stage":one,"stage_end":raised}) and not stage.moves({"stage":raised,"stage_end":raised})
 LIMB=("spine","larm","rarm","lfore","rfore","lthigh","rthigh","lshin","rshin"); people=[p for p in stage.POSES.values() if "thing" not in p]
 assert all(max(stage.apart(p,stage.POSES[stage.nearest(p)],k) for k in LIMB)<1 for p in people)
