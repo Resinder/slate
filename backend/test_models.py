@@ -235,25 +235,19 @@ def main():
     M.remember("loras/x.safetensors",{**info,"sha":"new"}); assert "loras/x.safetensors" not in finds.found([])["newer"] and "loras/x.safetensors" not in finds.newer()
     for n in (8,9): (config.MODELS/f"loras/m{n}.safetensors").write_bytes(LORA); M.remember(f"loras/m{n}.safetensors",{**ours,"id":n})
     asked.clear(); n=finds.newer(); assert len(asked)==1 and all(f"ids={i}" in asked[0] for i in (7,8,9)) and n["loras/m8.safetensors"]["model"]==8 and key in n and "loras/m9.safetensors" not in n
-    for n in (8,9): M.delete(f"loras/m{n}.safetensors")
+    def delete(path): (config.MODELS/path).unlink(); M.forget([path])
+    for n in (8,9): delete(f"loras/m{n}.safetensors")
     M.fetch_json=lambda url: 1/0; assert finds.found([])["items"]  # for a day nobody is asked again
     def down(url): raise OSError("down")
     M.fetch_json=down
     try: finds.found([],True); assert False
     except OSError: assert finds.found([])["items"]  # what was found before stays
     M.fetch_json=old
-    for f in ("lora2","x"): M.delete(f"loras/{f}.safetensors")
+    for f in ("lora2","x"): delete(f"loras/{f}.safetensors")
     M.set_keys({"huggingface":""}); assert M.check_keys()=={"civitai":"works","huggingface":""}; M.store("keys.json",{"civitai":"old"}); assert M.check_keys()["civitai"]=="refused"; M.store("keys.json",{"civitai":"secret"})
 
-    # delete: only what the user added
-    (config.MODELS/"vae").mkdir(); (config.MODELS/"vae/part.safetensors").write_bytes(tensors("decoder.a",size=2_000_000))
-    for path in ("vae/part.safetensors","../models.json","checkpoints/none.safetensors"):
-        try: M.delete(path); assert False,path
-        except M.Problem: pass
-    M.busy=lambda: True
-    try: M.delete("checkpoints/mine.safetensors"); assert False
-    except M.Problem: M.busy=lambda: False
-    M.delete("checkpoints/mine.safetensors"); assert not (config.MODELS/"checkpoints/mine.safetensors").exists() and "checkpoints/mine.safetensors" not in M.stored("models.json")
+    # what is known of a file goes with it (test_room.py deletes)
+    (config.MODELS/"vae").mkdir(); delete("checkpoints/mine.safetensors"); assert "checkpoints/mine.safetensors" not in M.stored("models.json") and "loras/lora.safetensors" in M.stored("models.json")
 
     # damaged: longer or shorter than the file says. It is said, not looked up, and the new download takes its place
     f=config.MODELS/"loras/lora.safetensors"; item=lambda: next(i for i in M.installed()["items"] if i["path"]=="loras/lora.safetensors")
@@ -268,7 +262,7 @@ def main():
             if M.downloads()["items"][0]["status"] not in ("waiting","running"): break
             nap(0.05)
         assert M.downloads()["items"][0]["status"]=="done" and f.read_bytes()==LORA and not item()["damaged"] and item()["words"]==["grainy film, "],M.downloads()
-    (config.MODELS/"vae/part.safetensors").write_bytes(b"\0"*2_000_000); assert "does not find" in refused("vae/part.safetensors"); M.delete("vae/part.safetensors")  # a damaged part helps no model
+    (config.MODELS/"vae/part.safetensors").write_bytes(b"\0"*2_000_000); assert "does not find" in refused("vae/part.safetensors"); delete("vae/part.safetensors")
     FILES["bad"]=LORA+b"\0"; v=version(3,"bad",hashlib.sha256(FILES["bad"]).hexdigest()); M.DOWNLOADS.clear(); M.add("Bad",v["files"][0]["downloadUrl"],len(FILES["bad"]),"","",None,"bad.safetensors")
     for _ in range(300):
         if M.downloads()["items"][0]["status"] not in ("waiting","running"): break

@@ -75,11 +75,12 @@ def all_loras():
         if family: out[plain(rel)]={"family":family,"file":rel}
     return out
 
-def part(name):
-    """The installed file of a text encoder or VAE, or None. A text encoder may be of any precision: the names start the same."""
+def where(name):
+    """The installed file of a text encoder or VAE, as a path in MODELS, or None. A text encoder may be of any precision: the names start the same."""
     own=Path(PARTS[name][1]).name; vae=PARTS[name][2]=="vae"
-    hits=[rel for _,rel,f in files(*(("vae",) if vae else ("text_encoders","clip"))) if f.name==own or not vae and f.stem.startswith(name)]
-    return min(hits,key=lambda r:(Path(r).name!=own,len(r)),default=None)
+    hits=[(d,rel) for d,rel,f in files(*(("vae",) if vae else ("text_encoders","clip"))) if f.name==own or not vae and f.stem.startswith(name)]
+    return "/".join(min(hits,key=lambda r:(Path(r[1]).name!=own,len(r[1])))) if hits else None
+def part(name): w=where(name); return w and w.split("/",1)[1]  # as ComfyUI names it: the path in its folder
 def missing(m):
     """The parts that a model of all_models() still needs."""
     f=FAMILIES[m["family"]]; return [] if m["whole"] else [p for p in (*f["text"],f["vae"]) if not part(p)]

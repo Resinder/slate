@@ -1,4 +1,4 @@
-"""Self-check for animate.py: the user's own Wan 2.2 video models, two files each, and how the Models page shows, completes and deletes them. No engine and no internet needed."""
+"""Self-check for animate.py: the user's own Wan 2.2 video models, two files each, and how the Models page shows, completes and deletes them (more on that in test_room.py). No engine and no internet needed."""
 import os, sys
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -53,7 +53,7 @@ if __name__=="__main__":
     # one that lost its other half and came from nowhere we know: say what to look for
     models.fetch=lambda name,files: asked.append(files); refused("wan2.2_i2v_L_nvfp4",store.models_download,"parts","diffusion_models/wan2.2_i2v_H_nvfp4.safetensors",""); assert asked==[[]]
     # deleting takes both, and nothing else
-    store.models_delete("diffusion_models/wan2.2_fine_high_noise.safetensors"); left={f.relative_to(config.MODELS).as_posix() for f in config.MODELS.rglob("*.safetensors")}
+    store.models_delete(["diffusion_models/wan2.2_fine_high_noise.safetensors"]); left={f.relative_to(config.MODELS).as_posix() for f in config.MODELS.rglob("*.safetensors")}
     assert not any("fine" in f for f in left) and set(FILES)-left=={f for f in FILES if "fine" in f}
-    refused("cannot delete",store.models_delete,"diffusion_models/wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors")
+    refused("not here any more",store.models_delete,["diffusion_models/wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors"])  # it goes with its set
     print("ok: pairs, what they need, the speed-up, the Models page")
