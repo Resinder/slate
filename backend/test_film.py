@@ -3,7 +3,7 @@ import sys, os, base64, json, shutil, socket, subprocess, threading, time, urlli
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config, scratch
-TMP=scratch.folder(); config.OUTDIR=TMP/"out"; config.COMFY_IN=TMP/"in"; config.COMFY_OUT=TMP/"back"; config.OUTDIR.mkdir(); config.COMFY_IN.mkdir()  # before the imports below copy them
+TMP=scratch.folder(); config.DATA=TMP/"data"; config.OUTDIR=TMP/"out"; config.COMFY_IN=TMP/"in"; config.COMFY_OUT=TMP/"back"; config.OUTDIR.mkdir(); config.COMFY_IN.mkdir()  # before the imports below copy them
 import cv2, numpy as np, engines, faces, film, models, pipeline as P, planner, posed, reviewer, server, trash, uvicorn
 with socket.socket() as free: free.bind(("127.0.0.1",0)); PORT=free.getsockname()[1]  # several copies may be tested at once
 OUT=config.OUTDIR; CALLS=[]; SCORES=[]; LIKE=[]; MUSIC=[]; ASKED=[]; HAVE=set(); HOLD=threading.Event(); HOLD.set()

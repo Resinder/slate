@@ -44,14 +44,16 @@ def create(did, src, name, to, lang="", people=0, end=".mp4"):
     return {"id":did,"title":Path(name or "").stem[:120] or "Video","at":time.time(),"src":src.name,"end":end,"seconds":round(P.ff_dur(src),2),"to":to,"lang":lang,"people":people,
             "speakers":[],"lines":[],"done":None,"error":None}
 def result(d): return OUTDIR/(d["id"]+d.get("end",".mp4"))  # dubs from before recordings could be dubbed do not say it
-def said_as(l): return [l["said"],l["who"]]         # what the voice of a line depends on
-def fresh(l): return bool(l["wav"]) and l["made"]==said_as(l)
-def state_of(d): return [[l["start"],l["end"],l["wav"],*said_as(l)] for l in d["lines"] if l["said"]]
+def said_as(d, l):
+    """What the voice of a line depends on."""
+    aloud=P.as_said(l["said"],d["to"]); return [l["said"],l["who"],*([aloud] if aloud!=l["said"] else [])]
+def fresh(d, l): return bool(l["wav"]) and l["made"]==said_as(d,l)
+def state_of(d): return [[l["start"],l["end"],l["wav"],*said_as(d,l)] for l in d["lines"] if l["said"]]
 def view(d, job=None):
     """The dub as the page shows it. ready: the finished video is what the lines say."""
     out=result(d); file=out.name if d["done"] is not None and out.is_file() else None
-    return {**{k:d[k] for k in ("id","title","seconds","to","lang","people","speakers","error","src")},"lines":[{**l,"fresh":fresh(l)} for l in d["lines"]],"file":file,"sound":out.suffix!=".mp4","at":d["done"] and d["done"]["at"],
-            "ready":bool(file) and d["done"]["of"]==state_of(d) and all(fresh(l) for l in d["lines"] if l["said"]),"step":job and job["step"]}
+    return {**{k:d[k] for k in ("id","title","seconds","to","lang","people","speakers","error","src")},"lines":[{**l,"fresh":fresh(d,l)} for l in d["lines"]],"file":file,"sound":out.suffix!=".mp4","at":d["done"] and d["done"]["at"],
+            "ready":bool(file) and d["done"]["of"]==state_of(d) and all(fresh(d,l) for l in d["lines"] if l["said"]),"step":job and job["step"]}
 
 def edit(d, lines=(), names=None):
     """What the user changed. ValueError when it cannot be. A line without a translation keeps its original voice. A line may be given to somebody "new"."""
@@ -251,7 +253,7 @@ def say(d, l):
     finally: out.unlink(missing_ok=True)
     loud=np.nonzero(abs(x)>.01)[0]
     if len(loud): x=x[max(0,loud[0]-RATE//50):loud[-1]+RATE//12]  # it begins when the line begins
-    wav(x[:,None],f); old=l["wav"]; l.update(wav=f.name,sec=round(len(x)/RATE,2),made=said_as(l))
+    wav(x[:,None],f); old=l["wav"]; l.update(wav=f.name,sec=round(len(x)/RATE,2),made=said_as(d,l))
     if old: (OUTDIR/old).unlink(missing_ok=True)
     if not s["sample"]: s["sample"]=f"{d['id']}_{uuid.uuid4().hex[:6]}_{s['id']}.wav"; shutil.copy(f,OUTDIR/s["sample"])  # a voice that was made up now stays the same
 
@@ -259,7 +261,7 @@ def make(j, did, what="all", line=""):
     """what: all (what is missing, then the video), say (one line again, in another way), translate (one line or all of them again)."""
     d=load(did); step=lambda t: j.__setitem__("step",t); one=next((l for l in d["lines"] if l["id"]==line),None); keep=lambda: change(did,lambda x: x.update(speakers=d["speakers"],lines=d["lines"]))
     if what=="translate": translate(d,[one] if one else d["lines"],step); keep(); return did
-    todo=[one] if what=="say" else [l for l in d["lines"] if l["said"] and not fresh(l)]
+    todo=[one] if what=="say" else [l for l in d["lines"] if l["said"] and not fresh(d,l)]
     src=OUTDIR/d["src"]; raw=(wav_of(did,"all.f32"),wav_of(did,"voices.f32")); mix=wav_of(did,"mix.f32"); sound=()
     try:
         step("Reading the sound")

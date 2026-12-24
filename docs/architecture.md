@@ -3,7 +3,7 @@
 ## Layout
 ```
 backend/    config.py, engines.py, draw.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, posed.py, logo.py, poster.py, brands.py, solid.py, filmfile.py, dub.py, split.py, spoken.py, trash.py, report.py, fresh.py, library.py, webpage.py, screenplay.py, presets.py, models.py, setup.py, help.py, flow.py, api.py, mcp.py, server.py, web/ (the endpoints), fonts/, test_*.py (with scratch.py for their folders)
-frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, vector.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, flow.js, library.js, writer.js, presets.js, pictures.js, cast.js, script.js, export.js, filmfile.js, print.js, stage.js, tell.js, trash.js, models.js, setup.js, connect.js, help.js, icons.js, app.css, fonts/, examples/, viewer/ (model-viewer)
+frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, vector.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, flow.js, library.js, writer.js, presets.js, names.js, pictures.js, cast.js, script.js, export.js, filmfile.js, print.js, stage.js, tell.js, trash.js, models.js, setup.js, connect.js, help.js, icons.js, app.css, fonts/, examples/, viewer/ (model-viewer)
             (plain JavaScript, no build step)
 docs/       roadmap, needs analysis and design docs; help.md, which the program shows to its users
 ```
@@ -105,7 +105,7 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
 - **report.py**: `data/slate.log`, a copy of what Slate prints (without the page's own requests), and the report of a problem, without keys and the user's name.
 - **server.py**: the start of the program. It puts the app together: the pages, a middleware that refuses cross-site requests, `Gate`, and the routers.
 - **web/**: HTTP only, one module with its own `router` per kind of work: `quick`, `films`, `dubs`, `logos`, `posters`, `objects` (3D), `flows`,
-  `stages`, `kept` (library, brands, presets), `files` (what was made, and deleting it), `store` (models and options) and `studio` (setup, updates,
+  `stages`, `kept` (library, brands, presets, names), `files` (what was made, and deleting it), `store` (models and options) and `studio` (setup, updates,
   engines, health, help). `jobs.py` has the queue with its one GPU lock, `common.py` what several of them need (files that come in, errors in
   words). A new kind of work gets a module here and its place in the list in `server.py`. Nothing in `web/` imports `server.py`, which runs as `__main__`.
 
@@ -178,7 +178,9 @@ memory.
   it sobs, pants and shouts. Every other line is ZONOS3-Mini's when it is installed, which speaks clearer but does not act. Both
   only copy a voice: VoxCPM2 makes it up, and says what they are not there for. All calm lines of a film are recorded first, so the
   models change once, and other lines copy the calm voice, never the sobs. Drama 3 needs llama.cpp's CUDA build to be fast (`setup.fast()`). Dubbing stays with VoxCPM2, because ZONOS3-Mini gets slow and unclear with a voice
-  that spoke another language. `spoken.py` writes Turkish numbers as words, which both models misread.
+  that spoke another language. `spoken.py` writes Turkish numbers as words, which both models misread, and names as they sound: the list in `data/names.json` counts for every
+  film, voice and dub, because `P.g_voice` asks it. Subtitles keep the name as written. `film.narr_key` and `dub.said_as` hold the respelled line only when it differs, so a new name
+  makes the lines it stands in count as not spoken yet, and no others.
 - **Uploads** (`POST /film/{id}/upload`): `use` says what the file is for.
   - `picture`: a picture becomes the scene's start picture. A video becomes a take with a `source`; it is never scored
     or redone, and is refitted from its source when the format or the narration changes. Without `scene`, a new scene
@@ -280,6 +282,7 @@ Somebody who says only a few words gets a voice that is less like theirs. The so
 - `vector.js`: draws an SVG into a PNG. `api()` does so with every SVG in a form, so the server never reads one; in an `<img>` nothing of it can run or load.
 - `writer.js`: asking the writer, and putting its changes into the open film; other openings (`POST /film/{fid}/openings`), each of which becomes a copy (`/copy` with `opening`).
 - `presets.js`: saving a film's settings, and using them in a new film or, as an edit that can be undone, in the open one.
+- `names.js`: how names are said (`/names`), one dialog for films, the Voice room and dubs.
 - `pictures.js`: the pictures in the brief of a new film (`POST /film/pictures`, a job: look at each, write, save the film).
 - `cast.js`: who and what a new film is about (`DRAFT.cast`, ids of the library), and a product read from its web page (`POST /page`).
 - `script.js`: a finished script in the brief (`DRAFT.exact`): how it is divided into scenes, shown while it is typed (`POST /script`, `/script/file`).

@@ -98,7 +98,7 @@ const filmPanels={
       +`<span class="lab">Narrator</span><div class="mine">${icon("voice")}<span>${esc(name)||"Automatic voice"}</span>${name?`<button type="button" class="quiet" data-act="unvoice" data-id="">Remove</button>`:""}</div><div class="tools"><button type="button" data-act="voice" data-id="">${icon("mix")}Choose a voice</button><button type="button" data-act="upload" data-use="voice">${icon("upload")}Use my voice</button>${name||F.scenes.some(s=>s.line&&!s.speaker)?`<button type="button" data-act="tolibrary">${icon("look")}Save to the library</button>`:""}</div>`
       +slide(`data-s="speed"`,"Pace of all voices",st.speed,.5,1.5,.05,"×")
       +field("Sound of the recording",`<select data-s="voice_effect">${opt("","Clean",st.voice_effect)}${O.voice_effects.map(e=>opt(e,cap(e),st.voice_effect)).join("")}</select>`)
-      +`<p class="note small">Characters have their own voices: open them under Cast. To hear a line, open its scene and choose Sound.</p>`);},
+      +`<div class="tools">${namesButton()}</div><p class="note small">Characters have their own voices: open them under Cast. To hear a line, open its scene and choose Sound.</p>`);},
   music:musicPanel, text:textPanel,
   finish:()=>{const st=F.settings; return `<fieldset class="field rates"><legend class="lab">Pictures per second</legend>${[...O.fps,...O.fps.some(f=>f.fps===st.fps)?[]:[{fps:st.fps,about:"How this film was made"}]].map(f=>`<label><input type="radio" name="fps" data-s="fps" value="${f.fps}"${f.fps===st.fps?" checked":""}><b>${f.fps}</b><span>${f.about}</span></label>`).join("")}</fieldset>`
     +(F.scenes.some(s=>s.takes.length)?`<p class="note small">Another number means rendering the movement of every scene again.</p>`:"")

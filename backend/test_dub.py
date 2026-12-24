@@ -82,6 +82,7 @@ def test_dub():
     v=e(names={"s1":" Ayşe ","s2":""}); assert [x["name"] for x in v["speakers"]]==["Ayşe","Speaker 2"] and v["ready"],v
     v=e(**one(1,text="Is it <b>late</b>?")); assert v["ready"] and v["lines"][1]["text"]=="Is it <b>late</b>?"
     v=e(**one(1,said="Geç mi?")); assert not v["ready"] and [l["fresh"] for l in v["lines"]]==[True,False,True] and v["file"]; v=make(v); assert ASKED[0][0]=="Geç mi?" and len(LIKE)==1 and v["ready"]
+    names=lambda *items: api("POST","/names",{"items":list(items)}); names({"write":"geç","say":"gech","lang":"tr"},{"write":"Geç","say":"x","lang":"en"}); assert [l["fresh"] for l in api("GET",f"/dub/{did}")["lines"]]==[True,False,True]; names(); assert api("GET",f"/dub/{did}")["ready"]
     old=v["lines"][0]["wav"]; v=make(v,what="say",line=s[0]["id"]); assert len(LIKE)==1 and v["lines"][0]["wav"]!=old and not (OUT/old).exists() and not v["ready"]
     v=make(v,what="translate",line=s[1]["id"]); assert v["lines"][1]["said"]=="x"*20 and len(WRITER[0][2])==1 and not v["lines"][1]["own"]
     v=e(**one(2,who="s2")); assert [x["sample"] for x in v["speakers"]]==[None,None]; v=make(v); assert v["ready"] and LIKE==[v["speakers"][1]["sample"]]*2

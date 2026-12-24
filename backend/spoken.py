@@ -1,5 +1,51 @@
-"""Slate Studio — spoken: a Turkish text as it is said aloud. The speech models read other languages' numbers better than Turkish ones."""
-import re
+"""Slate Studio — spoken: a text as it is said aloud. Names are said as the user wrote down, for every film, voice and dub, in DATA/names.json;
+Turkish numbers become words, because the speech models read other languages' numbers better."""
+import json, os, re, threading
+import config
+
+# ---------------- names ----------------
+MOST = 200
+lock = threading.RLock(); _read = {}  # the list, and which file from when it is
+
+def names():
+    """[{write: the name as it stands in a text, say: as it sounds, lang: a key of LANG_NAMES, or "" for every language}]"""
+    f=config.DATA/"names.json"
+    with lock:
+        try: at=(str(f),f.stat().st_mtime_ns)
+        except OSError: return []
+        if _read.get("at")!=at:
+            try: _read.update(names=json.loads(f.read_text(encoding="utf-8")),at=at)
+            except ValueError: raise ValueError(f"Slate Studio cannot read how names are said. Repair or delete {f}.")
+        return _read["names"]
+
+def keep(items):
+    """The whole list anew. A row with nothing in it is left out."""
+    new=[]
+    for n in items:
+        write,say=(" ".join(str(n.get(k) or "").split())[:most] for k,most in (("write",60),("say",120))); lang=n.get("lang") or ""
+        if not (write or say): continue
+        if not write: raise ValueError(f"Which name is said like “{say}”?")
+        if not say: raise ValueError(f"Write how “{write}” sounds.")
+        if lang and lang not in config.LANG_NAMES: raise ValueError("unknown language")
+        if any((x["write"],x["lang"])==(write,lang) for x in new): raise ValueError(f"“{write}” is in the list twice.")
+        new.append({"write":write,"say":say,"lang":lang})
+    if len(new)>MOST: raise ValueError(f"The list holds {MOST} names.")
+    with lock:
+        names()  # a list that cannot be read is never written over
+        config.DATA.mkdir(parents=True,exist_ok=True); tmp=config.DATA/"names.tmp"; tmp.write_text(json.dumps(new,ensure_ascii=False),encoding="utf-8"); os.replace(tmp,config.DATA/"names.json"); _read.clear()
+
+LETTER = r"[^\W\u3040-\u9fff]"  # Chinese and Japanese write no spaces between words
+def as_said(text, lang=""):
+    """The text with the names as they sound. lang: its language; "" is unknown, and then every row counts. A name in small letters
+    is found however it is written, one with a capital only so or all in capitals: Ada is a name, ada an island."""
+    try: own=sorted((n for n in names() if not (lang and n["lang"]) or n["lang"]==lang),key=lambda n:(-len(n["write"]),bool(n["lang"])!=bool(lang)))
+    except ValueError as e: print("names:",e); return text
+    if not own: return text
+    def ways(w): return "|".join(re.escape(x).replace("\\ ",r"\s+") for x in dict.fromkeys((w,w.upper(),w.replace("i","İ").upper())))
+    each="|".join(f"((?i:{ways(w)}))" if w==w.lower() else f"({ways(w)})" for w in (n["write"] for n in own))
+    return re.sub(rf"(?<!{LETTER})(?:{each})(?!{LETTER})",lambda m: own[m.lastindex-1]["say"],text)  # one pass: what was put in is not looked at again
+
+# ---------------- Turkish numbers ----------------
 
 ONES = "sıfır bir iki üç dört beş altı yedi sekiz dokuz".split()
 TENS = "on yirmi otuz kırk elli altmış yetmiş seksen doksan".split()
