@@ -123,6 +123,21 @@ def _chosen(known):
     return ("\nThe user has already chosen these for the cast:\n"+"\n".join(f'- "{k["name"]}", {k["kind"]}'+(f': {k["look"]}' if k["look"] else "") for k in known)
         +'\nEach of them is in the cast and in at least one scene, and what happens is about them. Use exactly these names, also in the "visual", never a second name for the same one. Add others to the cast only when the story needs them.\n')
 
+def for_brand(brief, b):
+    """The brief, and above it whose it is and what the writer should know about them. b: a brand, what a film keeps of one, or None.
+    A local model may take the language from the background, so ask tongue() for it first."""
+    if not (b and b.get("name")): return brief
+    return (f'for the brand "{b["name"]}".\n'+(f'[Background, only for true facts and for the way the brand talks: {b["about"]}]\n' if b.get("about") else "")
+        +f"What is asked for: {brief or NO_WORDS}")
+
+def tongue(text):
+    """The language a text is written in, as a key of LANG_NAMES. "" when it is none of them, or the writer does not answer."""
+    if not text.strip(): return ""
+    try:
+        said=json.loads(re.search(r"\{.*\}",_llm_chat([{"role":"system","content":"You recognise languages. Output ONLY valid JSON."},{"role":"user","content":f'In which language is this written? Names of people, places and brands do not count.\n\n{text[:600]}\n\nReturn {{"lang":"one of: {_one(LANG_NAMES)}, or other"}}'}],as_json=True,timeout=120),re.S).group(0))["lang"]
+        return said if said in LANG_NAMES else ""
+    except Exception as e: print("tongue:", repr(e)[:200]); return ""
+
 def plan_film(synopsis, n_scenes, lang="English", dialogue=False, seen=(), known=()):
     """Synopsis -> a plan (see normalize_plan). None if the LLM is unreachable.
     style = the visual style, put in front of every scene's prompt. dialogue: the characters speak, instead of a narrator.
@@ -204,12 +219,12 @@ def dub(lines, lang, shorter=False):
         except Exception as e: print("dub:", repr(e)[:200])
     raise RuntimeError("The writer did not answer. Is Ollama running? Nothing is lost.")
 
-def poster(brief):
-    """The words of a poster for something, in the language of the brief, and what its picture shows -> {head,text,call,small,picture}."""
+def poster(brief, lang=SAME):
+    """The words of a poster for something and what its picture shows -> {head,text,call,small,picture}."""
     ask=(f"Write a poster or a post for this: {brief}\n"
          'Return a JSON object: {"head":"the headline, 2-6 words, the one thing somebody walking past should keep","text":"one sentence with the reason to care, at most 16 words","call":"what to do now, 2-4 words, or empty","small":"place, date or terms, only when they are given above, else empty",'
          '"picture":"in English: one strong picture for it with ONE clear main subject and a calm background, as a photographer would describe it, 15-35 words, without any writing in it"}\n'
-         "head, text, call and small are in the language of the text above, written as people really speak it. Never invent a date, a price, an address, a name or a promise.")
+         f"head, text, call and small are in {lang}, written as people really speak it. Never invent a date, a price, an address, a name or a promise.")
     for _ in range(2):
         try:
             got=json.loads(re.search(r"\{.*\}",_llm_chat([{"role":"system","content":"You are a copywriter at a good advertising agency. Output ONLY valid JSON."},{"role":"user","content":ask}],as_json=True),re.S).group(0))

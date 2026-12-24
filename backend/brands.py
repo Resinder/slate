@@ -1,12 +1,12 @@
-"""Slate Studio — brands: the logo, colours, lettering, line, voice and music that a company's films and posters share.
+"""Slate Studio — brands: the logo, colours, lettering, line, voice and music that a company's films and posters share, and what their writer should know.
 One folder per brand under DATA/brands, with brand.json, its logo and its voice; one that breaks never costs the others.
 Whatever wears a brand gets copies, so changing or deleting a brand never changes a film or a poster."""
 import json, os, re, shutil, threading, time, uuid
 import cv2, numpy as np
 import config, film, library, logo, poster, titles
 
-FIELDS = {"name":60, "line":80, "music":200}  # the words, and how many letters each may have. line: a slogan or an address; music: what its music sounds like
-START = {"line":"", "font":"Modern", **{k:poster.DEFAULTS[k] for k in poster.COLOURS}, "logo":None, "shape":None, "music":"", "voice":None}
+FIELDS = {"name":60, "line":80, "music":200, "about":800}  # the words, and how many letters each may have. line: a slogan or an address; music: what its music sounds like; about: what the writer should know
+START = {"line":"", "font":"Modern", **{k:poster.DEFAULTS[k] for k in poster.COLOURS}, "logo":None, "shape":None, "music":"", "about":"", "voice":None}
 lock = threading.RLock()  # taken after film.lock, never before it
 
 def folder(bid):
@@ -39,7 +39,7 @@ def put(bid="", sign=None, hue="", voice=None, **more):
     has chosen yet takes them from its logo, or from hue (#rrggbb) when that is black, white or grey. voice: the entry of the library whose voice it gets a copy of; "" removes it."""
     more={k:v for k,v in more.items() if v is not None and k in ("font",*FIELDS,*poster.COLOURS)}
     for k,n in FIELDS.items():
-        if k in more: more[k]=" ".join(more[k].split())[:n]
+        if k in more: more[k]="\n".join(" ".join(l.split()) for l in more[k].strip().split("\n"))[:n] if k=="about" else " ".join(more[k].split())[:n]
     poster.bound({k:v for k,v in more.items() if k in ("font",*poster.COLOURS)}|({"accent":hue} if hue else {}))  # ValueError for what does not exist
     said=library.get(voice.removeprefix("lib:")) if voice else None
     if said and not said["sample"]: raise ValueError("There is no voice in this entry.")
@@ -103,7 +103,7 @@ def on_film(ctx, b, new=False):
         if ctx["settings"]["voice"] or now.get("of")!=v["wav"]:  # the same voice again would mean saying everything again
             film.attach(ctx,"voice","",{**v,"wav":film.keep_picture(ctx,"voice",folder(b["id"])/v["wav"]),"of":v["wav"]})
     elif now.get("of"): film.narrate(ctx,None)
-    ctx["brand"]={k:b[k] for k in ("id","line","music")}
+    ctx["brand"]={k:b[k] for k in ("id",*FIELDS)}
 
 def on_poster(d, b):
     """The design in the brand's colours, and in its lettering when that has the letters; its line only where nothing is written."""

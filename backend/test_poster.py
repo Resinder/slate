@@ -45,7 +45,7 @@ def test_order():
     P.klein=lambda prompt,refs,w,h: CALLS.append("klein") or ASKED.append((prompt,len(refs))) or picture("new.png",cv(cup()))
     P.picture=lambda prompt,*a,**k: CALLS.append("picture") or ASKED.append((prompt,0)) or picture("new.png",cv(cup()))
     def cutout(src,out): CALLS.append("cutout"); out.write_bytes(cv(cup(True))); return out
-    P.cutout=cutout; planner.poster=lambda brief: asked.append(brief) or {**WORDS,"picture":"a red cup"}
+    P.cutout=cutout; planner.poster=lambda brief,lang: asked.append(brief) or {**WORDS,"picture":"a red cup"}
     threading.Thread(target=lambda: uvicorn.run(server.app,host="127.0.0.1",port=PORT,log_level="error"),daemon=True).start()
     for _ in range(50):
         try: assert len(api("GET","/options")["poster_sizes"])==6; break
@@ -84,8 +84,8 @@ def test_order():
     # own words need no writer, the words style no picture, and what fails leaves nothing
     a,j=done(order(head="Sale",style="words",sign=cv(cup()))); v=api("GET","/poster/"+a); assert len(asked)==1 and v["has"]==["logo"] and v["text"]=="",(j,v)
     b,j=done(order(head="Sale",file=cv(cup()),style="split")); assert j["status"]=="done" and len(asked)==1,j
-    old=planner.poster; planner.poster=lambda b: {**old(b),"head":"Кофе утром"}; c,j=done(order(topic="кофе",font="Fashion")); assert j["status"]=="done" and api("GET","/poster/"+c)["font"]!="Fashion","a lettering that has the letters"
-    def fails(b): raise RuntimeError("The writer did not answer.")
+    old=planner.poster; planner.poster=lambda b,lang: {**old(b,lang),"head":"Кофе утром"}; c,j=done(order(topic="кофе",font="Fashion")); assert j["status"]=="done" and api("GET","/poster/"+c)["font"]!="Fashion","a lettering that has the letters"
+    def fails(b,lang): raise RuntimeError("The writer did not answer.")
     planner.poster=fails; c,j=done(order(topic="x")); assert j["status"]=="error" and not list(OUT.glob(c+"*")); planner.poster=old
     HAVE.discard("cutout"); c,j=done(order(topic="x")); assert api("GET","/poster/"+c)["has"]==["picture"]; HAVE.add("cutout")
 

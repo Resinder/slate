@@ -183,7 +183,7 @@ def sign(raw):
 
 plain=lambda s: re.sub(r"[^a-z0-9]","",unicodedata.normalize("NFKD",s.casefold().replace("ı","i")).encode("ascii","ignore").decode())
 def owner(url):
-    """{url, name, line, hue, logos: [an SVG as text, or a data address]}: whose page this is. ValueError: see opened."""
+    """{url, name, line, about, hue, logos: [an SVG as text, or a data address]}: whose page this is. ValueError: see opened."""
     text,at=opened(url,"Give the brand a name yourself and add its logo."); p=Front(at); p.feed(text); p.close()
     meta=lambda *names: next((p.meta[n] for n in names if n in p.meta),[]); us=[x for x in objects(p) if x.get("logo") or x.get("slogan")]; host=re.sub(r"^www\.","",urlsplit(at).hostname)
     parts=[t.strip() for t in re.split(r"\s+[|–—-]\s+|:\s|\s·\s",p.title) if t.strip()]; ours=[t for t in parts if len(plain(t))>1 and plain(t) in plain(host)]  # “Good shoes | Our Name” on ourname.com
@@ -199,4 +199,4 @@ def owner(url):
             try: got=sign(fetch(urljoin(at,s.strip()),PICTURE_MAX,until,"image/svg+xml,image/png,image/webp,image/jpeg")[0])
             except (OSError,ValueError,http.client.HTTPException) as e: print("page logo:",repr(e)); continue
         if got and got not in logos: logos.append(got)
-    return {"url":at,"name":name[:60],"line":first(*(texts(x.get("slogan")) for x in us))[:80] or host[:80],"hue":hue or "","logos":logos}
+    return {"url":at,"name":name[:60],"line":first(*(texts(x.get("slogan")) for x in us))[:80] or host[:80],"about":first(meta("og:description","description","twitter:description"),*(texts(x.get("description")) for x in us))[:800],"hue":hue or "","logos":logos}
