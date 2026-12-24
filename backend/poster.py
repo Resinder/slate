@@ -240,13 +240,18 @@ def pdf(size, pics):
     for i,o in enumerate(parts,1): at.append(len(out)); out+=b"%d 0 obj\n"%i+o+b"\nendobj\n"
     n=len(parts)+1; return out+b"xref\n0 %d\n0000000000 65535 f \n"%n+b"".join(b"%010d 00000 n \n"%a for a in at)+b"trailer<</Size %d/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF"%(n,len(out))
 def kit(pages):
-    """Every size -> the bytes of a zip. pages: (design, pic, cut) of each picture; when there are several, the sizes to swipe through have a folder with all of them."""
-    out=io.BytesIO(); many=len(pages)>1; papers={k:[] for k in PAPER if many or k=="print"}
+    """files(pages) as the bytes of a zip."""
+    out=io.BytesIO()
+    with zipfile.ZipFile(out,"w",zipfile.ZIP_STORED) as z:
+        for name,data in files(pages): z.writestr(name,data)
+    return out.getvalue()
+def files(pages):
+    """Every size, one after the other: (name, bytes). pages: (design, pic, cut) of each picture; when there are several, the sizes to swipe through have a folder with all of them."""
+    many=len(pages)>1; papers={k:[] for k in PAPER if many or k=="print"}
     def one(job): k,n=job; img=draw(pages[n][0],k,*pages[n][1:]); return logo.coded(img) if not n or k in SWIPED else None,jpg(img) if k in papers else None
     jobs=[(k,n) for k in SIZES for n in range(len(pages)) if not n or k in SWIPED or k in papers]
-    with ThreadPoolExecutor(3) as pool, zipfile.ZipFile(out,"w",zipfile.ZIP_STORED) as z:
+    with ThreadPoolExecutor(3) as pool:
         for (k,n),(png,leaf) in zip(jobs,pool.map(one,jobs)):
-            if png: z.writestr(f"{SIZES[k][0]} {SIZES[k][1]}x{SIZES[k][2]}{f'/{n+1:02}' if many and k in SWIPED else ''}.png",png)
+            if png: yield f"{SIZES[k][0]} {SIZES[k][1]}x{SIZES[k][2]}{f'/{n+1:02}' if many and k in SWIPED else ''}.png",png
             if leaf: papers[k].append(leaf)
-        for k,pics in papers.items(): z.writestr(f"{SIZES[k][0]}.pdf",pdf(k,pics))
-    return out.getvalue()
+    for k,pics in papers.items(): yield f"{SIZES[k][0]}.pdf",pdf(k,pics)

@@ -7,7 +7,7 @@ from config import *
 
 KNOWN = 1  # raise it when an older Slate Studio could not work with the file
 ENDS = "mp4|webm|wav|flac|mp3|png|jpe?g|webp"  # nothing that a browser would run
-LEFT = ("removed","removed_sounds","removed_cast","error","failed","export","exports")  # what only undo and the last job need
+LEFT = ("removed","removed_sounds","removed_cast","error","failed","export","exports","root")  # what only undo and the last job need, and what the film is a version of
 # What people and the writer wrote. The page escapes these; nothing else can hold a sign that means something in a page or in a path.
 WORDS = {"title","style","synopsis","cta","name","own","look","text","visual","narration","how","blocking","ending","sound","music_mood","changed","depicts","issues","title_text","card_text",
          "lyrics","musicstyle","music","fmt","imgmodel","vidmodel","lora","auto_model","built","key","endkey","tags","of","said","words","translated","line","about"}
@@ -37,12 +37,12 @@ def renamed(x, old, new):
 def clear(fid):
     for f in OUTDIR.glob(f"{fid}*"): film.discard(f.name)
 
-def copy(ctx, kind="copy", new=""):
-    """A second film with files of its own. kind: what its title says behind the old one. new: its id. Returns its id."""
-    old=ctx["fid"]; new=new or uuid.uuid4().hex[:12]; ctx={k:v for k,v in ctx.items() if k not in LEFT}; all_=files(ctx); room(sum(f.stat().st_size for f in all_))
+def copy(ctx, name="", new=""):
+    """A second film with files of its own. name: what makes it a version of this film ("German", "15 seconds"); without one it is a copy that goes its own way. new: its id. Returns its id."""
+    old=ctx["fid"]; was=ctx.get("root") or {}; root={"root":{"film":was.get("film") or old,"as":", ".join(filter(None,(was.get("as"),name)))}} if name else {}; new=new or uuid.uuid4().hex[:12]; ctx={k:v for k,v in ctx.items() if k not in LEFT}; all_=files(ctx); room(sum(f.stat().st_size for f in all_))
     try:
         for f in all_: shutil.copy(f,OUTDIR/f.name.replace(old,new,1))
-        film.save({**renamed(ctx,old,new),"title":f"{ctx['title'][:100]} {kind}"})
+        film.save({**renamed(ctx,old,new),**root,"title":f"{ctx['title'][:100]} {f'({name})' if name else 'copy'}"})
     except BaseException: clear(new); raise
     return new
 
@@ -52,14 +52,16 @@ class Out:
     def write(self, data): self.got.append(bytes(data)); return len(data)
     def flush(self): pass
     def take(self): got,self.got=self.got,[]; return b"".join(got)
+def pour(z, out, f, name):
+    """A file into the zip z, piece by piece."""
+    with f.open("rb") as src, z.open(zipfile.ZipInfo(name),"w",force_zip64=True) as dst:
+        while data:=src.read(1<<20): dst.write(data); yield out.take()
 def pack(ctx):
     """The .slate file, piece by piece."""
     ctx={k:v for k,v in ctx.items() if k not in LEFT}; out=Out()
     with zipfile.ZipFile(out,"w") as z:
         z.writestr("film.json",json.dumps({"slate":KNOWN,"film":ctx},ensure_ascii=False))
-        for f in files(ctx):
-            with f.open("rb") as src, z.open(zipfile.ZipInfo(f.name),"w",force_zip64=True) as dst:
-                while data:=src.read(1<<20): dst.write(data); yield out.take()
+        for f in files(ctx): yield from pour(z,out,f,f.name)
     yield out.take()
 
 def checked(x, key="", take=False):

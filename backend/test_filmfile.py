@@ -34,6 +34,7 @@ def test_filmfile():
     CALLS.clear(); w=api("POST",f"/film/{fid}/copy"); new=w["fid"]; same=lambda a,b: json.dumps({**a,"title":"","size":0},sort_keys=True).replace(a["fid"],"")==json.dumps({**b,"title":"","size":0},sort_keys=True).replace(b["fid"],"")
     v=api("GET",f"/film/{fid}"); assert new!=fid and w["status"]=="done" and w["title"]==title+" copy" and same(v,w) and not CALLS, w
     assert fid not in film.manifest(new).read_text() and NAMES(new) and set(NAMES(new))<=set(NAMES(fid)), (NAMES(fid),NAMES(new))
+    assert "root" not in film.load(new)  # a copy goes its own way
     # a copy in another language is made by a job: other words, and nothing of the picture is made again
     def abroad(lang):
         j=api("POST",f"/film/{fid}/copy",{"lang":lang})
@@ -41,6 +42,7 @@ def test_filmfile():
         return x
     said=planner.dub; planner.dub=lambda lines,lang,shorter=False: [f"{lang} {i}" for i in range(len(lines))]; r=abroad("de"); d=api("GET",f"/film/{r['result']['fid']}")
     assert r["result"]["recordings"]==0 and d["title"]==title+" (German)" and d["settings"]["lang"]=="de" and d["status"]=="changed" and states(d)==states(v) and d["scenes"][0]["narration"]=="German 0" and not d["scenes"][0]["line"]["fresh"] and not CALLS, d
+    assert film.load(d["fid"])["root"]=={"film":fid,"as":"German"}; e=api("POST",f"/film/{d['fid']}/copy",{"name":"15 seconds"}); assert e["title"]==title+" (German) (15 seconds)" and film.load(e["fid"])["root"]=={"film":fid,"as":"German, 15 seconds"} and api("DELETE",f"/item/{e['fid']}")["ok"]
     assert same(v,api("GET",f"/film/{fid}")) and api("DELETE",f"/item/{d['fid']}")["ok"]
     def down(*a,**k): raise RuntimeError("The writer did not answer.")
     planner.dub=down; there=len(list(OUT.iterdir())); r=abroad("de"); planner.dub=said; assert r["status"]=="error" and "writer" in r["error"] and len(list(OUT.iterdir()))==there, r

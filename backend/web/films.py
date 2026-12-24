@@ -1,7 +1,8 @@
 """Slate Studio — HTTP: films and ads, from the storyboard to the export."""
 import json, re, shutil, uuid
 from urllib.parse import quote
-import brands, export, film, filmfile, library, planner, reviewer, screenplay, titles, webpage, writer
+import cv2
+import brands, export, faces, film, filmfile, library, planner, reviewer, screenplay, titles, webpage, writer
 import models as M
 import pipeline as P
 from config import LANG_NAMES, MAX_PICTURES, MAX_SCENES, OUTDIR, PLATFORMS
@@ -156,7 +157,7 @@ def abroad(j, ctx, lang, new=""):
     P.release("comfy"); P.release("voice")
     try: writer.translate(ctx,lang,lambda t: j.__setitem__("step",t))
     finally: reviewer.unload()
-    try: return filmfile.copy(ctx,f"({LANG_NAMES[lang]})",new)
+    try: return filmfile.copy(ctx,LANG_NAMES[lang],new)
     except FileNotFoundError: raise RuntimeError(CHANGED)
 
 @router.post("/film/{fid}/copy")
@@ -174,7 +175,7 @@ def film_copy(fid:str, lang:str=Body(""), opening:dict=Body({}), shorter:dict=Bo
         except (ValueError,TypeError,AttributeError,KeyError) as e: raise HTTPException(400,f"bad version: {e}")
     if lang==ctx["settings"]["lang"]: lang=""
     if lang: return start_job(uuid.uuid4().hex[:12],lambda j: {"fid":abroad(j,ctx,lang),"recordings":sum(bool(film.recording(s)) for s in ctx["scenes"])})
-    try: return show(get_film(filmfile.copy(ctx,f"({name.strip()[:40]})" if name.strip() else "copy")))
+    try: return show(get_film(filmfile.copy(ctx,name.strip()[:40])))
     except filmfile.Problem as e: raise HTTPException(400,str(e))
     except FileNotFoundError: raise HTTPException(409,CHANGED)
 
@@ -277,12 +278,29 @@ def film_shorter(fid:str, lengths:list[int]=Body(...,embed=True)):
     return start_job(uuid.uuid4().hex[:12],work)
 
 @router.post("/film/{fid}/post")
-def film_post(fid:str):
-    """What stands beside the film where it is put online: {title, words, tags}. The film stays as it is."""
+def film_post(fid:str, post:dict|None=Body(None,embed=True)):
+    """What stands beside the film where it is put online: {title, words, tags}. post: as the user wants it; without it the writer writes it, which is a job. It is kept with the film, which stays as it is."""
+    if post is not None:
+        get_film(fid); post={k:str(post.get(k) or "")[:n] for k,n in (("title",100),("words",2000),("tags",300))}
+        return film.beside(fid,post=post if "".join(post.values()).strip() else None)
     idle(fid); ctx=get_film(fid)
     if not ctx["scenes"]: raise HTTPException(400,"There is no scene yet.")
-    def work(j): j["step"]="Writing"; P.release("comfy"); return {"post":writer.post(ctx)}
+    def work(j): j["step"]="Writing"; P.release("comfy"); got=writer.post(ctx); film.beside(fid,post=got); return {"post":got}
     return start_job(uuid.uuid4().hex[:12],work)
+
+@router.post("/film/{fid}/cover")
+def film_cover(fid:str, file:UploadFile=File(...)):
+    """The picture that people see before they press play. The page takes it out of the film, so that it is the one the user stopped at."""
+    get_film(fid); raw=receive(file,fid)
+    try: im=faces.read(raw)
+    except Exception: im=None  # nothing in it
+    finally: raw.unlink(missing_ok=True)
+    if im is None: raise HTTPException(400,"This is not a picture.")
+    with film.lock:
+        get_film(fid); old=film.beside(fid).get("cover"); f=OUTDIR/f"{fid}_cover{uuid.uuid4().hex[:8]}.jpg"
+        film.put(f,cv2.imencode(".jpg",im,[cv2.IMWRITE_JPEG_QUALITY,95])[1].tobytes()); film.beside(fid,cover=f.name)
+        if old: film.discard(old)
+    return {"cover":f.name}
 
 @router.post("/film/{fid}/upload")
 def film_upload(fid:str, file:UploadFile|None=File(None), use:str=Form("picture"), scene:str=Form(""), at:float=Form(-1), of:str=Form(""), frame:float=Form(0)):

@@ -3,7 +3,7 @@
 ## Layout
 ```
 backend/    config.py, engines.py, draw.py, animate.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, posed.py, logo.py, poster.py, brands.py, solid.py, filmfile.py, backup.py, dub.py, split.py, spoken.py, trash.py, report.py, fresh.py, library.py, webpage.py, screenplay.py, presets.py, models.py, setup.py, help.py, flow.py, api.py, mcp.py, server.py, web/ (the endpoints), fonts/, test_*.py (with scratch.py for their folders)
-frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, vector.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, flow.js, library.js, writer.js, presets.js, names.js, pictures.js, cast.js, script.js, export.js, filmfile.js, print.js, stage.js, tell.js, trash.js, models.js, setup.js, backup.js, connect.js, help.js, icons.js, app.css, fonts/, examples/, viewer/ (model-viewer)
+frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, vector.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, flow.js, library.js, writer.js, presets.js, names.js, pictures.js, cast.js, script.js, export.js, post.js, filmfile.js, parcel.js, print.js, stage.js, tell.js, trash.js, models.js, setup.js, backup.js, connect.js, help.js, icons.js, app.css, fonts/, examples/, viewer/ (model-viewer)
             (plain JavaScript, no build step)
 docs/       roadmap, needs analysis and design docs; help.md, which the program shows to its users
 ```
@@ -110,7 +110,7 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
 - **trash.py**: what the user deletes moves to `backend/deleted/<id>/`, all of its files or none, and is gone for good after 30 days.
 - **report.py**: `data/slate.log`, which gets what Slate prints (without the page's own requests); `say()`, for the few lines that the user sees in Slate's window; and the report of a problem, without keys and the user's name.
 - **server.py**: the start of the program. It puts the app together: the pages, a middleware that refuses cross-site requests, `Gate`, and the routers.
-- **web/**: HTTP only, one module with its own `router` per kind of work: `quick`, `films`, `dubs`, `logos`, `posters`, `objects` (3D), `flows`,
+- **web/**: HTTP only, one module with its own `router` per kind of work: `quick`, `films`, `dubs`, `logos`, `posters`, `packages` (everything of a film in one zip), `objects` (3D), `flows`,
   `stages`, `kept` (library, brands, presets, names), `files` (what was made, and deleting it), `store` (models and options) and `studio` (setup, updates,
   engines, health, help). `jobs.py` has the queue with its one GPU lock, `common.py` what several of them need (files that come in, errors in
   words). A new kind of work gets a module here and its place in the list in `server.py`. Nothing in `web/` imports `server.py`, which runs as `__main__`.
@@ -292,7 +292,7 @@ Somebody who says only a few words gets a voice that is less like theirs. The so
 - `pictures.js`: the pictures in the brief of a new film (`POST /film/pictures`, a job: look at each, write, save the film).
 - `cast.js`: who and what a new film is about (`DRAFT.cast`, ids of the library), products read from their web pages (`POST /page`), and one ad for each product.
 - `script.js`: a finished script in the brief (`DRAFT.exact`): how it is divided into scenes, shown while it is typed (`POST /script`, `/script/file`).
-- `export.js`: the Export dialog. `post.js`: title, text and tags for the place where a film is put online (`POST /film/{fid}/post`), a picture taken out of a video, in the browser, and the poster of a film: `POST /film/{fid}/poster` in `web/posters.py` takes everything from the finished film (`writer.poster` for the words), so that both say the same. `filmfile.js`: copying a film, saving it as a file and opening one. `print.js`: the storyboard on paper, laid out only while the browser prints.
+- `export.js`: the Export dialog. `post.js`: title, text and tags for the place where a film is put online (`POST /film/{fid}/post`), a picture taken out of a video, in the browser, and the poster of a film: `POST /film/{fid}/poster` in `web/posters.py` takes everything from the finished film (`writer.poster` for the words), so that both say the same. The text and the cover are kept in `<id>_post.json` beside the manifest, because a running job saves the manifest as it was. `parcel.js`: everything of a film in one zip; `web/packages.py` finds the versions by `root` in their manifests, which a copy with a name of its own gets. `filmfile.js`: copying a film, saving it as a file and opening one. `print.js`: the storyboard on paper, laid out only while the browser prints.
 - `stage.js`: placing people: what the camera sees, a plan from above to drag them on, and the poses. The server draws and calculates (`POST /stage`, `/stage/pull`, `/stage/photo`).
 - `home.js`: `#/`, the doors to the rooms, and `#/work`, everything that was made. `ROOMS` lists the kinds of work: the menu, the doors, the filters
   and the addresses `#/make/<room>` come from it. `USES` says what a file can be used for. The same list serves a result ("Make it move") and the user's own

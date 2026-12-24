@@ -2,7 +2,7 @@
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_film import *
-import uuid, zipfile
+import io, uuid, zipfile
 import xml.etree.ElementTree as ET
 import export, faces
 from test_titles import grey
@@ -87,6 +87,31 @@ def test_platform(v):
     v=make(run(edit(v,settings={"captions":"Box"})),"tiktok"); P.frame_at(plain,at,TMP/"a.png"); P.frame_at(OUT/v["exports"][-1]["file"],at,TMP/"b.png")
     P.ff("-i",TMP/"a.png","-i",TMP/"b.png","-filter_complex","blend=all_mode=difference",TMP/"c.png")
     assert grey(TMP/"c.png",0,"iw*0.3:ih*0.05:iw*0.35:ih*0.75")>25 and grey(TMP/"c.png",0,"iw:ih*0.7:0:0")<3, "the caption belongs low in the middle of the new frame"
+    return v
+
+def test_package(v):
+    """Everything of the film in one zip: this film at the top, its versions in folders, and only what is there."""
+    from test_library import fetch
+    fid=v["fid"]; get=lambda q="",code=200,of=fid: fetch(f"/film/{of}/package{q}",code); show=lambda: json.loads(get()); names=lambda q,of=fid: sorted(zipfile.ZipFile(io.BytesIO(get(".zip?films="+q,200,of))).namelist())
+    v=edit(v,title='Ayşe\'s: <b> "film"/1'); base="Ayşe's b film1"; v=make(v,["square","editor"]); p=show(); one,=p["films"]
+    assert one["done"] and one["platforms"]==["TikTok","Square"] and len(one["subtitles"])==1 and not one["post"] and not one["cover"] and one["editor"]>1000 and p["posters"]==[],p
+    top=[f"{base}.mp4","Platforms/Square 1080x1080.mp4","Platforms/TikTok 1080x1920.mp4",f"Subtitles/{config.LANG_NAMES[one['subtitles'][0]]}.srt"]; assert names(fid)==sorted(top),names(fid)
+    # the text and the cover
+    photo=media("cover.png","-f","lavfi","-i","testsrc=s=300x200","-frames:v","1"); w=send(f"/film/{fid}/cover",photo); assert faces.read(OUT/w["cover"]).shape==(200,300,3)
+    again=send(f"/film/{fid}/cover",photo); assert again["cover"]!=w["cover"] and [x.name for x in OUT.glob(fid+"_cover*")]==[again["cover"]]; send(f"/film/{fid}/cover",b"nothing",400); send(f"/film/{'0'*12}/cover",photo,404)
+    api("POST",f"/film/{fid}/post",{"post":{"title":"Kapı","words":"Kim o?","tags":""}}); v=api("GET",f"/film/{fid}"); assert v["cover"]==again["cover"] and v["post"]["title"]=="Kapı" and v["status"]=="done" and not list(OUT.glob("*_upload")),v
+    # versions: each in a folder with a name of its own; one that is not finished cannot go in, and a plain copy is another film
+    a,b=(api("POST",f"/film/{fid}/copy",{"name":"Subtitles"}) for _ in range(2)); api("POST",f"/film/{fid}/copy",{}); c=api("POST",f"/film/{a['fid']}/copy",{"name":"Rain"})
+    c=edit(c,scenes=[{**s,"visual":"rain"} for s in c["scenes"]]); p=show(); assert p["films"][0]["fid"]==fid and {x["fid"]:x["done"] for x in p["films"]}=={fid:True,a["fid"]:True,b["fid"]:True,c["fid"]:False},p
+    get(".zip?films="+c["fid"],400); get(".zip",400); get(".zip?films=000000000000",400); get("",404,"0"*12); get(".zip?films="+fid,404,"0"*12)
+    z=zipfile.ZipFile(io.BytesIO(get(f".zip?films={fid},{a['fid']},{b['fid']}&editor=true"))); n=z.namelist(); assert z.testzip() is None and z.read(base+".mp4")==(OUT/v["file"]).read_bytes() and z.read("Text for the post.txt").decode()=="Kapı\n\nKim o?" and z.read("Cover.jpg")==(OUT/v["cover"]).read_bytes()
+    assert {x.split("/")[0] for x in n}=={base+".mp4","Platforms","Subtitles","Text for the post.txt","Cover.jpg","Video editor.zip","Subtitles 2","Subtitles 3"} and f"Subtitles 2/{base} (Subtitles).mp4" in n,n
+    # seen from a version, the first film is in a folder with its title
+    n=names(f"{fid},{a['fid']}",a["fid"]); assert f"{base} (Subtitles).mp4" in n and f"{base}/{base}.mp4" in n and f"{base}/Cover.jpg" in n and "Cover.jpg" not in n,n
+    # a second language: files beside the one that programs look for
+    said=film.subtitles; film.subtitles=lambda ctx: {**(got:=said(ctx)),"de":[(a,b,"Hallo") for a,b,_ in next(iter(got.values()))]}
+    try: v=make(v,"editor"); z=zipfile.ZipFile(OUT/v["exports"][-1]["file"]); assert {"subtitles.srt","subtitles.de.srt"}<{*z.namelist()} and b"Hallo" in z.read("subtitles.de.srt") and b"each language" in z.read("read me.txt"),z.namelist()
+    finally: film.subtitles=said
 
 def test_window():
     was=faces.ready,faces.read,faces.find; media("wide.mp4","-f","lavfi","-i","testsrc=s=320x180:d=1"); clip=[(TMP/"wide.mp4",0,1)]
@@ -101,4 +126,4 @@ def test_window():
     finally: faces.ready,faces.read,faces.find=was
 
 if __name__ == "__main__":
-    test_window(); test_platform(test_editor()); shutil.rmtree(TMP,ignore_errors=True); print("export self-check OK")
+    test_window(); test_package(test_platform(test_editor())); shutil.rmtree(TMP,ignore_errors=True); print("export self-check OK")

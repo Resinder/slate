@@ -132,6 +132,10 @@ def test_film_poster():
     api("POST",to,{"scene":one},400); api("POST",to,{"scene":"nobody"},404); api("POST","/film/000000000000/poster",{"scene":one},404); f=run(edit(f,settings={"lettering":"Fashion","card_text":"Hemen al\nyesil.com\nAl"})); send(f"/film/{f['fid']}/upload",cv(cup()),use="logo")
     CALLS.clear(); id,j=done(api("POST",to,{"scene":one})); assert j["status"]=="done" and "klein" not in CALLS,(j,CALLS); v=api("GET","/poster/"+id)
     assert (v["head"],v["call"],v["small"])==("Жук","Al","yesil.com") and v["font"]!="Fashion" and set(v["has"])=={"picture","cut","logo"} and not list(OUT.glob(id+"_*")),v
+    # it goes along when everything of the film is put into one zip
+    pack=lambda q,code=200: fetch(f"/film/{f['fid']}/package{q}",code); p=json.loads(pack("")); assert p["posters"]==[{"id":id,"title":v["head"],"pictures":1}],p
+    n=zipfile.ZipFile(io.BytesIO(pack(".zip?posters="+id))).namelist(); assert len(n)==len(poster.SIZES)+1 and all(x.startswith("Posters/") and x.count("/")==2 for x in n),n
+    pack(".zip?posters=000000000000",400)
     id,j=done(api("POST",to,{"scene":one,"anew":True})); assert j["status"]=="done" and CALLS.count("klein")==1 and ASKED[-1][1]==1 and f["scenes"][0]["visual"] in ASKED[-1][0],(j,ASKED[-1])
     HAVE.discard("references"); api("POST",to,{"scene":one,"anew":True},400); HAVE.add("references")
     def fails(ctx,s): raise RuntimeError("no writer")
