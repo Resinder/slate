@@ -39,7 +39,7 @@ def fast(name, m):
     return bool(FAST.search(f"{name} {about(m).get('name') or ''}")) if said is None else said
 def missing(name, m):
     """What it still needs besides its two halves, as MODEL_SETS lists files."""
-    return [f for f in SET["files"] if f[2] not in models.MAIN and not (f[2]=="loras" and fast(name,m)) and not (MODELS/f[2]/Path(f[1]).name).is_file()]
+    return [f for f in SET["files"] if f[2] not in models.MAIN and not (f[2]=="loras" and fast(name,m)) and not models.there(MODELS/f[2]/Path(f[1]).name)]
 
 def usable(): return [n for n,m in all_models().items() if m["high"] and m["low"] and not missing(n,m)]
 def titles():

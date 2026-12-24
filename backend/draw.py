@@ -57,8 +57,8 @@ def look(f, lora=False): st=f.stat(); return _look(str(f),st.st_size,st.st_mtime
 
 # ---------------- what is installed ----------------
 def files(*folders):
-    """Every safetensors file in these model folders: [(folder, path in it, file)]."""
-    return [(d,f.relative_to(MODELS/d).as_posix(),f) for d in folders if (MODELS/d).is_dir() for f in sorted((MODELS/d).rglob("*.safetensors"))]
+    """Every safetensors file in these model folders that is not damaged: [(folder, path in it, file)]."""
+    return [(d,f.relative_to(MODELS/d).as_posix(),f) for d in folders if (MODELS/d).is_dir() for f in sorted((MODELS/d).rglob("*.safetensors")) if models.whole(f)]
 def plain(name): return name.replace("\\","/").removesuffix(".safetensors")
 
 def all_models():

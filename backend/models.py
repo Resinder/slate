@@ -2,6 +2,7 @@
 computer, and downloads. Knows nothing about films; web/store.py exposes it, pipeline.py asks it how to draw with a model."""
 import ctypes, hashlib, html, json, os, re, shutil, struct, subprocess, sys, threading, time, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote, unquote, urlencode
 from config import *
@@ -240,13 +241,27 @@ def advise(sets, hw):
 
 # ---------------- what is installed ----------------
 MAIN = ("checkpoints","diffusion_models","unet")  # folders of complete models; the others hold parts of them
-def header(path):
-    """{tensor name: shape} and the metadata of a safetensors file; raises ValueError for anything else."""
+def start_of(path):
+    """What a safetensors file says of its tensors, and where they begin; raises ValueError for anything else."""
     with open(path,"rb") as f:
         n=int.from_bytes(f.read(8),"little")
         if not 2<=n<=100_000_000: raise ValueError("not a safetensors file")
-        d=json.loads(f.read(n))
-    meta=d.pop("__metadata__",None) or {}; return {k:v["shape"] for k,v in d.items()}, meta
+        return json.loads(f.read(n)), 8+n
+def header(path):
+    """{tensor name: shape} and the metadata of a safetensors file; raises ValueError for anything else."""
+    d,_=start_of(path); meta=d.pop("__metadata__",None) or {}; return {k:v["shape"] for k,v in d.items()}, meta
+
+@lru_cache(4096)
+def as_long(path, size, at):
+    try: d,start=start_of(path); return size==start+max((v["data_offsets"][1] for k,v in d.items() if k!="__metadata__"),default=0)
+    except (ValueError,LookupError,TypeError,AttributeError): return False
+def whole(path):
+    """Is a model file as long as it says it should be? ComfyUI loads a longer one without a word, and draws rubbish with it.
+    shortcut: a change that keeps the length is not seen; compare the SHA256 if that ever happens."""
+    if path.suffix.lower()!=".safetensors": return True
+    try: st=path.stat(); return as_long(str(path),st.st_size,st.st_mtime_ns)
+    except OSError: return True  # another program holds it: nothing is known
+def there(path): return path.is_file() and whole(path)
 
 def folder_of(keys):
     """The model folder a file belongs in, by its tensors: file names and site categories are often wrong."""
@@ -271,10 +286,10 @@ WITH = {}  # model set that needs a program of its own -> (is that here, get it)
 def program(sid): return sid not in WITH or WITH[sid][0]()
 def has(sid):
     """Is a whole model set of Slate's installed, with the program that runs it?"""
-    return program(sid) and all((MODELS/folder/Path(p).name).is_file() for s in MODEL_SETS if s["id"]==sid for _,p,folder,_ in s["files"])
+    return program(sid) and all(there(MODELS/folder/Path(p).name) for s in MODEL_SETS if s["id"]==sid for _,p,folder,_ in s["files"])
 def unknown(have, mine, info):
     again=lambda i: i.get("site")=="civitai" and not i["images"] and not i.get("seen")  # from before pictures were taken from videos
-    return [r for r in have if (r not in info or again(info[r])) and r not in mine and r.endswith(".safetensors") and r.split("/")[0] in (*MAIN,"loras")]
+    return [r for r in have if (r not in info or again(info[r])) and r not in mine and r.endswith(".safetensors") and r.split("/")[0] in (*MAIN,"loras") and whole(MODELS/r)]
 
 def installed():
     """Everything the page needs. Files that are not known yet are looked up in the background (see scan)."""
@@ -284,7 +299,7 @@ def installed():
     sets=[]; mine=set()
     for s in MODEL_SETS:
         files=[{"file":Path(p).name,"path":f"{folder}/{Path(p).name}","size":size} for _,p,folder,size in s["files"]]
-        for f in files: f["here"]=(MODELS/f["path"]).is_file()
+        for f in files: f["here"]=there(MODELS/f["path"])
         mine|={f["path"] for f in files}; card=info.get("set:"+s["id"],{})
         sets.append({**card,"id":s["id"],"name":s["name"],"job":s["job"],"ads":s.get("ads",card.get("ads")),"licence":s.get("licence",card.get("licence")),"files":files,
             "size":sum(f["size"] for f in files),"heavy":(sum if s["id"]=="acting" else max)(f["size"] for f in files if not f["path"].startswith("text_encoders/")),"missing":sum(f["size"] for f in files if not f["here"]),"program":program(s["id"])})
@@ -293,7 +308,7 @@ def installed():
     items=[]
     for rel,size in have.items():
         i=info.get(rel,{}); k=kind(rel,i)
-        items.append({"path":rel,"file":rel.rsplit("/",1)[-1],"kind":k,"size":size,"fit":fit(size,hw),"mine":rel in mine,
+        items.append({"path":rel,"file":rel.rsplit("/",1)[-1],"kind":k,"size":size,"fit":fit(size,hw),"mine":rel in mine,"damaged":not whole(MODELS/rel),
                       **{x:i.get(x) for x in ("name","by","about","base","words","images","ads","licence","url","site")}})
     items.sort(key=lambda i:(i["kind"],(i["name"] or i["file"]).lower()))
     start_scan(have,mine)
@@ -302,7 +317,7 @@ def installed():
 def delete(path):
     """Delete a model the user added. Not Slate's own models, and not parts: other models may need those."""
     item=next((i for i in installed()["items"] if i["path"]==path),None)
-    if not item or item["mine"] or item["kind"]=="part": raise Problem("Slate Studio cannot delete this file.")
+    if not item or item["mine"] or item["kind"]=="part" and not item["damaged"]: raise Problem("Slate Studio cannot delete this file.")
     if busy(): raise Problem("A render is running and may need this model. Try again when it is finished.")
     try: (MODELS/path).unlink()
     except OSError: raise Problem("The file is in use. Stop the engines (the lights at the top right), then try again.")
@@ -394,7 +409,7 @@ def safe_name(name):
     if not n.lower().endswith(".safetensors"): raise Problem("Only safetensors files can be downloaded.")
     return n
 
-def here(name): return any((MODELS/d/name).is_file() for d in (*MAIN,"loras"))
+def here(name): return any(there(MODELS/d/name) for d in (*MAIN,"loras"))
 def civitai_add(m, v, f): add(m["name"],f["downloadUrl"],round(f.get("sizeKB",0)*1024),(f.get("hashes") or {}).get("SHA256"),"",civitai_info(m,v),safe_name(f["name"]))
 def civitai_mate(m, vid, name):
     """Queue the other half of a model, when Civitai has it and it is not here. False: there is none."""
@@ -421,10 +436,28 @@ def other_half(path):
         hugging_add(i["id"],f,i)
     else: raise lost
 
+def renew(path):
+    """Get a damaged model again (its path in MODELS) from where it came from. The new file takes its place."""
+    if there(MODELS/path): raise Problem("This file is not damaged.")
+    i=stored("models.json").get(path) or {}; folder,name=path.rsplit("/",1) if "/" in path else ("",path)
+    if d:=next((d for d in list(DOWNLOADS.values()) if d["file"]==name and d["status"] in ("stopped","error")),None): return again(d["id"])
+    lost=Problem("Slate Studio does not find this file any more. Look for the model under “Find more”, or delete the file.")
+    if i.get("site")=="civitai":
+        m,_=fetch_json(f"{CIVITAI}/api/v1/models/{i['id']}"); v=next((v for v in m.get("modelVersions",[]) if i["url"].endswith(f"={v['id']}")),{})
+        files=[f for f in v.get("files",[]) if usable(f["name"]) and (f.get("downloadUrl") or "").startswith(CIVITAI+"/api/download/")]
+        f=next((f for f in files if safe_name(f["name"])==name),files[0] if len(files)==1 else None)  # it may have another name here
+        if not f: raise lost
+        add(m["name"],f["downloadUrl"],round(f.get("sizeKB",0)*1024),(f.get("hashes") or {}).get("SHA256"),folder,civitai_info(m,v),name)
+    elif i.get("site")=="huggingface":
+        f=next((f for f in hugging_files(i["id"]) if called(i["id"],f["name"])==name),None)
+        if not f: raise lost
+        hugging_add(i["id"],f,i)
+    else: raise lost
+
 def fetch(name, files):
     """Queue files, as MODEL_SETS and PARTS list them, that are not here yet."""
     for repo,path,folder,size in files:
-        if (MODELS/folder/Path(path).name).is_file(): continue
+        if there(MODELS/folder/Path(path).name): continue
         sha=next((f["sha"] for f in hugging_files(repo,path.__eq__)),"")
         add(name,f"{HUGGING}/{repo}/resolve/main/{quote(path)}",size,sha,folder,None,Path(path).name)
 
@@ -512,10 +545,12 @@ def transfer(d, place=None):
         if tries: time.sleep(min(30,2**tries))
     if d["sha"] and h.hexdigest()!=d["sha"] or part.stat().st_size!=have: part.unlink(); raise Problem("The file arrived damaged and was deleted. Try again.")
     if place: place(part,d); part.unlink(); return True
-    try: keys=[] if d["file"].endswith((".onnx",".gguf",".ckpt",".bin")) else header(part)[0]  # these only come from MODEL_SETS
+    try:
+        keys=[] if d["file"].endswith((".onnx",".gguf",".ckpt",".bin")) else header(part)[0]  # these only come from MODEL_SETS
+        if keys and not as_long(str(part),have,part.stat().st_mtime_ns): raise ValueError("not as long as it says")
     except ValueError: part.unlink(); raise Problem("This is not a valid safetensors file. It was deleted.")
     folder=d["folder"] or folder_of(keys); to=MODELS/folder/d["file"]; to.parent.mkdir(exist_ok=True)
-    if to.exists(): to=to.with_name(f"{to.stem}-{d['id'][:6]}{to.suffix}")  # another model with the same file name
+    if there(to): to=to.with_name(f"{to.stem}-{d['id'][:6]}{to.suffix}")  # another model with the same file name; a damaged file makes room for the new one
     for n in range(60):  # Windows: a virus scanner reads a large new file for a while
         try: os.replace(part,to); break
         except PermissionError:
