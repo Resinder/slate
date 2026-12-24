@@ -3,7 +3,7 @@ decides who gets in. The work is done by the functions of server.py; `srv` is th
 import asyncio, ipaddress, json, os, re, shutil, socket, threading, time, urllib.request, uuid
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
-import dub, film, library, setup
+import dub, export, film, library, setup
 import models as M
 import pipeline as P
 from config import *
@@ -129,7 +129,11 @@ class Turntable(BaseModel):
     ground:str=Field("#e8e4dc",pattern="^#[0-9a-fA-F]{6}$",description="The colour behind it."); picture:str=Field("",description="Id of your own picture to put behind it.")
     callback:str=""
 
-class Film(BaseModel):
+class Shapes(BaseModel):
+    platforms:list[str]=Field([],max_length=len(PLATFORMS)+1,description="Also make the film in the shape of these platforms, as /options names them: tiktok, youtube, ... “editor” is a zip for DaVinci Resolve or Premiere Pro.")
+    frame:Literal["fill","fit"]=Field("fill",description="How the picture gets into the shape of a platform. fill: what does not fit is cut off, faces stay in view. fit: the whole picture, on a blurred copy of itself.")
+
+class Film(Shapes):
     """A whole film from a few words: storyboard, pictures, voice, music and mix in one job."""
     model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
     kind:Literal["film"]
@@ -137,6 +141,22 @@ class Film(BaseModel):
     scenes:int=Field(4,ge=1,le=MAX_SCENES); mode:Literal["film","ad"]="film"; cta:str=Field("",description="For an ad: what the viewer should do.")
     brand:str=Field("",description="Id of one of the brands in /options: its logo, colours, lettering and line.")
     style:str=""; settings:dict=Field({},description="See defaults in /options.")
+    callback:str=""
+
+class Versions(Shapes):
+    """A finished film of Slate Studio in the shape of one or several platforms, or for a video editor. The job has the id of the film, and the versions are among its files."""
+    model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
+    kind:Literal["versions"]
+    start:str=Field(min_length=1,description="Id of the film.")
+    platforms:list[str]=Field(min_length=1,max_length=len(PLATFORMS)+1,description="As /options names them: tiktok, youtube, ... “editor” is a zip for DaVinci Resolve or Premiere Pro.")
+    callback:str=""
+
+class Translation(Shapes):
+    """A finished film of Slate Studio in another language, as a film of its own: what is said and written is translated and spoken again, the pictures stay. For any other video there is the kind dub."""
+    model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
+    kind:Literal["translation"]
+    start:str=Field(min_length=1,description="Id of the film.")
+    to:str=Field(min_length=1,description="The new language, as langs in /options names it: en, tr, ...")
     callback:str=""
 
 class Dub(BaseModel):
@@ -218,24 +238,44 @@ def make_poster(c):
     finally:
         for f in files.values(): f.file.close()
 
-def make_film(c):
-    """Write the storyboard and render it. What can be refused is refused now, not after the writer has worked for minutes."""
-    if unknown:=set(c.settings)-set(film.DEFAULTS): raise HTTPException(400,f"settings: there is no “{sorted(unknown)[0]}”. {ROOT}/options lists them under defaults.")
-    try: choose(**c.settings,brand=c.brand); dry=film.create(c.prompt,c.mode,c.cta,c.settings,{"scenes":[{}]})
-    except (ValueError,TypeError) as e: raise HTTPException(400,f"bad settings: {e}")
-    if dry["settings"]["sfx"] and not M.has("effects"): raise HTTPException(400,"Sound effects need Stable Audio 3. You can download it on the Models page.")
-    if film.finer(dry) and not M.has("detail"): raise HTTPException(400,srv.NO_DETAIL)
-    fid=uuid.uuid4().hex[:12]
+def shapes(c):
+    for k in c.platforms:
+        if k not in ("editor",*PLATFORMS): raise HTTPException(400,f"platforms: there is no “{k}”. {ROOT}/options lists what there is.")
+def renders(ctx):
+    """Refuse a film that needs a model which is not here."""
+    if ctx["settings"]["sfx"] and not M.has("effects"): raise HTTPException(400,"Sound effects need Stable Audio 3. You can download it on the Models page.")
+    if film.finer(ctx) and not M.has("detail"): raise HTTPException(400,srv.NO_DETAIL)
+def film_job(fid, c, write):
+    """One job from the storyboard, which write(j) gives, to the finished film and its versions."""
     def work(j):
-        j["step"]="Writing the storyboard"; P.release("comfy")
-        try: ctx=srv.new_film(c.prompt,c.mode,c.cta,c.scenes,c.settings,c.style,fid=fid,brand=c.brand)
-        except HTTPException as e: raise RuntimeError(e.detail)
-        finally: srv.reviewer.unload()
-        P.check_stop(); film.save(ctx); film.render(j,ctx)
+        ctx=write(j); P.check_stop(); film.save(ctx); film.render(j,ctx)
+        if c.platforms: export.make(j,ctx,list(dict.fromkeys(c.platforms)),c.frame)
     def failed(msg):
         with film.lock:
             if ctx:=film.load(fid): ctx["error"]=msg; film.save(ctx)
     return srv.start_job(fid,work,failed,kind="film",what="film")["job_id"]
+
+def make_film(c):
+    """Write the storyboard and render it. What can be refused is refused now, not after the writer has worked for minutes."""
+    shapes(c)
+    if unknown:=set(c.settings)-set(film.DEFAULTS): raise HTTPException(400,f"settings: there is no “{sorted(unknown)[0]}”. {ROOT}/options lists them under defaults.")
+    try: choose(**c.settings,brand=c.brand); dry=film.create(c.prompt,c.mode,c.cta,c.settings,{"scenes":[{}]})
+    except (ValueError,TypeError) as e: raise HTTPException(400,f"bad settings: {e}")
+    renders(dry); fid=uuid.uuid4().hex[:12]
+    def write(j):
+        j["step"]="Writing the storyboard"; P.release("comfy")
+        try: return srv.new_film(c.prompt,c.mode,c.cta,c.scenes,c.settings,c.style,fid=fid,brand=c.brand)
+        except HTTPException as e: raise RuntimeError(e.detail)
+        finally: srv.reviewer.unload()
+    return film_job(fid,c,write)
+
+def make_versions(c): shapes(c); srv.film_export(c.start,c.platforms,c.frame); return c.start
+
+def make_translation(c):
+    choose(lang=c.to); shapes(c); srv.idle(c.start); ctx=srv.get_film(c.start); renders(ctx)
+    if c.to==ctx["settings"]["lang"]: raise HTTPException(400,f"to: this film is in {LANG_NAMES[c.to]} already.")
+    if film.view(ctx)["status"]!="done": raise HTTPException(400,"The film is not up to date. Update it first.")
+    fid=uuid.uuid4().hex[:12]; return film_job(fid,c,lambda j: film.load(srv.abroad(j,ctx,c.to,fid)))
 
 def make_workflow(c):
     files=[]
@@ -252,6 +292,7 @@ def make_dub(c):
     return srv.dub_job(did,work,kind="dub")["job_id"]
 
 # ================= JOBS =================
+TYPES={".pdf":"document",".zip":"archive"}
 def made(jid):
     """The finished file of a quick creation, or None."""
     return next((f for f in OUTDIR.glob(jid+".*") if f.stem==jid and f.suffix[1:] in srv.KINDS),None)
@@ -275,13 +316,14 @@ def show(jid, base):
         if f and not f.is_file(): f=None
         if not error and not f: error="It was not finished: Slate Studio was stopped, or the result was deleted."
         state="failed" if error else "done"
-    files=[f] if f and state in ("done","failed") else []
+    files=[f] if f and (state in ("done","failed") or ctx and state=="cancelled") else []  # a film that was there stays when its next job is stopped
+    shaped={x["file"]:x["to"] for x in ctx["exports"]} if ctx and files else {}; files+=[g for n in shaped if (g:=OUTDIR/n).is_file()]
     if kind=="logo" and files and (line:=f.with_suffix(".svg")).is_file(): files.append(line)
     if kind=="workflow" and files: files=[g for n in srv.about(f).get("made") or [f.name] if (g:=OUTDIR/n).is_file()]
     if kind=="object" and files and (view:=f.with_suffix(".view.png")).is_file(): files.append(view)
     if kind=="poster" and files: files=[f.with_name(n) for n in (*(f"{jid}.{k}.png" for k in srv.poster.SIZES),f"{jid}.print.pdf")]  # laid out when they are fetched
-    return {"id":jid,"kind":kind,"status":state,"step":j["step"] if state in ("queued","running") else None,"error":error,
-            "files":[{"url":f"{base}{ROOT}/files/{f.name}","type":"document" if f.suffix==".pdf" else srv.KINDS.get(f.suffix[1:],"image"),"name":f.name} for f in files]}
+    return {"id":jid,"kind":kind,"status":state,"step":": ".join(filter(None,(j.get("part"),j["step"]))) if state in ("queued","running") else None,"error":error,
+            "files":[{"url":f"{base}{ROOT}/files/{f.name}","type":TYPES.get(f.suffix) or srv.KINDS.get(f.suffix[1:],"image"),"name":f.name,**({"platform":shaped[f.name]} if f.name in shaped else {})} for f in files]}
 def base_of(request): return str(request.base_url).rstrip("/")
 
 @router.post("/files",status_code=201)
@@ -299,17 +341,17 @@ def files_get(name:str):
     if m:=re.fullmatch(r"([0-9a-f]{12})\.(?!view\.)(\w+)\.(png|pdf)",name):
         got=srv.poster_file(*m.groups()); got.headers["Content-Disposition"]=f'attachment; filename="{name}"'; return got
     if re.fullmatch("[0-9a-f]{12}",name): f=(m:=result(name)) and m.name
-    else: f=re.fullmatch(r"[0-9a-f]{12}(_film[0-9a-f]{8}|\.view)?\.(\w+)",name) and name.rsplit(".")[-1] in (*srv.KINDS,"svg") and name  # results only: not what a film is made of, and not its manifest
+    else: f=re.fullmatch(r"[0-9a-f]{12}(_(film|export)[0-9a-f]{8}|\.view)?\.(\w+)",name) and name.rsplit(".")[-1] in (*srv.KINDS,"svg","zip") and name  # results only: not what a film is made of, and not its manifest
     f=f and srv.inside(OUTDIR,f)
     if not f: raise HTTPException(404,"There is no such file.")
     return FileResponse(f,filename=f.name)
 
 @router.post("/jobs",status_code=202)
-def jobs_add(request:Request, job:Annotated[Clip|Logo|Poster|Solid|Turntable|Film|Dub|Workflow,Body(discriminator="kind")]):
+def jobs_add(request:Request, job:Annotated[Clip|Logo|Poster|Solid|Turntable|Film|Versions|Translation|Dub|Workflow,Body(discriminator="kind")]):
     """Make something. The answer comes at once; ask for the job with ?wait=60, or give a callback, to hear when it is ready."""
     far=is_far(request.scope); base=base_of(request)
     if job.callback: may_call(job.callback,far)
-    jid={"film":make_film,"logo":make_logo,"poster":make_poster,"object":make_object,"turntable":make_turntable,"dub":make_dub,"workflow":make_workflow}.get(job.kind,make_clip)(job)
+    jid={"film":make_film,"versions":make_versions,"translation":make_translation,"logo":make_logo,"poster":make_poster,"object":make_object,"turntable":make_turntable,"dub":make_dub,"workflow":make_workflow}.get(job.kind,make_clip)(job)
     if job.callback: threading.Thread(target=call_back,args=(job.callback,jid,base,far),daemon=True).start()
     return {"id":jid,"status":"queued","url":f"{base}{ROOT}/jobs/{jid}"}
 

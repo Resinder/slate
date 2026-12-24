@@ -25,7 +25,7 @@ curl http://127.0.0.1:7860/api/v1/jobs -H "Content-Type: application/json" -d "{
 ```json
 {"id": "3f9c1a7be204", "status": "queued", "url": "http://127.0.0.1:7860/api/v1/jobs/3f9c1a7be204"}
 ```
-`kind` is `image`, `video`, `music`, `voice`, [`logo`](#a-logo), [`poster`](#a-poster), [`object`](#a-3d-model), [`film`](#a-film-in-one-call), [`dub`](#a-video-in-another-language) or [`workflow`](#your-own-comfyui-workflow). For `voice` the prompt is what is said. More fields for the first four:
+`kind` is `image`, `video`, `music`, `voice`, [`logo`](#a-logo), [`poster`](#a-poster), [`object`](#a-3d-model), [`film`](#a-film-in-one-call), [`versions`](#a-film-for-every-platform), [`translation`](#a-film-in-another-language), [`dub`](#a-video-in-another-language) or [`workflow`](#your-own-comfyui-workflow). For `voice` the prompt is what is said. More fields for the first four:
 
 - `fmt` (or `"fmt": "Custom"` with `cw` and `ch`), `fps`, `seconds` (video 1 to 60, music 5 to 240)
 - `look`, `shot`, `angle`, `lens`, `light`, `motion` (in `/options`: `looks`, `shots`, `angles`, `lenses`, `lights`, `cameras`), `imgmodel`, `lora`
@@ -95,8 +95,27 @@ what `/options` lists under `defaults`; what you leave out has that value. The i
 like any other, at `http://127.0.0.1:7860/#/film/<id>`, where every scene can still be changed. When a film fails half way, open it there
 and go on.
 
+## A film for every platform
+```json
+{"kind": "versions", "start": "<id of the film>", "platforms": ["tiktok", "youtube", "editor"], "frame": "fill"}
+```
+The names are the `platforms` in `/options`; `editor` is a zip with clips, sound tracks and a timeline for DaVinci Resolve or Premiere Pro. With `"frame": "fit"` the
+whole picture stays, on a blurred copy of itself; otherwise what does not fit is cut off. Nothing is rendered again, only framed, and captions, title and logo are drawn for each shape.
+The job has the id of the film. Its files are the film and then the versions, each with its `platform`:
+```json
+{"url": "http://127.0.0.1:7860/api/v1/files/3f9c1a7be204_export0c1d2e3f.mp4", "type": "video", "name": "3f9c1a7be204_export0c1d2e3f.mp4", "platform": "tiktok"}
+```
+`platforms` and `frame` can stand in the order for a `film` or a `translation` as well: then the same job makes the versions too.
+
+## A film in another language
+```json
+{"kind": "translation", "start": "<id of the film>", "to": "de", "platforms": ["tiktok"]}
+```
+makes a second film: what is said and written is translated and spoken again, and the scenes keep their pictures. Lines that you recorded yourself stay as they are.
+The id of the job is the id of the new film. Both `versions` and `translation` need a film that is up to date with its last changes.
+
 ## A video in another language
-Upload the video ([below](#your-own-files)), then:
+This is for videos that Slate Studio did not make. Upload the video ([below](#your-own-files)), then:
 ```json
 {"kind": "dub", "start": "b81e5c0f7a36", "to": "tr", "sure": true}
 ```
@@ -142,7 +161,7 @@ Other programs take it in a file such as `.cursor/mcp.json` or `.mcp.json`:
 
 | Tool | What it does |
 |---|---|
-| `make_clip`, `make_logo`, `make_poster`, `make_object`, `make_turntable`, `make_film`, `make_dub`, `run_workflow` | order a job, with the fields described above |
+| `make_clip`, `make_logo`, `make_poster`, `make_object`, `make_turntable`, `make_film`, `make_versions`, `make_translation`, `make_dub`, `run_workflow` | order a job, with the fields described above |
 | `get_job` | how far it is, waiting up to 45 seconds; for a finished picture, logo, poster or 3D model also a small view, so that the assistant sees what it made |
 | `list_jobs`, `stop_job` | as above |
 | `get_options`, `get_workflow` | what can be given |

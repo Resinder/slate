@@ -715,23 +715,25 @@ def film_open(file:UploadFile=File(...)):
     try: return show(filmfile.unpack(file.file))
     except filmfile.Problem as e: raise HTTPException(400,str(e))
 
+CHANGED="The film changed while it was copied. Try again."
+def abroad(j, ctx, lang, new=""):
+    """Copy a film with its words in another language. new: the id of the copy. Returns its id."""
+    P.release("comfy"); P.release("voice")
+    try: writer.translate(ctx,lang,lambda t: j.__setitem__("step",t))
+    finally: reviewer.unload()
+    try: return filmfile.copy(ctx,f"({LANG_NAMES[lang]})",new)
+    except FileNotFoundError: raise RuntimeError(CHANGED)
+
 @app.post("/film/{fid}/copy")
 def film_copy(fid:str, lang:str=Body("",embed=True)):
     """The same film once more, with files of its own. lang: with its words in this language; the writer needs a while for that, so it is a job whose result is the copy's id."""
     if lang and lang not in LANG_NAMES: raise HTTPException(400,"unknown language")
     idle(fid); ctx=get_film(fid)
     if lang==ctx["settings"]["lang"]: lang=""
-    changed="The film changed while it was copied. Try again."
-    def work(j):
-        P.release("comfy"); P.release("voice"); mine=sum(bool(film.recording(s)) for s in ctx["scenes"])
-        try: writer.translate(ctx,lang,lambda t: j.__setitem__("step",t))
-        finally: reviewer.unload()
-        try: return {"fid":filmfile.copy(ctx,f"({LANG_NAMES[lang]})"),"recordings":mine}
-        except FileNotFoundError: raise RuntimeError(changed)
-    if lang: return start_job(uuid.uuid4().hex[:12],work)
+    if lang: return start_job(uuid.uuid4().hex[:12],lambda j: {"fid":abroad(j,ctx,lang),"recordings":sum(bool(film.recording(s)) for s in ctx["scenes"])})
     try: return show(get_film(filmfile.copy(ctx)))
     except filmfile.Problem as e: raise HTTPException(400,str(e))
-    except FileNotFoundError: raise HTTPException(409,changed)
+    except FileNotFoundError: raise HTTPException(409,CHANGED)
 
 @app.get("/film/{fid}/file")
 def film_file(fid:str):
