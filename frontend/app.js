@@ -120,7 +120,7 @@ const field=(label,ctl)=>{const id="f"+(++uid);return `<div class="field"><label
 const check=(attrs,on,label,hint="")=>`<label class="check"><input type="checkbox" ${attrs}${on?" checked":""}><span>${label}${hint?`<small>${hint}</small>`:""}</span></label>`;
 
 // ================= films page =================
-const DRAFT={mode:"film",synopsis:"",cta:"",brand:"",scenes:4,preset:"",style:"",settings:{lang:""}};
+const DRAFT={mode:"film",synopsis:"",cta:"",brand:"",cast:[],scenes:4,preset:"",style:"",settings:{lang:""}};
 const EXAMPLES={film:["A small robot in an abandoned city finds a flower and protects it through the winter.","A lighthouse keeper discovers that the light is keeping something asleep.","Two rival street musicians have to share one umbrella."],
   ad:["EcoBrew, a reusable cup that keeps coffee hot for six hours. For commuters.","A neighbourhood bakery that opens at 5 a.m. Warm, honest, a little funny.","Trail shoes made from recycled fishing nets."]};
 let writing=false;
@@ -131,9 +131,9 @@ function filmsPage(mode){
 const pill=(name,pic,ctl)=>`<label class="pill" title="${name}">${icon(pic)}${ctl.replace(/^<(\w+)/,`<$1 aria-label="${name}"`)}</label>`;
 function paintBrief(){
   const s={...O.defaults,...DRAFT.settings}, ad=DRAFT.mode==="ad", box=$("#brief"), off=writing?" disabled":""; if(!box) return; if(DRAFT.mode==="edit") return box.innerHTML=editStart();
-  box.innerHTML=`<div class="kind"><button type="button" class="quiet" data-act="presets">${icon("copy")}<span>${DRAFT.preset?"Preset: "+esc(presets.find(p=>p.id===DRAFT.preset)?.name):"Use a preset"}</span></button><button type="button" class="quiet" data-act="addpics"${writing||pics.length>=O.max_pictures?" disabled":""}>${icon("picture")}<span>${pics.length?"Add more files":"Start from pictures or videos"}</span></button></div>
+  box.innerHTML=`<div class="kind"><button type="button" class="quiet" data-act="presets">${icon("copy")}<span>${DRAFT.preset?"Preset: "+esc(presets.find(p=>p.id===DRAFT.preset)?.name):"Use a preset"}</span></button><button type="button" class="quiet" data-act="addpics" title="Pictures and videos, one scene for each"${writing||pics.length>=O.max_pictures?" disabled":""}>${icon("picture")}<span>${pics.length?"Add more files":"From your files"}</span></button>${starButtons()}</div>
     <h1>${ad?"What are you advertising?":"What is your film about?"}</h1>
-    <div class="composer"><textarea id="synopsis" aria-label="${ad?"Product or brief":"Synopsis"}" data-d="synopsis" placeholder="${pics.length?"What should they tell together? You can leave this empty: Slate Studio looks at them and writes one scene for each. A video stays as it is.":ad?"The product, who it is for, and the feeling it should leave.":"A few sentences are enough. Slate Studio writes the scenes, and you change what you like before anything is rendered."}">${esc(DRAFT.synopsis)}</textarea>${picRow()}
+    <div class="composer"><textarea id="synopsis" aria-label="${ad?"Product or brief":"Synopsis"}" data-d="synopsis" placeholder="${pics.length?"What should they tell together? You can leave this empty: Slate Studio looks at them and writes one scene for each. A video stays as it is.":ad?"The product, who it is for, and the feeling it should leave.":"A few sentences are enough. Slate Studio writes the scenes, and you change what you like before anything is rendered."}">${esc(DRAFT.synopsis)}</textarea>${starRow()}${picRow()}
       ${ad?`<input type="text" aria-label="Call to action" data-d="cta" placeholder="Call to action: Order yours today" value="${esc(DRAFT.cta)}">`:""}
       <div class="setup">${choice("look",lookOf(DRAFT.style)).replace("Automatic",DRAFT.style?"From your preset":"Automatic")}${shapes(s.fmt)}</div>
       <div class="bar">${pill("Scenes","scenes",`<input type="number" min="1" max="${O.max_scenes}" ${pics.length?`value="${pics.length}" disabled title="One scene for each file"`:`value="${DRAFT.scenes}" data-d="scenes"`}>`)}${pill("Language","globe",`<select data-d="lang">${opt("","As you write",s.lang)}${langs(s.lang)}</select>`)}${pill("Voice","voice",`<select data-d="voice">${voices(s.voice)}</select>`)}${brandList().length?pill("Brand","look",`<select data-d="brand">${brandOptions(DRAFT.brand)}</select>`):""}${pill("Pictures per second","motion",`<select data-d="fps">${O.fps.map(f=>opt(f.fps,f.fps+" fps",s.fps)).join("")}</select>`)}<label class="pill toggle" title="The writer gives lines to the people in the film"><input type="checkbox" data-d="dialogue"${s.dialogue?" checked":""}>${icon("lips")}People talk</label>
@@ -143,7 +143,7 @@ function paintBrief(){
 async function newFilm(blank){
   if(writing) return; if(!blank&&!pics.length&&!DRAFT.synopsis.trim()){$("#synopsis").focus();return toast("Describe your film first.");}
   writing=true; paintBrief();
-  try{const v=pics.length?await filmFromPics():await api("/film",{...DRAFT,scenes:+DRAFT.scenes||4,blank}); DRAFT.synopsis=DRAFT.cta=""; writing=false;
+  try{const v=pics.length?await filmFromPics():await api("/film",{...DRAFT,cast:stars().map(e=>e.id),scenes:+DRAFT.scenes||4,blank}); unseen(v); DRAFT.synopsis=DRAFT.cta=""; DRAFT.cast=[]; writing=false;
     if(page==="films") location.hash="#/film/"+v.fid; else toast(`The storyboard for “${v.title}” is ready.`);}
   catch(e){writing=false; oops(e); if(page==="films") paintBrief();}
 }
@@ -357,7 +357,7 @@ function paintEngines(){
 
 // ================= events =================
 const together=(...parts)=>parts.reduce((all,p)=>{for(const k in p){if(k in all) throw new Error(`Two buttons are called ${k}`); all[k]=p[k];} return all;},{});
-const acts=together(craftActs,panelActs,homeActs,quickActs,logoActs,posterActs,brandActs,solidActs,dubActs,flowActs,libraryActs,trimActs,toneActs,timelineActs,writerActs,presetActs,pictureActs,exportActs,fileActs,stageActs,tellActs,trashActs,{
+const acts=together(craftActs,panelActs,homeActs,quickActs,logoActs,posterActs,brandActs,solidActs,dubActs,flowActs,libraryActs,trimActs,toneActs,timelineActs,writerActs,presetActs,pictureActs,castActs,exportActs,fileActs,stageActs,tellActs,trashActs,{
   example:b=>{DRAFT.synopsis=b.textContent.trim(); paintBrief(); $("#synopsis").focus();}, blank:()=>DRAFT.mode==="edit"?startEdit([]):newFilm(true),
   pick:b=>pick(b.dataset.id), film:()=>render("film"), stills:()=>render("stills"),
   rest:()=>render("rest",sel), repair:()=>{const s=F.scenes.find(s=>s.broken); if(s){pick(s.id); render("rest",s.id);}},
@@ -388,7 +388,7 @@ const words=s=>Object.fromEntries(Object.keys(WORDS).map(k=>[k,structuredClone(s
 const blankScene=f=>({...words(WORDS),seconds:5,continues:false,...f,id:newId(),takes:[],take:null,stale:false,state:"new",broken:false,image:null,own:false,end:null,end_own:false,follow:null,line:null,effect:null});
 
 document.addEventListener("click",e=>{const b=e.target.closest("[data-act]"); if(b&&!b.disabled) acts[b.dataset.act](b,e);});
-document.addEventListener("submit",e=>{if(e.target.method==="dialog") return; e.preventDefault(); ({brief:()=>newFilm(false),quick:quickGo,dubform:dubGo,flowadd:flowAdd,flowform:flowGo,find:()=>find(),keys:saveKeys,unlock:saveKeys,places:savePlaces,entry:saveEntry,helpform:askSlate})[e.target.id](e.target);});
+document.addEventListener("submit",e=>{if(e.target.method==="dialog") return; e.preventDefault(); ({brief:()=>newFilm(false),quick:quickGo,dubform:dubGo,flowadd:flowAdd,flowform:flowGo,find:()=>find(),keys:saveKeys,unlock:saveKeys,places:savePlaces,entry:saveEntry,pageform:usePage,helpform:askSlate})[e.target.id](e.target);});
 document.addEventListener("input",e=>{
   if(e.target.dataset.trim) return trimmed(+e.target.dataset.trim,+e.target.value);
   const el=e.target, d=el.dataset, v=el.type==="checkbox"?el.checked:el.type==="number"||el.type==="range"||el.type==="radio"||d.d==="fps"?+el.value:el.value;

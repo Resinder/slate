@@ -1,6 +1,7 @@
 """Slate Studio — configuration: service URLs, paths, model names and lookup tables. Nothing here is about one computer:
 the programs are looked for, and data/settings.json ({"comfyui","models"}: folders) says where when that fails."""
 import json, os, sys
+os.environ.setdefault("OPENCV_IO_MAX_IMAGE_PIXELS",str(2**28))  # before cv2 is loaded: a small file can hold a picture that fills the memory. Phones make 200 million
 from pathlib import Path
 import imageio_ffmpeg
 

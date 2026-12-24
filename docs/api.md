@@ -90,7 +90,8 @@ A video in which it turns round once and ends where it began:
  "settings": {"fmt": "YouTube 16:9 (832×480)", "lang": "en"}, "callback": "https://…"}
 ```
 Slate Studio writes the storyboard, draws, animates, speaks, composes and mixes. `"mode": "ad"` with `cta` makes an ad. `brand`
-(the id of one of the `brands` in `/options`) gives it a logo, colours, lettering and a line on the end card. `settings` takes
+(the id of one of the `brands` in `/options`) gives it a logo, colours, lettering and a line on the end card. `cast` (up to 8 ids of the
+`library` in `/options`) says which people, places and things it is about. `settings` takes
 what `/options` lists under `defaults`; what you leave out has that value. The id of the job is the id of the film: it is among your films
 like any other, at `http://127.0.0.1:7860/#/film/<id>`, where every scene can still be changed. When a film fails half way, open it there
 and go on.

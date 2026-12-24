@@ -1,7 +1,7 @@
 """Slate Studio — HTTP: films and ads, from the storyboard to the export."""
 import json, re, shutil, uuid
 from urllib.parse import quote
-import brands, export, film, filmfile, library, planner, reviewer, titles, writer
+import brands, export, film, filmfile, library, planner, reviewer, titles, webpage, writer
 import models as M
 import pipeline as P
 from config import LANG_NAMES, MAX_PICTURES, MAX_SCENES, OUTDIR, PLATFORMS
@@ -31,13 +31,34 @@ def film_job(ctx, work, **extra):
 def films(): return {"items":[film.card(c, running(c["fid"])) for c in film.all_films() if c]}
 
 @router.post("/film")
-def film_create(synopsis:str=Body(""), mode:str=Body("film"), cta:str=Body(""), scenes:int=Body(4), settings:dict=Body({}), style:str=Body(""), blank:bool=Body(False), brand:str=Body("")):
-    """Start a film project: the AI writes the storyboard from the synopsis, or it starts with one empty scene. style: the look, when the user chose one. brand: the id of the brand it is for."""
+def film_create(synopsis:str=Body(""), mode:str=Body("film"), cta:str=Body(""), scenes:int=Body(4), settings:dict=Body({}), style:str=Body(""), blank:bool=Body(False), brand:str=Body(""), cast:list[str]=Body([])):
+    """Start a film project: the AI writes the storyboard from the synopsis, or it starts with one empty scene. style: the look, when the user chose one. brand: the id of the brand it is for. cast: ids of the library, who and what it is about."""
     if not (blank or synopsis.strip()): raise HTTPException(400,"Describe the film first.")
-    ctx=new_film(synopsis,mode,cta,scenes,settings,style,blank,brand=brand); film.save(ctx); return show(ctx)
+    ctx=new_film(synopsis,mode,cta,scenes,settings,style,blank,brand=brand,known=chosen(cast)); film.save(ctx); return show(ctx)
 
-def new_film(synopsis, mode, cta, scenes, settings, style, blank=False, seen=(), fid="", brand=""):
-    """A film that is not saved yet. seen: what the user's pictures and videos show, see planner.plan_film. fid: its id, when it has files already."""
+@router.post("/page")
+def page_read(url:str=Body(...,embed=True)):
+    """What a page on the internet says about a product: name, brand, about, price, and its pictures as data addresses. Nothing is kept."""
+    try: return webpage.read(url)
+    except ValueError as e: raise HTTPException(400,str(e))
+
+CHOSEN_MAX = 8  # as many as one scene can show
+def chosen(ids):
+    """The entries of the library that the user chose for a film."""
+    if len(ids:=list(dict.fromkeys(ids)))>CHOSEN_MAX: raise HTTPException(400,f"Choose at most {CHOSEN_MAX}. You can add more to the film later.")
+    known=[from_library(library.get,i) for i in ids]; names=[e["name"].strip().lower() for e in known]
+    for e,name in zip(known,names):
+        if e["kind"]=="voice": raise HTTPException(400,f"“{e['name']}” is only a voice. Choose it as the voice of the film.")
+        if names.count(name)>1: raise HTTPException(400,f"Two of them are called “{e['name']}”. Give one another name in the library, so that the writer can tell them apart.")
+    return known
+def look_at(e):
+    """An entry with a picture and no words about it gets them: the writer cannot see it."""
+    if e["look"] or not e["image"]: return e
+    try: return library.put(e["id"],look=reviewer.describe(library.folder(e["id"])/e["image"],e["kind"]))
+    except (OSError,ValueError,KeyError) as err: print("describe:",repr(err)); return e  # the writer gets only the name
+
+def new_film(synopsis, mode, cta, scenes, settings, style, blank=False, seen=(), fid="", brand="", known=()):
+    """A film that is not saved yet. seen: what the user's pictures and videos show, see planner.plan_film. fid: its id, when it has files already. known: see chosen()."""
     lang=settings.get("lang"); voice=str(settings.get("voice") or ""); ours=voice.startswith("lib:")
     if ours: from_library(library.get,voice[4:])  # before the writer works for minutes
     if brand: from_library(brands.get,brand)
@@ -45,7 +66,8 @@ def new_film(synopsis, mode, cta, scenes, settings, style, blank=False, seen=(),
     else:
         if not synopsis.strip() and lang not in LANG_NAMES: lang="en"  # there are no words whose language it could follow
         ln=LANG_NAMES.get(lang,planner.SAME); n=max(1,min(MAX_SCENES,scenes))
-        talk=settings.get("dialogue") is True; plan=planner.plan_ad(synopsis,n,ln,cta,talk,seen=seen) if mode=="ad" else planner.plan_film(synopsis,n,ln,talk,seen=seen)
+        known=[look_at(e) for e in known]
+        talk=settings.get("dialogue") is True; plan=planner.plan_ad(synopsis,n,ln,cta,talk,seen=seen,known=known) if mode=="ad" else planner.plan_film(synopsis,n,ln,talk,seen=seen,known=known)
         if not plan: raise HTTPException(502,"The writer (Ollama) did not answer with a storyboard. Check that Ollama is running, or start with a blank storyboard.")
     if lang not in LANG_NAMES: lang=plan.get("lang") or "en"
     settings={"lyrics_lang":lang,**settings,"lang":lang}
@@ -54,20 +76,21 @@ def new_film(synopsis, mode, cta, scenes, settings, style, blank=False, seen=(),
     except (ValueError,TypeError) as e: raise HTTPException(400,f"bad settings: {e}")
     ctx["fid"]=fid or ctx["fid"]
     if ours: from_library(library.to_film,ctx,voice[4:],voice=True)
+    for e in known: from_library(library.to_film,ctx,e["id"],next((c["id"] for c in ctx["cast"] if c["name"].lower()==e["name"].strip().lower()),""))
     if brand:
         if mode=="ad": ctx["settings"]["card"]=settings.get("card",True)
         from_library(lambda: brands.on_film(ctx,brands.get(brand)))
     return ctx
 
 @router.post("/film/pictures")
-def film_pictures(refs:list[UploadFile]=File(...), synopsis:str=Form(""), mode:str=Form("film"), cta:str=Form(""), settings:str=Form("{}"), style:str=Form(""), brand:str=Form("")):
+def film_pictures(refs:list[UploadFile]=File(...), synopsis:str=Form(""), mode:str=Form("film"), cta:str=Form(""), settings:str=Form("{}"), style:str=Form(""), brand:str=Form(""), cast:list[str]=Form([])):
     """Start a film from the user's own pictures and videos: a job that writes one scene for each, in this order. A video is its scene as it is. The synopsis may be empty. The result is the film's id."""
     try: settings=json.loads(settings)
     except ValueError: settings=None
     if not isinstance(settings,dict): raise HTTPException(400,"bad settings")
     if len(refs)>MAX_PICTURES: raise HTTPException(400,f"Use at most {MAX_PICTURES} pictures and videos.")
     if brand: from_library(brands.get,brand)
-    fid=uuid.uuid4().hex[:12]; pics=[]
+    known=chosen(cast); fid=uuid.uuid4().hex[:12]; pics=[]
     def clean():
         if film.manifest(fid).is_file(): return
         for f in OUTDIR.glob(f"{fid}_*"): f.unlink(missing_ok=True)
@@ -86,7 +109,7 @@ def film_pictures(refs:list[UploadFile]=File(...), synopsis:str=Form(""), mode:s
                 try: seen.append((reviewer.describe(looks if sec else looks[0],"scene",True),sec))
                 except OSError as e: print("describe:",e); raise RuntimeError("The scene checker (Ollama) did not answer. Check that it is running.")
             j["step"]="Writing the storyboard"
-            try: ctx=new_film(synopsis.strip(),mode,cta,len(pics),settings,style,seen=seen,fid=fid,brand=brand)
+            try: ctx=new_film(synopsis.strip(),mode,cta,len(pics),settings,style,seen=seen,fid=fid,brand=brand,known=known)
             except HTTPException as e: raise RuntimeError(e.detail)
         finally: reviewer.unload()
         for n,(s,(raw,_,looks)) in enumerate(zip(ctx["scenes"],pics),1):

@@ -43,11 +43,18 @@ hope this helps!'''
     assert plan_of(answer(4),answer(3))[0]==got and plan_of("no",answer(2))[0]==["scene 0","a girl","a cat"] and plan_of(answer(2),answer(5))[0]==got and plan_of("no","no")[0] is None
     seen[1]=("a dog runs",6.4); got,p,_=plan_of(answer(3)); assert got==["scene 0","a dog runs","scene 2"] and p["scenes"][1]["seconds"]==6 and p["scenes"][0]["seconds"]==5, p  # a video is what it is
     assert "2. FINISHED VIDEO, 6 seconds, room for at most 14 spoken words: a dog runs\n" in planner._pictures(seen); seen[1]=("a girl",0); assert "FINISHED" not in planner._pictures(seen)
+    # who and what the user chose: first in the cast under their names and looks, and in every scene that is about them
+    known=[{"name":"ada","kind":"person","look":"a girl"},{"name":"Cup+","kind":"object","look":""}]
+    p=planner._parse_plan(__import__("json").dumps({"cast":[{"name":"Ada","look":"an old man","kind":"place"},{"name":"Bo","look":"a dog"}],"scenes":[{"visual":"ADA's hands lift the cup+, Bo sleeps"},{"visual":"Adam runs","cast":["Bo"]},{"visual":"Ada waves","cast":["Ada"]}]}),known=known)
+    assert [(c["name"],c["kind"],c["look"]) for c in p["cast"]]==[("Ada","person","a girl"),("Cup+","object","Cup+"),("Bo","person","a dog")],p["cast"]
+    ada,cup,bo=[c["id"] for c in p["cast"]]; assert [s["cast"] for s in p["scenes"]]==[[ada,cup],[bo],[ada]],p["scenes"]
+    assert planner._parse_plan('{"scenes":[]}',known=known) is None and planner._chosen([])==""
     for write in (planner.plan_film, planner.plan_ad):  # both ways of asking can be put together
         for dialogue in (False, True):
-            asked = []; planner._plan = lambda s,u,seen=(): asked.append(u); write("A tale", 3, "Turkish", dialogue=dialogue)
+            asked = []; planner._plan = lambda s,u,*more: asked.append(u); write("A tale", 3, "Turkish", dialogue=dialogue)
             assert ('"speaker"' in asked[0]) == ('"replies"' in asked[0]) == dialogue and "Turkish" in asked[0] and "over the shoulder" in asked[0] and "{" in asked[0] and "picture 1" not in asked[0], asked
         write("", 3, seen=seen); assert planner.NO_WORDS in asked[1] and "\n1. a red door\n2. a girl\n3. a cat\n" in asked[1], asked[1]
+        write("A tale", 3, known=known); assert '\n- "ada", person: a girl\n- "Cup+", object\n' in asked[2] and "already chosen" not in asked[0], asked[2]
     print("planner self-check OK")
 
 def test_ask():

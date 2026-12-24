@@ -81,20 +81,24 @@ def normalize_plan(plan):
     lang=str(plan.get("lang") or "").strip().lower(); lang=next((k for k,name in LANG_NAMES.items() if lang in (k,name.lower())),"")
     return {"title":str(plan.get("title","")).strip()[:80], "lang":lang, "style":str(plan.get("style","")).strip(), "cast":list(cast.values()), "scenes":out}
 
-def _parse_plan(content, seen=(), strict=False):
+def _parse_plan(content, seen=(), strict=False, known=()):
     """The plan in the model's answer, also when there is other text or a code fence around it.
-    seen: see plan_film. Each gets one scene, in their order; strict: refuse another number of scenes."""
+    seen, known: see plan_film. Each of seen gets one scene, in their order; strict: refuse another number of scenes."""
     plan=json.loads(re.search(r'\{.*\}', content, re.S).group(0))
     if seen:
         got=plan.get("scenes") or []
         if strict and len(got)!=len(seen): raise ValueError(f"{len(got)} scenes for {len(seen)} pictures")
         # shot, angle and light are in the picture already; other words for them would work against it
         plan["scenes"]=[{**s,"visual":words if sec else s.get("visual") or words,"shot":"","angle":"","light":"","continues":False,**({"seconds":sec} if sec else {})} for s,(words,sec) in zip([*got,*[{}]*len(seen)],seen)]
-    return normalize_plan(plan)
+    plan["cast"]=[{**k,"look":k["look"] or k["name"]} for k in known]+list(plan.get("cast") or [])  # the first of a name counts
+    plan=normalize_plan(plan); names={k["name"].strip().lower() for k in known}
+    for s in plan["scenes"] if plan else []:  # it sometimes writes about somebody and forgets to say that they are in the scene
+        s["cast"]=[*s["cast"],*(c["id"] for c in plan["cast"] if c["name"].lower() in names and c["id"] not in s["cast"] and re.search(rf"(?<!\w){re.escape(c['name'])}(?!\w)",s["visual"],re.I))][:8]
+    return plan
 
-def _plan(sysmsg, usr, seen=()):
+def _plan(sysmsg, usr, seen=(), known=()):
     for first in (True,False):  # a local model now and then returns broken JSON, or another number of scenes
-        try: return _parse_plan(_llm_chat([{"role":"system","content":sysmsg},{"role":"user","content":usr}],as_json=True),seen,first)
+        try: return _parse_plan(_llm_chat([{"role":"system","content":sysmsg},{"role":"user","content":usr}],as_json=True),seen,first,known)
         except Exception as e: print("planner:", repr(e)[:200])
 
 NO_WORDS = "none, find the one story that the pictures and videos below tell together"
@@ -107,18 +111,24 @@ def _pictures(seen):
          'Someone who can be the same in several pictures is ONE entry in the cast. The "style" is the look these pictures already have.\n'
          +('A finished video stays as it is: nothing can be added to what it shows, and its line has to fit into its time.\n' if films else ""))
 
-def plan_film(synopsis, n_scenes, lang="English", dialogue=False, seen=()):
+def _chosen(known):
+    if not known: return ""
+    return ("\nThe user has already chosen these for the cast:\n"+"\n".join(f'- "{k["name"]}", {k["kind"]}'+(f': {k["look"]}' if k["look"] else "") for k in known)
+        +'\nEach of them is in the cast and in at least one scene, and what happens is about them. Use exactly these names, also in the "visual", never a second name for the same one. Add others to the cast only when the story needs them.\n')
+
+def plan_film(synopsis, n_scenes, lang="English", dialogue=False, seen=(), known=()):
     """Synopsis -> a plan (see normalize_plan). None if the LLM is unreachable.
     style = the visual style, put in front of every scene's prompt. dialogue: the characters speak, instead of a narrator.
     lang = language for the narration lines (visual prompts stay English for the image/video model).
-    seen: what the user's own pictures and videos show, one for each scene, as (words, seconds of the video or 0); the synopsis may be empty then."""
+    seen: what the user's own pictures and videos show, one for each scene, as (words, seconds of the video or 0); the synopsis may be empty then.
+    known: who and what the user chose for the cast, as {name, kind, look}. They keep their name and look."""
     sysmsg="You are a film director. Output ONLY valid JSON, no prose, no markdown fences."
-    usr=(f"Synopsis: {synopsis or NO_WORDS}\nBreak into exactly {n_scenes} scenes. {_pictures(seen)}"
+    usr=(f"Synopsis: {synopsis or NO_WORDS}\nBreak into exactly {n_scenes} scenes. {_pictures(seen)}{_chosen(known)}"
          "First define ONE visual style and the CAST: one entry for EACH character, creature, important object or place that appears in more than one scene, not only the hero. Vary the shots and angles as a real director does. "
          f'Return a JSON object: {{"lang":"the language of the synopsis, one of: {_one(LANG_NAMES)}","story":"the synopsis retold in English, 1-3 sentences","title":"short film title in {lang}, 2-5 words",{LOOK},'
          f'"scenes":[{{{SCENE},'
          f'"seconds":5,{_line(dialogue,"narration line for this scene in "+lang+", 8-14 words, telling the story instead of describing the picture, never repeating an earlier line",lang)},"music_mood":"short English music style/mood",{CONTINUES}}}]}}')
-    return _plan(sysmsg, usr, seen)
+    return _plan(sysmsg, usr, seen, known)
 
 def translate(lines, lang):
     """{line: the line in that language}, for captions and other words on the picture. None when the writer does not answer."""
@@ -177,16 +187,16 @@ def pick_model(hint, candidates):
     except Exception:
         return cands[0]
 
-def plan_ad(brief, n_scenes, lang="English", cta="", dialogue=False, seen=()):
+def plan_ad(brief, n_scenes, lang="English", cta="", dialogue=False, seen=(), known=()):
     """Product/brief -> {style, scenes} tuned for a short commercial. Same shape as plan_film (reuses the render pipeline).
     Scene 1 is a hook; the last scene delivers the call to action."""
     sysmsg="You are a creative director for short video ads. Output ONLY valid JSON, no prose, no markdown fences."
     cta_txt=f' The call to action is: "{cta}".' if cta.strip() else ""
-    usr=(f"Product / brief: {brief or NO_WORDS}\nCreate a punchy {n_scenes}-scene commercial. {_pictures(seen)}"
+    usr=(f"Product / brief: {brief or NO_WORDS}\nCreate a punchy {n_scenes}-scene commercial. {_pictures(seen)}{_chosen(known)}"
          f"Scene 1 must be a strong hook; the final scene delivers the call to action.{cta_txt} "
          "Keep it energetic and product-focused, short beats. "
          "First define ONE visual style and the CAST: the product, and every person or place that appears in more than one scene. "
          f'Return a JSON object: {{"lang":"the language of the brief, one of: {_one(LANG_NAMES)}","story":"the brief retold in English, 1-3 sentences","title":"short ad title in {lang}, 2-5 words",{LOOK},'
          f'"scenes":[{{{SCENE},'
          f'"seconds":3,{_line(dialogue,"punchy voiceover for this scene in "+lang+", 4-9 words, never repeating an earlier line",lang)},"music_mood":"short English music style/mood",{CONTINUES}}}]}}')
-    return _plan(sysmsg, usr, seen)
+    return _plan(sysmsg, usr, seen, known)

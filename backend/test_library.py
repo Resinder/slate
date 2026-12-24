@@ -71,6 +71,20 @@ def test_library():
     v=edit(v,settings={"voice":"p1"}); v=bring(entry=w["id"]); assert v["settings"]["voice"]=="" and v["narrator"]=="Mine"
     thing=form({"name":"Lamp","kind":"object"}); bring(400,entry=thing["id"],voice=True)
 
+    # a new film about them: they are in its cast with their picture, voice and look, whatever the writer calls them
+    real=planner.plan_film; got=[]; reviewer.describe=lambda f,kind: f"a {kind} in {f.suffix}"; cup=form({"name":"cup","kind":"object"},photo=("a.png",photo))
+    def plan(*a,known,**k): got[:]=known; return planner._parse_plan('{"cast":[{"name":"Cup","look":"blue"},{"name":"Bo","look":"a dog"}],"scenes":[{"visual":"Bo sees the cup"}]}',known=known)
+    planner.plan_film=plan; small={"fmt":"Custom","cw":64,"ch":64}; new=lambda fail=None,**b: api("POST","/film",{"synopsis":"x","settings":small,**b},fail)
+    v=new(cast=[cup["id"],n["id"],cup["id"]]); c,mara,bo=v["cast"]; assert [e["look"] for e in got]==["a object in .png","a queen"] and items()[0]["look"]=="a object in .png", got  # it has words now, also for the next film
+    assert (c["name"],c["look"],c["kind"],c["own"],c["saved"])==("Cup","a object in .png","object",True,cup["id"]) and (OUT/c["image"]).is_file() and v["scenes"][0]["cast"]==[c["id"]], v
+    assert (mara["name"],mara["saved"],mara["sample"]["name"],mara["speed"])==("Mara",n["id"],"Mara",1.2) and (OUT/mara["sample"]["wav"]).is_file() and bo["image"] is None, mara
+    v=new(cast=[cup["id"]],blank=True); assert [x["name"] for x in v["cast"]]==["cup"] and len(v["scenes"])==1, v
+    films=len(api("GET","/films")["items"]); new(404,cast=[nobody]); new(400,cast=[w["id"]]); twin=form({"name":"CUP","kind":"object"}); new(400,cast=[cup["id"],twin["id"]]); new(400,cast=[f"{i:012x}" for i in range(9)])
+    def down(*a): raise OSError("no Ollama")
+    reviewer.describe=down; e=form({"name":"Box","kind":"object"},photo=("a.png",photo)); v=new(cast=[e["id"]]); assert v["cast"][0]["image"] and got[0]["look"]=="" and len(api("GET","/films")["items"])==films+1, v
+    for x in (cup,twin,e): api("DELETE","/library/"+x["id"])
+    planner.plan_film=real; api("POST","/page",{"url":"http://127.0.0.1/"},fail=400)
+
     # a picture in words; one broken entry does not hide the others
     reviewer.describe=lambda f,kind: f"{kind} {f.name}"; e=form({"id":thing["id"],"name":"Lamp","kind":"object"},photo=("a.png",photo)); assert e["face"] is None
     assert job(api("POST","/describe",{"file":e["image"],"kind":"object"})).startswith("object ") and job(api("POST","/describe",{"file":v["cast"][0]["image"]}))

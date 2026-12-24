@@ -18,7 +18,7 @@ An idea becomes a storyboard: scenes with pictures, words and sounds that you ca
 1. **Say what it is about.** A few sentences are enough, in any language. The writer turns them into scenes. <!-- #synopsis -->
 2. **Choose look and shape.** A look gives all scenes the same style. The shape decides where the film fits, for example 9:16 for phones. <!-- .setup -->
 3. **Set scenes and language.** Say how many scenes there are, which language is spoken, and whether the people in the film talk. <!-- .bar -->
-4. **Bring your own pictures.** Start from up to 8 pictures or videos, and every file becomes one scene. A preset brings the settings of an earlier film. <!-- .kind -->
+4. **Begin with what you have.** “From your files”: up to 8 pictures or videos, and every file becomes one scene. “From your library”: people, places and things that the film is about. A preset brings the settings of an earlier film. <!-- .kind -->
 5. **Write the storyboard.** The writer loads first, so this can take a minute. “Start blank” gives you an empty storyboard without the writer. <!-- .bar .primary -->
 
 ## Ad
@@ -27,7 +27,7 @@ A short spot for a product. It works like a film, with a call to action and an e
 
 1. **Describe the product.** What it is, who it is for, and the feeling it should leave. <!-- #synopsis -->
 2. **Say what people should do.** The call to action, for example “Order yours today”. <!-- [data-d=cta] -->
-3. **Show the product.** Start from your own pictures or videos, and every file becomes one scene. <!-- [data-act=addpics] -->
+3. **Show the product.** Choose it from your library, or give the address of its web page: Slate Studio takes its name, description and picture. With your own files, every file becomes one scene. <!-- .kind -->
 4. **Write the storyboard.** You can change every scene before anything is rendered. Your logo and the end card are among the settings of the film, under Text. <!-- .bar .primary -->
 
 Some models may not be used for ads or other paid work, or only below a yearly revenue. The Models page says which.
@@ -196,7 +196,7 @@ What you delete can be brought back for 30 days: press Undo at once, or open “
 People, places, things and voices that you want to use again, in any film.
 
 1. **Add someone or something.** A photo and a description; for a voice, a recording. Up to 29 seconds can be recorded here. <!-- [data-act=entry] -->
-2. **Use it again.** Open an entry to change it. In a film, choose “Add from the library” under Cast. <!-- #kept -->
+2. **Use it again.** Open an entry to change it. Choose “From your library” when you start a film or an ad. In an open film, choose “Add from the library” under Cast. <!-- #kept -->
 
 A photo of a person works best with one large, clear face. For a recorded voice you confirm that you have permission. Films get a copy, so a change here does not change films you already made.
 
