@@ -227,6 +227,7 @@ def edit(ctx, e):
             if x.get("keep"):
                 s["stale"]=False
                 if s["take"] is not None: s["takes"][s["take"]]["kept"]=wanted(ctx,s)
+            if x.get("fine") and s["take"] is not None: s["takes"][s["take"]]["fine"]=True  # it may look different here, see same()
             if x.get("own") is False and s["own"]: s["own"]=False; s["image"]=None
             if x.get("recording") is False and recording(s): s.pop("narr")
             for k in ("mute","speech"):
@@ -462,12 +463,61 @@ def estimate(ctx):
         if st["narrate"] and not recording(s): had=[n["key"] for n in recorded(s)]; sec+=11*sum(narr_key(ctx,x) not in had for x in turns(s))
         if st["qc_check"] and (new and s["visual"] and not s["photo"] or unchecked(ctx,s)): sec+=7
         if st["sfx"] and sounds(ctx,s) and not effect(ctx,s): sec+=2+8*(not any(sounds(ctx,x) and not effect(ctx,x) for x in ctx["scenes"][:i]))  # the first one loads the model
+    if (n:=sum(to_render(ctx,s) for s in ctx["scenes"])) and st["qc_check"] and ctx["mode"]!="edit" and len(ctx["scenes"])>1: sec+=10+2*n
     if st["music"] and (ctx.get("score") or {}).get("tags")!=music_key(ctx): sec+=15
     return sec
 
 def strangers(ctx, s):
     """Who in the scene's picture does not look like their own picture. Known only of pictures drawn from the cast."""
     l=s.get("likeness") or {}; return [c["name"] for c in ctx["cast"] if s["image"] and l.get("image")==s["image"] and l["who"].get(c["id"],1)<faces.STRANGER]
+# ---------------- do people, things and places look the same in every scene? ----------------
+def same_key(ctx): return [[t["clip"],describe(ctx,s)] for s in ctx["scenes"] if (t:=take(ctx,s))]+[[c["name"],c["kind"],c["look"]] for c in ctx["cast"]]
+def compares(ctx):
+    """Is there something new to compare after a render?"""
+    return ctx["settings"]["qc_check"] and ctx["mode"]!="edit" and sum(bool(take(ctx,s)) for s in ctx["scenes"])>1 and (ctx.get("same") or {}).get("key")!=same_key(ctx)
+def same(j, ctx, asked=False):
+    """Compare who and what is seen in several scenes; view() shows the answer, and nothing is redone by itself. asked: by the user, who hears it when nobody answers; after a render the old answer simply stays."""
+    if not (asked or compares(ctx)): return
+    P.check_stop(); j["scene"]=None; j["step"]="Checking who and what looks the same"; P.release("comfy")
+    here=[(s,t) for s in ctx["scenes"] if (t:=take(ctx,s))]; every={t["thumb"] for s in ctx["scenes"]+ctx.get("removed",[]) for t in s["takes"]}
+    seen={n["of"]:n["things"] for n in ctx.get("notes",[]) if n["of"] in every}; got=None
+    try:
+        for s,t in here:
+            if t["thumb"] in seen: continue
+            P.check_stop(); things=reviewer.notes(str(OUTDIR/t["thumb"]),more=True)
+            if things is None: break
+            seen[t["thumb"]]=things; ctx["notes"]=[{"of":k,"things":v} for k,v in seen.items()]; save(ctx)
+        else:
+            P.check_stop(); got=reviewer.compare([(describe(ctx,s),seen[t["thumb"]],str(OUTDIR/t["thumb"])) for s,t in here],[(c["name"],c["kind"],c["look"]) for c in ctx["cast"] if c["name"] and c["look"]],more=True)
+    finally: reviewer.unload()
+    if got is None:
+        if asked: raise RuntimeError("The scene checker (Ollama) did not answer. Check that it is running.")
+        return
+    ids={(c["name"],c["kind"]):c["id"] for c in reversed(ctx["cast"])}
+    ctx["same"]={"key":same_key(ctx),"things":[{**x,"id":ids.get((x["name"],x["kind"]),""),"scenes":[{**{k:q[k] for k in ("state","noted","clash")},"id":here[q["scene"]][0]["id"],"clip":here[q["scene"]][1]["clip"]} for q in x["scenes"]]} for x in got]}; save(ctx)
+def compared(ctx):
+    """The answer of same(), as far as it is still about the takes in the film, or None. fresh: nothing has changed since."""
+    if not (got:=ctx.get("same")): return None
+    now={s["id"]:t for s in ctx["scenes"] if (t:=take(ctx,s))}; things=[]
+    for x in got["things"]:
+        there=[{**{k:q[k] for k in ("id","noted","clash")},"state":"fine" if q["state"]=="other" and now[q["id"]].get("fine") else q["state"]} for q in x["scenes"] if (now.get(q["id"]) or {}).get("clip")==q["clip"]]
+        if len(there)>1: things.append({**{k:x[k] for k in ("name","kind","look")},"id":x["id"] if any(c["id"]==x["id"] for c in ctx["cast"]) else "","scenes":there})
+    return {"fresh":got["key"]==same_key(ctx),"things":things}
+def one_look(j, ctx, name, sid):
+    """Give what looks different in some scenes one look, that of the scene sid: it joins the cast with a picture made from that scene, and the scenes where it differs are drawn again from it. A member of the cast keeps its look."""
+    x=next(x for x in compared(ctx)["things"] if x["name"]==name); c=next((c for c in ctx["cast"] if c["id"]==x["id"]),None)
+    if not c:
+        if len(ctx["cast"])>=CAST_MAX: raise RuntimeError(f"A film can have a cast of {CAST_MAX}.")
+        P.check_stop(); j["step"]=f"Drawing {name}"; right=next(q for q in x["scenes"] if q["id"]==sid); s=next(s for s in ctx["scenes"] if s["id"]==sid)
+        c=new_member(kind=x["kind"],name=name,look=right["noted"].split(": ",1)[-1]); pose,w,h=POSES[c["kind"]]
+        c["image"]=keep_picture(ctx,c["id"],_retry(lambda: P.klein(f"{name} from image 1, exactly as in image 1: the same "+("face, hair and clothes" if c["kind"]=="person" else "colours, shape and material")+". "+pose.format(c["look"].rstrip(" .")),[OUTDIR/take(ctx,s)["thumb"]],w,h))); ctx["cast"].append(c)
+        for y in ctx["same"]["things"]:
+            if y["name"]==name: y["id"]=c["id"]
+    ctx["settings"]["consistent"]=True; there={q["id"]:q["state"] for q in x["scenes"]}
+    for s in ctx["scenes"]:
+        if s["id"] in there and c["id"] not in s["cast"]: s["cast"].append(c["id"])
+        if there.get(s["id"])=="other": outdate(s)
+
 def view(ctx, job=None):
     """What the UI shows. The status is derived, never stored, so it cannot be wrong after a crash."""
     scenes=[]
@@ -482,7 +532,7 @@ def view(ctx, job=None):
     status=("running" if job else "done" if f and set(states)<={"ok"} and ctx.get("built")==signature(ctx)
             else "changed" if f else "partial" if set(states)-{"new"} else "draft")
     return {**{k:ctx.get(k) for k in ("fid","title","synopsis","mode","cta","style","settings","error","failed","brand")},"sounds":ctx.get("sounds",[]),**{k:(ctx.get(k) or {}).get("name") for k in ("song","narrator")},"narrator_file":(ctx.get("narrator") or {}).get("wav"),"logo":ctx.get("logo"),"music":(m if (m:=ctx.get("score")) and m["tags"]==music_key(ctx) else None) or ctx.get("song"),"subtitles":list(subtitles(ctx)) if f else [],**{k:kept.get(k) for k in ("post","cover")},"file":f,"exports":[x for x in ctx.get("exports",[]) if x["film"]==f],"status":status,
-            "cast":ctx["cast"],"tunes":[{"wav":t["wav"],"sec":t["sec"],"used":t["wav"]==(ctx.get("score") or {}).get("wav")} for t in ctx["tunes"]],"references":with_klein(ctx),
+            "cast":ctx["cast"],"tunes":[{"wav":t["wav"],"sec":t["sec"],"used":t["wav"]==(ctx.get("score") or {}).get("wav")} for t in ctx["tunes"]],"references":with_klein(ctx),"same":compared(ctx),
             "size":frame_size(ctx),"change_time":round(change_time(ctx)),"estimate":round(estimate(ctx)),"scenes":scenes,
             "job":job and {"what":job.get("what"),"part":job.get("part"),"step":job["step"],"scene":job.get("scene"),"eta":left(ctx,job)}}
 def left(ctx, job):
@@ -865,12 +915,14 @@ def render(j, ctx, what="film", sid=None, text="", who=()):
     """film: render what is missing or edited, check, mix. take (new image) / animate (same image) / image: one scene.
     rest: this scene and those that continue its shot. stills: preview images. end: the picture a scene arrives at.
     voice: record one scene's line. sound: other sound effects for one scene. score: compose another version of the music. cast: draw a cast member anew, or all that have no
-    picture. retouch: change the picture of a scene or cast member as the text says. change: change a scene's take, see alter(). speed, fit: see recut()."""
+    picture. same: compare who and what is seen in several scenes. alike: see one_look(), text is the name and sid the scene. retouch: change the picture of a scene or cast member as the text says. change: change a scene's take, see alter(). speed, fit: see recut()."""
     scenes=ctx["scenes"]
-    if what in ("cast","retouch","end","voice","sound","score","speed","fit"):
+    if what in ("cast","retouch","end","voice","sound","score","speed","fit","same","alike"):
         j["eta"]=time.time()+15; s=next((s for s in scenes if s["id"]==sid),None); j["scene"]=s and sid
         if what=="score": compose(j,ctx,sum(length(take(ctx,x) or {"sec":x["seconds"]}) for x in scenes)+1+titles.card_sec(ctx["settings"]))
         elif what=="voice": narrations(j,ctx,[s])
+        elif what=="same": j["eta"]=time.time()+10+2*len(scenes); same(j,ctx,asked=True)
+        elif what=="alike": one_look(j,ctx,text,sid)
         elif what in ("speed","fit"): recut(j,ctx,s,what,float(text) if what=="speed" else text)
         elif what=="sound": effects(j,ctx,[s])
         elif what=="cast":
@@ -897,6 +949,7 @@ def render(j, ctx, what="film", sid=None, text="", who=()):
             if i+1<len(scenes) and scenes[i+1]["continues"]: check(j,ctx,i,fix=True)  # settle it before the next one starts from it
         todo=[i for i,s in enumerate(scenes) if unchecked(ctx,s)]
         for i in todo: check(j,ctx,i,fix=True,more=i!=todo[-1])
+        same(j,ctx)
     elif what=="stills":
         stills(j,ctx,[s for i,s in enumerate(scenes) if not take(ctx,s) and not (i and s["continues"])]); return
     else:
@@ -907,6 +960,7 @@ def render(j, ctx, what="film", sid=None, text="", who=()):
         while what=="rest" and end<len(scenes) and scenes[end]["continues"]: end+=1
         if what=="change": alter(j,ctx,s,text,who); end=i
         for k in range(i,end): j["rest"]=scenes[k:end]; new_take(j,ctx,k,meet=what!="rest"); check(j,ctx,k,fix=False)
+        same(j,ctx)
         if not ctx.get("file") or not all(take(ctx,x) for x in scenes): return  # no film yet to put it in
     mix(j,ctx)
 

@@ -27,6 +27,20 @@ const face=c=>c.image?`<img src="${url(c.image)}" alt="">`:icon({person:"person"
 let member=null;                     // the open cast member
 let side="picture";                  // the open side of a scene
 
+// "scene 2", "scenes 2 and 4", "scenes 2, 4 and 5"
+const inScenes=n=>`scene${n.length>1?"s":""} ${n.length>1?n.slice(0,-1).join(", ")+" and "+n.at(-1):n[0]}`;
+// The scenes side by side, one row for each one that is seen in several of them. The server compares after a render, or when asked.
+function looksPart(){
+  const got=F.same, many=F.scenes.filter(s=>s.take!==null).length>1, off=busy()||!many?" disabled":"";
+  const row=x=>{const odd=x.scenes.filter(q=>q.state==="other"), like=x.scenes.find(q=>q.state==="same"), no=q=>F.scenes.findIndex(s=>s.id===q.id)+1;
+    return `<article class="alike"><h4>${esc(cap(x.name))}</h4><p class="dust small">${esc(x.look)}</p><div class="peeks">${x.scenes.filter(q=>no(q)).map(q=>{const s=F.scenes[no(q)-1], say={other:"looks different",same:"looks the same",unclear:"too small or dark to tell",fine:"different, and fine"}[q.state];
+      return `<button type="button" class="${q.state}" data-act="pick" data-id="${s.id}" data-k="w${esc(x.name)}${s.id}" title="${cap(say)}" aria-label="Scene ${no(q)}: ${say}"><img src="${url(current(s)?.thumb)}" alt=""><span>${no(q)}${{other:" ≠",same:icon("check"),fine:icon("check"),unclear:" ?"}[q.state]}</span></button>`;}).join("")}</div>`
+      +(odd.length?`<ul class="small">${odd.map(q=>`<li><b>Scene ${no(q)}:</b> ${esc(q.clash)}</li>`).join("")}</ul>`+(like&&can("references")?`<button type="button" data-act="alike" data-v="${esc(x.name)}" data-id="${like.id}" data-k="a${esc(x.name)}"${off} title="${x.id?"They are made again from the picture in the cast":`Takes the look from scene ${no(like)} into the cast`}">${icon("redo")}Make ${inScenes(odd.map(no))} match</button>`:""):"")+`</article>`;};
+  return `<section id="looks"><h3>Do they look the same?</h3>`
+    +(!got?`<p class="dust small">Slate Studio looks at the finished scenes and shows who or what looks different in one of them.${many?"":" For this, render at least two scenes."}</p>`
+      :(got.fresh?"":`<p class="note small">Scenes have changed since this check.</p>`)+(got.things.map(row).join("")||`<p class="dust small">Nobody and nothing is seen clearly in two scenes.</p>`))
+    +`<button type="button" class="full" data-act="compare" data-k="compare"${off}>${icon("look")}${got?"Check again":"Check now"}</button></section>`;
+}
 function castPanel(){
   const st=F.settings, any=F.cast.length;
   const card=c=>{const n=F.scenes.filter(s=>s.cast.includes(c.id)).length, open=c.id===member, id=`data-id="${c.id}"`;
@@ -42,7 +56,8 @@ function castPanel(){
     +(!can("references")?needs("Keeping people the same","FLUX.2 klein"):any&&st.consistent&&(st.imgmodel!=="auto"||st.lora)?`<p class="note small">Not used now: it only works with the picture model on Auto and without a style add-on.</p>`:!can("faces")&&F.cast.some(c=>c.kind==="person")?needs("Checking that faces match","the small Face check model"):"")
     +`<div class="cast">${F.cast.map(card).join("")}</div>`
     +`<div class="tools">${O.kinds.map(k=>`<button type="button" data-act="cast" data-v="${k}" data-k="add${k}">${icon({person:"person",place:"place",object:"object"}[k])}Add ${k==="object"?"thing":k}</button>`).join("")}<button type="button" data-act="bring" data-k="bring">${icon("story")}Add from the library</button></div>`
-    +(can("references")&&F.cast.some(c=>!c.image&&c.look)?`<button type="button" class="full" data-act="portrait" data-id="">${icon("spark")}Draw everyone without a picture</button>`:"");
+    +(can("references")&&F.cast.some(c=>!c.image&&c.look)?`<button type="button" class="full" data-act="portrait" data-id="">${icon("spark")}Draw everyone without a picture</button>`:"")
+    +(F.mode==="edit"?"":looksPart());
 }
 function musicPanel(){
   const st=F.settings, song=F.song, ai=!song||st.remix;
@@ -110,7 +125,7 @@ const filmPanels={
     +(st.match?slide(`data-s="match_by"`,"How much",st.match_by,0,100,10,"%"):"")
     +`<h3>Sound mix</h3>`+effectsOn("From what is heard in each scene. Open a scene and choose Sound to change it or try it.")
     +slide(`data-s="vol_voice"`,"Voices",st.vol_voice,0,200,5,"%")+slide(`data-s="vol_music"`,"Music",st.vol_music,0,200,5,"%")+slide(`data-s="vol_sfx"`,"Effects",st.vol_sfx,0,200,5,"%")
-    +`<h3>Quality</h3>`+check(`data-s="qc_check"`,st.qc_check,"Check every scene","Compares the picture with your description and scores it.")
+    +`<h3>Quality</h3>`+check(`data-s="qc_check"`,st.qc_check,"Check every scene","Compares the picture with your description and scores it. Then compares the scenes: do people, things and places look the same in all of them?")
     +(st.qc_check?check(`data-s="autofix"`,st.autofix,"Redo weak scenes by itself","A weak picture is redrawn before it is animated, a weak take is rendered again. The best one is kept."):"")
     +(st.qc_check&&st.autofix?`<div class="pair">${field("Redo below (0-100)",`<input type="number" data-s="qc_threshold" min="0" max="100" value="${st.qc_threshold}">`)}${field("Tries per scene",`<input type="number" data-s="qc_retries" min="1" max="3" value="${st.qc_retries}">`)}</div>`:"");},
   story:()=>`<button type="button" class="full" data-act="script">${icon("spark")}Ask the writer to change the script</button>`+(F.scenes.length?`<button type="button" class="full" data-act="openings">${icon("split")}Try other openings</button>`:"")+field(F.mode==="ad"?"Brief":"Synopsis",`<textarea class="tall" data-g="synopsis">${esc(F.synopsis)}</textarea>`)+(F.cta?`<p class="note small">Call to action: ${esc(F.cta)}</p>`:""),
@@ -217,6 +232,7 @@ const panelActs={
   cast:b=>{change(()=>{const c={id:newId(),kind:b.dataset.v,name:"",look:"",image:null,own:false,voice:"",sample:null,speed:1}; F.cast.push(c); member=c.id;}); $("#fields [data-c=name]").focus();},
   kindof:b=>change(()=>F.cast.find(c=>c.id===member).kind=b.dataset.v),
   dismiss:b=>{const c=someone(b); change(()=>{F.cast.splice(F.cast.indexOf(c),1); F.scenes.forEach(s=>{s.cast=s.cast.filter(i=>i!==c.id); offStage(s,c.id); voiceless(s,c.id);});}); toast(`${nameless(c)} is out of the film.`,"undo","Undo");},
+  compare:()=>render("same"), alike:b=>render("alike",b.dataset.id,b.dataset.v),
   portrait:b=>render("cast",b.dataset.id), unown:b=>change(()=>{const c=someone(b); c.own=false; c.unown=true;}),
   unvoice:b=>change(()=>{const c=someone(b); if(c){c.voice=""; c.sample=null; c.unsaid=true;} else{F.settings.voice=""; F.narrator=false; F.narrator_file=null;}}),
   retouch:async b=>{const id=b.dataset.id||sel, text=await askText("What should change?","Everything else stays as it is. For example: make it night, or: give her a red scarf.","Change it"); if(text) render("retouch",id,text);},

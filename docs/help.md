@@ -60,6 +60,8 @@ Every render of a scene is kept as a take, and you choose which one is in the fi
 
 The cast holds people, places and things that come back. Slate Studio draws each one once and builds the scenes from that picture, so they stay the same. This needs the model FLUX.2 klein.
 
+“Do they look the same?”, under Cast, shows every person, thing and place that is seen in several scenes, side by side, and says where one looks different: another coat, another colour, a boy instead of a girl. Slate Studio checks this after each render. “Make scene 4 match” puts the right look into the cast and marks the scene; update the film to make it again. If the difference is meant, open the scene and press “It is fine like this”.
+
 ## The open project
 <!-- timeline #/make/edit -->
 The timeline of the Edit room.

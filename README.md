@@ -18,7 +18,7 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
 - **Image** — single still, choice of model, with your own people and products in it. Any picture loses its background with
   one click, fine hair included, and new ones can be drawn without one: a PNG for stickers, shop pages and layouts.
 - **Direction** — look, shot, angle, lens, light, camera move and transition, each chosen from an example. A cast of
-  people, places and things keeps its look in every scene.
+  people, places and things keeps its look in every scene, and Slate Studio compares the finished scenes and shows where one differs.
 - **Position and pose** — put up to four people and things on a stage: where they stand, how they sit, kneel, run or point, and where they
   look, at the beginning and the end of a scene. The camera of the scene looks at the same stage, so angle and pose always agree.
   Drag an arm or a leg where you want it, take the pose from a photo, or the whole movement from a video of yourself.

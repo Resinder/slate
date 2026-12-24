@@ -29,10 +29,14 @@ def test_filmfile():
     photo=media("p.png","-f","lavfi","-i","testsrc=s=300x200","-frames:v","1"); video=media("v.mp4","-f","lavfi","-i","testsrc=s=128x72:d=2","-f","lavfi","-i","sine=d=2","-shortest")
     v=edit(v,title=title,cast=c,scenes=s); v=send(f"/film/{fid}/upload",video,use="picture",scene=s[2]["id"]); send(f"/film/{fid}/upload",photo,use="logo"); v=run(v); assert v["status"]=="done", v
     v=edit(v,scenes=v["scenes"][:2]+[{**v["scenes"][2],"trims":[[.2,.2]]}]); v=run(v); assert v["status"]=="done", v
+    # what the comparison of the scenes said goes along, with any characters in it
+    odd='a "red" <b>coat</b>, C:\\x: not blue'; reviewer.notes=lambda pic,more=False: [{"kind":"person","what":"man","looks":odd,"clear":True}]
+    reviewer.compare=lambda scenes,cast=(),more=False: [{"name":"Tom & <Ann>","kind":"person","look":odd,"scenes":[{"scene":0,"noted":odd,"clash":"","state":"same"},{"scene":2,"noted":odd,"clash":odd,"state":"other"}]}]
+    v=run(v,"same"); assert v["same"]["things"][0]["scenes"][1]["clash"]==odd, v["same"]
 
     # a copy is finished without an engine, and has files of its own
     CALLS.clear(); w=api("POST",f"/film/{fid}/copy"); new=w["fid"]; same=lambda a,b: json.dumps({**a,"title":"","size":0},sort_keys=True).replace(a["fid"],"")==json.dumps({**b,"title":"","size":0},sort_keys=True).replace(b["fid"],"")
-    v=api("GET",f"/film/{fid}"); assert new!=fid and w["status"]=="done" and w["title"]==title+" copy" and same(v,w) and not CALLS, w
+    v=api("GET",f"/film/{fid}"); assert w["same"]["fresh"] and w["same"]["things"]; assert new!=fid and w["status"]=="done" and w["title"]==title+" copy" and same(v,w) and not CALLS, w
     assert fid not in film.manifest(new).read_text() and NAMES(new) and set(NAMES(new))<=set(NAMES(fid)), (NAMES(fid),NAMES(new))
     assert "root" not in film.load(new)  # a copy goes its own way
     # a copy in another language is made by a job: other words, and nothing of the picture is made again

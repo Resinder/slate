@@ -10,7 +10,7 @@ ENDS = "mp4|webm|wav|flac|mp3|png|jpe?g|webp"  # nothing that a browser would ru
 LEFT = ("removed","removed_sounds","removed_cast","error","failed","export","exports","root")  # what only undo and the last job need, and what the film is a version of
 # What people and the writer wrote. The page escapes these; nothing else can hold a sign that means something in a page or in a path.
 WORDS = {"title","style","synopsis","cta","name","own","look","text","visual","narration","how","blocking","ending","sound","music_mood","changed","depicts","issues","title_text","card_text",
-         "lyrics","musicstyle","music","fmt","imgmodel","vidmodel","lora","auto_model","built","key","endkey","tags","of","said","words","translated","line","about"}
+         "lyrics","musicstyle","music","fmt","imgmodel","vidmodel","lora","auto_model","built","key","endkey","tags","of","said","words","translated","line","about","what","looks","noted","clash"}
 SAFE = re.compile(r"(?![A-Za-z]:)[^<>\"'`&/\\]*")
 class Problem(ValueError):
     """What went wrong, in words for the user."""
