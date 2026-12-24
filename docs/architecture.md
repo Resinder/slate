@@ -302,7 +302,8 @@ Somebody who says only a few words gets a voice that is less like theirs. The so
   "Transparent background" ends in `pipeline.cutout`: BiRefNet and Lucida each find the subject, what either sees stays, and `own_colours` takes the old background out of
   the soft edges. Everywhere else `own_photo` puts white under clear ground, because the models would show the colours hidden there.
 - `poster.js`: the poster room's result. `<id>.json` holds the design (words, style, colours, where the picture sits), never a finished picture; `backend/poster.py`
-  lays it out anew for each size when it is asked for, so a change shows in all of them. `<id>.png` is the portrait size, for the lists.
+  lays it out anew for each size when it is asked for, so a change shows in all of them. `<id>.png` is the portrait size, for the lists. The further pictures of a post to swipe through are `pages` in the design: `poster.LEAF`
+  names what each has of its own, `poster.page` puts one together with what all share. A page has a key, so its own picture (`<id>.<key>.picture.png`) follows it when the order changes.
 - `logo.js`: the logo room's result, which stays open for changes. The model draws only the mark; `backend/logo.py` traces it into shapes (vtracer) and sets the
   name in a real font (uharfbuzz), so no letter is ever drawn by a model. `<id>.json` holds the shapes and the layout; each change (`POST /logo/<id>`) writes
   `<id>.svg` and `<id>.png` again. One-colour versions leave a gap where two colours met.

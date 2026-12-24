@@ -16,7 +16,7 @@ colours=lambda b: {k:b[k] for k in poster.COLOURS}
 
 def test_brands():
     config.DATA=TMP/"data"; fake_engines(); HAVE.add("references"); nobody="0"*12; new=lambda fail=None,**f: many("/brands",{},fail,**f); change=lambda b,**k: api("POST","/brands/"+b["id"],k); listed=lambda: api("GET","/brands")["items"]
-    P.klein=lambda *a,**k: picture("new.png",cv(cup())); P.picture=P.klein; planner.poster=lambda brief,lang: {**WORDS,"picture":"a red cup"}
+    P.klein=lambda *a,**k: picture("new.png",cv(cup())); P.picture=P.klein; planner.poster=lambda brief,lang,pages: {**WORDS,"picture":"a red cup","pages":[]}
     threading.Thread(target=lambda: uvicorn.run(server.app,host="127.0.0.1",port=PORT,log_level="error"),daemon=True).start()
     for _ in range(50):
         try: assert listed()==[]; break

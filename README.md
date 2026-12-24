@@ -27,6 +27,7 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
   words, layout and colours and see it at once, then take SVG and PNG for light and dark grounds. A film takes it as its logo.
 - **Posters and social pictures** — say what it is for: words, picture and layout come as one design in six sizes, from a square post
   to A4 for print. Change words, colours, lettering and the place of the picture and see every size at once; take PNG and PDF.
+  A post to swipe through has up to ten pictures, with one thought on each.
 - **3D** — an object from words or a photo, to turn around in the browser and to download as GLB for Blender, game engines and web pages. The side in the
   photo keeps its print. Any view goes on into a picture, a video or a poster, and one click makes a turntable video (TRELLIS.2).
 - **Music** — genre, tempo, key, time and lyrics (ACE-Step 1.5), standalone or as the score of a film.

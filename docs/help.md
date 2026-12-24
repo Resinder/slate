@@ -105,10 +105,13 @@ The download is a zip with SVG and PNG, in colour, white and black. A film can t
 Posters and pictures for social media: words, picture and layout as one design in six sizes.
 
 1. **Say what it is for.** The writer finds the words and the picture. Or write the words yourself. <!-- [name=topic] -->
-2. **Make it.** The same design comes in all six sizes, from a square post to A4. <!-- .send -->
-3. **Change what you like.** Words, colours, lettering, layout and the place of the picture: you see every size at once. <!-- #edit -->
+2. **One picture or several.** A post to swipe through has up to ten: a cover, and one thought on each picture after it. <!-- [name=pages] -->
+3. **Make it.** The same design comes in all six sizes, from a square post to A4. <!-- .send -->
+4. **Change what you like.** Words, colours, lettering, layout and the place of the picture: you see every size at once. <!-- #edit -->
 
-Downloads are a PNG for each size, a PDF for printing, or everything as a zip.
+Under the open poster, “Add a picture to swipe to” makes a post of any poster. Each picture has its own words, layout and, if you like, its own photo or drawing; colours, lettering and logo are shared. Earlier and Later change the order.
+
+Downloads are a PNG for each size, a PDF for printing, or everything as a zip. In the zip of a post to swipe through, the square, portrait and story sizes are folders with the pictures in their order. LinkedIn takes such a post as one PDF: “PDF for LinkedIn”.
 
 ## 3D
 <!-- object #/make/object -->

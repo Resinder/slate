@@ -26,7 +26,7 @@ from web.films import abroad, chosen, film_export, get_film, idle, new_film, scr
 from web.flows import flow_run, flow_show, flows
 from web.logos import logo_new
 from web.objects import object_new, object_turn
-from web.posters import poster_file, poster_new
+from web.posters import poster_file, poster_new, read_poster
 from web.quick import NO_DETAIL, generate
 
 ROOT = "/api/v1"; router = APIRouter(prefix=ROOT)
@@ -111,7 +111,7 @@ class Logo(BaseModel):
     callback:str=""
 
 class Poster(BaseModel):
-    """A poster or social picture: one design in every size, as PNG, and the print size also as PDF."""
+    """A poster or social picture: one design in every size, as PNG, and the print size also as PDF. With pages it is a post of several pictures to swipe through."""
     model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
     kind:Literal["poster"]
     prompt:str=Field("",description="What it is for. The writer makes the words of it, unless you give your own.")
@@ -119,6 +119,7 @@ class Poster(BaseModel):
     picture:str=Field("",description="What the picture shows, in words. Without it the writer thinks of one."); style:str=Field("photo",description="One of poster_styles in /options."); font:str=Field("Heavy",description="One of lettering in /options.")
     start:str=Field("",description="Id of your own picture."); keep:bool=Field(True,description="false: do not use your picture as it is, but put what it shows into a new one."); logo:str=Field("",description="Id of a picture of your logo.")
     brand:str=Field("",description="Id of one of the brands in /options: its logo, colours, lettering and line. It comes before font. The writer knows what it says about itself.")
+    pages:int=Field(1,ge=1,le=poster.PAGES,description="How many pictures the post has. The writer makes the words of those after the first.")
     callback:str=""
 
 class Solid(BaseModel):
@@ -335,7 +336,7 @@ def show(jid, base):
     if kind=="logo" and files and (line:=f.with_suffix(".svg")).is_file(): files.append(line)
     if kind=="workflow" and files: files=[g for n in about(f).get("made") or [f.name] if (g:=OUTDIR/n).is_file()]
     if kind=="object" and files and (view:=f.with_suffix(".view.png")).is_file(): files.append(view)
-    if kind=="poster" and files: files=[f.with_name(n) for n in (*(f"{jid}.{k}.png" for k in poster.SIZES),f"{jid}.print.pdf")]  # laid out when they are fetched
+    if kind=="poster" and files: n=len(read_poster(jid)["poster"]["pages"]); files=[f.with_name(x) for x in (*(f"{jid}.{k}.png" for k in poster.SIZES),*(f"{jid}.{k}.{i}.png" for i in range(2,n+2) for k in poster.SWIPED),*[f"{jid}.portrait.pdf"]*(n>0),f"{jid}.print.pdf")]  # laid out when they are fetched
     return {"id":jid,"kind":kind,"status":state,"step":": ".join(filter(None,(j.get("part"),j["step"]))) if state in ("queued","running") else None,"error":error,
             "files":[{"url":f"{base}{ROOT}/files/{f.name}","type":TYPES.get(f.suffix) or KINDS.get(f.suffix[1:],"image"),"name":f.name,**({"platform":shaped[f.name]} if f.name in shaped else {})} for f in files]}
 def base_of(request): return str(request.base_url).rstrip("/")
@@ -352,8 +353,8 @@ def files_add(file:UploadFile=File(...)):
 @router.get("/files/{name}")
 def files_get(name:str):
     """Download a result: a name from a job's files, or the id of the job."""
-    if m:=re.fullmatch(r"([0-9a-f]{12})\.(?!view\.)(\w+)\.(png|pdf)",name):
-        got=poster_file(*m.groups()); got.headers["Content-Disposition"]=f'attachment; filename="{name}"'; return got
+    if m:=re.fullmatch(r"([0-9a-f]{12})\.(?!view\.)(\w+)(?:\.(\d+))?\.(png|pdf)",name):
+        got=poster_file(m[1],m[2],m[4],page=m[3] or ""); got.headers["Content-Disposition"]=f'attachment; filename="{name}"'; return got
     if re.fullmatch("[0-9a-f]{12}",name): f=(m:=result(name)) and m.name
     else: f=re.fullmatch(r"[0-9a-f]{12}(_(film|export)[0-9a-f]{8}|\.view)?\.(\w+)",name) and name.rsplit(".")[-1] in (*KINDS,"svg","zip") and name  # results only: not what a film is made of, and not its manifest
     f=f and inside(OUTDIR,f)
