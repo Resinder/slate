@@ -8,7 +8,9 @@ from fastapi import HTTPException
 
 def receive(file, tag):
     raw=OUTDIR/f"{tag}_{uuid.uuid4().hex[:6]}_upload"
-    with raw.open("wb") as f: shutil.copyfileobj(file.file,f)
+    try:
+        with raw.open("wb") as f: shutil.copyfileobj(file.file,f)
+    except OSError as e: raw.unlink(missing_ok=True); raise HTTPException(507,f"This file could not be saved: {e.strerror or 'the disk may be full'}.")
     return raw
 PLAIN={".opus":".mp3",".mov":".mp4"}  # what not every browser plays -> what it becomes
 def picture_in(file, jid, tag):

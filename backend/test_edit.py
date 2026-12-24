@@ -51,6 +51,15 @@ def test_edit():
     # with fine detail only what has no large original is drawn again
     HAVE.add("detail"); v=edit(v,settings={"detail":True}); CALLS.clear(); v=run(v); assert CALLS.count("large")==1 and v["estimate"]==0 and P.ff_size(OUT/v["file"])==(1920,1080), (CALLS,v["estimate"])
 
+    # in another format nothing fits any more: the film still opens, and is made again from the same files
+    v=edit(v,settings={"cw":144,"ch":256}); assert v["estimate"]>0 and v["status"]=="changed" and any(x["fid"]==v["fid"] for x in api("GET","/films")["items"]), v
+    v=run(v); assert v["status"]=="done" and P.ff_size(OUT/v["file"])==(1080,1920), v
+    real=film.card  # a film that cannot be shown does not hide the others
+    def torn(c,*a):
+        if c["fid"]==v["fid"]: raise KeyError("x")
+        return real(c,*a)
+    n=len(api("GET","/films")["items"]); film.card=torn; assert len(api("GET","/films")["items"])==n-1; film.card=real
+
     # a picture dropped in a film that a writer planned still comes to life
     v=api("POST","/film",{"synopsis":"a robot","settings":{"fmt":"Custom","cw":64,"ch":64}}); v=send(f"/film/{v['fid']}/upload",picture("green.png","green"),at=1)
     assert len(v["scenes"])==4 and v["scenes"][1]["own"] and not v["scenes"][1]["photo"], v

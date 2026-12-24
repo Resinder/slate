@@ -127,7 +127,9 @@ def test_graphs():
         try: server.talk("a.png",wav,"p",2,64,64,out); assert False
         except server.Wandered: pass
         server.comfy_run=run
-        try: server.talk("a.png",wav,"p",13,64,64,out); assert False
+        assert server.ff_dur(server.talk("a.png",wav,"p",server.TALK_MAX+5,64,64,out,24)) and seen[-1]["lv"]["inputs"]["length"]<=(server.TALK_MAX+2)*24  # a long scene with a short line is as long as it can be
+        long=_mk(["-f","lavfi","-i",f"sine=d={server.TALK_MAX+1}"],OUT/"_t_long.wav")
+        try: server.talk("a.png",long,"p",2,64,64,out); assert False
         except RuntimeError as e: assert "Split" in str(e)
         server.klein("p",["a.png","b.png"],832,480); assert seen[-1]["g"]["inputs"]["positive"]==["rp1",0]
         server.comfy_run=lambda g: seen.append(g) or _mk(["-f","lavfi","-i","sine=d=7,apad=pad_dur=13"],OUT/"_t_tune.flac")

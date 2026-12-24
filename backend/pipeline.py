@@ -1,7 +1,7 @@
 """Slate Studio — media engine: what ComfyUI and the speech engine are asked for, generators (pictures/video/music/SFX/voice),
 ffmpeg helpers, and the chunked frame-chained render. Pure orchestration; no HTTP layer.
 The picture graphs are in draw.py, starting the engines in engines.py, transport in server.py and web/, planning in planner.py, verification in reviewer.py."""
-import base64, json, math, re, uuid, time, random, shutil, subprocess, threading, urllib.request, urllib.error
+import base64, json, math, re, uuid, time, random, shutil, subprocess, tempfile, threading, urllib.request, urllib.error
 import cv2, psutil
 import numpy as np
 from pathlib import Path
@@ -262,7 +262,12 @@ def _say(said, letters, like, seed, out, me="voice", lang=""):
 # ---- ffmpeg helpers ----
 def ff(*args):
     """Run ffmpeg (overwriting the output) and return what it says; raise with its message when it fails."""
-    r=subprocess.run([FFMPEG,"-nostdin","-y",*map(str,args)],capture_output=True); said=r.stderr.decode("utf-8","replace")
+    args=[*map(str,args)]; plan=None
+    if sum(map(len,args))>20000 and "-filter_complex" in args:  # Windows takes 32767 letters. shortcut: the names of the files alone are that many from about 400 on; join those in groups when somebody makes such a film
+        n=args.index("-filter_complex"); plan=Path(tempfile.gettempdir())/f"slate_{uuid.uuid4().hex}.txt"; plan.write_text(args[n+1],encoding="utf-8"); args[n:n+2]=["-/filter_complex",str(plan)]
+    try: r=subprocess.run([FFMPEG,"-nostdin","-y",*args],capture_output=True)
+    finally: plan and plan.unlink(missing_ok=True)
+    said=r.stderr.decode("utf-8","replace")
     if r.returncode: raise RuntimeError("ffmpeg: "+said[-300:])
     return said
 
@@ -270,12 +275,21 @@ def loudest(f):
     """The highest peak of a sound file, in dB: 0 is as loud as a file can be, -91 is silence."""
     return float(re.search(r"max_volume: (-?[\d.]+)",ff("-i",f,"-af","volumedetect","-f","null","-"))[1])
 
-def ff_dur(p):
-    r=subprocess.run([FFMPEG,"-i",str(p)],capture_output=True)
-    for ln in r.stderr.decode("utf-8","replace").splitlines():
-        if "Duration" in ln:
-            h,m,s=ln.split("Duration:")[1].split(",")[0].strip().split(":"); return int(h)*3600+int(m)*60+float(s)
-    raise RuntimeError(f"cannot read media file: {p}")
+def _clock(before, said):
+    t=re.findall(before+r"(\d+):(\d+):([\d.]+)",said); return int(t[-1][0])*3600+int(t[-1][1])*60+float(t[-1][2]) if t else None
+def told_dur(p):
+    """The seconds a media file says it has. None: it does not say, like what a browser recorded."""
+    said=subprocess.run([FFMPEG,"-i",str(p)],capture_output=True).stderr.decode("utf-8","replace")
+    if "Duration" not in said: raise RuntimeError(f"cannot read media file: {p}")
+    return _clock("Duration: ",said)
+def ff_dur(p, seen=False):
+    """How many seconds a media file has; seen: only its pictures, because the sound often goes on longer."""
+    sec=told_dur(p)
+    if seen or sec is None:
+        last=_clock("time=",ff("-i",p,*(["-map","0:v:0"] if seen else []),"-c","copy","-f","null","-"))  # where the last picture begins: a bit before the end
+        if sec is None or last is not None and last<sec-.2: sec=last
+    if sec is None: raise RuntimeError(f"cannot read media file: {p}")
+    return sec
 
 def frames(clip, fps):
     """How many pictures a clip has at this rate."""
@@ -400,8 +414,8 @@ def talk(start, wav, prompt, sec, w, h, out, fps=32):
     """A clip of the picture (in ComfyUI input) speaking the wav, with LTX-2. The voice starts LEAD seconds in. The prompt is
     about the people only: words for something that is not in the picture make the model cut to another place, and "tripod" draws one."""
     prompt=f"Static shot, the picture does not move. One continuous shot. {prompt}"
-    said=ff_dur(wav); sec=max(sec,LEAD+said+0.4)
-    if sec>TALK_MAX: raise RuntimeError(f"This line takes {said:.0f} seconds to say, and lip sync works up to {TALK_MAX-1}. Split the line over two scenes, or switch lip sync off for this scene.")
+    said=ff_dur(wav); least=LEAD+said+0.4; sec=min(max(sec,least),TALK_MAX)  # shortcut: a longer scene with a short line is this long; go on without the voice when people miss the rest
+    if least>TALK_MAX: raise RuntimeError(f"This line takes {said:.0f} seconds to say, and lip sync works up to {TALK_MAX-1}. Split the line over two scenes, or switch lip sync off for this scene.")
     only("ltx"); tag=uuid.uuid4().hex[:6]; level,voice=(OUTDIR/f"{Path(out).stem}_{tag}{x}.wav" for x in ("_level","_said"))
     rate=30 if fps==60 else fps; k=min(1,(832*480/(w*h))**0.5); gw,gh=(max(256,round(x*k/32)*32) for x in (w,h))
     skip=round(rate*0.7); frames=-(-round(sec*rate+skip)//8)*8+1  # skip: the compressed start picture shows for this long

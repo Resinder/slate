@@ -56,6 +56,13 @@ def test_memory_guard():
     real_iter=jobs.psutil.process_iter; jobs.psutil.process_iter=lambda a: [Program(-1,"opera.exe",2),Program(-2,"opera.exe",3),Program(-3,"blender",6),Program(-4,"editor.exe",4),Program(-5,"svchost.exe",9),Program(-6,None,0),Program(os.getpid(),"slate",9)]
     assert jobs.hungry()==" Most of the rest is used by Blender (6 GB) and Opera (5 GB)."; jobs.psutil.process_iter=lambda a: []; assert jobs.hungry()==""; jobs.psutil.process_iter=real_iter; jobs.hungry()
     jobs.MIN_FREE_RAM=0; work=lambda j: "made"; assert run()["result"]=="made"  # the next job is not touched by the last stop
+    # a double click starts one job
+    hold=threading.Event(); jobs.start_job("m",lambda j: hold.wait(5) and "first")
+    try: jobs.start_job("m",work); assert False
+    except jobs.HTTPException as e: assert e.status_code==409
+    hold.set()
+    while jobs.JOBS["m"]["status"]=="running": time.sleep(0.01)
+    assert jobs.JOBS["m"]["result"]=="first"
     # a job shows its end only when its files are cleared away, and also when that fails
     for fails in (False,True):
         def clear():
