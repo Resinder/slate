@@ -130,6 +130,8 @@ def test_run():
     real=P.jget
     def gone(url,*a): raise urllib.error.URLError("refused")
     P.jget=gone; api("GET","/flows/"+id,None,409); assert api("GET","/flows")["items"]; P.jget=real
+    was=api("GET","/flows/"+id); api("DELETE","/flows/"+id); x=next(x for x in api("GET","/deleted")["items"] if x["id"]==id); assert (x["kind"],x["title"])==("workflow",was["name"]),x
+    api("POST",f"/deleted/{id}/restore",{}); assert api("GET","/flows/"+id)==was
     api("DELETE","/flows/"+id); api("GET","/flows/"+id,None,404); assert api("GET","/flows")=={"items":[]} and len(api("GET","/gallery")["items"])==5
 
 if __name__=="__main__":

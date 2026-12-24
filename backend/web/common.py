@@ -1,5 +1,5 @@
 """Slate Studio — HTTP: what several pages need: files that come in, files that are there, and errors in words."""
-import json, shutil, uuid, urllib.error
+import json, shutil, time, uuid, urllib.error
 import film
 import models as M
 import pipeline as P
@@ -39,6 +39,13 @@ def from_library(fn, *args, **more):
     try: return fn(*args,**more)
     except KeyError: raise HTTPException(404,"This is not there any more.")
     except ValueError as e: raise HTTPException(400,str(e))
+
+def let_go(take):
+    """Delete something with take(), which says False while a file is open: the browser needs a moment to let go of what it was playing."""
+    for n in range(15):
+        if take(): return {"ok":True}
+        time.sleep(.2)
+    raise HTTPException(409,"It was not deleted: a file of it is open in another program.")
 
 def ask_site(fn, *args):
     """Call a function that asks Civitai or Hugging Face; what goes wrong there reaches the user in words."""

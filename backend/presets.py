@@ -1,7 +1,7 @@
 """Slate Studio — presets: the look, format, voice, music style, text and quality settings of a film under a name, to use them in others.
 All of them are in one file, DATA/presets.json. A film copies the values, so changing or deleting a preset never changes a film."""
 import json, os, threading, time, uuid
-import config, film, library
+import config, film, library, trash
 
 # What belongs to one film stays there, like its words, cast, uploaded song and logo. The voice is kept apart, as an entry of the library.
 MINE = ("voice","lang","dialogue","title_text","lyrics","lyrics_lang","remix","card","card_text")
@@ -44,4 +44,16 @@ def rename(pid, name):
         p["name"]=name; write(all)
 
 def delete(pid):
-    with lock: write([p for p in read() if p["id"]!=pid])
+    """To "Recently deleted"."""
+    with lock:
+        all=read(); p=next((p for p in all if p["id"]==pid),None)
+        if p: trash.hold(pid,"preset.json",p); write([x for x in all if x is not p])
+    return True
+def restore(pid):
+    """Its name may be another preset's by now."""
+    with lock:
+        p=trash.held(pid,"preset.json"); all=read(); taken={x["name"].casefold() for x in all}; name=p["name"]; n=2
+        if any(x["id"]==pid for x in all): raise ValueError("It is here already.")
+        while name.casefold() in taken: name=f"{p['name'][:55]} {n}"; n+=1
+        write(all+[{**p,"name":name}]); trash.drop(pid)
+    return True

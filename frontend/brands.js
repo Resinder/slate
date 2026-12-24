@@ -14,9 +14,9 @@ async function brandsPage(id=""){
   const here=location.hash; let all; try{[{items:all}]=await Promise.all([api("/brands"),loadKept()]);}catch(e){return location.hash===here&&failed($("#brands"),e);} if(location.hash!==here) return;
   M.brands=all; kit=all.find(b=>b.id===id)||null; if(kit){paintBrand(); return loadWork().then(brandMade,oops);}
   if(id){toast("This brand is not there any more."); return go("#/brands");}
-  put($("#brands"),`<div class="mhead"><h1>Brands</h1><div class="btnrow"><button type="button" data-act="brandsite" aria-haspopup="dialog">${icon("globe")}From your website</button><button type="button" class="primary" data-act="brandnew">${icon("plus")}New brand</button></div></div>
+  put($("#brands"),`<div class="mhead"><h1>Brands</h1><div class="btnrow">${binButton()}<button type="button" data-act="brandsite" aria-haspopup="dialog">${icon("globe")}From your website</button><button type="button" class="primary" data-act="brandnew">${icon("plus")}New brand</button></div></div>
     <p class="dust lead">Your logo, colours, lettering, line, voice and music in one place. Choose the brand when you start an ad, a film or a poster, and all of them match.</p>`
-    +(all.length?`<div class="grid">${all.map(b=>`<article class="tile"><a href="#/brands/${b.id}"><span class="pic"><img src="${brandPic(b,"card",640)}" alt="" loading="lazy"></span><h2>${esc(b.name)}</h2>${swatch(b)}</a></article>`).join("")}</div>`
+    +(all.length?`<div class="grid">${all.map(b=>`<article class="tile"><a href="#/brands/${b.id}"><span class="pic"><img src="${brandPic(b,"card",640)}" alt="" loading="lazy"></span><h2>${esc(b.name)}</h2>${swatch(b)}</a>${keptDots("brands",b)}</article>`).join("")}</div>`
       :`<div class="empty">${icon("look")}<h2>No brand yet</h2><p>Start with a name, or let Slate Studio read the name and the logo from your website. It takes the colours from the logo.</p><button type="button" class="primary" data-act="brandnew">${icon("plus")}Make the first one</button></div>`));
 }
 function paintBrand(){
@@ -104,8 +104,8 @@ const brandActs={
   brandnew:async()=>{const name=await askText("New brand","What is it called?","Make it",false,""); if(!name) return; const fd=new FormData(); fd.set("name",name); try{const b=await api("/brands",fd); go("#/brands/"+b.id);}catch(e){oops(e);}},
   brandfont:b=>{brandSet({font:b.dataset.v}); brandRows();}, brandhues:b=>{const {ground,ink,accent}=kit.palettes[b.dataset.n]; brandSet({ground,ink,accent}); brandRows();},
   brandunlogo:()=>brandChange({logo:false}), brandunvoice:()=>{if(playing===kit.voice.wav) hear(playing); return brandChange({voice:""});},
-  branddrop:async()=>{const {id,name}=kit; if(!await ask(`Delete “${name}”?`,"Films and posters that wear it stay as they are.","Delete")) return;
-    try{await api("/brands/"+id,undefined,"DELETE");}catch(e){return oops(e);} M.brands=brandList().filter(b=>b.id!==id); if(DRAFT.brand===id) DRAFT.brand=""; kitNext={}; kit=null; go("#/brands");},
+  branddrop:async()=>{const {id,name}=kit; await brandSave();  // Undo brings the last change back too
+    try{await dropKept("brands",id,name);}catch(e){return oops(e);} kitNext={}; kit=null; go("#/brands");},
   brandad:()=>{DRAFT.brand=kit.id; go("#/make/ad");}, brandposter:()=>{LEFT.poster={...LEFT.poster,brand:kit.id}; go("#/make/poster");},
   brandall:()=>{wearing=kit.id; showing=seeking=""; go("#/work");},
   // from the logo room, on the open film and on the open poster

@@ -7,7 +7,7 @@ const closed=()=>new Promise(r=>{const d=$("#dialog"); d.addEventListener("close
 
 async function presetDialog(){
   try{presets=(await api("/presets")).items;}catch(e){return oops(e);}
-  const d=$("#dialog"), first=page==="films", now=first&&DRAFT.preset; d.className="choices"; d.onclose=()=>d.innerHTML="";
+  const d=$("#dialog"), first=page==="films", now=first&&DRAFT.preset; d.className="choices presets"; d.onclose=()=>d.innerHTML="";
   const tile=(id,name,line,look)=>`<div class="tile"><button type="button" class="open" data-act="usepreset" data-id="${esc(id)}"${first?` aria-pressed="${id===now}"`:""}><span class="pic">${look?example("look",look,true):icon("spark")}</span><h3>${esc(name)}</h3><p class="dust small">${esc(line)}</p></button>${id?`<div class="tools"><button type="button" data-act="namepreset" data-id="${esc(id)}" aria-label="Rename ${esc(name)}">Rename</button><button type="button" data-act="droppreset" data-id="${esc(id)}" aria-label="Delete ${esc(name)}">Delete</button></div>`:""}</div>`;
   d.innerHTML=`<div class="shead"><h2>${first?"Start with which preset?":"Use which preset in this film?"}</h2><form method="dialog"><button class="icon quiet" aria-label="Close">${icon("x")}</button></form></div>`
     +(presets.length?`<div class="grid">${now?tile("","No preset","The usual settings",""):""}${presets.map(p=>tile(p.id,p.name,presetLine(p),lookOf(p.style))).join("")}</div>`
@@ -32,5 +32,5 @@ const presetActs={
   savepreset:async()=>{const {fid}=F, name=await askText("Save as preset","It keeps the look, format, voice, music style, text style and quality settings, but no scenes, cast, lyrics, song or logo. A name you already use replaces that preset.","Save",false,""); if(!name) return;
     try{await settle(); await api("/presets",{fid,name}); await loadKept(); toast(`“${name}” is saved. Choose it when you start a film.`);}catch(e){oops(e);}},
   namepreset:async b=>{const {id}=b.dataset, p=presets.find(p=>p.id===id); await closed(); const name=await askText("Rename the preset","","Rename",false,p.name); if(name) try{await api("/presets",{id,name});}catch(e){return oops(e);} await presetDialog(); if(page==="films") paintBrief();},
-  droppreset:async b=>{const {id}=b.dataset, p=presets.find(p=>p.id===id); await closed(); if(await ask(`Delete “${p.name}”?`,"Films that use it stay as they are.","Delete")) try{await api("/presets/"+id,undefined,"DELETE"); if(DRAFT.preset===id) brief();}catch(e){return oops(e);} await presetDialog(); if(page==="films") paintBrief();},
+  droppreset:async b=>{const {id}=b.dataset, p=presets.find(p=>p.id===id); try{await dropKept("presets",id,p.name); if(DRAFT.preset===id) brief();}catch(e){return oops(e);} await presetDialog(); $("#dialog button").focus(); if(page==="films") paintBrief();},
 };

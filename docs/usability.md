@@ -18,16 +18,13 @@ What a person expects to be able to do with anything they made or keep, whatever
 |---|---|---|---|---|---|---|
 | Films, logos, posters | yes | yes | yes | yes | yes | yes |
 | Clips, pictures, music, voices, objects, dubs | yes | "Again" makes another | yes | yes | yes | yes |
-| Library | in its dialog | to do | to do | **to do** | search to do | – |
-| Brands | on its page | to do | – | **to do** | – | – |
-| Presets | yes | – | – | **to do** | – | – |
-| Workflows | inside only | to do | – | **to do** | – | – |
+| Library | yes | yes | in the backup | yes | yes | – |
+| Brands | yes | yes | in the backup | yes | – | – |
+| Presets | yes | "Save as preset" makes another | in the backup | yes | – | – |
+| Workflows | yes | – (nothing in one can be changed) | in the backup | yes | – | – |
 
 ## To do
 
-- The library, brands, presets and workflows: "Recently deleted" instead of gone for good, and the three dots on their tiles.
-- Search in the library.
-- "Close without saving?" in the library asks in the browser's own window instead of ours.
 - A title made from a synopsis is cut in the middle of a word.
 - Words: "the lights at the top right" (they are at the bottom of the menu on a computer), names of model files where a person should read a model's name.
 
@@ -36,4 +33,5 @@ What a person expects to be able to do with anything they made or keep, whatever
 - State what is going on, not how the program works: "Ready, starts when needed", not "resting".
 - Never say that there is nothing more when nobody has looked.
 - A key, a folder or an account is set on Setup, and the place that needs it leads there.
+- A question about unsaved work stands in the same dialog, with what was typed still there; never in the browser's own window.
 - What is chosen is always visible: changing a filter takes hidden things out of the choice, so nothing is deleted unseen.

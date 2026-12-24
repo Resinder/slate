@@ -207,14 +207,14 @@ Your favourites carry a star, and “Favourites” at the top shows only those.
 
 When something wears a brand, you can choose the brand here and see only its films, ads and posters.
 
-What you delete can be brought back for 30 days: press Undo at once (it brings back all you deleted together), or open “Recently deleted” here. Until then it still takes space on your disk; “Delete all for good” there frees it.
+What you delete can be brought back for 30 days: press Undo at once (it brings back all you deleted together), or open “Recently deleted” here. Until then it still takes space on your disk; “Delete all for good” there frees it. The same holds for what you delete from the library, and for brands, presets and workflows.
 
 ## Library
 <!-- library #/library -->
 People, places, things and voices that you want to use again, in any film.
 
 1. **Add someone or something.** A photo and a description; for a voice, a recording. Up to 29 seconds can be recorded here. <!-- [data-act=entry] -->
-2. **Use it again.** Open an entry to change it. Choose “From your library” when you start a film or an ad. In an open film, choose “Add from the library” under Cast. <!-- #kept -->
+2. **Use it again.** Open an entry to change it. Choose “From your library” when you start a film or an ad. In an open film, choose “Add from the library” under Cast. The three dots on it rename it, copy it or delete it. <!-- #kept -->
 
 A photo of a person works best with one large, clear face. For a recorded voice you confirm that you have permission. Films get a copy, so a change here does not change films you already made.
 
