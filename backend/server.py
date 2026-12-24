@@ -6,7 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 from urllib.parse import quote
-import api, brands, draw, dub, engines, export, film, filmfile, flow, fresh, help, library, logo, planner, posed, poster, presets, reviewer, setup, solid, stage, titles, writer
+import api, brands, draw, dub, engines, export, film, filmfile, flow, fresh, help, library, logo, planner, posed, poster, presets, report, reviewer, setup, solid, stage, titles, trash, writer
 import models as M
 import pipeline as P
 from config import *
@@ -80,7 +80,7 @@ def start_job(jid, fn, failed=lambda msg:None, done=lambda:None, **extra):
                     if engines.watching.is_set(): engines.tidy(0)  # what is worth keeping is copied by now; tests and scripts leave the folders alone
                 finally:
                     try: done()
-                    finally: j["status"]=end; j["active"]=False  # last: who sees the end finds nothing half cleared away
+                    finally: j["ended"]=time.time(); j["status"]=end; j["active"]=False  # last: who sees the end finds nothing half cleared away
     threading.Thread(target=work,daemon=True).start()
     return {"job_id":jid}
 
@@ -555,14 +555,24 @@ def gallery():
 
 @app.delete("/item/{id}")
 def delete_item(id:str):
-    """Delete a film or a quick-create output with every file made for it."""
+    """Delete a film or a quick-create output with every file made for it. For a month it can be brought back."""
     if not re.fullmatch("[0-9a-f]{12}",id): raise HTTPException(400,"bad id")
     if running(id): raise HTTPException(409,"Stop the render first.")
-    left=0
-    for f in OUTDIR.glob(f"{id}*"):
-        try: f.unlink()
-        except OSError: left+=1  # open in a player
-    return {"ok":not left,"left":left}
+    for n in range(15):  # the browser needs a moment to let go of what it was playing
+        with film.lock, dub.lock:
+            if trash.put(id): return {"ok":True}
+        time.sleep(.2)
+    raise HTTPException(409,"It was not deleted: a file of it is open in another program.")
+@app.get("/deleted")
+def deleted(): return {"items":trash.items()}
+@app.post("/deleted/{id}/restore")
+def restore(id:str):
+    if not re.fullmatch("[0-9a-f]{12}",id) or not (trash.DIR/id).is_dir(): raise HTTPException(404,"This is not there any more.")
+    with film.lock, dub.lock:
+        if not trash.back(id): raise HTTPException(409,"It was not restored: a file of it is open in another program.")
+    return {"ok":True}
+@app.delete("/deleted")
+def empty(): trash.empty(); return {"ok":not trash.items()}
 
 # ================= DUBBING =================
 def get_dub(did):
@@ -1178,13 +1188,22 @@ def outdated():
     """Whether the program on the disk is newer than the one that runs."""
     return any(f.name.endswith(".py") and not f.name.startswith("test_") and f.stat().st_mtime>SINCE for f in os.scandir(HERE))
 
+def lately():
+    """The long jobs that ended in the last ten minutes: a page tells of them, whatever it shows."""
+    out=[]
+    for id,j in list(JOBS.items()):
+        if j["status"] not in ("done","error") or time.time()-j["ended"]>600 or j["ended"]-j["at"]<20: continue
+        f=film.load(id); note=f or dub.load(id); kind="film" if f else "dub" if note else j.get("kind")
+        if kind: out.append({"id":id,"kind":kind,"what":j.get("what"),"status":j["status"],"at":j["ended"],"mode":(note or {}).get("mode"),"title":(note or (about(m) if (m:=api.made(id)) else {})).get("title","")})
+    return out
+
 @app.get("/health")
 def health():
     s=engines.states()  # a dead port takes seconds to refuse on Windows; the engines are watched in the background
     w=setup.writer()
     voice=next((s[v] for v in engines.VOICES if s[v]["state"] in ("ready","starting","failed")),s["voice"])
     return {"engine":s["comfy"],"voice":voice,"writer":{"name":"Ollama","state":"ready" if w["running"] else "stopped","error":"" if w["has"] or not w["running"] else f"Its model {w['model']} is not on this computer yet."},
-            "needs":setup.needs(),"restarting":restart.on,"runs":RUNS,"outdated":outdated()}
+            "needs":setup.needs(),"restarting":restart.on,"runs":RUNS,"outdated":outdated(),"ended":lately()}
 
 @app.get("/disk")
 def disk():
@@ -1194,7 +1213,12 @@ def disk():
         try:
             if f.is_file(): size[f.name[:12] in films]+=f.stat().st_size
         except OSError: pass  # removed a moment ago
-    return {"films":size[True],"count":len(films),"other":size[False],"free":setup.disk(OUTDIR)}
+    return {"films":size[True],"count":len(films),"other":size[False],"deleted":sum(map(trash.size,trash.folders())),"free":setup.disk(OUTDIR)}
+
+@app.get("/report")
+def problem():
+    """What somebody who helps needs to know. The page shows it to the user, who sends it or not."""
+    return {"text":report.text((RUNS,fresh.version()[1]),[j for j in list(JOBS.values()) if j["error"]][-3:])}
 
 # ================= PUBLIC API =================
 api.srv=sys.modules[__name__]; app.include_router(api.router)
@@ -1202,12 +1226,12 @@ import mcp; app.include_router(mcp.router)  # it needs api.srv
 for e in (StarletteHTTPException,RequestValidationError,Exception): app.add_exception_handler(e,api.failed)
 
 if __name__=="__main__":
-    import uvicorn; engines.start(); M.resume()
+    import uvicorn; report.keep(); engines.start(); M.resume()
     if "--open" in sys.argv: threading.Timer(2,webbrowser.open,("http://127.0.0.1:7860",)).start()
     # proxy_headers: uvicorn would believe a local program that says for whom it asks
     SERVER=uvicorn.Server(uvicorn.Config(app,host="0.0.0.0" if SETTINGS.get("api_open") else "127.0.0.1",port=7860,proxy_headers=False,timeout_graceful_shutdown=5))
     def sweeping():
-        while True: api.sweep(); time.sleep(3600)
+        while True: api.sweep(); trash.empty(trash.KEEP); time.sleep(3600)
     threading.Thread(target=sweeping,daemon=True).start()
     try: SERVER.run()
     finally: engines.end()

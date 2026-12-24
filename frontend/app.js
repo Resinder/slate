@@ -65,7 +65,7 @@ async function health(){
   clearTimeout(healthTimer);
   let h=null; try{h=await (await fetch("/health",{signal:AbortSignal.timeout(12000)})).json();}catch{}
   if(h&&!met){met=true; if(h.needs.length&&!location.hash) location.hash="#/setup";}  // the first thing a new user needs
-  if(h&&H?.runs&&h.runs!==H.runs) runs=h.runs; H=h; if(h) again=h.restarting;
+  if(h&&H?.runs&&h.runs!==H.runs) runs=h.runs; H=h; if(h){again=h.restarting; endedJobs(h.ended);}
   if(runs&&h&&!again&&page==="setup") return location.reload();  // elsewhere the banner asks: there may be typed words
   const lamp=(e,name)=>`<span>${light(e)}${name}</span>`, now=h&&!h.restarting?`${h.engine.state} ${h.voice.state==="missing"}`:"";
   document.querySelectorAll(".lights").forEach(l=>put(l,lamp(h?.engine,"Picture")+lamp(h?.voice,"Voice")+lamp(h?.writer,"Writer"))); if(enginesOpen()) paintEngines();
@@ -178,7 +178,7 @@ async function filmPage(id){
 function paint(){ // everything that comes from the server; the form fields are painted apart so that typing is never disturbed
   if(page!=="film") return;
   const edit=F.mode==="edit", n=F.scenes.length, ok=F.scenes.filter(s=>s.state==="ok").length, j=F.job, run=busy();
-  document.title=(run?"● ":"")+F.title+" · Slate Studio"; $("#title").disabled=run;
+  document.title=(run||marked?"● ":"")+F.title+" · Slate Studio"; $("#title").disabled=run;
   put($("#state"),run?"":edit&&/draft|partial/.test(F.status)?"Not finished yet":F.status==="partial"?`${ok} of ${n} scenes rendered`:STATUS[F.status]);
   const label={draft:edit?"Finish film":"Render film",partial:edit||ok===n?"Finish film":"Continue",changed:"Update film",done:"Render again"}[F.status];
   const need=F.scenes.some(s=>s.state==="new"&&!s.image&&!s.continues);
@@ -187,7 +187,7 @@ function paint(){ // everything that comes from the server; the form fields are 
     +(F.status==="done"||F.scenes.every(bare)?"":`<button class="primary" data-act="film" data-k="film">${label}${F.estimate?`<span class="small">${about(F.estimate)}</span>`:""}</button>`)
     +(F.file?`<button${F.status==="done"?' class="primary"':""} data-act="exports" data-k="exports" aria-haspopup="dialog">${icon("download")}Export</button>`:""));
   const at=j&&F.scenes.findIndex(s=>s.id===j.scene)+1;
-  put($("#prog"),uploading?`<div class="now"><span>${uploading}</span></div>`:run?`<div class="now"><span class="live">${j.what==="export"?"Exporting":"Rendering"}</span><span>${at?`${edit?"Clip":"Scene"} ${at} of ${n}: `:""}${j.part?esc(j.part)+": ":""}${esc(j.step)}</span><span class="dust small">${j.eta?about(j.eta)+" left":""}</span><span class="grow"></span>${j.what==="film"?stages(j.step):""}</div>`
+  put($("#prog"),uploading?`<div class="now"><span>${uploading}</span></div>`:run?`<div class="now"><span class="live">${j.what==="export"?"Exporting":"Rendering"}</span><span>${at?`${edit?"Clip":"Scene"} ${at} of ${n}: `:""}${j.part?esc(j.part)+": ":""}${esc(j.step)}</span><span class="dust small">${j.eta?about(j.eta)+" left":""}</span><span class="grow"></span>${j.what==="film"?stages(j.step):""}${tellButton()}</div>`
     :thinking?.fid===F.fid?`<div class="now"><span class="live">Writing</span><span>${esc(thinking.text)}</span><span class="dust small">You can go on meanwhile.</span></div>`
     :F.error?`<div class="fail" role="alert"><span>${wentWrong()} ${esc(F.error)}</span><button type="button" class="quiet icon" data-act="hush" data-k="hush" title="Close" aria-label="Close">${icon("x")}</button></div>`:"");
   paintView(); paintStrip(); paintInfo();
@@ -346,17 +346,18 @@ function settings(){const d=$("#dialog"); disk=null; api("/disk").then(x=>{disk=
 function paintEngines(){
   const SAY={ready:"Ready",starting:"Starting",stopped:"Stopped",resting:"Rests until it is needed",missing:"Not found",failed:"Does not start"}, up=e=>e&&["ready","starting"].includes(e.state);
   const row=(e,name,what)=>`<li>${light(e)}<div><b>${esc(e?.name||name)}</b> <span class="dust">${what}</span>${e?.error?`<pre class="err small">${esc(e.error)}</pre>`:""}</div><span class="small">${SAY[e?.state]||"Unknown"}</span></li>`;
-  put($("#dialog"),`<h2>Engines</h2><p class="dust">The programs that do the work. Slate Studio starts them itself, the voice only while somebody speaks. Stop them when you need the memory for something else; the next render starts what it needs.</p>
+  const matter=(title,text,button="")=>`<section><h3>${title}</h3><p class="dust">${text}</p>${button}</section>`;
+  put($("#dialog"),`<div class="shead"><h2>Engines</h2><form method="dialog"><button class="icon quiet" data-k="close" aria-label="Close" autofocus>${icon("x")}</button></form></div><p class="dust">The programs that do the work. Slate Studio starts them itself, the voice only while somebody speaks. Stop them when you need the memory for something else; the next render starts what it needs.</p>
     <ul>${row(H?.engine,"ComfyUI","pictures, video, music and effects")}${row(H?.voice,"Speech","narration and dialogue")}${row(H?.writer,"Ollama","storyboards and picture checks")}</ul>
     ${H&&H.writer.state!=="ready"?`<p class="note small">Slate Studio does not start Ollama. Open it from your Start menu, or install it from <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer">ollama.com</a>.</p>`:""}
-    ${disk?`<h3>On your disk</h3><p class="dust">${disk.count?`${disk.count===1?"Your film takes":`Your ${disk.count} films take`} <b>${gb(disk.films)}</b>, everything else you made`:"What you made takes"} <b>${gb(disk.other)}</b>. ${gb(disk.free)} are free. Files that are only needed during a render are removed when it ends.</p>`:""}
-    ${H?`<h3>Done for now?</h3><p class="dust">This ends Slate Studio and its engines, and closes the window they run in. Downloads go on the next time.</p><button type="button" data-act="quit" data-k="quit">Shut down Slate Studio</button>`:""}
-    <form method="dialog" class="end"><a class="btn quiet" href="#/setup" data-k="setup">Setup and folders</a><button type="button" data-act="update" data-k="update"${H?"":" disabled"}>Update ComfyUI</button>${up(H?.engine)||up(H?.voice)?`<button type="button" data-act="engines" data-v="stop" data-k="engines">Stop engines</button>`:`<button type="button" data-act="engines" data-v="start" data-k="engines"${H?"":" disabled"}>Start engines</button>`}<button class="primary" data-k="close" autofocus>Close</button></form>`);
+    <div class="btnrow">${up(H?.engine)||up(H?.voice)?`<button type="button" data-act="engines" data-v="stop" data-k="engines">Stop engines</button>`:`<button type="button" data-act="engines" data-v="start" data-k="engines"${H?"":" disabled"}>Start engines</button>`}<button type="button" data-act="update" data-k="update"${H?"":" disabled"}>Update ComfyUI</button><a class="btn quiet" href="#/setup" data-k="setup">Setup and folders</a></div>
+    <div class="matters">${disk?matter("On your disk",`${disk.count?`${disk.count===1?"Your film takes":`Your ${disk.count} films take`} <b>${gb(disk.films)}</b>, everything else you made`:"What you made takes"} <b>${gb(disk.other)}</b>. ${gb(disk.free)} are free.${disk.deleted?` What you deleted takes <b>${gb(disk.deleted)}</b> until it is gone for good.`:""}`,disk.deleted?`<button type="button" data-act="trash" data-k="trash">${icon("trash")}Recently deleted</button>`:""):""}${tellMatter(matter)}${H?matter("Something does not work?","A report says what Slate Studio knows about it, for you or for somebody who helps you.",`<button type="button" data-act="report" data-k="report">${icon("help")}Make a report</button>`)
+      +matter("Done for now?","This ends Slate Studio and its engines, and closes the window they run in. Downloads go on the next time.",`<button type="button" data-act="quit" data-k="quit">Shut down Slate Studio</button>`):""}</div>`);
 }
 
 // ================= events =================
 const together=(...parts)=>parts.reduce((all,p)=>{for(const k in p){if(k in all) throw new Error(`Two buttons are called ${k}`); all[k]=p[k];} return all;},{});
-const acts=together(craftActs,panelActs,homeActs,quickActs,logoActs,posterActs,brandActs,solidActs,dubActs,flowActs,libraryActs,trimActs,toneActs,timelineActs,writerActs,presetActs,pictureActs,exportActs,fileActs,stageActs,{
+const acts=together(craftActs,panelActs,homeActs,quickActs,logoActs,posterActs,brandActs,solidActs,dubActs,flowActs,libraryActs,trimActs,toneActs,timelineActs,writerActs,presetActs,pictureActs,exportActs,fileActs,stageActs,tellActs,trashActs,{
   example:b=>{DRAFT.synopsis=b.textContent.trim(); paintBrief(); $("#synopsis").focus();}, blank:()=>DRAFT.mode==="edit"?startEdit([]):newFilm(true),
   pick:b=>pick(b.dataset.id), film:()=>render("film"), stills:()=>render("stills"),
   rest:()=>render("rest",sel), repair:()=>{const s=F.scenes.find(s=>s.broken); if(s){pick(s.id); render("rest",s.id);}},
@@ -371,8 +372,6 @@ const acts=together(craftActs,panelActs,homeActs,quickActs,logoActs,posterActs,b
   board:b=>{board=!!b.dataset.v; watching=false; if(sel) pick(null); else paint();}, panel:b=>{panel=b.dataset.v; sel?pick(null):(paintInfo(),paintFields());},
   fmt:b=>{const v=b.dataset.v; if(page==="films"){DRAFT.settings.fmt=v; paintBrief();} else{F.settings.fmt=v; dirty(); paintFields();} $(`.shapes [data-k="${v}"]`).focus();},
   words:b=>{side="sound"; pick(b.dataset.id);}, hears:b=>{side="sound"; pick(b.dataset.id); $("#fields [data-f=sound]")?.focus();},
-  remove:async b=>{const {id,title}=b.dataset; if(!await ask("Delete for good?",`“${title}” and all its files will be deleted from your disk.`,"Delete")) return;
-    try{const r=await api("/item/"+id,undefined,"DELETE"); if(!r.ok) toast("Some files are open in another program and could not be deleted.");}catch(e){oops(e);} page==="films"?paintShelf():page==="quick"||page==="flow"?paintLibrary():page==="dubs"?paintDubs():paintWork();},
   settings,
   shut:()=>$("#dialog").close(),
   reload:async()=>{try{if(F) await settle();}catch(e){return oops(e);} location.reload();},
