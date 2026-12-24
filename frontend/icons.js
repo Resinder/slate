@@ -49,6 +49,7 @@ const ICONS={
   cutafter:'<path d="M15 3v18M11 7H4v10h7"/><path d="M18.5 7H21M18.5 17H21M21 11v2" opacity=".55"/>',
   minus:'<path d="M5 12h14"/>',
   full:'<path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/>',
+  star:'<path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/>',
   help:'<rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/>',
 };
 const icon=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;

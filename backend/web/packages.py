@@ -1,12 +1,14 @@
-"""Slate Studio — HTTP: everything that belongs to a finished film in one zip, for a client or an archive: its versions, subtitles, the text for the post, the cover and the posters, in folders with names people understand."""
+"""Slate Studio — HTTP: several things in one zip, in folders with names people understand: everything that belongs to a finished film, for a client or an archive (its versions, subtitles, the text for the post, the cover and the posters), or whatever was chosen in Your work."""
 import json, re, zipfile
 from pathlib import Path
 from urllib.parse import quote
-import film, filmfile, poster, titles
+import dub, film, filmfile, logo, poster, titles
 from config import LANG_NAMES, OUTDIR, PLATFORMS
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
+from web.common import KINDS, about
 from web.films import get_film, show
+from web.logos import read_logo
 from web.posters import poster_of, read_poster
 
 router=APIRouter()
@@ -76,3 +78,27 @@ def package_get(fid:str, films:str="", posters:str="", editor:bool=False):
                 for n,data in poster.files([poster_of(i,poster.page(d,k)) for k in range(len(d["pages"])+1)]): z.writestr(folder+n,data); yield out.take()
         yield out.take()
     return StreamingResponse(pieces(),media_type="application/zip",headers={"Content-Disposition":f"attachment; filename*=UTF-8''{quote(called(ctx['title'],set()))}.zip"})
+
+def result_of(id):
+    """(kind, title, file) of anything that was made; the file is None when there is none yet."""
+    if film.manifest(id).is_file(): c=film.load(id); f=film.view(c)["file"]; return "film",c["title"],f and OUTDIR/f
+    if dub.manifest(id).is_file(): d=dub.load(id); f=dub.view(d)["file"]; return "dub",d["title"],f and OUTDIR/f
+    f=next((f for f in OUTDIR.glob(f"{id}.*") if f.suffix[1:].lower() in KINDS),None); a=about(f) if f else {}
+    return a.get("kind",""),a.get("title",""),f
+@router.get("/works.zip")
+def works(ids:str):
+    """ids: with commas between them. A logo and a poster are a folder with all their files; what is not finished is left out."""
+    ids=list(dict.fromkeys(ids.split(",")))
+    if not all(re.fullmatch("[0-9a-f]{12}",i) for i in ids): raise HTTPException(400,"bad id")
+    taken=set(); todo=[(i,kind,called(title,taken,kind.capitalize()),f) for i in ids for kind,title,f in (result_of(i),) if f and f.is_file()]
+    if not todo: raise HTTPException(404,"None of these has a file yet.")
+    def pieces():
+        out=filmfile.Out()
+        with zipfile.ZipFile(out,"w") as z:
+            for i,kind,name,f in todo:
+                if kind=="logo": files=logo.files(read_logo(i)["logo"])
+                elif kind=="poster": d=read_poster(i)["poster"]; files=poster.files([poster_of(i,poster.page(d,k)) for k in range(len(d["pages"])+1)])
+                else: yield from filmfile.pour(z,out,f,name+f.suffix); continue
+                for n,data in files: z.writestr(f"{name}/{n}",data); yield out.take()
+        yield out.take()
+    return StreamingResponse(pieces(),media_type="application/zip",headers={"Content-Disposition":"attachment; filename*=UTF-8''Slate%20Studio.zip"})

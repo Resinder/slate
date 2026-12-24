@@ -1,5 +1,5 @@
 "use strict";
-// The way in: the rooms of the studio and the menu that leads to them, the first page, everything that was made, and what a file can be used for.
+// The way in: the rooms of the studio and the menu that leads to them, the first page, a tile for whatever was made (all of them: works.js), and what a file can be used for.
 // A room makes one kind of thing. mode: what the writer plans (a film has its pages in app.js); kind: what /generate calls it (quick.js); page: it has its own.
 const ROOMS=[
   {id:"film",name:"Film",pic:"scenes",mode:"film",line:"From an idea to a finished film with voices and music",door:"looks/modern-cinema"},
@@ -25,16 +25,16 @@ function paintMenu(){
 const go=to=>{if(location.hash===to) route(); else location.hash=to;};
 
 // ================= what was made: films and everything else as one kind of tile =================
-const filmWork=f=>({id:f.fid,room:madeIn(f.mode).id,file:f.file,href:"#/film/"+f.fid,title:f.title,at:f.mtime,brand:f.brand,running:f.status==="running",badge:clock(f.seconds),thumb:f.thumb,seen:!!(f.thumb||f.file),
+const filmWork=f=>({id:f.fid,room:madeIn(f.mode).id,file:f.file,href:"#/film/"+f.fid,title:f.title,at:f.mtime,brand:f.brand,starred:f.starred,running:f.status==="running",badge:clock(f.seconds),thumb:f.thumb,seen:!!(f.thumb||f.file),
   line:`${f.status==="running"?`<span class="live">Rendering</span>`:f.mode==="edit"&&f.status!=="done"?"Not finished yet":STATUS[f.status]}, ${f.scenes} ${f.mode==="edit"?"clip":"scene"}${f.scenes===1?"":"s"}`,
   media:f.file?`<video src="${url(f.file)}" poster="${f.thumb?url(f.thumb):""}" preload="none" muted loop playsinline></video>`:f.thumb?`<img src="${url(f.thumb)}" alt="" loading="lazy">`:icon("scenes")});
 const madeOn=at=>new Date(at*1000).toLocaleString("en-GB",{day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"});  // the name of what has none
 const clipWork=x=>{const r=roomOf(x.kind), clear=x.asked?.cutout?` class="clear"`:""; return {...x,clear,room:r.id,href:`#/make/${r.id}/${x.id}`,title:x.title||`${r.name}, ${madeOn(x.at)}`,line:r.name,thumb:x.type==="model"?x.id+".view.png":x.type==="image"&&x.kind!=="logo"?x.file:"",seen:true,
   media:x.kind==="logo"?`<img class="paper" src="${logoFile(x,"colour","svg")}" alt="" loading="lazy">`:x.kind==="poster"?`<img class="allbill" src="/poster/${x.id}/wide.jpg?w=640&v=${x.at}" alt="" loading="lazy">`:x.type==="model"?standing(x):x.type==="video"?`<video data-near src="${url(x.file)}#t=0.5" preload="none" muted loop playsinline></video>`:x.type==="image"?`<img${clear} src="${url(x.file)}" alt="" loading="lazy">`:`<img class="wave" src="/wave/${encodeURIComponent(x.file)}" alt="" loading="lazy">`};};
-const dubWork=d=>({id:d.id,room:"dub",file:d.file,href:"#/make/dub/"+d.id,title:d.title,at:d.at,running:d.step!==null,seen:true,line:dubHow(d),media:d.sound?`<img class="wave" src="/wave/${encodeURIComponent(d.file||d.src)}?v=${d.at}" alt="" loading="lazy">`:`<video data-near src="${url(d.file||d.src)}#t=0.5" preload="none" muted loop playsinline></video>`});
+const dubWork=d=>({id:d.id,room:"dub",file:d.file,href:"#/make/dub/"+d.id,title:d.title,at:d.at,starred:d.starred,running:d.step!==null,seen:true,line:dubHow(d),media:d.sound?`<img class="wave" src="/wave/${encodeURIComponent(d.file||d.src)}?v=${d.at}" alt="" loading="lazy">`:`<video data-near src="${url(d.file||d.src)}#t=0.5" preload="none" muted loop playsinline></video>`});
 const tiled=new Map();                   // what the tiles on the page show, for their menu
-const workTile=(x,line=x.line,now=false)=>tiled.set(x.id,x)&&`<article class="tile"><a href="${x.href}" data-k="w${x.id}"${now?` aria-current="true"`:""}><div class="pic">${x.media}${x.badge?`<span class="badge">${x.badge}</span>`:""}</div>
-  <h3>${esc(x.title)}</h3>${line?`<p class="dust small">${line}</p>`:""}</a><button class="icon" popovertarget="deeds" data-act="tilemenu" data-id="${x.id}" data-k="t${x.id}" aria-haspopup="menu" title="Rename, download, delete" aria-label="More for ${esc(x.title.slice(0,60))}">${icon("more")}</button></article>`;
+const workTile=(x,line=x.line,now=false)=>tiled.set(x.id,x)&&`<article class="tile"><a href="${x.href}" data-k="w${x.id}"${now?` aria-current="true"`:""}><div class="pic">${x.media}${x.starred?`<span class="badge fave">${icon("star")}<span class="sr">Favourite</span></span>`:""}${x.badge?`<span class="badge">${x.badge}</span>`:""}</div>
+  <h3>${esc(x.title)}</h3>${line?`<p class="dust small">${line}</p>`:""}</a>${/\.(wav|mp3|flac)$/.test(x.file||"")?`<div class="onpic">${listen(x.file,"Listen to "+esc(x.title.slice(0,60)))}</div>`:""}${page==="work"?pickButton(x):""}<button class="icon" popovertarget="deeds" data-act="tilemenu" data-id="${x.id}" data-k="t${x.id}" aria-haspopup="menu" title="Rename, download, delete" aria-label="More for ${esc(x.title.slice(0,60))}">${icon("more")}</button></article>`;
 // One menu for all tiles, outside the page, so that it stays while the page paints itself again. The browser opens and closes it (popovertarget); before that the click fills it.
 const actsItem=(act,pic,name,id,more="")=>`<button type="button" class="quiet" role="menuitem" data-act="${act}" data-id="${id}"${more}>${icon(pic)}${name}</button>`;
 const titled=x=>` data-title="${esc(x.title.slice(0,120))}"`;
@@ -49,7 +49,7 @@ document.addEventListener("toggle",e=>{if(e.target.id==="deeds"&&e.newState==="c
 document.addEventListener("keydown",e=>{
   if(!e.target.closest("#deeds")) return; const list=[...$("#deeds").children], n=list.indexOf(document.activeElement), to={ArrowDown:(n+1)%list.length,ArrowUp:(n||list.length)-1,Home:0,End:list.length-1}[e.key]; if(to!==undefined){e.preventDefault(); list[to].focus();}
 });
-let work=[], showing="", seeking="", wearing="";  // everything, the newest first; on the page "Your work" the open filter, the words looked for and the brand
+let work=[];                             // everything, the newest first
 async function loadWork(){
   const [films,clips,dubs]=await Promise.all([api("/films"),api("/gallery"),api("/dubs")]);
   work=[...films.items.map(filmWork),...clips.items.filter(x=>x.kind!=="dub").map(clipWork),...dubs.items.map(dubWork)].sort((a,b)=>b.at-a.at);
@@ -74,20 +74,6 @@ function paintHome(){
   put($("#doors"),ROOMS.map(door).join(""));
   glow($(".glow"),work.find(x=>x.thumb)?.thumb);
   put($("#latest"),work.length?`<div class="shelf"><h2>Pick up where you left off</h2><a href="#/work" class="dust small">See all ${work.length}</a></div><div class="grid">${work.slice(0,8).map(x=>workTile(x)).join("")}</div>`:"");
-}
-
-// ================= your work =================
-function workPage(){
-  page="work"; document.title="Your work · Slate Studio";
-  app.innerHTML=`<div class="page"><div class="mhead"><h1>Your work</h1><div class="btnrow"><button type="button" class="quiet" data-act="trash" data-k="trash">${icon("trash")}Recently deleted</button><input type="search" id="seek" aria-label="Search your work" placeholder="Search" value="${esc(seeking)}"></div></div><div id="all"></div></div>`;
-  $("#seek").oninput=e=>{seeking=e.target.value; paintAll();}; $("#all").onchange=e=>{wearing=e.target.value; paintAll();}; paintWork();
-}
-function paintAll(){
-  const worn=brandList().filter(b=>work.some(x=>x.brand===b.id)); if(!worn.some(b=>b.id===wearing)) wearing="";
-  const words=seeking.toLowerCase().split(/\s+/).filter(Boolean), found=work.filter(x=>(!wearing||x.brand===wearing)&&words.every(w=>`${x.title} ${x.asked?.topic||""}`.toLowerCase().includes(w))), n=id=>found.filter(x=>x.room===id).length, list=found.filter(x=>!showing||x.room===showing);
-  put($("#all"),!work.length?`<div class="empty">${icon("work")}<h2>Nothing made yet</h2><p>Films, clips, pictures, music and voices are kept here.</p><a class="btn primary" href="#/">Make the first one</a></div>`
-    :`<div class="chips" role="group" aria-label="Show">${[{id:"",name:"All"},...ROOMS].filter(r=>!r.id||r.id===showing||work.some(x=>x.room===r.id)).map(r=>`<button type="button" class="chip" data-act="show" data-k="s${r.id}" data-v="${r.id}" aria-pressed="${r.id===showing}">${r.name} <span class="dust">${r.id?n(r.id):found.length}</span></button>`).join("")}${worn.length?`<select id="ofbrand" data-k="ofbrand" aria-label="Brand">${opt("","All brands",wearing)}${worn.map(b=>opt(b.id,b.name,wearing)).join("")}</select>`:""}</div>`
-    +(list.length?`<h2 class="sr">What you made</h2><div class="grid">${list.map(x=>workTile(x)).join("")}</div>`:`<p class="dust">Nothing matches.</p>`));
 }
 
 // ================= what a file can be used for =================
@@ -143,15 +129,14 @@ async function fetched(x){ // something made here, as a file
 const homeActs={
   start:()=>{const f=document.createElement("input"); Object.assign(f,{type:"file",accept:"image/*,video/*,audio/*,.slate,.slatebackup,.json",multiple:true,onchange:()=>offer([...f.files])}); f.click();},
   offered:async b=>{const [files,uses]=offered, u=uses[b.dataset.n]; await closed(); await carry(files,u).catch(oops);},
-  show:b=>{showing=b.dataset.v; paintAll();},
   tilemenu:b=>{const x=tiled.get(b.dataset.id), file=kitOf(x);
     fillActs(b,actsItem("rename","pen","Rename",x.id,titled(x))+(file?`<a role="menuitem" href="${esc(file)}" download="${file.endsWith(".zip")?"":esc(saveAs(x))}">${icon("download")}Download</a>`:"")
-      +(x.href.startsWith("#/film/")?actsItem("duplicate","copy","Make a copy",x.id,titled(x)):"")+actsItem("remove","trash","Delete",x.id,titled(x)));},
+      +actsItem("starone","star",x.starred?"Remove from favourites":"Add to favourites",x.id,` data-v="${x.starred?"":1}"`)+(x.href.startsWith("#/film/")||x.kind==="logo"||x.kind==="poster"?actsItem("duplicate","copy","Make a copy",x.id,titled(x)):"")+actsItem("remove","trash","Delete",x.id,titled(x)));},
   usemenu:b=>{const x=library.find(x=>x.id===b.dataset.id); fillActs(b,usesOf([x.kind]).map((u,i)=>actsItem("use",u.pic,u.name,x.id,` data-n="${i}"`)).join("")+(x.type==="video"?actsItem("cover","picture","Take a picture from it",x.id,' aria-haspopup="dialog"'):""));},
   rename:async b=>{const {id,title}=b.dataset, name=await askText("Rename","","Rename",false,title); if(!name||name===title) return;
     try{const got=await api(`/item/${id}/name`,{title:name}); toast("Renamed."); if(page==="dub"&&dub?.id===id){dub.title=got.title; paintDubName();}
       await repaint(); if(L?.id===id) paintLogo(); if(bill?.id===id) paintPoster();}catch(e){oops(e);}},
-  duplicate:async b=>{const {id,title}=b.dataset; toast(`Copying “${title.slice(0,60)}”…`); try{const f=await api(`/film/${id}/copy`,{}); toast(`“${f.title}” is ready.`); repaint();}catch(e){oops(e);}},
+  duplicate:async b=>{const {id,title}=b.dataset; toast(`Copying “${title.slice(0,60)}”…`); try{const f=await api(`/${/^#.film/.test(tiled.get(id).href)?"film":"item"}/${id}/copy`,{}); toast(`“${f.title}” is ready.`); repaint();}catch(e){oops(e);}},
   // something made here goes on like any other file
   use:async b=>{const x=library.find(x=>x.id===b.dataset.id), u=usesOf([x.kind])[b.dataset.n]; b.disabled=true;
     try{await carry([await fetched(x)],u);}catch(e){oops(e);} b.disabled=false;},

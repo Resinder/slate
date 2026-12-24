@@ -195,14 +195,19 @@ The settings of one workflow, and what it made.
 
 ## Your work
 <!-- work #/work -->
-Everything you made, newest first.
+Everything you made, in one place.
 
 1. **Find something.** Search in the names, and in what you asked for. <!-- #seek -->
-2. **Show one kind.** Films, videos, pictures, music and so on. Click something to open it. The three dots on it hold its menu: rename, download, delete, and for a film also “Make a copy”. <!-- #all -->
+2. **Show one kind.** Films, videos, pictures, music and so on. Click something to open it. The three dots on it hold its menu: rename, download, favourite, delete, and for a film, a logo or a poster also “Make a copy”. <!-- #all -->
+3. **Put them in order.** Newest first, oldest first or by name. <!-- .selects -->
+
+To do one thing with many, click the round mark at the top left of a tile, then click the others. Hold Shift to choose everything in between. The bar at the bottom downloads them in one zip, makes them favourites or deletes them. Esc ends it.
+
+Your favourites carry a star, and “Favourites” at the top shows only those.
 
 When something wears a brand, you can choose the brand here and see only its films, ads and posters.
 
-What you delete can be brought back for 30 days: press Undo at once, or open “Recently deleted” here. Until then it still takes space on your disk; “Delete all for good” there frees it.
+What you delete can be brought back for 30 days: press Undo at once (it brings back all you deleted together), or open “Recently deleted” here. Until then it still takes space on your disk; “Delete all for good” there frees it.
 
 ## Library
 <!-- library #/library -->
