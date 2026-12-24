@@ -183,7 +183,7 @@ function personForm(){
 }
 const poseList=()=>`<div class="find"><button type="button" class="quiet icon" data-act="stageposes" aria-label="Back">${icon("left")}</button><input type="search" data-t="find" value="${esc(STAGE.find)}" placeholder="Find a pose: wave, phone, work…" aria-label="Find a pose"></div><div id="poses"></div>`;
 function findPose(){
-  const has=STAGE.find.toLowerCase().split(/\s+/).filter(Boolean), found=O.poses.filter(x=>has.every(w=>[x.name,x.group,x.about,...x.tags].join(" ").toLowerCase().includes(w)));
+  const found=O.poses.filter(x=>hasWords([x.name,x.group,x.about,...x.tags].join(" "),STAGE.find));
   $("#poses").innerHTML=Object.entries(POSE_GROUPS).map(([g,name])=>{const list=found.filter(x=>x.group===g);
     return list.length?`<h3>${name}</h3><div class="poses">${list.map(x=>`<button type="button" data-act="stagepose" data-id="${esc(x.name)}" aria-pressed="${x.name===picked().pose}"><img src="${posePic(x.name,g)}" alt="" loading="lazy">${esc(cap(x.name))}</button>`).join("")}</div>`:"";}).join("")
     ||`<p class="dust">There is no such pose. Take one that is close, and say the rest under “What we see”.</p>`;

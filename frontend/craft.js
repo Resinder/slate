@@ -24,6 +24,8 @@ const WHY={
 };
 const NAMES={static:"Still camera",dutch:"Tilted","from behind":"From behind"};
 const nameOf=(k,v)=>v?NAMES[v]||cap(v):CHOICES[k].none||"";
+const folded=s=>s.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().replace(/ı/g,"i");  // for searching: "İstanbul" is found with "istanbul", "Müzik" with "muzik"
+const hasWords=(text,asked)=>{const t=folded(text); return folded(asked).split(/\s+/).every(w=>t.includes(w));};
 const slug=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
 const calm=matchMedia("(prefers-reduced-motion:reduce)");
 const example=(k,v,play)=>{const f=`/static/examples/${CHOICES[k].list}/${slug(v)}`;

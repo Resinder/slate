@@ -27,7 +27,7 @@ async function libraryPage(){
   if(page==="library") paintKept();
 }
 function paintKept(){
-  const words=keptSeek.toLowerCase().split(/\s+/).filter(Boolean), found=kept.filter(e=>words.every(w=>`${e.name} ${e.look} ${e.about}`.toLowerCase().includes(w)));
+  const found=kept.filter(e=>hasWords(`${e.name} ${e.look} ${e.about}`,keptSeek));
   const n=k=>found.filter(e=>e.kind===k).length, shown=()=>found.filter(e=>!sortBy||e.kind===sortBy); if(sortBy&&!n(sortBy)) sortBy="";
   put($("#kept"),!kept.length?`<div class="empty">${icon("person")}<h2>Nobody here yet</h2><p>Add yourself with a photo and a short recording, and star in your own film. You can also save anyone from a film’s cast.</p><button type="button" class="primary" data-act="entry">${icon("plus")}Add the first one</button></div>`
     :`<div class="chips" role="group" aria-label="Show">${[["","All",found.length],...Object.entries(SORTS).map(([k,[name]])=>[k,name,n(k)])].filter(x=>x[2]).map(([k,name,c])=>`<button type="button" class="chip" data-act="sort" data-k="s${k}" data-v="${k}" aria-pressed="${k===sortBy}">${name} <span class="dust">${c}</span></button>`).join("")}</div>

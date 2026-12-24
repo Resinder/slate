@@ -11,6 +11,8 @@ The first page. Every kind of thing Slate Studio makes has a room of its own, an
 2. **Or begin with a file.** Pick a picture, a video or a sound, and Slate Studio offers what can be made of it. You can also drop the file on this page. <!-- [data-act=start] -->
 3. **Go on where you stopped.** Your latest work appears here. Everything else is under Your work. <!-- #latest -->
 
+**Search** in the menu, or Ctrl+K on any page, finds your work, the library, brands, presets, workflows, pages, settings and help. In an open film it also finds scenes. You can type a question too.
+
 ## Film
 <!-- film #/make/film -->
 An idea becomes a storyboard: scenes with pictures, words and sounds that you can change. Nothing is rendered until you press the render button.
@@ -199,7 +201,7 @@ The settings of one workflow, and what it made.
 <!-- work #/work -->
 Everything you made, in one place.
 
-1. **Find something.** Search in the names, and in what you asked for. <!-- #seek -->
+1. **Find something.** Search in the names, and in what you asked for or what a film is about. <!-- #seek -->
 2. **Show one kind.** Films, videos, pictures, music and so on. Click something to open it. The three dots on it hold its menu: rename, download, favourite, delete, and for a film, a logo or a poster also “Make a copy”. <!-- #all -->
 3. **Put them in order.** Newest first, oldest first or by name. <!-- .selects -->
 
