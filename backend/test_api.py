@@ -149,7 +149,7 @@ def test_film_in_one():
     def broken(*a,**k): raise RuntimeError("no luck")
     good=P.comfy_i2v; P.comfy_i2v=broken; v=end(make(kind="film",prompt="a robot",settings=SMALL)); P.comfy_i2v=good; assert (v["status"],v["error"],v["files"])==("failed","no luck",[]),v
     jobs.JOBS.clear(); assert end(v["id"])["error"]=="no luck"
-    e=library.put(name="Ada",kind="person",look="a girl"); library.put(name="Voice",kind="voice"); assert api("GET",V+"/options")["library"]==[{"id":e["id"],"name":"Ada","kind":"person","look":"a girl"}]
+    e=library.put(name="Ada",kind="person",look="a girl"); library.put(name="Voice",kind="voice"); assert api("GET",V+"/options")["library"]==[{"id":e["id"],"name":"Ada","kind":"person","look":"a girl","about":""}]
     v=end(make(kind="film",prompt="a robot",cast=[e["id"]],settings=SMALL)); assert v["status"]=="done" and "Ada" in [c["name"] for c in api("GET","/film/"+v["id"])["cast"]],v; refused(404,"not_found",ask("POST",V+"/jobs",{"kind":"film","prompt":"x","cast":["0"*12]}))
     # a finished script: what cannot be read is refused at once, and its words are the film's
     says="Ada: Tea?\nBo: Please.\n\n[An empty cup]"; assert [len(s["lines"]) for s in api("POST","/script",{"text":says})["scenes"]]==[2,0]; api("POST","/script",{"text":"FADE IN:"},fail=400)

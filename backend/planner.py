@@ -97,7 +97,8 @@ def _parse_plan(content, seen=(), strict=False, known=()):
 def named(c, text): return re.search(rf"(?<!\w){re.escape(c['name'])}(?!\w)",text,re.I)
 def _with(known, plan):
     """The checked plan (see normalize_plan), with known in the cast and in every scene that is about them."""
-    plan["cast"]=[{**k,"look":k["look"] or k["name"]} for k in known]+list(plan.get("cast") or [])  # the first of a name counts
+    cast=[c for c in plan.get("cast") or [] if isinstance(c,dict)]; drawn={str(c.get("name")).strip().lower():c.get("look") for c in cast}  # how the writer imagines them
+    plan["cast"]=[{**k,"look":k["look"] or (not k.get("image") and drawn.get(k["name"].strip().lower())) or k["name"]} for k in known]+cast  # the first of a name counts
     plan=normalize_plan(plan); names={k["name"].strip().lower() for k in known}
     for s in plan["scenes"] if plan else []:  # it sometimes writes about somebody and forgets to say that they are in the scene
         s["cast"]=[*s["cast"],*(c["id"] for c in plan["cast"] if c["name"].lower() in names and c["id"] not in s["cast"] and named(c,s["visual"]))][:8]

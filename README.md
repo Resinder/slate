@@ -12,7 +12,7 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
 
 ## What it does today
 
-- **Films and ads** — from an idea, from your own pictures and videos, from a product's web page, or from a finished script (a screenplay,
+- **Films and ads** — from an idea, from your own pictures and videos, from a product's web page (or one ad for each of several products), or from a finished script (a screenplay,
   a table with picture and sound, a Word file) whose words stay exactly as they are.
 - **Video** — any requested duration, split into safe chunks and chained for continuity, at 24, 25, 30 or 60 fps.
 - **Image** — single still, choice of model, with your own people and products in it. Any picture loses its background with

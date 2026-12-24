@@ -83,6 +83,12 @@ def test_library():
     def down(*a): raise OSError("no Ollama")
     reviewer.describe=down; e=form({"name":"Box","kind":"object"},photo=("a.png",photo)); v=new(cast=[e["id"]]); assert v["cast"][0]["image"] and got[0]["look"]=="" and len(api("GET","/films")["items"])==films+1, v
     for x in (cup,twin,e): api("DELETE","/library/"+x["id"])
+    # what is written about them goes to the writer after the user's own words, which decide the language, and stays with the film
+    briefs=[]; tongue=planner.tongue; planner.tongue=lambda t: briefs.append(t) or "tr"; planner.plan_film=lambda asked,n,ln,*a,**k: briefs.append((asked,ln)) or plan(*a,**k)
+    pen=form({"name":"Cup","kind":"object","about":" Keeps tea hot. \n Price: 9 EUR "}); assert pen["about"]=="Keeps tea hot. \n Price: 9 EUR"; facts="About Cup: "+pen["about"]
+    w=new(cast=[pen["id"]],synopsis=" Çay saati "); assert briefs==["Çay saati",("Çay saati\n\n"+facts,"Turkish")] and w["synopsis"]=="Çay saati\n\n"+facts and w["settings"]["lang"]=="tr" and w["cast"][0]["look"]=="blue",(briefs,w)
+    briefs.clear(); w=new(cast=[pen["id"]],synopsis=""); assert briefs==[(facts,planner.SAME)] and w["synopsis"]==facts,briefs
+    new(400,cast=[thing["id"]],synopsis=" "); new(400,cast=[pen["id"]],synopsis="",exact=True); assert form({"id":pen["id"],"name":"Cup","kind":"object"})["about"]==""; api("DELETE","/library/"+pen["id"]); planner.tongue=tongue
     planner.plan_film=real; api("POST","/page",{"url":"http://127.0.0.1/"},fail=400)
 
     # a picture in words; one broken entry does not hide the others

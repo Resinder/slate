@@ -1,6 +1,6 @@
 """Slate Studio — the library: people, places, things and voices that are used in more than one film.
 One folder per entry under DATA/library, with entry.json, its picture and its voice; one that breaks never costs the others.
-An entry is shaped like a cast member (film.new_member); kind "voice" is a voice without a person.
+An entry is shaped like a cast member (film.new_member), with what is true about it (about) for the writer; kind "voice" is a voice without a person.
 A film always gets copies, so changing or deleting an entry never changes a film."""
 import json, os, re, shutil, threading, time, uuid
 import config, faces, film, planner
@@ -13,7 +13,7 @@ def folder(eid):
     return config.DATA/"library"/eid
 
 def get(eid):
-    try: return json.loads((folder(eid)/"entry.json").read_text(encoding="utf-8"))
+    try: return {"about":"",**json.loads((folder(eid)/"entry.json").read_text(encoding="utf-8"))}
     except (OSError,ValueError): raise KeyError(eid)
 
 def entries():
@@ -30,7 +30,7 @@ def put(eid="", image=None, sample=None, **more):
     """Create an entry (without eid), or change one. image: a file; sample: {wav: a file, name, sec}. Both are copied; False removes."""
     if more.get("kind","person") not in KINDS: raise ValueError("unknown kind")
     with lock:
-        e=get(eid) if eid else {**film.new_member(uuid.uuid4().hex[:12]),"face":None}
+        e=get(eid) if eid else {**film.new_member(uuid.uuid4().hex[:12]),"face":None,"about":""}
         d=folder(e["id"]); d.mkdir(parents=True,exist_ok=True)
         def keep(src): f=d/f"{uuid.uuid4().hex[:8]}{src.suffix}"; shutil.copy(src,f); return f.name  # a new name, so that no browser shows the old one
         if image is not None: e["image"]=keep(image) if image else None
@@ -88,6 +88,6 @@ def to_film(ctx, eid, cid="", voice=False):
         if voice:
             film.attach(ctx,"voice",cid,s if c else {**s,"saved":eid}); return
         if not c: c=film.new_member(name=e["name"]); ctx["cast"].append(c)
-        c.update({k:e[k] for k in ("kind","look","own")},name=c["name"] or e["name"],image=e["image"] and film.keep_picture(ctx,c["id"],folder(eid)/e["image"]),saved=eid)
+        c.update(kind=e["kind"],own=e["own"],look=e["look"] or ("" if e["image"] else c["look"]),name=c["name"] or e["name"],image=e["image"] and film.keep_picture(ctx,c["id"],folder(eid)/e["image"]),saved=eid)
         if s: c.update(sample=s,voice="",speed=e["speed"])
         film.redrawn(ctx,c)

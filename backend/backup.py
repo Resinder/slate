@@ -42,7 +42,7 @@ def sound(s, there): return {"wav":s["wav"],"name":words(s.get("name") or "",200
 def an_entry(e, there):
     e={**film.new_member(),**e}  # an older one knows less
     if e["kind"] not in library.KINDS: raise ValueError(e["kind"])
-    return {**film.new_member(),**base(e),"kind":e["kind"],"look":words(e["look"],1000),"image":e["image"] if there(e["image"]) else None,"own":bool(e["own"]),
+    return {**film.new_member(),**base(e),"kind":e["kind"],"look":words(e["look"],1000),"about":words(e.get("about") or "",2000),"image":e["image"] if there(e["image"]) else None,"own":bool(e["own"]),
             "sample":sound(e["sample"],there),"speed":number(e["speed"],.5,1.5),"face":None if e.get("face") is None else bool(e["face"])}
 def a_brand(b, there):
     b={**brands.START,**b}; look=poster.bound({k:b[k] for k in ("font",*poster.COLOURS)}); sign=b["logo"] if there(b["logo"]) else None

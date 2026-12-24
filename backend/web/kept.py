@@ -17,9 +17,9 @@ router=APIRouter()
 def library_all(): return {"items":[library.show(e) for e in library.entries()]}
 
 @router.post("/library")
-def library_put(id:str=Form(""), kind:str=Form("person"), name:str=Form(""), look:str=Form(""), speed:float=Form(1.0), photo:UploadFile=File(None),
+def library_put(id:str=Form(""), kind:str=Form("person"), name:str=Form(""), look:str=Form(""), about:str=Form(""), speed:float=Form(1.0), photo:UploadFile=File(None),
     recording:UploadFile=File(None), without:list[str]=Form([])):
-    """Create or change an entry. without: photo and/or voice, to remove them."""
+    """Create or change an entry. about: what is true about it, for the writer. without: photo and/or voice, to remove them."""
     if not name.strip(): raise HTTPException(400,"Give it a name.")
     tag=f"lib_{uuid.uuid4().hex[:12]}"; new={}
     try:
@@ -33,7 +33,7 @@ def library_put(id:str=Form(""), kind:str=Form("person"), name:str=Form(""), loo
             if not P.probe(raw)[1]: raise ValueError("There is no sound in this file.")
             wav=P.own_voice(raw,OUTDIR/f"{tag}.wav"); new.update(voice="",sample={"wav":wav,"name":recording.filename[:120],"sec":P.ff_dur(wav)})
         elif "voice" in without: new.update(voice="",sample=False)
-        return library.show(from_library(library.put,id,kind=kind,name=name.strip()[:60],look=look.strip()[:1000],speed=max(0.5,min(1.5,speed)),**new))
+        return library.show(from_library(library.put,id,kind=kind,name=name.strip()[:60],look=look.strip()[:1000],about=about.strip()[:2000],speed=max(0.5,min(1.5,speed)),**new))
     except ValueError as e: raise HTTPException(400,str(e))
     except RuntimeError as e: print("library:",e); raise HTTPException(400,"Slate Studio cannot read this file. Save it as JPG, PNG, MP3 or WAV and try again.")
     finally:
