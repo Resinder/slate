@@ -1,10 +1,11 @@
 """Slate Studio — finds: models on Civitai and Hugging Face that suit this computer and are not here yet, and newer versions of those that are."""
 import re, threading, time, urllib.error
 from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import urlencode
 import models as M
 from config import *
 
-DAY, MOST = 86400, 8  # how long an answer holds; how many models of a kind are shown
+DAY, MOST = 86400, 24  # how long an answer holds; how many models of a kind are kept
 SHY = re.compile(r"babe|nice ?girl|sexy|waifu|sfw",re.I)  # in a name: fine to search for, not to suggest unasked
 plain = lambda name: re.sub(r"[^a-z0-9]","",name.lower())
 lock = threading.Lock()  # two pages that ask at once get one search
@@ -13,19 +14,24 @@ def mine():
     """{path in MODELS: what is known} of the models that came from one of the two sites and are still here."""
     return {rel:i for rel,i in M.stored("models.json").items() if isinstance(i,dict) and i.get("site") and not rel.startswith("set:") and (MODELS/rel).is_file()}
 
+def here():
+    """["site:id"] of what is on this computer: the user's own models, and Slate's sets."""
+    sets={("huggingface",repo) for s in MODEL_SETS if M.has(s["id"]) for repo,_,folder,_ in s["files"] if folder not in ("text_encoders","vae")}
+    return sorted(f"{site}:{id}" for site,id in {(i["site"],i["id"]) for i in mine().values() if i.get("id")}|sets)
+
 def version(i): return i["url"].rsplit("=",1)[-1] if i["site"]=="civitai" else i.get("sha","")
 def has(got, n): return any(i["site"]==n["site"] and i["id"]==n["model"] and version(i)==str(n["version"]) for i in got.values())
 
 def discover(bases):
     """[card] of what people like and Slate can use at full speed on this card. bases: the base models that the user has a picture model for."""
-    here={(i["site"],i["id"]) for i in mine().values()}|{("huggingface",repo) for files in (*(s["files"] for s in MODEL_SETS),PARTS.values()) for repo,*_ in files}|{("huggingface",s["about"]) for s in MODEL_SETS}
+    sets={("huggingface",repo) for files in (*(s["files"] for s in MODEL_SETS),PARTS.values()) for repo,*_ in files}|{("huggingface",s["about"]) for s in MODEL_SETS}
     whole_pair=lambda c: any(f.get("mate") for f in M.hugging_files(c["id"]))  # Wan 2.2 is two files: one alone is of no use
     look=[("civitai","picture",list(BASES),lambda c:c["works"]),("huggingface","picture","",lambda c:c["base"] in BASES),
           ("civitai","video",M.ANIMATES,lambda c:c["works"]),("huggingface","video",M.ANIMATES,whole_pair)]
     if bases: look+=[("civitai","lora",list(bases),lambda c:c["base"] in bases),("huggingface","lora","",lambda c:c["base"] in bases)]
     def one(x):
         site,kind,base,good=x
-        return [c for c in M.search(site,"",kind,base,period="Month")["items"] if c["fit"]=="fits" and c["images"] and (site,c["id"]) not in here and good(c)
+        return [c for c in M.search(site,"",kind,base,)["items"] if c["fit"]=="fits" and c["images"] and (site,c["id"]) not in sets and good(c)
                 and not SHY.search(c["name"]) and plain(c["name"]) not in map(plain,bases)]  # the base model itself, packed by somebody else
     found={}
     for (_,kind,_,_),cards in zip(look,each(one,look)):
@@ -48,17 +54,22 @@ each.lost=0
 
 def newer():
     """{path in MODELS: its newer version, and how that one runs here} for the models that have one. Slate's own model sets come with new versions of Slate."""
-    got=mine(); by={}
-    for rel,i in got.items(): by.setdefault((i["site"],i["id"]),{})[rel]=i
-    def one(x):
-        (site,id),files=x
-        try: now=M.fetch_json(f"{M.CIVITAI}/api/v1/models/{id}")[0] if site=="civitai" else M.hugging_files(id)
+    by={"civitai":{},"huggingface":{}}
+    for rel,i in mine().items(): by[i["site"]].setdefault(i["id"],{})[rel]=i
+    def civitai(ids):  # many in one request: Civitai refuses somebody who asks for fifty models one by one. One that its maker took away is not in the answer
+        return {m["id"]:m for m in M.fetch_json(f"{M.CIVITAI}/api/v1/models?"+urlencode({"ids":ids,"limit":100,"nsfw":"true"},doseq=True))[0]["items"]}
+    def hugging(ids):
+        try: return {ids[0]:M.hugging_files(ids[0])}
         except urllib.error.HTTPError as e:
             if e.code in (401,403,404,410): return {}  # its maker took it away, or closed it
             raise
-        out={rel:(of_civitai if site=="civitai" else of_hugging)(now,rel,i) for rel,i in files.items()}
-        return {rel:{**n,"site":site,"model":id} for rel,n in out.items() if n}
-    return {rel:n for part in each(one,list(by.items())) for rel,n in (part or {}).items()}
+    ids=list(by["civitai"]); asks=[(civitai,"civitai",ids[n:n+50]) for n in range(0,len(ids),50)]+[(hugging,"huggingface",[id]) for id in by["huggingface"]]
+    out={}
+    for (_,site,_),now in zip(asks,each(lambda a:a[0](a[2]),asks)):
+        for id,m in (now or {}).items():
+            for rel,i in by[site].get(id,{}).items():
+                if n:=(of_civitai if site=="civitai" else of_hugging)(m,rel,i): out[rel]={**n,"site":site,"model":id}
+    return out
 
 def of_civitai(m, rel, i):
     """The latest version for the same base model; of its files the one most like ours.
@@ -82,8 +93,8 @@ def of_hugging(files, rel, i):
 def found(bases, again=False):
     """{"at", "items", "newer", "part"}: asked once a day, or again. part: a site did not answer, so there may be more."""
     with lock:
-        d=M.stored("found.json"); sign=[M.hardware()["vram"],*bases]
+        d=M.stored("found.json"); sign=[M.hardware()["vram"],MOST,*bases]
         if again or d.get("sign")!=sign or time.time()-d["at"]>(DAY if not d["part"] else 600):
             each.lost=0; d={"sign":sign,"items":discover(bases),"newer":newer(),"at":time.time(),"part":each.lost>0}; M.store("found.json",d)
-    got=mine(); here={(i["site"],i["id"]) for i in got.values()}
-    return {"at":d["at"],"part":d["part"],"items":[c for c in d["items"] if (c["site"],c["id"]) not in here],"newer":{rel:{**n,"here":has(got,n)} for rel,n in d["newer"].items() if rel in got and version(got[rel])!=str(n["version"])}}
+    got=mine()
+    return {"at":d["at"],"part":d["part"],"items":d["items"],"newer":{rel:{**n,"here":has(got,n)} for rel,n in d["newer"].items() if rel in got and version(got[rel])!=str(n["version"])}}

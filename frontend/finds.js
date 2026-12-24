@@ -1,6 +1,6 @@
 "use strict";
 // What Civitai and Hugging Face have for this computer: models that fit the card, and newer versions of those that are here.
-// Uses the helpers of app.js and models.js (I, Z, loads, tile, shelf, gb, queue, same).
+// Uses the helpers of app.js, works.js (LISTED, inTurn) and models.js (I, Z, loads, tile, shelf, listBar, gb, queue, same).
 let finds=null, findsBusy=false, findsError="", findsTurn=0;  // finds: what /models/found says {at, items, newer, part}
 
 async function loadFound(again){
@@ -16,12 +16,15 @@ function paintFinds(){
 
 // ---- what fits the card, before anything is searched for ----
 const FITS={picture:["Picture models","They draw the pictures, and the start of every scene"],video:["Video models","They set the pictures in motion"],lora:["Style add-ons","They give the models you have another look"]};
+const FITSORT={popular:["Popular this month"],likes:["Most liked",falling(c=>c.likes||0)],new:["Newest",falling(c=>c.at||"")],size:["Smallest first",(a,b)=>sizeHere(a)-sizeHere(b)]}, FEW=8, wider=new Set();  // popular: as the server has mixed them; wider: the kinds that are shown whole
 function fitsHtml(){
   if(!finds) return findsError?`<div class="fail" role="alert">${esc(findsError)}</div><button type="button" data-act="lookagain" data-k="lookagain">Try again</button>`:`<p class="dust" style="margin-top:22px">Asking Civitai and Hugging Face what fits your card…</p>`;
-  const size=c=>{const f=c.versions?.[0].files[0]; return f?gb(f.size+(f.mate?.size||0)):"";};
-  return `<div class="fitshead"><p class="dust">Popular this month, not on this computer yet, and ${I?.hardware.vram?`small enough for your ${Math.round(I.hardware.vram/2**30)} GB card`:"ready to use"}. Search above for anything else.</p><button type="button" class="quiet" data-act="lookagain" data-k="lookagain"${findsBusy?" disabled":""}>${icon("redo")}${findsBusy?"Looking…":"Look again"}</button></div>`
+  const at=new Map(finds.items.map((c,n)=>[c,n])), all=inTurn(finds.items,FITSORT,"fits").filter(c=>!LISTED.hide||!isHere(c));
+  return listBar(`What people on Civitai and Hugging Face download most this month, of every model family some, ${I?.hardware.vram?`as far as it is small enough for your ${Math.round(I.hardware.vram/2**30)} GB card`:"ready to use"}. Search above for anything else.`,finds.items,"fits",FITSORT,
+      `<button type="button" class="quiet" data-act="lookagain" data-k="lookagain"${findsBusy?" disabled":""}>${icon("redo")}${findsBusy?"Looking…":"Look again"}</button>`)
     +(findsError?`<div class="fail" role="alert">${esc(findsError)}</div>`:finds.part?`<p class="note small">One of the sites did not answer everything, so there may be more. Look again later.</p>`:"")
-    +(Object.entries(FITS).map(([k,[title,note]])=>{const r=finds.items.map((c,n)=>[c,n]).filter(([c])=>c.kind===k); return r.length?shelf(title,note,r.map(([c,n])=>tile(c,"fit",n,[c.base,size(c)].filter(Boolean).map(esc).join(", "))).join("")):"";}).join("")||`<p class="dust">Nothing new at the moment. Search above, or look again another day.</p>`);
+    +(Object.entries(FITS).map(([k,[title,note]])=>{const r=all.filter(c=>c.kind===k), more=wider.has(k)?0:r.length-FEW;
+      return r.length?shelf(title,note,(more>0?r.slice(0,FEW):r).map(c=>tile(c,"fit",at.get(c),`${[c.base,sizeHere(c)&&gb(sizeHere(c))].filter(Boolean).map(esc).join(", ")}<br>${liked(c)}`)).join(""))+(more>0?`<div class="more"><button type="button" data-act="widen" data-v="${k}">Show ${more} more</button></div>`:""):"";}).join("")||`<p class="dust">${finds.items.length?"You have all of these already.":"Nothing new at the moment."} Search above, or look again another day.</p>`);
 }
 
 // ---- newer versions ----

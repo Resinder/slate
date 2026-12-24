@@ -239,7 +239,7 @@ To use a brand, choose it when you start a film, an ad or a poster. In an open f
 Models are the files that draw, film, speak and compose. They stay on your disk and work without the internet.
 
 1. **Get what suits your computer.** This button downloads the models that fit your graphics card. <!-- #rig -->
-2. **See what is there, and what else fits.** Installed shows the models you have, and says when a newer version of one is out. Find more shows popular models on Civitai and Hugging Face that fit your card, and searches there. <!-- .tabs -->
+2. **See what is there, and what else fits.** Installed shows the models you have, and newer versions of them. Find more shows what is popular on Civitai and Hugging Face and fits your card. Search, sort, or hide what you have. <!-- .tabs -->
 3. **Files that need an account.** Civitai gives most files only to people with a free account. Make a key there and paste it here once: everything that waits for it starts. Your accounts are under Setup. <!-- #unlock -->
 
 Each model says whether it fits your graphics card. “Not for ads” means that its licence does not allow ads or other paid work. A video model you add must be a Wan 2.2 model that starts from a picture (I2V-A14B). It is two files, one called high and one called low; Slate Studio downloads both. Then choose it in a film under Look, or in the video room.

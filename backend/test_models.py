@@ -153,6 +153,21 @@ def main():
     try: M.download("civitai",1,"NoUse.safetensors"); assert False
     except M.Problem as e: assert "placeholder" in str(e)
     urls=[]; M.fetch_json=lambda url: (urls.append(url) or [],{}); M.search("huggingface","","video",M.ANIMATES); assert "search=Wan2.2+I2V+A14B" in urls[0],urls  # its own name for the family
+    # the order: the site sorts. With words Civitai is asked about all times, because it finds next to nothing in a month
+    from urllib.parse import parse_qs, urlsplit
+    def asks(site,q,order): urls.clear(); M.fetch_json=lambda url: (urls.append(url) or ({"items":[]} if site=="civitai" else []),{}); M.search(site,q,"lora",order=order); p=parse_qs(urlsplit(urls[0]).query); return p["sort"][0],p.get("period",[""])[0]
+    assert [asks("civitai","",o) for o in M.ORDERS]==[("Most Downloaded","Month"),("Most Downloaded","AllTime"),("Highest Rated","AllTime"),("Newest","AllTime")] and asks("civitai","grain","popular")==("Most Downloaded","AllTime")
+    assert [asks("huggingface","",o)[0] for o in M.ORDERS]==["downloads","downloads","likes","createdAt"]
+    try: M.search("civitai",order="odd"); assert False
+    except M.Problem: pass
+    # a card from Hugging Face says how large its smallest model is, with the other half of a pair
+    M.fetch_json=lambda url: ([{"type":"file","path":f"wan2.2_{s}.safetensors","size":n,"lfs":{}} for s,n in (("high",5),("low",6),("text_encoder",1))],{}) if "/tree/" in url else ([{"id":"a/wan","siblings":[{"rfilename":"wan2.2_high.safetensors"}],"tags":["lora"],"likes":4,"downloads":9,"createdAt":"2026-01-02"}],{})
+    readme,M.hugging_readme=M.hugging_readme,lambda repo: ""; c,=M.search("huggingface","","lora")["items"]; M.hugging_readme=readme
+    assert (c["size"],c["fit"],c["likes"],c["downloads"],c["at"])==(11,"fits",4,9,"2026-01-02"),c
+    M.fetch_json=lambda url: 1/0 if "/tree/" not in url else (_ for _ in ()).throw(OSError("down")); assert M.smallest("a/b")=={"fit":None,"size":0}
+    parts=[{"type":"file","path":p,"size":5,"lfs":{}} for p in ("vae/flux2-vae.safetensors","ae.safetensors","split_files/text_encoders/qwen.safetensors","x_lora.safetensors")]; M.fetch_json=lambda url: (parts,{})
+    assert M.smallest("a/b","picture")["fit"] is None and M.smallest("a/b","lora")["size"]==5  # parts are not a model to suggest
+    parts.append({"type":"file","path":"eclipse.safetensors","size":9,"lfs":{}}); assert M.smallest("a/b","picture")["size"]==9
     M.fetch_json=tiny
 
     # ONNX, GGUF and other files of a set of Slate's: no safetensors, but checked against the site
@@ -193,17 +208,21 @@ def main():
     old,ours=M.fetch_json,M.stored("models.json")[key]; assert ours["file"]=="lora.safetensors" and ours["sha"]==SHA
     v1,v2=version(1,"lora",publishedAt="2026-01-01"),version(12,"lora",publishedAt="2026-03-01",name="v2",description="<p>Less <b>noise</b>.</p>")
     page=model(modelVersions=[version(14,"lora",publishedAt="2026-05-01",baseModel="Pony"),version(13,"lora",publishedAt="2026-04-01",availability="EarlyAccess"),v2,v1]); hug=[{"type":"file","path":"split/x.safetensors","size":5,"lfs":{"oid":"new"}}]
+    asked=[]
     def answer(url):
-        if "/api/v1/models/7" in url: return page,{}
+        if "/api/v1/models?ids=" in url: asked.append(url); return {"items":[page,{**page,"id":8}]},{}  # all in one request; 9 was taken away
         if "/api/models/a/b/tree" in url: return hug,{}
         if "/api/v1/models?" in url: return {"items":[model(id=n,name=f"M{n}",type="Checkpoint",modelVersions=[version(n,"lora",baseModel=b)]) for n,b in ((7,"Pony"),(31,"Pony"),(32,"Pony"),(33,"SDXL 1.0"),(34,"Other"))]+[model(id=35,name="Sexy film",type="Checkpoint",modelVersions=[version(35,"lora",baseModel="Pony")])]},{}
         raise OSError("down")
     M.fetch_json=answer; n=finds.found([])["newer"][key]; assert (n["version"],n["name"],n["about"],n["file"],n["here"])==(12,"v2","Less noise.","lora.safetensors",False) and n["fit"] in M.FITS,n
-    first=finds.found([]); assert [c["id"] for c in first["items"] if c["kind"]=="picture"]==[31,33,32] and first["part"]  # no installed one, nothing Slate cannot draw with, and not one family after the other
+    first=finds.found([]); assert [c["id"] for c in first["items"] if c["kind"]=="picture"]==[7,33,31,32] and first["part"] and "civitai:7" in finds.here() and "civitai:31" not in finds.here()  # the page marks the installed one; nothing Slate cannot draw with, and not one family after the other
     (config.MODELS/"loras/lora2.safetensors").write_bytes(LORA); M.remember("loras/lora2.safetensors",M.civitai_info(page,v2)); n=finds.found([])["newer"]; assert n[key]["here"] and "loras/lora2.safetensors" not in n
     (config.MODELS/"loras/x.safetensors").write_bytes(LORA); info={"site":"huggingface","id":"a/b","url":"https://h/a/b","file":"x.safetensors","sha":"old"}
     M.remember("loras/x.safetensors",info); n=finds.found([],True)["newer"]["loras/x.safetensors"]; assert n["file"]=="split/x.safetensors" and not n["here"]
     M.remember("loras/x.safetensors",{**info,"sha":"new"}); assert "loras/x.safetensors" not in finds.found([])["newer"] and "loras/x.safetensors" not in finds.newer()
+    for n in (8,9): (config.MODELS/f"loras/m{n}.safetensors").write_bytes(LORA); M.remember(f"loras/m{n}.safetensors",{**ours,"id":n})
+    asked.clear(); n=finds.newer(); assert len(asked)==1 and all(f"ids={i}" in asked[0] for i in (7,8,9)) and n["loras/m8.safetensors"]["model"]==8 and key in n and "loras/m9.safetensors" not in n
+    for n in (8,9): M.delete(f"loras/m{n}.safetensors")
     M.fetch_json=lambda url: 1/0; assert finds.found([])["items"]  # for a day nobody is asked again
     def down(url): raise OSError("down")
     M.fetch_json=down
