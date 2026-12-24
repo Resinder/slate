@@ -65,7 +65,24 @@ def test_memory_guard():
         assert seen==["running"] and server.JOBS["m"]["status"]=="done", seen
     print("memory guard OK")
 
+def test_report():
+    """The log keeps what matters, not every request, and the report holds neither keys nor the user's name."""
+    import io, report; tmp=scratch.folder(); report.LOG=tmp/"slate.log"; out=io.StringIO(); w=report.Both(out)
+    print('INFO:     127.0.0.1:1 - "GET /health HTTP/1.1" 200 OK',file=w); print('\x1b[31mINFO\x1b[0m:     127.0.0.1:1 - "GET /x HTTP/1.1" 500 Internal Server Error',file=w); w.write("half "); w.write("a line\nnot ended")
+    lines=report.LOG.read_text(encoding="utf-8").splitlines(); assert len(lines)==2 and "/x" in lines[0] and "\x1b" not in lines[0] and lines[1].endswith(" half a line") and "/health" in out.getvalue(), lines
+    report.MOST=10; print("new",file=w); assert (tmp/"slate.old.log").is_file() and len(report.LOG.read_text().splitlines())==1
+    stored,report.M.stored=report.M.stored,lambda name: {"civitai":"k3y-of-the-user"}; home=str(Path.home())
+    text=report.clean(f"{home}{os.sep}x {home.replace(os.sep,'/')}/y {home.replace(os.sep,os.sep*2)} k3y-of-the-user ?token=abcdefgh123 Authorization: Bearer qwertyuiop"); report.M.stored=stored
+    assert not any(s in text for s in (home,home.replace(os.sep,"/"),"k3y","abcdefgh","qwerty")) and text.startswith("~"), text
+    text=report.text(("a"*40,"git"),[{"kind":"film","what":"film","step":"Animating","error":"no luck"}]); assert "aaaaaaa git" in text and "Failed: film film at “Animating”: no luck" in text and "new" in text, text
+    # a page hears of long jobs that ended a moment ago, and of no others
+    now=time.time(); job=lambda **k: {"status":"done","error":None,"at":now-60,"ended":now,"kind":"video",**k}; real,server.JOBS=server.JOBS,{}
+    for k,j in dict(a=job(),b=job(at=now-5),c=job(at=now-900,ended=now-700),d=job(status="cancelled"),e=job(kind=None),f=job(status="error"),g={"status":"running","at":now-60}).items(): server.JOBS[k.rjust(12,"0")]=j
+    assert [(x["id"][-1],x["status"]) for x in server.lately()]==[("a","done"),("f","error")], server.lately()
+    server.JOBS=real; print("report OK")
+
 if __name__ == "__main__":
+    test_report()
     test_hardening()
     test_memory_guard()
     test_examples()

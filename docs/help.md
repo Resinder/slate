@@ -189,7 +189,7 @@ Everything you made, newest first.
 1. **Find something.** Search in the titles. <!-- #seek -->
 2. **Show one kind.** Films, videos, pictures, music and so on. Click something to open it. <!-- #all -->
 
-Deleting here removes the files from your disk. They cannot be brought back.
+What you delete can be brought back for 30 days: press Undo at once, or open “Recently deleted” here. Until then it still takes space on your disk; “Delete all for good” there frees it.
 
 ## Library
 <!-- library #/library -->
@@ -244,6 +244,8 @@ If a line says “Slate Studio was updated. It has to start again”, press “S
 <!-- waiting #/work -->
 The graphics card does one job at a time. You can order several things: they wait and run one after another. You can leave the page meanwhile, and orders stay when you reload it. Slate Studio itself must keep running.
 
+“Tell me” beside a running job lets Slate Studio tell you when a long job is done, also when you are in another program. A page of Slate Studio must stay open. You can turn it off again: click the lights at the top right.
+
 A film takes much longer than a picture. A shorter film, a smaller format and fewer pictures per second make it faster. The open film shows how long the rest takes. Enlarging the film to 1080p or 4K comes at the end.
 
 ## The engines and their lights
@@ -265,6 +267,8 @@ Picture is ComfyUI, which makes pictures, videos, music and effects. Voice speak
 “This computer was almost out of memory”: making room did not help. The message names the programs that use the most memory. Close them, or choose a smaller format or shorter scenes, and render again. What is finished is kept.
 
 A note such as “needs FLUX.2 klein” means that a model is missing. Get it on the Models page.
+
+If nothing here helps, make a report: click the lights at the top right, then “Make a report”. It holds the state of the engines and the last lines of their logs. Read it, copy it, and give it to somebody who helps you, or write to the makers on GitHub. Slate Studio sends it nowhere by itself.
 
 A weak scene: change its description and render it again, or choose an earlier take. Slate Studio checks every scene by itself and redoes weak ones; under Finish you can change that.
 

@@ -1,5 +1,6 @@
 # Çıktılar ve geçici dosyalar
 outputs/
+backend/deleted/
 *.log
 _*.log
 voice_*.wav

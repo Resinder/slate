@@ -375,7 +375,17 @@ def test_leftovers():
     assert ended(real)=="done" and not made.exists() and ended(fails)=="error" and not made.exists()
     a=api("GET","/disk"); (OUT/f"{fid}_x.mp4").write_bytes(b"x"*5000); (OUT/"try_x.wav").write_bytes(b"x"*300); b=api("GET","/disk")
     assert b["films"]-a["films"]==5000 and b["other"]-a["other"]==300 and b["count"]==len(api("GET","/films")["items"]) and b["free"]>0, (a,b)
-    (OUT/"try_x.wav").unlink(); assert api("DELETE",f"/item/{fid}")["ok"]
+    (OUT/"try_x.wav").unlink()
+    # what is deleted can be brought back, all of it or nothing; for good only when the user says so, or after a month
+    api("DELETE","/deleted"); files=lambda d: {f.name:f.read_bytes() for f in d.glob(f"{fid}*")}; was=files(OUT); bin=OUT.with_name("deleted"); api("POST",f"/deleted/{fid}/restore",{},fail=404); assert len(was)==2
+    if os.name=="nt":  # elsewhere a file that is open can be moved
+        with (OUT/f"{fid}_x.mp4").open("rb"): api("DELETE",f"/item/{fid}",fail=409)
+        assert files(OUT)==was and api("GET","/deleted")["items"]==[]
+    assert api("DELETE",f"/item/{fid}")["ok"] and not files(OUT) and fid not in [f["fid"] for f in api("GET","/films")["items"]]
+    x,=api("GET","/deleted")["items"]; assert (x["id"],x["kind"],x["mode"])==(fid,"film","film") and x["size"]==sum(map(len,was.values()))==api("GET","/disk")["deleted"], x
+    api("POST",f"/deleted/{fid}/restore",{}); assert files(OUT)==was and api("GET",f"/film/{fid}")["fid"]==fid and not list(bin.iterdir())
+    api("POST","/deleted/..%5Cout/restore",{},fail=404); assert api("DELETE",f"/item/{fid}")["ok"]; server.trash.empty(server.trash.KEEP); assert (bin/fid).is_dir()
+    os.utime(bin/fid,(0,time.time()-31*86400)); server.trash.empty(server.trash.KEEP); assert not (bin/fid).exists() and api("DELETE","/deleted")["ok"] and api("GET","/disk")["deleted"]==0
 
 def test_match():
     """Colours are matched in new films, and films from before stay as they were."""

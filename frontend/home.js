@@ -63,7 +63,7 @@ function paintHome(){
 // ================= your work =================
 function workPage(){
   page="work"; document.title="Your work · Slate Studio";
-  app.innerHTML=`<div class="page"><div class="mhead"><h1>Your work</h1><input type="search" id="seek" aria-label="Search your work" placeholder="Search" value="${esc(seeking)}"></div><div id="all"></div></div>`;
+  app.innerHTML=`<div class="page"><div class="mhead"><h1>Your work</h1><div class="btnrow"><button type="button" class="quiet" data-act="trash" data-k="trash">${icon("trash")}Recently deleted</button><input type="search" id="seek" aria-label="Search your work" placeholder="Search" value="${esc(seeking)}"></div></div><div id="all"></div></div>`;
   $("#seek").oninput=e=>{seeking=e.target.value; paintAll();}; paintWork();
 }
 function paintAll(){

@@ -61,7 +61,17 @@ async function askSlate(form){
   try{await guideLoad(); const r=await api("/help/ask",{question,page:guideKey()||""}); guide.reply=r.job_id?await jobDone(r):r;}catch(e){guide.reply=null; oops(e);}
   guide.asking=false; paintReply();
 }
+// ---- the report of a problem: what the server knows, and what went wrong in this page ----
+const trips=[], tripped=e=>{trips.push(`${location.hash||"#/"} ${e?.stack||e}`.slice(0,600)); if(trips.length>5) trips.shift();};
+addEventListener("error",e=>tripped(e.error||e.message)); addEventListener("unhandledrejection",e=>tripped(e.reason));
 Object.assign(acts,together(acts,{
+  report:async()=>{
+    let text; try{text=(await api("/report")).text;}catch(e){return oops(e);}
+    text+=`\n\n--- the page\n${[navigator.userAgent,...trips].join("\n")}`;
+    const d=$("#dialog"); if(d.open) await closed(); d.className="report"; d.onclose=()=>{d.className="";};
+    d.innerHTML=`<div class="shead"><h2>Problem report</h2><form method="dialog"><button class="icon quiet" aria-label="Close">${icon("x")}</button></form></div><p class="dust">Slate Studio sends this nowhere. Your keys and your user name are left out, but words from your films can stand in it: read it before you give it to somebody.</p>
+      <textarea readonly aria-label="Report">${esc(text)}</textarea><div class="end"><a class="btn quiet" href="https://github.com/Resinder/slate-studio/issues/new" target="_blank" rel="noopener noreferrer">Write to the makers on GitHub</a><button type="button" class="primary" data-act="copytext" data-v="${esc(text)}">${icon("copy")}Copy</button></div>`;
+    d.showModal();},
   helpme:async()=>{if(guide.open) return guideClose(); try{await guideLoad();}catch(e){return oops(e);} guide.key=guideKey(); guideOpen(true);},
   helpstep:b=>{const steps=guideSteps(), s=steps[steps.findIndex(s=>s.at===guide.at)+ +b.dataset.v]; if(!s) return guideClose(); guide.at=s.at; paintGuide(true); if(!$("#guide").contains(document.activeElement)) $("[data-k=guidenext]").focus();},
   helpauto:b=>{guide.off=!b.checked; guideKeep();},

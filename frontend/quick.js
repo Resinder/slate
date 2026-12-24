@@ -128,8 +128,8 @@ function arrived(g){
   const r=roomOf(g.kind); latest=g; if(page==="quick"||page==="flow") paintLibrary(); else if(page==="home"||page==="work") paintWork();
   if(page==="quick"&&Q.kind===g.kind&&!onShow||page==="flow"&&flow?.id===g.flow&&!flowShown) toast("Ready."); else toast(`${r.name} is ready.`,"showlatest","Show");
 }
-const paintOrders=()=>put($("#orders"),going.map(g=>g.error?`<div class="fail" role="alert"><span><b>${esc(g.title)}</b> ${esc(g.error)}</span><button type="button" class="quiet icon" data-act="qdrop" data-id="${g.id}" aria-label="Close">${icon("x")}</button></div>`
-  :`<div class="now"><span class="live">${roomOf(g.kind).name}</span><span class="what">${esc(g.title)}</span><span class="dust small">${esc(g.step||"Waiting for its turn")}</span><button type="button" class="stop" data-act="qstop" data-id="${g.id}" data-k="q${g.id}">Stop</button></div>`).join(""));
+const paintOrders=()=>put($("#orders"),going.map((g,i)=>g.error?`<div class="fail" role="alert"><span><b>${esc(g.title)}</b> ${esc(g.error)}</span><button type="button" class="quiet icon" data-act="qdrop" data-id="${g.id}" aria-label="Close">${icon("x")}</button></div>`
+  :`<div class="now"><span class="live">${roomOf(g.kind).name}</span><span class="what">${esc(g.title)}</span><span class="dust small">${esc(g.step||"Waiting for its turn")}</span>${i?"":tellButton()}<button type="button" class="stop" data-act="qstop" data-id="${g.id}" data-k="q${g.id}">Stop</button></div>`).join(""));
 
 // ---- the result, large, and the earlier ones ----
 let library=[];                               // everything made outside a film, of every kind
