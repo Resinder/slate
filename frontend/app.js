@@ -150,7 +150,7 @@ async function newFilm(blank){
   if(writing) return; if(!blank&&!pics.length&&!DRAFT.synopsis.trim()&&!knownEnough()){$("#synopsis").focus();return toast(scriptOn()?"Paste your script first.":"Describe your film first.");}
   if(!blank&&eachAd()) return writeAds();
   writing=true; paintBrief();
-  try{const v=pics.length?await filmFromPics():await api("/film",{...DRAFT,cast:stars().map(e=>e.id),scenes:+DRAFT.scenes||4,blank}); unseen(v); DRAFT.synopsis=DRAFT.cta=""; DRAFT.cast=[]; DRAFT.exact=writing=false;
+  try{const v=pics.length?await filmFromPics():await api("/film",{...DRAFT,cast:stars().map(e=>e.id),scenes:+DRAFT.scenes||4,blank}); gather(v.fid); unseen(v); DRAFT.synopsis=DRAFT.cta=""; DRAFT.cast=[]; DRAFT.exact=writing=false;
     if(page==="films") location.hash="#/film/"+v.fid; else toast(`The storyboard for “${v.title}” is ready.`);}
   catch(e){writing=false; oops(e); if(page==="films") paintBrief();}
 }
@@ -501,7 +501,7 @@ async function route(){
   if(h==="#/quick") return location.replace("#/make/video");  // its old address
   scrolledTo(0);
   if(m) await filmPage(m[1]); else if(room) room.page?await room.page(id):room.mode?filmsPage(room.mode):roomPage(room,id); else if(h==="#/work") workPage(); else if(h==="#/library") libraryPage(); else if(h.startsWith("#/brands")) await brandsPage(h.slice(9)); else if(h==="#/models") modelsPage(); else if(h==="#/setup") setupPage(); else homePage();
-  banner(); guideArrive(); if(y) scrollBack(y);
+  banner(); paintGather(); guideArrive(); if(y) scrollBack(y);
 }
 // With the keyboard, a new page starts at its own top and not behind the whole menu; a page that has put the focus somewhere keeps it. Its name is read out.
 function intoPage(){app.setAttribute("aria-label",document.title.replace(" · Slate Studio","")); app.blur(); app.focus({preventScroll:true});}

@@ -205,7 +205,7 @@ Everything you made, in one place.
 2. **Show one kind.** Films, videos, pictures, music and so on. Click something to open it. The three dots on it hold its menu: rename, download, favourite, project, delete, and for a film, a logo or a poster also “Make a copy”. <!-- #all -->
 3. **Put them in order.** Newest first, oldest first or by name. You can also show only one project or one brand. <!-- .selects -->
 
-A project keeps together what belongs together, for example the film, the poster and the music of one client. Put things in from their three dots. Open the project here to rename it or to download all of it. It ends when nothing is in it any more.
+A project keeps together what belongs together, like the film, poster and music of one client. Put things in from their three dots. Open the project here to rename it, download it, or “Make something for it”: until you press Stop, all you make goes in.
 
 To do one thing with many, click the round mark at the top left of a tile, then the others. Hold Shift to choose everything in between. The bar at the bottom works on all of them. Esc ends it.
 

@@ -96,7 +96,7 @@ function paintQuick(){
     })[k]()+`<div class="send"><label class="pill" title="How many">${icon("copy")}<select name="count" aria-label="How many">${[1,2,3,4].map(n=>opt(n,n+"×",1)).join("")}</select></label><button class="primary">Make ${{image:"the picture",voice:"the voice",music:"the music",logo:"the logo",poster:"the poster",object:"the 3D model"}[k]||"the video"}</button></div>`;
 }
 async function order(fd){
-  const kind=fd.get("kind"), {job_id:id}=await api({logo:"/logo",poster:"/poster",object:"/object"}[kind]||"/generate",fd); going.push({id,kind,title:(fd.get("name")||fd.get("head")||fd.get("topic")||fd.get("file")?.name||"").slice(0,80)}); watch();
+  const kind=fd.get("kind"), {job_id:id}=await api({logo:"/logo",poster:"/poster",object:"/object"}[kind]||"/generate",fd); going.push({id,kind,title:(fd.get("name")||fd.get("head")||fd.get("topic")||fd.get("file")?.name||"").slice(0,80)}); watch(); gather(id);
 }
 async function quickGo(form){
   const fd=new FormData(form), size=fd.get("size"), count=+fd.get("count")||1, kind=Q.kind; fd.delete("count"); fd.set("kind",kind); for(const k of ["file","logo"]) if(!fd.get(k)?.size) fd.delete(k);

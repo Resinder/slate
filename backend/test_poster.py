@@ -4,7 +4,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_film import *
 import io, re, zipfile
 import cv2, numpy as np
-import planner, poster, writer
+import planner, poster, projects, writer
 from test_library import fetch
 from test_logo import at, done, picture
 
@@ -132,7 +132,7 @@ def test_film_poster():
     """After test_order: its server and its picture models."""
     planner.plan_ad=lambda *a,**k: planner.normalize_plan({"scenes":[{"visual":"a cup"}]}); writer.poster=lambda ctx,s: {"head":"Жук","text":"Her sabah.","call":"Al"}; f=api("POST","/film",{"synopsis":"x","mode":"ad","cta":"Hemen al"}); to=f"/film/{f['fid']}/poster"; one=f["scenes"][0]["id"]
     api("POST",to,{"scene":one},400); api("POST",to,{"scene":"nobody"},404); api("POST","/film/000000000000/poster",{"scene":one},404); f=run(edit(f,settings={"lettering":"Fashion","card_text":"Hemen al\nyesil.com\nAl"})); send(f"/film/{f['fid']}/upload",cv(cup()),use="logo")
-    CALLS.clear(); id,j=done(api("POST",to,{"scene":one})); assert j["status"]=="done" and "klein" not in CALLS,(j,CALLS); v=api("GET","/poster/"+id)
+    projects.put([f["fid"]],"Demirci"); CALLS.clear(); id,j=done(api("POST",to,{"scene":one})); assert j["status"]=="done" and "klein" not in CALLS and projects.all_()[id]=="Demirci",(j,CALLS); v=api("GET","/poster/"+id)
     assert (v["head"],v["call"],v["small"])==("Жук","Al","yesil.com") and v["font"]!="Fashion" and set(v["has"])=={"picture","cut","logo"} and not list(OUT.glob(id+"_*")),v
     # it goes along when everything of the film is put into one zip
     pack=lambda q,code=200: fetch(f"/film/{f['fid']}/package{q}",code); p=json.loads(pack("")); assert p["posters"]==[{"id":id,"title":v["head"],"pictures":1}],p

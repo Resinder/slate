@@ -31,7 +31,7 @@ async function paintDubs(){
 async function dubGo(form){
   const fd=new FormData(form), b=form.querySelector(".submit"), name=b.textContent; if(!fd.get("people")) fd.delete("people");
   b.disabled=true; b.textContent="Sending the file…";  // a large file takes a while to arrive
-  try{location.hash="#/make/dub/"+(await api("/dub",fd)).id;}catch(e){oops(e); b.disabled=false; b.textContent=name;}
+  try{const {id}=await api("/dub",fd); gather(id); location.hash="#/make/dub/"+id;}catch(e){oops(e); b.disabled=false; b.textContent=name;}
 }
 
 // ---- one of them ----
