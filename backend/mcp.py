@@ -45,7 +45,7 @@ async def get_job(request, q):
     j=await A.jobs_get(request,q.id,q.wait); return j,await run_in_threadpool(glance,j["files"])
 def get_options(request, q): return {k:v for k,v in A.options().items() if k not in ("poses","actions","gazes","most_on_stage","text_sizes")}  # those are for the pages
 
-MAKE={"make_clip":A.Clip,"make_logo":A.Logo,"make_poster":A.Poster,"make_object":A.Solid,"make_turntable":A.Turntable,"make_film":A.Film,"make_dub":A.Dub,"run_workflow":A.Workflow}
+MAKE={"make_clip":A.Clip,"make_logo":A.Logo,"make_poster":A.Poster,"make_object":A.Solid,"make_turntable":A.Turntable,"make_film":A.Film,"make_versions":A.Versions,"make_translation":A.Translation,"make_dub":A.Dub,"run_workflow":A.Workflow}
 TOOLS={**{k:(m,A.jobs_add) for k,m in MAKE.items()},"get_job":(GetJob,get_job),"list_jobs":(ListJobs,lambda r,q: A.jobs_all(r,q.limit)),"stop_job":(StopJob,lambda r,q: A.jobs_stop(r,q.id)),
        "get_options":(GetOptions,get_options),"get_workflow":(GetWorkflow,lambda r,q: A.workflow(q.id))}
 
@@ -66,7 +66,8 @@ def how(request):
 A make_ tool and run_workflow answer at once with the id of a job. Then call get_job until its status is done, failed or cancelled. There is one graphics card, so jobs run one after the other: a picture takes seconds, a film can take an hour. For a long job tell the user the id and go on; do not order it a second time.
 Call get_options before you give a value that must be one of a list. A field that you leave out has a sensible value.
 Where a tool wants the id of a file, give the id of a finished job, or upload a file: curl -F "file=@photo.jpg" {at}{A.ROOT}/files answers with its id. From another computer that needs the same Authorization header as this connection.
-make_dub: ask the user whether they may use the voices of the people in the video, and set sure only when they say so.
+A finished film goes on with make_versions (TikTok, YouTube, a video editor) and make_translation (another language); make_film can make versions at once with platforms.
+make_dub is for videos that Slate Studio did not make. Ask the user whether they may use the voices of the people in the video, and set sure only when they say so.
 In a browser on that computer the user can change everything afterwards: a film at {at}/#/film/<id>, the rest under Your work."""
 
 async def use(request, name, given):

@@ -37,9 +37,9 @@ def renamed(x, old, new):
 def clear(fid):
     for f in OUTDIR.glob(f"{fid}*"): film.discard(f.name)
 
-def copy(ctx, kind="copy"):
-    """A second film with files of its own. kind: what its title says behind the old one. Returns its id."""
-    old,new=ctx["fid"],uuid.uuid4().hex[:12]; ctx={k:v for k,v in ctx.items() if k not in LEFT}; all_=files(ctx); room(sum(f.stat().st_size for f in all_))
+def copy(ctx, kind="copy", new=""):
+    """A second film with files of its own. kind: what its title says behind the old one. new: its id. Returns its id."""
+    old=ctx["fid"]; new=new or uuid.uuid4().hex[:12]; ctx={k:v for k,v in ctx.items() if k not in LEFT}; all_=files(ctx); room(sum(f.stat().st_size for f in all_))
     try:
         for f in all_: shutil.copy(f,OUTDIR/f.name.replace(old,new,1))
         film.save({**renamed(ctx,old,new),"title":f"{ctx['title'][:100]} {kind}"})

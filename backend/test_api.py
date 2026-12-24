@@ -5,7 +5,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config, scratch
 config.DATA=scratch.folder()/"data"; config.SETTINGS.clear()  # before the imports below copy it
 from test_film import *
-import api as A
+import api as A, export
 A.PAUSES=(.1,.1); HEARD=[]; V="/api/v1"; SMALL={"fmt":"Custom","cw":64,"ch":64}
 
 def ask(method, target, body=None, peer="127.0.0.1", host="127.0.0.1:7860", raw=None, kind="http", **headers):
@@ -112,6 +112,31 @@ def test_jobs():
     for name in ("..%5Csecret.txt","test.json",f"api_{pic['id']}",next(OUT.glob("api_*")).name,x["id"]+".json",x["id"]+"_raw.mp4"): refused(404,"not_found",ask("GET",f"{V}/files/{name}"))
     print("api jobs OK")
 
+def versions(broken):
+    """A film with versions for platforms in the same job, more of them later, and the film in another language as a film of its own."""
+    kinds=lambda v: [(f.get("platform"),f["type"]) for f in v["files"]]; order=lambda **job: ask("POST",V+"/jobs",job)
+    v=end(make(kind="film",prompt="a robot",settings={**SMALL,"lang":"en"},platforms=["square","square"],frame="fit")); jid=v["id"]; assert v["status"]=="done" and kinds(v)==[(None,"video"),("square","video")] and film.load(jid)["exports"][0]["look"]=="fit",v
+    assert make(kind="versions",start=jid,platforms=["tiktok","editor"])==jid; v=end(jid); assert v["status"]=="done" and kinds(v)==[(None,"video"),("square","video"),("tiktok","video"),("editor","archive")],v
+    assert load(v["files"][2]["url"])[1]=="video/mp4" and load(v["files"][3]["url"])[0][:2]==b"PK" and P.ff_size(OUT/v["files"][2]["name"])==(1080,1920); server.JOBS.clear(); assert end(jid)==v
+
+    was=export.version; at=threading.Event()
+    def waits(j,ctx,to,look): j["step"]="Framing"; at.set(); HOLD.wait(20); P.check_stop()
+    HOLD.clear(); export.version=waits; make(kind="versions",start=jid,platforms=["reels","feed"]); assert at.wait(20); now=api("GET",f"{V}/jobs/{jid}"); assert (now["status"],now["step"],now["files"])==("running","Reels (1 of 2): Framing",[]),now
+    refused(409,"conflict",order(kind="versions",start=jid,platforms=["reels"])); refused(409,"conflict",order(kind="translation",start=jid,to="de"))
+    api("DELETE",f"{V}/jobs/{jid}"); HOLD.set(); w=end(jid); export.version=was; assert w["status"]=="cancelled" and w["files"]==v["files"],w   # what was there stays
+
+    said=planner.dub; planner.dub=lambda lines,lang,shorter=False: [f"{lang} {i}" for i in range(len(lines))]; w=end(make(kind="translation",start=jid,to="de",platforms=["square"])); c=film.load(w["id"])
+    assert (w["kind"],w["status"],kinds(w))==("film","done",[(None,"video"),("square","video")]) and w["id"]!=jid and c["settings"]["lang"]=="de" and c["scenes"][0]["narration"]=="German 0" and c["title"].endswith("(German)") and end(jid)["files"]==v["files"],w
+    planner.dub=broken; w=end(make(kind="translation",start=jid,to="tr")); planner.dub=said; assert (w["status"],w["error"],w["files"])==("failed","no luck",[]) and not list(OUT.glob(w["id"]+"*")),w
+
+    refused(400,"bad_request",order(kind="film",prompt="x",platforms=["vhs"]))
+    for bad in ({"kind":"versions","platforms":["vhs"]},{"kind":"translation","to":"xx"},{"kind":"translation","to":"en"},{"kind":"translation","to":"de","platforms":["vhs"]}): refused(400,"bad_request",order(start=jid,**bad))
+    for bad in ({"kind":"versions"},{"kind":"versions","platforms":[]},{"kind":"versions","platforms":["tiktok"],"frame":"bend"},{"kind":"translation"}): refused(422,"invalid",order(start=jid,**bad))
+    good=({"kind":"versions","platforms":["tiktok"]},{"kind":"translation","to":"de"})
+    for job in good: refused(404,"not_found",order(start="0"*12,**job))
+    c=film.load(jid); c["scenes"][0]["narration"]+=" More."; film.save(c)   # changed since it was made
+    for job in good: refused(400,"bad_request",order(start=jid,**job))
+
 def test_film_in_one():
     jid=make(kind="film",synopsis="a robot",style="oil",settings=SMALL); v=end(jid); f=v["files"][0]
     assert (v["kind"],v["status"],len(v["files"]))==("film","done",1) and re.fullmatch(jid+"_film[0-9a-f]{8}.mp4",f["name"]) and v in api("GET",V+"/jobs")["jobs"],v
@@ -128,7 +153,8 @@ def test_film_in_one():
         if film.load(jid): break
         time.sleep(.05)
     api("DELETE",f"{V}/jobs/{jid}"); assert end(jid)["status"]=="cancelled"; HOLD.set(); server.JOBS.clear(); v=end(jid); assert v["status"]=="failed" and "not finished" in v["error"],v
-    server.JOBS.update(old); has=models.has; models.has=lambda sid: False
+    server.JOBS.update(old); versions(broken)
+    has=models.has; models.has=lambda sid: False
     for bad in ({"sfx":True},{"detail":True,"upscale":"1080p"},{"colour":"red"},{"fmt":"huge"},{"cw":"x"},{"voice":"lib:000000000000"},{"lang":"xx"},{"fmt":["x"]}): refused(400,"bad_request",ask("POST",V+"/jobs",{"kind":"film","prompt":"x","settings":bad}))
     models.has=has; print("api film OK")
 

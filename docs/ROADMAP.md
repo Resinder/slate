@@ -72,6 +72,7 @@ Feature design docs live beside this file in `docs/`.
 - Pages that follow the job: a room for each kind of work, and one page for everything made (#81)
 - A render that runs out of memory makes room and goes on, and says which programs use the memory when that does not help
 - Versions for several platforms at once, and a copy of a film in another language
+- The same in the API and for AI assistants: a film, its versions for platforms and its copy in another language, in one order if you like
 - Copy a film, save it as one `.slate` file, and open such a file on another computer
 - People who answer each other in one scene, each in their own voice, with a caption per line (#114, first part)
 - Edit: own videos, photos and music on a timeline, without any model; the same timeline for films and ads (#87)
