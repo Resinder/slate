@@ -26,14 +26,6 @@ def manifest(fid):
     if not re.fullmatch("[0-9a-f]{12}", fid): raise ValueError("bad film id")
     return OUTDIR/f"{fid}.job.json"
 
-def put(p, data):
-    """Write a file whole or not at all."""
-    tmp=p.with_name(p.name+".tmp"); tmp.write_bytes(data)
-    for n in range(5):  # Windows: an antivirus, an indexer or a page may hold the file for a moment
-        try: os.replace(tmp,p); return
-        except PermissionError:
-            if n==4: raise
-            time.sleep(0.2)
 def save(ctx):
     with lock: put(manifest(ctx["fid"]),json.dumps(ctx).encode())
 
@@ -68,7 +60,7 @@ def complete(ctx):
     return ctx
 
 def all_films():
-    for p in sorted(OUTDIR.glob("*.job.json"), key=lambda x:x.stat().st_mtime, reverse=True):
+    for p in sorted(OUTDIR.glob("*.job.json"), key=mtime, reverse=True):
         try: yield load(p.name[:12])
         except Exception as e: print("unreadable film:", p.name, repr(e)[:200])
 
@@ -545,7 +537,7 @@ def card(ctx, job=None):
     return {"fid":v["fid"],"title":v["title"],"status":v["status"],"mode":v["mode"],"file":v["file"],"size":v["size"],"brand":(v["brand"] or {}).get("id",""),"about":(v["synopsis"] or "")[:300],
             "thumb":next(filter(None,pics),None),"scenes":len(pics),"done":sum(s["state"]=="ok" for s in v["scenes"]),
             "seconds":round(sum(length(s["takes"][s["take"]]) if s["take"] is not None else s["seconds"] for s in v["scenes"])),
-            "mtime":manifest(v["fid"]).stat().st_mtime}
+            "mtime":mtime(manifest(v["fid"]))}
 
 # ---------------- the user's own pictures, videos, music and voice ----------------
 def prepare(ctx, use, raw, name):

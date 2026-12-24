@@ -25,7 +25,8 @@ def idle(fid):
 
 def film_job(ctx, work, **extra):
     """Start a job of this film; if it fails, the film says why."""
-    def failed(msg): c=film.load(ctx["fid"]); c.update(error=msg,failed=extra); film.save(c)
+    def failed(msg):
+        with film.lock: c=film.load(ctx["fid"]); c.update(error=msg,failed=extra); film.save(c)
     ctx["error"]=None; film.save(ctx); start_job(ctx["fid"], work, failed, kind="film", **extra)
 
 @router.get("/films")

@@ -135,7 +135,7 @@ def disk():
         try:
             if f.is_file(): size[f.name[:12] in films]+=f.stat().st_size
         except OSError: pass  # removed a moment ago
-    return {"films":size[True],"count":len(films),"other":size[False],"deleted":sum(map(trash.size,trash.folders())),"free":setup.disk(OUTDIR)}
+    return {"films":size[True],"count":len(films),"other":size[False],"deleted":sum(trash.sized(d) or 0 for d in trash.folders()),"free":setup.disk(OUTDIR)}
 
 @router.get("/report")
 def problem():

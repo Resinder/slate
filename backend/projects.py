@@ -1,6 +1,6 @@
 """Which project (a client, a campaign) something that was made belongs to: {its id: the project's name}, in DATA/projects.json.
 A project is only this name: it begins with the first thing in it and is gone with the last. What is deleted keeps its place for when it is brought back."""
-import json, os, threading
+import json, threading
 import config
 
 lock=threading.RLock()
@@ -9,7 +9,7 @@ def all_():
     try: return dict(json.loads((config.DATA/"projects.json").read_text(encoding="utf-8")))
     except (OSError,ValueError,TypeError): return {}
 def save(new):
-    config.DATA.mkdir(parents=True,exist_ok=True); tmp=config.DATA/"projects.tmp"; tmp.write_text(json.dumps(new,ensure_ascii=False),encoding="utf-8"); os.replace(tmp,config.DATA/"projects.json")
+    config.DATA.mkdir(parents=True,exist_ok=True); config.put(config.DATA/"projects.json",json.dumps(new,ensure_ascii=False).encode())
 def put(ids, name):
     """Into this project, which is a new one when there is none of this name; "" takes them out."""
     with lock:

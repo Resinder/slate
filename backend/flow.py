@@ -1,7 +1,7 @@
 """Slate Studio — workflows the user made in ComfyUI, as simple forms: reading the file, which of its settings become fields, and filling them in.
 A workflow is what ComfyUI exports for programs: {node: {class_type, inputs, _meta}}, where an input is a value or a link [node, output].
 Each is a file of its own, DATA/flows/<id>.json. What a node knows about its settings is asked of ComfyUI every time, as models come and go."""
-import copy, json, os, random, re, struct, threading, time, uuid
+import copy, json, random, re, struct, threading, time, uuid
 from urllib.parse import quote
 import config, trash, pipeline as P
 
@@ -162,7 +162,7 @@ def home(id):
     if not re.fullmatch("[0-9a-f]{12}",id): raise KeyError(id)
     return config.DATA/"flows"/f"{id}.json"
 def write(d):
-    f=home(d["id"]); f.parent.mkdir(parents=True,exist_ok=True); tmp=f.with_suffix(".tmp"); tmp.write_text(json.dumps(d),encoding="utf-8"); os.replace(tmp,f)
+    f=home(d["id"]); f.parent.mkdir(parents=True,exist_ok=True); config.put(f,json.dumps(d).encode())
 def get(id):
     try: return json.loads(home(id).read_text(encoding="utf-8"))
     except FileNotFoundError: raise KeyError(id)

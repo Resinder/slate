@@ -1,6 +1,6 @@
 """What the user deleted. It stays for a month in deleted/<id>/, beside the folder of the films or in data/, so that a wrong click takes nothing away for good."""
 import errno, json, os, shutil, time
-from config import DATA, OUTDIR
+from config import DATA, OUTDIR, mtime
 
 DIR=OUTDIR.with_name("deleted"); KEPT_DIR=DATA/"deleted"; KEEP=30*24*3600  # each on the disk of what it holds, so moving only changes a name
 def at(id):
@@ -57,6 +57,10 @@ def kind(id): return next((k for n,k in KEPT.items() if (at(id)/n).is_file()),""
 
 def folders(): return [d for x in {DIR,KEPT_DIR} if x.is_dir() for d in x.iterdir() if d.is_dir()]  # one and the same while the disk with the films is away
 def size(d): return sum(f.stat().st_size for f in d.iterdir())
+def sized(d):
+    """Its size; None when it was brought back or deleted for good a moment ago."""
+    try: return size(d)
+    except OSError: return None
 def items():
     """The last deleted first."""
     out=[]
@@ -65,9 +69,9 @@ def items():
         for name,k in ((d.name+".job.json","film"),(d.name+"_dub.json","dub"),(d.name+".json",""),*KEPT.items()):
             try: note=json.loads((d/name).read_text(encoding="utf-8")); what=k or note.get("kind",""); break
             except (OSError,ValueError): pass
-        out.append({"id":d.name,"title":note.get("title") or note.get("name",""),"kind":what,"mode":note.get("mode",""),"at":d.stat().st_mtime,"size":size(d)})
+        if (n:=sized(d)) is not None: out.append({"id":d.name,"title":note.get("title") or note.get("name",""),"kind":what,"mode":note.get("mode",""),"at":mtime(d),"size":n})
     return sorted(out,key=lambda x:-x["at"])
 def empty(older=0):
     """Delete for good what was deleted longer ago than this, in seconds."""
     for d in folders():
-        if time.time()-d.stat().st_mtime>=older: shutil.rmtree(d,ignore_errors=True)
+        if (at:=mtime(d)) and time.time()-at>=older: shutil.rmtree(d,ignore_errors=True)

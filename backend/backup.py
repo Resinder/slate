@@ -49,7 +49,7 @@ def a_brand(b, there):
     return {**{k:look[k] for k in ("font",*poster.COLOURS)},**{k:words(b[k],n) for k,n in brands.FIELDS.items()},**base(b),"logo":sign,"shape":number(b["shape"] or 1,.01,100) if sign else None,"voice":sound(b["voice"],there)}
 def a_preset(p):
     st={k:type(film.DEFAULTS[k])(v) for k,v in p["settings"].items() if k in film.DEFAULTS and k not in presets.MINE}; filmfile.checked(st)
-    return {**base(p),"style":words(p.get("style") or "",2000),"voice":v if re.fullmatch("lib:[0-9a-f]{12}",v:=p.get("voice") or "") else "","settings":st}
+    return {**base(p),"style":words(p.get("style") or "",4000),"voice":v if re.fullmatch("lib:[0-9a-f]{12}",v:=p.get("voice") or "") else "","settings":st}
 def a_flow(f): return {**base(f),"makes":sorted({*f["makes"]}&{*flow.MAKES.values()}),"graph":flow.read(json.dumps(f["graph"],ensure_ascii=False).encode())}
 
 def read(z):

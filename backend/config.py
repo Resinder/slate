@@ -1,6 +1,6 @@
 """Slate Studio — configuration: service URLs, paths, model names and lookup tables. Nothing here is about one computer:
 the programs are looked for, and data/settings.json ({"comfyui","models","films"}: folders) says where when that fails."""
-import json, os, sys
+import json, os, sys, time
 os.environ.setdefault("OPENCV_IO_MAX_IMAGE_PIXELS",str(2**28))  # before cv2 is loaded: a small file can hold a picture that fills the memory. Phones make 200 million
 from pathlib import Path
 import imageio_ffmpeg
@@ -16,6 +16,19 @@ OUTDIR = Path(SETTINGS.get("films") or HERE)/"outputs"; AWAY = None  # AWAY: the
 if SETTINGS.get("films") and not OUTDIR.is_dir(): AWAY,OUTDIR = OUTDIR.parent,DATA/"away"
 OUTDIR.mkdir(parents=True,exist_ok=True)
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
+
+def put(p, data):
+    """Write a file whole or not at all."""
+    tmp=p.with_name(p.name+".tmp"); tmp.write_bytes(data)
+    for n in range(5):  # Windows: an antivirus, an indexer or a page may hold the file for a moment
+        try: os.replace(tmp,p); return
+        except PermissionError:
+            if n==4: raise
+            time.sleep(0.2)
+def mtime(f):
+    """When a file was changed last; 0 when it was deleted a moment ago."""
+    try: return f.stat().st_mtime
+    except OSError: return 0
 
 # --- engines (engines.py starts them) ---
 def comfy_in(folder):

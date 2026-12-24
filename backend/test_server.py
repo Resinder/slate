@@ -2,8 +2,9 @@
 import sys, os, re, http.client, socket, threading, time
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import config, scratch, server, stage, uvicorn
-from web import files, jobs, studio
+import config, engines, scratch, server, stage, trash, uvicorn
+from fastapi import HTTPException
+from web import common, files, jobs, studio
 
 def test_hardening():
     with socket.socket() as free: free.bind(("127.0.0.1",0)); port=free.getsockname()[1]  # several copies may be tested at once
@@ -21,6 +22,17 @@ def test_hardening():
     assert req("POST", "/generate", Origin=f"http://127.0.0.1:{port}")==422  # own page gets through (missing form field)
     assert req("GET", "/", Host="evil.example")==400            # DNS rebinding
     print("server self-check OK")
+
+def test_odd_answers():
+    """A site that answers with something else, and files that go away while they are listed."""
+    def answers(e):
+        def fn(): raise e
+        try: common.ask_site(fn)
+        except HTTPException as x: return x.status_code
+    assert [answers(e) for e in (ValueError("no JSON"),KeyError("items"),TypeError("None"),http.client.IncompleteRead(b""),OSError("down"))]==[502]*5
+    gone=scratch.folder()/"gone"; assert config.mtime(gone)==0 and trash.sized(gone) is None
+    was,engines.COMFY_APP=engines.COMFY_APP,None; assert engines.comfy_python() is None; engines.COMFY_APP=was
+    print("odd answers OK")
 
 def test_examples():  # the choosers show one picture or clip per word; slug() is the one of craft.js
     slug=lambda s: re.sub("[^a-z0-9]+", "-", s.lower()).strip("-"); folder=Path(__file__).parent.parent/"frontend"/"examples"
@@ -103,4 +115,5 @@ if __name__ == "__main__":
     test_report()
     test_hardening()
     test_memory_guard()
+    test_odd_answers()
     test_examples()

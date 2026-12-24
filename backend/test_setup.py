@@ -76,6 +76,14 @@ def main():
     assert not M.has("speech")  # it still lacks its model
     FILES["/speech"]=b"<html>"; setup.SPEECH_BUILDS={pc:("speech",6,"")}; setup.get("speech"); assert "damaged" in finished()["error"] and M.program("speech"); M.DOWNLOADS.clear()
 
+    # while a film is made its voices are not replaced; the wait can be stopped, and what was downloaded is used the next time
+    FILES["/speech"]=TALKS[0]; setup.SPEECH_BUILDS={pc:("speech",len(TALKS[0]),hashlib.sha256(TALKS[0]).hexdigest())}; was=config.SPEECH.read_bytes(); idle,M.busy=M.busy,lambda: True; setup.get("speech")
+    for _ in range(200):
+        if (d:=M.downloads()["items"][0])["step"].startswith("Waiting for the render"): break
+        time.sleep(.05)
+    assert d["step"] and config.SPEECH.read_bytes()==was,d; M.stop(d["id"]); assert "Try again" in finished()["error"] and config.SPEECH.read_bytes()==was
+    M.busy=idle; M.again(d["id"]); assert finished()["status"]=="done" and M.program("speech"); M.DOWNLOADS.clear(); FILES["/speech"]=b"<html>"; setup.SPEECH_BUILDS={pc:("speech",6,"")}
+
     # the faster program for NVIDIA cards comes in two files, in any order, and takes the place of the other one when both are there
     for order in (1,-1):
         two=[(n,len(b),hashlib.sha256(b).hexdigest()) for n,b in (("prog",packed("zip",{"llama-server.exe":f"fast{order}","ggml-cuda.dll":""})),("cuda",packed("tar",{"x/cudart64_13.dll":b""}))) if not FILES.update({"/"+n:b})][::order]
