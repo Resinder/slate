@@ -35,6 +35,12 @@ def test_presets():
     x=edit(v,style=old[0],settings=old[1],narrator=False); assert x["status"]=="done" and x["narrator_file"] is None and x["scenes"]==v["scenes"], x
     x=edit(v,narrator=w["narrator_file"]); assert x["narrator"]=="MINE"; x=edit(v,narrator="../../x.wav"); assert x["narrator"]=="MINE"
 
+    # how names are said: only the line a name stands in counts as not spoken yet, and it is as before without the entry
+    names=lambda *items,fail=None: api("POST","/names",{"items":list(items)},fail); fresh=lambda: [(x["line"] or {}).get("fresh") for x in api("GET",f"/film/{v['fid']}")["scenes"]]
+    s=v["scenes"]; s[0]["narration"],s[1]["narration"],s[2]["narration"]="Slate opens.","A door.","Good night."; v=run(edit(v,scenes=s)); assert v["status"]=="done" and len(s)>1 and all(fresh()),fresh()
+    assert names({"write":"Slate","say":"Slayt"})["items"]==api("GET","/names")["items"]==[{"write":"Slate","say":"Slayt","lang":""}]; assert fresh()==[False]+[True]*(len(s)-1),fresh()
+    names({"write":"Slate"},fail=400); assert not fresh()[0]; names(); assert all(fresh()) and api("GET",f"/film/{v['fid']}")["status"]=="done"
+
     # names, a voice that is gone, and what is refused
     save(v,"  ",400); save({"fid":"0"*12},"x",404); api("POST","/presets",{"id":q["id"],"name":"mine"},400); api("POST","/presets",{"id":"../x","name":"y"},404); api("POST","/presets",{"id":q["id"],"name":""},400)
     assert [x["name"] for x in api("POST","/presets",{"id":q["id"],"name":"zoo"})["items"]]==["MINE","zoo"]

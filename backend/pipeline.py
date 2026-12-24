@@ -210,6 +210,7 @@ READS=("en","fr","de","es","it","pt","ja","zh")  # the languages whose numbers Z
 def language(text):
     """The language of a text nobody told it of, as far as its numbers need it: Turkish, English or "" (unknown)."""
     return "tr" if re.search("[ığşĞŞİ]",text) else "en" if text.isascii() and ENGLISH.search(text) else ""
+def as_said(text, lang=""): return spoken.as_said(text,lang or language(text))
 def g_voice(text, like=None, instruct="", how="", speed=0, effect_preset="", seed=0, plain=None, lang="", acted_only=False):
     """A wav of somebody saying the text, in the language it is written in (lang, when it is known). like: a recording whose voice
     is copied; without one, instruct describes the voice. how: the way it is said (whispering, afraid). effect_preset: one of
@@ -219,7 +220,7 @@ def g_voice(text, like=None, instruct="", how="", speed=0, effect_preset="", see
     text=" ".join(re.sub(r"^\s*[(（]([^)）]*)[)）]",r"\1 ",text).split()); seed=seed or random.randrange(1,2**31)  # what stands in brackets at the start is not said, it is a direction
     ways=[re.sub("[()（）]"," ",y).strip() for y in (in_english(instruct),acted(how))]; acts=bool(ways[1]) and not acted_only and models.has("acting")
     said=", ".join(x for x in ways[:1 if acts else 2] if x); said=f"({said})" if said else ""
-    lang=lang or language(text); text=spoken.turkish(text) if lang=="tr" else text
+    lang=lang or language(text); text=as_said(text,lang); text=spoken.turkish(text) if lang=="tr" else text
     calm=not how and not acted_only and models.has("steady") and (lang in READS or not re.search(r"\d",text)); me="acting" if acts else "steady" if calm else "voice"; parts=[""]
     for s in re.split(r"(?<=[.!?…。！？])\s*(?=\S)",text):  # the engine loses its way in long texts
         if parts[-1] and len(parts[-1])+len(s)>=300: parts.append(s)

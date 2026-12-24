@@ -288,6 +288,9 @@ input[type=range]{width:100%;height:24px;margin:0;accent-color:var(--yellow);cur
 .rates label{display:grid;grid-template-columns:auto 30px 1fr;align-items:baseline;gap:9px;color:var(--chalk);padding:8px 0;margin:0;border-top:1px solid var(--line);cursor:pointer} .rates legend+label{border:0} .rates input{accent-color:var(--yellow);margin:0;width:16px;height:16px;align-self:center} .rates b{font-size:15px;font-variant-numeric:tabular-nums} .rates span{color:var(--dust);line-height:1.4}
 .ending{display:flex;gap:12px;align-items:flex-start;margin-bottom:16px} .ending>img,.ending>video,.ending>.ex{width:128px;aspect-ratio:16/10;object-fit:cover;border-radius:10px;flex:none} .ending .tools{margin:0;flex-direction:column;flex:1}
 .tall{min-height:260px;max-height:none}
+dialog.names{width:min(94vw,680px);max-height:92vh;overflow-y:auto} dialog.names ul{list-style:none;margin:16px 0 12px;padding:0;display:grid;gap:10px}
+dialog.names li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 170px 40px 40px;gap:8px;align-items:center;margin:0} dialog.names li.lab{margin:0 0 -4px}
+@media (max-width:600px){dialog.names li{grid-template-columns:repeat(4,minmax(0,1fr))} dialog.names li:not(.lab)>:nth-child(-n+3),dialog.names li.lab span{grid-column:span 2} dialog.names li button{justify-self:center}}
 dialog.vox,dialog.turning{width:min(94vw,640px);max-height:92vh;overflow-y:auto} dialog.vox .seg{margin-bottom:18px} dialog.vox .tries{margin:18px 0 0} dialog.vox .tries span{color:var(--dust)} dialog.vox .tries b{color:var(--chalk);font-weight:600;margin-right:6px} dialog.vox .chips{margin:0} dialog.turning>p{margin:0 0 18px} dialog.vox .btnrow{margin-bottom:12px} dialog.alter form{display:grid;gap:14px} dialog.alter form>*{margin:0} dialog.alter .lab{margin:6px 0 -8px}
 
 /* ---- export ---- */

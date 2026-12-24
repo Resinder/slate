@@ -1,6 +1,6 @@
-"""Slate Studio — HTTP: what is kept for every film: the library, brands and presets."""
+"""Slate Studio — HTTP: what is kept for every film: the library, brands, presets and how names are said."""
 import re, uuid
-import brands, film, library, logo, poster, presets, reviewer, webpage
+import brands, film, library, logo, poster, presets, reviewer, spoken, webpage
 import pipeline as P
 from config import OUTDIR
 import cv2, numpy as np
@@ -97,6 +97,13 @@ def presets_put(id:str=Body(""), fid:str=Body(""), name:str=Body("")):
 
 @router.delete("/presets/{id}")
 def presets_delete(id:str): from_library(presets.delete,id); return {"ok":True}
+
+@router.get("/names")
+def names_all(): return {"items":from_library(spoken.names)}
+@router.post("/names")
+def names_keep(items:list[dict]=Body(...,embed=True)):
+    """How names are said, the whole list: [{write, say, lang}]. Lines with a name that sounds different now count as not spoken yet."""
+    from_library(spoken.keep,items); return names_all()
 
 @router.post("/describe")
 def describe(file:str=Body(...), kind:str=Body("person")):

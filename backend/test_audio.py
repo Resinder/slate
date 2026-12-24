@@ -52,7 +52,7 @@ def test_audio():
     for n in (17,81,98,200,481):  # never shorter than asked for: a short clip cuts its narration off
         c=server.chunk_frames(n); got=sum(c)-len(c)+1
         assert n<=got<=n+4*len(c) and all(x%4==1 and x<=server.MAX_CLIP_FRAMES for x in c), (n,c)
-    test_voice_sample(); test_spoken(); test_pieces(); test_comfy_run(); test_probe(); test_effects(); test_joining(); test_glide(); test_graphs()
+    test_voice_sample(); test_spoken(); test_names(); test_pieces(); test_comfy_run(); test_probe(); test_effects(); test_joining(); test_glide(); test_graphs()
     print("audio self-check OK")
 
 def test_joining():
@@ -190,6 +190,7 @@ def test_voice_sample():
     say("Günaydın",like=ref,how="tired but relieved"); assert got[0]["input"]=="(tired but relieved)Günaydın" and base64.b64decode(got[0]["speaker_ref_b64"])==ref.read_bytes() and len(got)==1
     normal=say(line,instruct="male, elderly",how="slow",seed=7); assert got==[{"input":"(male, elderly, slow)"+line,**TUNED,"seed":7}],got
     assert abs(loud(files[-1])+18)<1.5,loud(files[-1])  # every line is about as loud
+    real_names=spoken.names; spoken.names=lambda: [{"write":"Slate","say":"Sleyt","lang":"tr"}]; say("Slate 2 film yaptı.",lang="tr"); assert got[0]["input"]=="Sleyt iki film yaptı.",got; spoken.names=real_names
     say("(laughs) Hello there."); assert got[0]["input"]=="laughs Hello there."  # the user's own brackets do not turn into directions
     fast=say(line,instruct="male, elderly",how="slow",speed=1.5); assert abs(normal/fast-1.5)<0.1,(normal,fast)
     lengths[:]=[40,0.2,3]; assert abs(say(line,seed=1)-3)<0.3 and [g["seed"] for g in got]==[1,2,3]  # it rambled, then said nothing
@@ -232,6 +233,26 @@ def test_voice_sample():
     say(line,like=ref,how="sad",acted_only=True); assert not {"acting","steady"}&set(got[0])
     for f in (*files,ref,OUT/"_t_said.wav"): f.unlink()
     assert not list(OUT.glob("voice_*")); s.shutdown(); server.release,server.VOICE,server.STEADY,server.ACTED=real; server.models.has=has
+
+def test_names():
+    """Names are said as the user wrote down, wherever something is spoken."""
+    was=config.DATA; config.DATA=scratch.folder()/"data"; say=spoken.as_said
+    def refused(items,words):
+        try: spoken.keep(items)
+        except ValueError as e: assert words in str(e),e
+        else: raise AssertionError(items)
+    try:
+        assert spoken.names()==[] and say("Slate")=="Slate"
+        spoken.keep([{"write":" Slate ","say":"Sleyt","lang":"tr"},{"write":"Slate Studio","say":"Sleyt Stüdyo","lang":"tr"},{"write":"Slate","say":"Slayt"},{"write":"Ada","say":"Eyda"},{"write":"nginx","say":"engine x"},{"write":"İpek","say":"Slate"},{"write":"小米","say":"xiǎo mǐ"},{"write":"C++","say":"si plus plus"},{"write":"","say":" "}])
+        assert len(spoken.names())==8 and spoken.names()[0]=={"write":"Slate","say":"Sleyt","lang":"tr"}
+        for text,lang,want in (("Slate'in yeni filmi, SLATE!","tr","Sleyt'in yeni filmi, Sleyt!"),("Slate  Studio açıldı","tr","Sleyt Stüdyo açıldı"),("Slate opens","en","Slayt opens"),("Slate","","Slayt"),
+            ("Slates, translate, Slate2","en","Slates, translate, Slate2"),("Ada adada, ADA","tr","Eyda adada, Eyda"),("NGINX and Nginx","en","engine x and engine x"),("İpek","tr","Slate"),("我用小米手机","zh","我用xiǎo mǐ手机"),("C++, C+","en","si plus plus, C+")):
+            assert say(text,lang)==want,(text,say(text,lang))
+        old=spoken.names(); refused([{"write":"x"}],"sounds"); refused([{"say":"x"}],"Which"); refused([{"write":"x","say":"y","lang":"xx"}],"language"); refused([{"write":"x","say":"y"}]*2,"twice"); refused([{"write":str(i),"say":"y"} for i in range(201)],"200"); assert spoken.names()==old
+        spoken.keep([]); assert say("Slate")=="Slate"
+        f=config.DATA/"names.json"; at=f.stat().st_mtime_ns; f.write_text("{ ",encoding="utf-8"); os.utime(f,ns=(at,at))  # as long and as old as the good one
+        assert say("Slate")=="Slate"; refused([{"write":"x","say":"y"}],"Repair"); assert f.read_text()=="{ "
+    finally: config.DATA=was
 
 def test_spoken():
     """Turkish numbers as they are said."""

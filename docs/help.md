@@ -146,6 +146,8 @@ A text, spoken in a voice you describe or keep in your library.
 
 To copy a voice from a recording, add it to the Library first. Use only voices you have permission for.
 
+Is a name read wrongly? Open “How names are said” and write it the way it sounds, for example Slate as “Sleyt” for a Turkish voice. The list counts for every film, voice and dub. Subtitles keep the name as you wrote it.
+
 ## Dubbing
 <!-- dub #/make/dub -->
 A video or a recording in another language, in the voices of the people who speak in it: a film, a podcast, a radio spot.
@@ -166,7 +168,7 @@ The lines of one video or recording, with their translation.
 3. **Add what was not heard.** Stop the player there and press Add a line here. <!-- [data-act=dubadd] -->
 4. **Make it.** Only then the new voices are put in. You can correct lines afterwards and make it again. <!-- #dubnow -->
 
-Under Subtitles you get what is said as an SRT file, in both languages.
+Under Subtitles you get what is said as an SRT file, in both languages. When a name is read wrongly, open “How names are said”.
 
 ## Workflow
 <!-- flow #/make/flow -->
@@ -301,6 +303,8 @@ Open a film, choose no scene, and open Text among the settings. There are captio
 A scene is spoken by the narrator or by someone from the cast. Under Voice you choose the narrator and the language, under Cast the voice of every person, and in the scene, under Sound, the words and how they are said. In a film with dialogue the writer sets this from the story: who is ill, eats, runs or cries sounds like it, and a narrator stays steady. Click a word to change it, and press play below the words to hear an example. You can also use your own recording. With Drama 3 from the Models page they really sob, gasp, cough, shout and laugh; every recording is a little different, so record a line again if you do not like it. With ZONOS3-Mini, the narrator and every line without such a word sound clearer. If a voice sample in another language sounds slow or unclear, choose a word for how the line is said: then the other voice model speaks it.
 
 When people talk to each other in one scene, press Add an answer under the first line. Every line has its own speaker, words and way of being said, and only a line you change is recorded again. A scene holds up to eight lines. Lips do not move yet in such a scene; for moving lips, give every speaker a scene of their own.
+
+When a brand or a person is read wrongly, choose “How names are said” under Voice and write the name the way it sounds in the language of the film. Only the lines it stands in are spoken again with the next render.
 
 The lips of a person follow the words when the model LTX-2 is installed. The person must be large enough in the picture. The camera stands almost still in such a scene.
 
