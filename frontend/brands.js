@@ -14,11 +14,16 @@ async function brandsPage(id=""){
   const here=location.hash; let all; try{[{items:all}]=await Promise.all([api("/brands"),loadKept()]);}catch(e){return location.hash===here&&failed($("#brands"),e);} if(location.hash!==here) return;
   M.brands=all; kit=all.find(b=>b.id===id)||null; if(kit){paintBrand(); return loadWork().then(brandMade,oops);}
   if(id){toast("This brand is not there any more."); return go("#/brands");}
+  paintBrands(); loadWork().then(()=>{if(page==="brands"&&!kit) paintBrands();},()=>{});  // how many works each has comes a moment later
+}
+function paintBrands(){
+  const all=inTurn(M.brands,ORDERS,"brands"), uses=b=>{const n=work.filter(x=>x.brand===b.id).length; return n?`<p class="dust small">Used in ${n===1?"1 work":n+" works"}</p>`:"";};
   put($("#brands"),`<div class="mhead"><h1>Brands</h1><div class="btnrow">${binButton()}<button type="button" data-act="brandsite" aria-haspopup="dialog">${icon("globe")}From your website</button><button type="button" class="primary" data-act="brandnew">${icon("plus")}New brand</button></div></div>
     <p class="dust lead">Your logo, colours, lettering, line, voice and music in one place. Choose the brand when you start an ad, a film or a poster, and all of them match.</p>`
-    +(all.length?`<div class="grid">${all.map(b=>`<article class="tile"><a href="#/brands/${b.id}"><span class="pic"><img src="${brandPic(b,"card",640)}" alt="" loading="lazy"></span><h2>${esc(b.name)}</h2>${swatch(b)}</a>${keptDots("brands",b)}</article>`).join("")}</div>`
-      :`<div class="empty">${icon("look")}<h2>No brand yet</h2><p>Start with a name, or let Slate Studio read the name and the logo from your website. It takes the colours from the logo.</p><button type="button" class="primary" data-act="brandnew">${icon("plus")}Make the first one</button></div>`));
+    +(all.length?`${all.length>1?`<div class="fitshead"><span class="dust small">${all.length} brands</span><span class="selects">${siftBox("brands",all.length,"your brands",".grid>.tile")}${orderPick("brands",ORDERS)}</span></div>`:""}<div class="grid">${all.map(b=>`<article class="tile"><a href="#/brands/${b.id}"><span class="pic"><img src="${brandPic(b,"card",640)}" alt="" loading="lazy"></span><h2>${esc(b.name)}</h2>${swatch(b)}${uses(b)}</a>${keptDots("brands",b)}</article>`).join("")}</div>`
+      :`<div class="empty">${icon("look")}<h2>No brand yet</h2><p>Start with a name, or let Slate Studio read the name and the logo from your website. It takes the colours from the logo.</p><button type="button" class="primary" data-act="brandnew">${icon("plus")}Make the first one</button></div>`)); sift("brands");
 }
+document.addEventListener("change",e=>{const l=e.target.dataset.list; if(l==="brands"){relist(l,e.target.value); paintBrands();} else if(l==="flows"){relist(l,e.target.value); paintFlows();}});
 function paintBrand(){
   const b=kit;
   put($("#brands"),`<a class="btn quiet" href="#/brands">${icon("left")}All brands</a><div class="mhead"><h1 id="brandname">${esc(b.name)}</h1></div>

@@ -16,12 +16,12 @@ async function flowsPage(){
   await paintFlows();
 }
 async function paintFlows(){
-  let all; try{[all]=[(await api("/flows")).items]; library=(await api("/gallery")).items;}catch(e){return oops(e);} if(page!=="flows") return;
+  let all; try{[all]=[(await api("/flows")).items]; library=(await api("/gallery")).items;}catch(e){return oops(e);} if(page!=="flows") return; all=inTurn(all,ORDERS,"flows");
   const what={image:"pictures",video:"videos",audio:"sound",model:"3D models"}, tile=w=>{const last=library.find(x=>x.asked?.flow===w.id);
     return `<article class="tile"><a href="#/make/flow/${w.id}" data-k="w${w.id}"><div class="pic">${last?clipWork(last).media:icon("flow")}</div><h3>${esc(w.name)}</h3><p class="dust small">Makes ${w.makes.map(m=>what[m]).join(" and ")}</p></a>
       ${keptDots("flows",w)}</article>`;};
-  put($("#flowlist"),all.length?`<div class="shelf"><h2>Your workflows</h2><span class="dust small">${all.length}</span></div><div class="grid">${all.map(tile).join("")}</div>`
-    :`<div class="empty">${icon("flow")}<h2>All the power, none of the wires</h2><p>Bring a workflow you built in ComfyUI. Slate Studio finds the settings that matter and makes a simple form of them. What it makes lands in Your work, ready for your films.</p></div>`);
+  put($("#flowlist"),all.length?`<div class="shelf"><h2>Your workflows</h2><span class="dust small">${all.length}</span>${all.length>1?`<span class="selects">${siftBox("flows",all.length,"your workflows",".grid>.tile")}${orderPick("flows",ORDERS)}</span>`:""}</div><div class="grid">${all.map(tile).join("")}</div>`
+    :`<div class="empty">${icon("flow")}<h2>All the power, none of the wires</h2><p>Bring a workflow you built in ComfyUI. Slate Studio finds the settings that matter and makes a simple form of them. What it makes lands in Your work, ready for your films.</p></div>`); sift("flows");
 }
 async function flowTake(file){ // a workflow, from the form or dropped on a page
   const fd=new FormData(); fd.set("file",file); try{go("#/make/flow/"+(await api("/flows",fd)).id);}catch(e){oops(e);}
