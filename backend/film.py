@@ -448,7 +448,7 @@ def first_voice(look):
     """A fitting voice for a character nobody chose one for."""
     has=lambda words: re.search(rf"\b({words})\b",look,re.I)
     sex="female" if has("woman|girl|lady|female|mother|grandmother|queen|princess|actress|she|her") else "male" if has("man|boy|gentleman|male|father|grandfather|king|prince|actor|he|his|bearded") else ""
-    age="child" if has("child|boy|girl|kid|toddler") else "teenager" if has("teenager|teenage|teen") else "elderly" if has("old (?:man|woman|lady|gentleman)|elderly|grandmother|grandfather|wrinkled|(?:6|7|8|9)0s") else ""
+    age="child" if has("child|boy|girl|kid|toddler") else "teenager" if has("teenager|teenage|teen") else "elderly" if has("old (?:man|woman|lady|gentleman)|elderly|grandmother|grandfather|wrinkled|(?:his|her|their)(?: early| mid| late)?[ -][6-9]0s|(?<!the )[6-9]0s(?=[,.;)]|$)") else ""
     return ", ".join(x for x in (sex,age) if x)
 def estimate(ctx):
     """Seconds until the film is finished. Animating is calculated; the short steps are typical times on an RTX 5070 Ti.
@@ -458,7 +458,7 @@ def estimate(ctx):
     for i,s in enumerate(ctx["scenes"]):
         t=take(ctx,s); new=to_render(ctx,s)
         if new: sec+=cost(ctx,s)
-        if finer(ctx) and (new or redraws(ctx,t) and not large(ctx,t).is_file()): w,h=P.larger(*frame_size(ctx)); sec+=(s["seconds"] if new else t["sec"])*st["fps"]*w*h/1e6*P.DETAIL_RATE
+        if finer(ctx) and (new or not t or redraws(ctx,t) and not large(ctx,t).is_file()): w,h=P.larger(*frame_size(ctx)); sec+=(t["sec"] if t and not new else s["seconds"])*st["fps"]*w*h/1e6*P.DETAIL_RATE
         if new and not s["image"] and not (i and s["continues"]): sec+=still+6*(st["qc_check"] and st["autofix"])
         if st["narrate"] and not recording(s): had=[n["key"] for n in recorded(s)]; sec+=11*sum(narr_key(ctx,x) not in had for x in turns(s))
         if st["qc_check"] and (new and s["visual"] and not s["photo"] or unchecked(ctx,s)): sec+=7
@@ -777,7 +777,7 @@ def one_by_one(ctx, s, start, there, here):
     """The last picture of a scene with several people, in layers: the place is emptied, everybody who moves is drawn alone in it, and those who stay come from the first picture.
     Drawn together they keep their old pose or swap faces and clothes."""
     stay,come,before,cam=there; w,h=frame_size(ctx); first=faces.read(start); H,W=first.shape[:2]; bodies,_=stage.setting(s,w,h,end=True); cast={c["id"]:c for c in here}; files=[]
-    outline=lambda who,room: stage.outline(who,cam,W,H,room); known=names(ctx); told=dict(zip((b.who["id"] for b in bodies if stage.visible(b,cam)),stage.words(bodies,cam,known).split(". ")))
+    outline=lambda who,room: stage.outline(who,cam,W,H,room); known=names(ctx); told=stage.each(bodies,cam,known)
     def keep(im): f=OUTDIR/f"{ctx['fid']}_{s['id']}_{uuid.uuid4().hex[:6]}_stage.png"; f.write_bytes(cv2.imencode(".png",im)[1].tobytes()); files.append(f); return f
     def drawn(text, refs, like, but):
         """A new picture in the colours of the old one: the model shifts them all a little. but: 1 where something else is meant to be."""
@@ -954,15 +954,23 @@ def render(j, ctx, what="film", sid=None, text="", who=()):
         stills(j,ctx,[s for i,s in enumerate(scenes) if not take(ctx,s) and not (i and s["continues"])]); return
     else:
         i=next(k for k,s in enumerate(scenes) if s["id"]==sid); s=scenes[i]; j["scene"]=sid
-        if what=="image": s["image"]=None; stills(j,ctx,[s]); image_changed(s); save(ctx); return
+        had=s["image"]
+        if what=="image": s["image"]=None; keeping(ctx,s,had,lambda: stills(j,ctx,[s])); image_changed(s); save(ctx); return
         if what=="take" and not s["own"]: s["image"]=None
         end=i+1
         while what=="rest" and end<len(scenes) and scenes[end]["continues"]: end+=1
         if what=="change": alter(j,ctx,s,text,who); end=i
-        for k in range(i,end): j["rest"]=scenes[k:end]; new_take(j,ctx,k,meet=what!="rest"); check(j,ctx,k,fix=False)
+        for k in range(i,end): j["rest"]=scenes[k:end]; keeping(ctx,s,had,lambda: new_take(j,ctx,k,meet=what!="rest")); check(j,ctx,k,fix=False)
         same(j,ctx)
         if not ctx.get("file") or not all(take(ctx,x) for x in scenes): return  # no film yet to put it in
     mix(j,ctx)
+
+def keeping(ctx, s, had, work):
+    """Work that draws the scene's picture anew. When it is stopped or fails before there is one, the scene has the one from before."""
+    try: work()
+    except BaseException:
+        if had and not s["image"]: s["image"]=had; save(ctx)
+        raise
 
 def effects(j, ctx, scenes):
     """New sound effects for these scenes."""

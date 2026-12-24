@@ -67,8 +67,8 @@ def normalize_plan(plan):
     cast={}; out=[]
     for c in plan.get("cast") or []:
         c=c if isinstance(c,dict) else {}; name=str(c.get("name") or "").strip()[:60]; look=str(c.get("look") or "").strip(" .")
-        if name and look: cast.setdefault(name.lower(),{"id":uuid.uuid4().hex[:6],"kind":c["kind"] if c.get("kind") in KINDS else "person","name":name[:1].upper()+name[1:],"look":look})
-    who=lambda name: cast.get(str(name or "").strip().lower(),{}).get("id","")
+        if name and look: cast.setdefault(known_as(name),{"id":uuid.uuid4().hex[:6],"kind":c["kind"] if c.get("kind") in KINDS else "person","name":name[:1].upper()+name[1:],"look":look})
+    who=lambda name: cast.get(known_as(name),{}).get("id","")
     for raw in plan.get("scenes") or []:
         s=normalize_scene(raw)
         if not s["visual"]: continue
@@ -83,6 +83,7 @@ def normalize_plan(plan):
     lang=str(plan.get("lang") or "").strip().lower(); lang=next((k for k,name in LANG_NAMES.items() if lang in (k,name.lower())),"")
     return {"title":called(str(plan.get("title","")),80), "lang":lang, "style":str(plan.get("style","")).strip(), "cast":list(cast.values()), "scenes":out}
 
+def known_as(name): return str(name or "").strip().casefold().replace("i\u0307","i").replace("ı","i")  # IŞIK, Işık and ışık are one person
 def called(text, most=60):
     """A title from the first words of a text, never cut inside a word."""
     t=" ".join(text.split()); return t if len(t)<=most else t[:most].rsplit(" ",1)[0].rstrip(" ,;:-")+"…"
@@ -101,11 +102,11 @@ def _parse_plan(content, seen=(), strict=False, known=()):
 def named(c, text): return re.search(rf"(?<!\w){re.escape(c['name'])}(?!\w)",text,re.I)
 def _with(known, plan):
     """The checked plan (see normalize_plan), with known in the cast and in every scene that is about them."""
-    cast=[c for c in plan.get("cast") or [] if isinstance(c,dict)]; drawn={str(c.get("name")).strip().lower():c.get("look") for c in cast}  # how the writer imagines them
-    plan["cast"]=[{**k,"look":k["look"] or (not k.get("image") and drawn.get(k["name"].strip().lower())) or k["name"]} for k in known]+cast  # the first of a name counts
-    plan=normalize_plan(plan); names={k["name"].strip().lower() for k in known}
+    cast=[c for c in plan.get("cast") or [] if isinstance(c,dict)]; drawn={known_as(c.get("name")):c.get("look") for c in cast}  # how the writer imagines them
+    plan["cast"]=[{**k,"look":k["look"] or (not k.get("image") and drawn.get(known_as(k["name"]))) or k["name"]} for k in known]+cast  # the first of a name counts
+    plan=normalize_plan(plan); names={known_as(k["name"]) for k in known}
     for s in plan["scenes"] if plan else []:  # it sometimes writes about somebody and forgets to say that they are in the scene
-        s["cast"]=[*s["cast"],*(c["id"] for c in plan["cast"] if c["name"].lower() in names and c["id"] not in s["cast"] and named(c,s["visual"]))][:8]
+        s["cast"]=[*s["cast"],*(c["id"] for c in plan["cast"] if known_as(c["name"]) in names and c["id"] not in s["cast"] and named(c,s["visual"]))][:8]
     return plan
 
 def _plan(sysmsg, usr, seen=(), known=()):
@@ -193,10 +194,10 @@ def plan_script(shots, ad=False, known=()):
         x=got.get(n,{}); line,*replies=s["lines"] or [{}]; keep={k:x[k] for k in ("cast","blocking","shot","angle","light","motion","continues") if x.get(k)}
         scenes.append({**keep,"visual":x.get("visual") or s["seen"] or "The same place, a moment later","sound":x.get("sound") or s["sound"],"music_mood":x.get("music_mood") or s["music"],"text":s["text"],"seconds":s["seconds"] or 4,
             **({"continues":False} if s["cut"] else {}),**{k:line.get(k,"") for k in ("speaker","how","narration")},"replies":replies,"lips":not line.get("off")})
-    plan=_with(known,{**plan,"cast":cast+[{"name":n,"kind":"person","look":n} for n in speakers],"scenes":scenes}); ids={c["name"].lower():c for c in plan["cast"]}
+    plan=_with(known,{**plan,"cast":cast+[{"name":n,"kind":"person","look":n} for n in speakers],"scenes":scenes}); ids={known_as(c["name"]):c for c in plan["cast"]}
     for s,raw in zip(plan["scenes"],shots):  # who is only heard is not in the picture, unless it shows them
-        for c in [ids[l["speaker"].lower()] for l in raw["lines"] if l["off"] and l["speaker"]]:
-            if c["id"] in s["cast"] and not named(c,s["visual"]) and not any(l["speaker"]==c["name"] and not l["off"] for l in raw["lines"]): s["cast"].remove(c["id"])
+        for c in [ids[known_as(l["speaker"])] for l in raw["lines"] if l["off"] and l["speaker"]]:
+            if c["id"] in s["cast"] and not named(c,s["visual"]) and not any(known_as(l["speaker"])==known_as(c["name"]) and not l["off"] for l in raw["lines"]): s["cast"].remove(c["id"])
     return plan
 
 def translate(lines, lang):

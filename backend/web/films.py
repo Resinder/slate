@@ -29,7 +29,12 @@ def film_job(ctx, work, **extra):
     ctx["error"]=None; film.save(ctx); start_job(ctx["fid"], work, failed, kind="film", **extra)
 
 @router.get("/films")
-def films(): fav=stars.all_(); of=projects.all_(); return {"items":[{**film.card(c, running(c["fid"])),"starred":c["fid"] in fav,"project":of.get(c["fid"],"")} for c in film.all_films() if c]}
+def films():
+    fav=stars.all_(); of=projects.all_(); out=[]
+    for c in film.all_films():
+        try: out.append({**film.card(c, running(c["fid"])),"starred":c["fid"] in fav,"project":of.get(c["fid"],"")})
+        except Exception as e: print("film without a card:",c["fid"],repr(e)[:200])  # one film that is broken must not hide the others
+    return {"items":out}
 
 @router.post("/film")
 def film_create(synopsis:str=Body(""), mode:str=Body("film"), cta:str=Body(""), scenes:int=Body(4), settings:dict=Body({}), style:str=Body(""), blank:bool=Body(False), brand:str=Body(""), cast:list[str]=Body([]), exact:bool=Body(False)):
@@ -61,7 +66,7 @@ CHOSEN_MAX = 8  # as many as one scene can show
 def chosen(ids):
     """The entries of the library that the user chose for a film."""
     if len(ids:=list(dict.fromkeys(ids)))>CHOSEN_MAX: raise HTTPException(400,f"Choose at most {CHOSEN_MAX}. You can add more to the film later.")
-    known=[from_library(library.get,i) for i in ids]; names=[e["name"].strip().lower() for e in known]
+    known=[from_library(library.get,i) for i in ids]; names=[planner.known_as(e["name"]) for e in known]
     for e,name in zip(known,names):
         if e["kind"]=="voice": raise HTTPException(400,f"“{e['name']}” is only a voice. Choose it as the voice of the film.")
         if names.count(name)>1: raise HTTPException(400,f"Two of them are called “{e['name']}”. Give one another name in the library, so that the writer can tell them apart.")
@@ -99,7 +104,7 @@ def new_film(synopsis, mode, cta, scenes, settings, style, blank=False, seen=(),
     except (ValueError,TypeError) as e: raise HTTPException(400,f"bad settings: {e}")
     ctx["fid"]=fid or ctx["fid"]
     if ours: from_library(library.to_film,ctx,voice[4:],voice=True)
-    for e in known: from_library(library.to_film,ctx,e["id"],next((c["id"] for c in ctx["cast"] if c["name"].lower()==e["name"].strip().lower()),""))
+    for e in known: from_library(library.to_film,ctx,e["id"],next((c["id"] for c in ctx["cast"] if planner.known_as(c["name"])==planner.known_as(e["name"])),""))
     if brand:
         if mode=="ad": ctx["settings"]["card"]=settings.get("card",True)
         from_library(lambda: brands.on_film(ctx,brands.get(brand),new=True))
@@ -120,7 +125,9 @@ def film_pictures(refs:list[UploadFile]=File(...), synopsis:str=Form(""), mode:s
     for n,file in enumerate(refs,1):
         raw=receive(file,fid)
         try:
-            if P.probe(raw)[0]=="video": sec=P.ff_dur(raw); pics.append((raw,sec,[P.frame_at(raw,sec*k,raw.with_name(f"{raw.name}{i}.png")) for i,k in enumerate((.1,.5,.9))]))
+            if P.probe(raw)[0]=="video":
+                sec=max(.04,P.ff_dur(raw,seen=True)); looks=[P.frame_at(raw,sec*k,raw.with_name(f"{raw.name}{i}.png")) for i,k in enumerate((0,.5,.9))]
+                if looks:=[f for f in looks if f.is_file()]: pics.append((raw,sec,looks))
             else: pics.append((None,0,[OUTDIR/film.prepare({"fid":fid},"end",raw,file.filename)["image"]])); raw.unlink()  # end: pictures only
         except (ValueError,RuntimeError) as e: print("pictures:",e)
         if len(pics)<n: clean(); raise HTTPException(400,f"Slate Studio cannot read file {n}. Save it as JPG, PNG or MP4 and try again.")

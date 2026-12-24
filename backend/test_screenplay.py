@@ -53,6 +53,16 @@ def test_names():
     assert said("ALİ: Selam.\nAyşe: Merhaba.\nDış ses: Son.")[0]==[("Ali","Selam."),("Ayşe","Merhaba."),("","Son.")]
     assert said("小明：你好。\n旁白：他走了。")==[[("小明","你好。"),("","他走了。")]]
 
+    # capitals become a name, in Turkish too, and in the spelling that the script itself has
+    assert [S.called(n) for n in ("ALİ YILMAZ","IŞIK","JEAN-LUC","O'BRIEN","DR. ADA")]==["Ali Yılmaz","Işık","Jean-Luc","O'Brien","Dr. Ada"]
+    assert (S.called("ILGAZ","Bir sabah Ilgaz geldi"),S.called("MCKAY","Then McKay left"),S.called("LIAM","only English"))==("Ilgaz","McKay","Liam")
+    assert {w for s in said("IŞIK: Merhaba.\nAYŞE: Selam.\nIşık: Nasılsın?\nAyşe: İyiyim.") for w,_ in s}=={"Işık","Ayşe"}
+
+def test_sentences():
+    """A date or a time at the beginning of a sentence begins no shot and loses nothing."""
+    for t in ("2. Dünya Savaşı 1945 yılında bitti.","Der Tag begann ruhig.\n3. Oktober 1990 war ein Feiertag.","We met at night.\n12:30 was too late for the train."): same(t,said(t))
+    assert seen("0:00 A house\n0:05 A dog runs")==seen("1. A house\n2. A dog runs")==seen("[0:00] A house\n[0:05] A dog runs") and len(said("0:00 A house\n0:05 A dog runs"))==2
+
 def test_numbered():
     t="Scene 1: A net\nNarrator: One.\n\nScene 2:\nNarrator: Two.\n\nScene 3:\nThe sea.\n\nScene 4: Remember: it is cold"
     assert seen(t)==["A net","","The sea.","Remember: it is cold"] and said(t)==[[("","One.")],[("","Two.")],[],[]],(seen(t),said(t))
@@ -120,9 +130,10 @@ def test_writer():
         assert a["cast"]==[ada] and b["visual"]=="EXT. BEACH - DAWN. The sea is calm." and not b["narration"] and not b["replies"] and not b["text"] and c["narration"]=="Tea?" and c["cast"]==[bo,ada],(a,b,c)
         asked.clear(); many=S.read("\n".join(f"Scene {i}: place {i}\nNarrator: Line {i}." for i in range(1,31)))["scenes"]; p=planner.plan_script(many)
         assert p["style"]=="warm" and [s["narration"] for s in p["scenes"]]==[f"Line {i}." for i in range(1,31)] and p["scenes"][29]["visual"]=="picture 30" and "ada, person: an old woman" in asked[-1] and "Line 30." in asked[-1] and "Line 1." not in asked[-1],asked[-1]
+        planner._llm_chat=answer; p=planner.plan_script(S.read("ışık (VO): Merhaba.\nayşe (VO): Selam.\nışık (VO): Nasılsın?\nayşe (VO): İyi.")["scenes"]); assert len(p["cast"])==3 and p["scenes"][0]["speaker"],p  # small letters, a Turkish i, and only heard
         planner._llm_chat=lambda *a,**k: "no"; assert planner.plan_script(many) is None
     finally: planner._llm_chat=real
 
 if __name__=="__main__":
-    for t in (test_screenplay,test_names,test_numbered,test_plain,test_table,test_document,test_ad,test_limits,test_writer): t(); print(t.__name__)
+    for t in (test_screenplay,test_names,test_sentences,test_numbered,test_plain,test_table,test_document,test_ad,test_limits,test_writer): t(); print(t.__name__)
     print("ok: a finished script keeps its words")

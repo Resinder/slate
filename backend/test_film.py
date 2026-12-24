@@ -154,6 +154,12 @@ def test_film():
     assert edit(v,title="x")["error"] and not api("POST",f"/film/{fid}",{"error":None})["error"] and not api("GET",f"/film/{fid}")["error"]  # it stays until it is closed
     v=run(v); assert v["status"]=="done" and not v["error"], v
 
+    # a new picture or take that fails before there is one leaves the scene the picture it had
+    had=v["scenes"][0]["image"]; good=P.first_frame; P.first_frame=broken
+    for what in ("image","take"):
+        api("POST",f"/film/{fid}/render",{"what":what,"scene":v["scenes"][0]["id"]}); v=wait(fid,ok=False); assert v["error"] and v["scenes"][0]["image"]==had and film.load(fid)["scenes"][0]["image"]==had and (OUT/had).is_file(), v
+    P.first_frame=good; v=run(v); assert v["status"]=="done" and "image" not in CALLS, CALLS
+
     # the user's own picture is a scene's start image, also when the scene is regenerated
     img=(OUT/v["scenes"][0]["image"]).read_bytes(); sid=v["scenes"][0]["id"]
     v=send(f"/film/{fid}/upload",img,scene=sid); mine=v["scenes"][0]["image"]; assert v["scenes"][0]["own"] and states(v)[0]=="stale", v
@@ -245,6 +251,22 @@ def test_uploads():
     quick(video,400,kind="image"); quick(b"nothing",400,kind="video"); quick(photo,400,kind="music"); assert not list(OUT.glob("*_upload")), list(OUT.glob("*_upload"))
 
 def probe(name): return subprocess.run([P.FFMPEG,"-i",str(OUT/name)],capture_output=True,text=True).stderr
+
+def test_media():
+    """Files that are not as they should be, and films with very many clips."""
+    long=TMP/"long.mp4"; P.ff("-f","lavfi","-i","testsrc=s=64x64:d=2:r=24","-f","lavfi","-i","sine=d=5","-pix_fmt","yuv420p",long)
+    assert abs(P.ff_dur(long)-5)<.1 and abs(P.ff_dur(long,seen=True)-2)<.15, (P.ff_dur(long),P.ff_dur(long,seen=True))
+    live=TMP/"live.webm"; P.ff("-i",long,"-an","-c:v","libvpx","-live","1",live); assert P.told_dur(live) is None and abs(P.ff_dur(live)-2)<.15, P.ff_dur(live)
+    text=TMP/"x.txt"; text.write_text("x")
+    try: P.ff_dur(text); assert False
+    except RuntimeError as e: assert "cannot read" in str(e)
+    bit=TMP/"bit.mp4"; P.ff("-f","lavfi","-i","testsrc=s=64x64:d=0.5:r=32","-pix_fmt","yuv420p",bit); given=[]; real=subprocess.run
+    def watched(cmd,*a,**k): given.append(len(subprocess.list2cmdline(map(str,cmd)))); return real(cmd,*a,**k)
+    subprocess.run=watched
+    try: P.concat_clips([bit]*150,TMP/"all.mp4",32,cuts=[(.1,.1)]*150,gains=[(1.01,.99,1)]*150)
+    finally: subprocess.run=real
+    assert max(given)<32000 and P.ff_dur(TMP/"all.mp4")>40, given
+    assert [film.first_voice(x) for x in ("a young woman in an 80s jacket","a man in his late 80s","a woman, 70s, grey hair","a girl")]==["female","male, elderly","female, elderly","female, child"]
 
 def test_direction():
     """Cast, references, lip sync, frame rate, end pictures, transitions, voices and versions of the music."""
@@ -569,4 +591,4 @@ def test_talk():
     v=edit(v,cast=[c for c in v["cast"] if c["id"]!=tom]); assert v["scenes"][0]["replies"][0]["speaker"]=="" and not v["scenes"][0]["line"]["fresh"], v
 
 if __name__ == "__main__":
-    test_film(); test_between(); test_uploads(); test_direction(); test_talk(); test_called(); test_cut_title(); test_trim(); test_match(); test_same(); test_leftovers(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")
+    test_film(); test_media(); test_between(); test_uploads(); test_direction(); test_talk(); test_called(); test_cut_title(); test_trim(); test_match(); test_same(); test_leftovers(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")

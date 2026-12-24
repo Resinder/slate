@@ -124,8 +124,7 @@ def test_dub():
     # a recording of a browser does not say how long it is
     n=dub.load(did); assert api("POST",f"/item/{did}/name",{"title":"  My  talk "})=={"title":"My talk"} and dub.load(did)=={**n,"title":"My talk"}
     live=media("live.webm","-i",TMP/"talk.mov","-c:v","libvpx","-c:a","libopus","-live","1"); w=send("/dub",live,**ok); assert 11.9<w["seconds"]<12.1 and len(done(w["id"])["lines"])==3 and api("DELETE",f"/item/{w['id']}")["ok"] and not parts(w["id"]),w
-    try: P.ff_dur(TMP/"live.webm"); assert False
-    except ValueError: pass
+    assert P.told_dur(TMP/"live.webm") is None and abs(P.ff_dur(TMP/"live.webm")-12)<.1
 
     # a recording without a picture, also one with a cover: the same work, and a sound comes out
     for name,more,end in (("talk.wav",(),".wav"),("talk.mp3",("-i",TMP/"cover.png","-map","0:a","-map","1:v","-c:v","copy","-disposition:v","attached_pic"),".mp3")):

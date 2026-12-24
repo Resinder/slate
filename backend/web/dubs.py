@@ -34,8 +34,7 @@ def new_dub(raw, name, to, lang, people, move=os.replace):
         d=dub.create(did,src,name or "Recording",to,lang,people,".wav" if re.search(r" Audio: (pcm_|flac|alac)",told.split("Output #")[0]) else ".mp3"); dub.save(d); return d
     src=OUTDIR/f"{did}_source{end if end in ('.mp4','.mov','.mkv','.webm','.avi','.m4v') else '.mp4'}"
     move(raw,src)
-    try: P.ff_dur(src)
-    except ValueError: whole=src.with_name(f"{did}_whole"); P.ff("-i",src,"-map","0:v:0","-map","0:a:0","-c","copy","-f","matroska",whole); os.replace(whole,src)  # a browser's recording does not say how long it is
+    if P.told_dur(src) is None: whole=src.with_name(f"{did}_whole"); P.ff("-i",src,"-map","0:v:0","-map","0:a:0","-c","copy","-f","matroska",whole); os.replace(whole,src)  # a browser's recording does not say how long it is
     d=dub.create(did,src,name,to,lang,people); dub.save(d); return d
 def dub_job(did, work, **extra):
     dub.change(did,lambda d: d.update(error=None))
