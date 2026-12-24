@@ -1,12 +1,12 @@
 """Slate Studio — HTTP: Slate Studio itself: setup, updates, engines, health, help."""
 import os, uuid, threading, time
-import api, dub, engines, film, fresh, help, report, setup, trash
+import api, dub, engines, film, fresh, help, place, report, setup, trash
 import models as M
 import pipeline as P
 from config import HERE, OUTDIR
 from fastapi import APIRouter, Body, HTTPException
 from web.common import about, ask_site
-from web.jobs import JOBS, no_job, start_job
+from web.jobs import JOBS, no_job, running, start_job
 
 router=APIRouter()
 
@@ -47,6 +47,19 @@ def setup_show(): return setup.status()
 def setup_get(what:str=Body(...,embed=True)): ask_site(setup.get,what); return M.downloads()
 @router.post("/setup/folders")
 def setup_folders(folders:dict=Body(...)): ask_site(setup.set_folders,folders); return health()
+@router.get("/setup/films")
+def setup_films(): return place.status(running)
+@router.post("/setup/films")
+def setup_films_move(folder:str=Body(...,embed=True)):
+    """Keep the films in another folder: a job that copies them, then Slate starts again."""
+    no_job("Move your films"); where=ask_site(place.wish,folder)
+    if restart.on: raise HTTPException(409,"Slate Studio is about to start again. Try it after that.")
+    if any(d["status"]=="running" for d in M.DOWNLOADS.values()): raise HTTPException(409,"Something is being downloaded. Stop it, or wait until it is there, and then move your films.")
+    if place.gone(): place.switch(where); restart(); return {}
+    def work(j): place.move(where,j); restart()
+    place.job=uuid.uuid4().hex[:12]; return start_job(place.job,work)
+@router.delete("/setup/films")
+def setup_films_forget(): no_job("Delete the old copy"); ask_site(place.forget); return place.status(running)
 @router.post("/setup/restart")
 def setup_restart(): restart(); return health()
 @router.post("/setup/shortcut")
@@ -107,11 +120,12 @@ def lately():
 
 @router.get("/health")
 def health():
+    if place.back(): restart()
     s=engines.states()  # a dead port takes seconds to refuse on Windows; the engines are watched in the background
     w=setup.writer()
     voice=next((s[v] for v in engines.VOICES if s[v]["state"] in ("ready","starting","failed")),s["voice"])
     return {"engine":s["comfy"],"voice":voice,"writer":{"name":"Ollama","state":"ready" if w["running"] else "stopped","error":"" if w["has"] or not w["running"] else f"Its model {w['model']} is not on this computer yet."},
-            "needs":setup.needs(),"restarting":restart.on,"runs":RUNS,"outdated":outdated(),"ended":lately()}
+            "needs":setup.needs(),"restarting":restart.on,"runs":RUNS,"outdated":outdated(),"ended":lately(),"away":place.gone(),"free":setup.disk(OUTDIR)}
 
 @router.get("/disk")
 def disk():

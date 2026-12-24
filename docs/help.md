@@ -256,7 +256,7 @@ What Slate Studio needs to work: the picture engine (ComfyUI), models, and the w
 
 1. **Go from top to bottom.** Each line says whether it is ready. Slate Studio downloads what is missing. Only Ollama you install yourself, from ollama.com; then Slate Studio gets its model. <!-- #sheet -->
 2. **Connect your accounts.** Paste the free keys of Civitai and Hugging Face here once. The page says whether they work, and then looks for more models that fit your card. Everything else works without them. <!-- #accounts -->
-3. **Use another disk.** If the programs or models are somewhere else, or should go there, enter the folder here. <!-- #where -->
+3. **Use another disk.** Move your films to it here. Below you can say where programs and models are. <!-- #filmsat -->
 4. **Save a backup.** Your library, brands, presets, names and workflows as one file. Bring it back here, or drop it on any page: it only adds what is missing. <!-- #backup -->
 4. **Connect other tools.** Claude, Cursor, n8n, Make or your own scripts can order videos and films. Other computers have no access until you allow it. <!-- #connect -->
 

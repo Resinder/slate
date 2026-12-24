@@ -106,9 +106,9 @@ enter the folder at the bottom of the setup page.
 
 ```
 backend/    Python: server.py and web/ (API), film.py (film projects), stage.py (positions and poses), logo.py (logos), poster.py (posters), brands.py (brands), solid.py (3D models), pipeline.py (media
-            engine), draw.py (pictures), engines.py (starts ComfyUI and the speech engine), planner.py, writer.py (changes a storyboard), dub.py and split.py (dubbing), flow.py (your ComfyUI workflows), reviewer.py (QC), models.py and finds.py (Models page), setup.py (setup page), help.py (help), api.py (public API), mcp.py (the same for AI assistants), library.py, webpage.py (a product or a brand from its web page), screenplay.py (a finished script), presets.py, titles.py
+            engine), draw.py (pictures), engines.py (starts ComfyUI and the speech engine), planner.py, writer.py (changes a storyboard), dub.py and split.py (dubbing), flow.py (your ComfyUI workflows), reviewer.py (QC), models.py and finds.py (Models page), setup.py (setup page), place.py (the folder of the films), help.py (help), api.py (public API), mcp.py (the same for AI assistants), library.py, webpage.py (a product or a brand from its web page), screenplay.py (a finished script), presets.py, titles.py
             (captions, title, logo, end card), grade.py (matching colours), export.py (platforms, video editors), config.py, tests
-frontend/   index.html, app.js, home.js, works.js, kept.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, vector.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, library.js, writer.js, presets.js, pictures.js, cast.js, script.js, export.js, review.js, post.js, parcel.js, print.js, stage.js, models.js, finds.js, accounts.js, setup.js, connect.js, help.js, search.js, icons.js, app.css, examples/, viewer/ (no build step)
+frontend/   index.html, app.js, home.js, works.js, kept.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, vector.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, library.js, writer.js, presets.js, pictures.js, cast.js, script.js, export.js, review.js, post.js, parcel.js, print.js, stage.js, models.js, finds.js, accounts.js, setup.js, place.js, connect.js, help.js, search.js, icons.js, app.css, examples/, viewer/ (no build step)
 docs/       design docs & roadmap, help.md (the help inside the program)
 ```
 
@@ -135,7 +135,7 @@ To end Slate Studio, click the engine lights at the bottom of the menu (Picture,
 
 To update, open Setup in Slate Studio: it says when there is a new version, and gets it. What you made and your settings stay.
 
-To remove it, delete its folder, the shortcuts, and the folder of the models if you chose another one. Your films are in `backend/outputs`: keep that folder if you want them.
+To remove it, delete its folder, the shortcuts, and the folder of the models if you chose another one. Your films are in `backend/outputs`, or in the folder you moved them to under Setup: keep that folder if you want them.
 
 Those lights show the engines; on a phone and in an open film they are at the top. Click them to stop the engines when you need the memory for something else.
 

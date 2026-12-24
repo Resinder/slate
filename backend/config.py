@@ -1,5 +1,5 @@
 """Slate Studio — configuration: service URLs, paths, model names and lookup tables. Nothing here is about one computer:
-the programs are looked for, and data/settings.json ({"comfyui","models"}: folders) says where when that fails."""
+the programs are looked for, and data/settings.json ({"comfyui","models","films"}: folders) says where when that fails."""
 import json, os, sys
 os.environ.setdefault("OPENCV_IO_MAX_IMAGE_PIXELS",str(2**28))  # before cv2 is loaded: a small file can hold a picture that fills the memory. Phones make 200 million
 from pathlib import Path
@@ -10,12 +10,14 @@ HERE       = Path(__file__).resolve().parent    # backend/
 FRONTEND   = HERE.parent / "frontend"           # frontend/ (UI)
 INDEX_HTML = FRONTEND / "index.html"
 DATA = HERE.parent / "data"                     # settings, what is known about models, API keys; never inside OUTDIR, which is served
-OUTDIR = HERE / "outputs"; OUTDIR.mkdir(exist_ok=True)
+try: SETTINGS = json.loads((DATA/"settings.json").read_text(encoding="utf-8"))
+except (OSError,ValueError): SETTINGS = {}
+OUTDIR = Path(SETTINGS.get("films") or HERE)/"outputs"; AWAY = None  # AWAY: the user's folder for films, when its disk is not connected (place.py)
+if SETTINGS.get("films") and not OUTDIR.is_dir(): AWAY,OUTDIR = OUTDIR.parent,DATA/"away"
+OUTDIR.mkdir(parents=True,exist_ok=True)
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
 
 # --- engines (engines.py starts them) ---
-try: SETTINGS = json.loads((DATA/"settings.json").read_text(encoding="utf-8"))
-except (OSError,ValueError): SETTINGS = {}
 def comfy_in(folder):
     """The ComfyUI in this folder, in the shapes it comes in (the code itself, the portable, inside SwarmUI), or None."""
     return next((d for x in ("","ComfyUI","ComfyUI_windows_portable/ComfyUI","ComfyUI/ComfyUI_windows_portable/ComfyUI","SwarmUI/dlbackend/comfy/ComfyUI","dlbackend/comfy/ComfyUI")
