@@ -1,14 +1,15 @@
 "use strict";
 // ================= export: the finished film as it is, for a platform, or for a video editor =================
-const EX={to:[],look:"fill",cuts:["6","15"]};  // the last choice; to: the platforms, in the order they are made; cuts: the lengths of shorter versions
+const EX={to:[],look:"fill",cuts:["6","15"],subs:[]};  // the last choice; to: the platforms, in the order they are made; cuts: the lengths of shorter versions; subs: languages for more subtitles
 const fullLength=()=>planned()+(F.settings.card?+F.settings.card_sec:0), cutLengths=()=>F.scenes.length>1?["6","15","30","60"].filter(n=>n<fullLength()*.85):[];
 const alike=p=>Math.abs(p.w/p.h*F.size[1]/F.size[0]-1)<.03;  // the film has this shape already
+const newSubs=()=>EX.subs.filter(k=>!F.subtitles.includes(k));  // chosen, and not there yet
 function exportDialog(){
   if(!EX.to.length) EX.to=[Object.keys(O.platforms).find(k=>alike(O.platforms[k]))||"tiktok"];
   const d=$("#dialog"); d.className="export"; d.onclose=()=>{d.innerHTML="";}; paintExport(); d.showModal();
 }
 function paintExport(){
-  const picked=EX.to.map(k=>O.platforms[k]), sec=fullLength(), over=new Set(picked.flatMap(p=>p.limits.filter(([most])=>sec>most).slice(-1).map(x=>x[1]))), old=F.status!=="done", off=old||busy()?" disabled":"", cuts=cutLengths(), n=cuts.filter(x=>EX.cuts.includes(x)).length;
+  const picked=EX.to.map(k=>O.platforms[k]), sec=fullLength(), over=new Set(picked.flatMap(p=>p.limits.filter(([most])=>sec>most).slice(-1).map(x=>x[1]))), old=F.status!=="done", off=old||busy()?" disabled":"", cuts=cutLengths(), n=cuts.filter(x=>EX.cuts.includes(x)).length, subs=newSubs();
   const get=(file,name,label,main)=>`<a class="btn${main?" primary":""}" href="${url(file)}" download="${esc(name)}" aria-label="${label}: ${esc(name)}">${icon("download")}${label}</a>`;
   const pressed=(k,v)=>`data-act="exporting" data-f="${k}" data-v="${v}" aria-pressed="${EX[k].includes(v)}"`;
   $("#dialog").innerHTML=`<div class="shead"><h2>Export</h2><form method="dialog"><button class="icon quiet" aria-label="Close">${icon("x")}</button></form></div>
@@ -24,13 +25,17 @@ function paintExport(){
     ${cuts.length?`<h3>Shorter versions</h3><p class="dust">The writer chooses the scenes that matter and shortens the words. You see each version before it is made.</p>
     <div class="shapes" role="group" aria-label="Lengths">${cuts.map(x=>`<button type="button" ${pressed("cuts",x)}><b>${x}</b> seconds</button>`).join("")}</div>
     <div class="btnrow"><button type="button" data-act="shorter"${n?off:" disabled"}>${icon("cut")}${n>1?`Write ${n} versions`:"Write this version"}</button></div>`:""}
+    ${F.subtitles.length?`<h3>Subtitles</h3><p class="dust">One file for each language. On YouTube and in most players people choose theirs.</p>
+    <div class="btnrow">${F.subtitles.map(k=>`<a class="btn" href="/film/${F.fid}/subtitles.srt?lang=${k}" download="${esc(F.title)}.${k}.srt" aria-label="Download the subtitles: ${esc(tongue(k))}">${icon("download")}${esc(tongue(k))}</a>`).join("")}</div>
+    ${F.subtitles.length<Object.keys(O.langs).length?`<span class="lab" id="moresubs">More languages</span><div class="chips" role="group" aria-labelledby="moresubs">${Object.keys(O.langs).filter(k=>!F.subtitles.includes(k)).map(k=>`<button type="button" class="chip" ${pressed("subs",k)}>${esc(tongue(k))}</button>`).join("")}</div>
+    <button type="button" data-act="moresubs"${subs.length?off:" disabled"}>${icon("globe")}${subs.length>1?`Translate into ${subs.length} languages`:subs.length?`Translate into ${esc(tongue(subs[0]))}`:"Choose more languages"}</button>`:""}`:""}
     <h3>For a video editor</h3><p class="dust">A zip for DaVinci Resolve or Premiere Pro: every scene as its own clip, voice, music and effects on separate tracks, the subtitles, and a timeline with the same cuts and transitions.</p>
     <button type="button" data-act="export" data-v="editor"${off}>Make the zip</button>${postPart()}`;
 }
-async function startExport(to){
-  try{await settle(); F=await api(`/film/${F.fid}/export`,{to,look:EX.look}); forget(); stopping=false; goal="export"; $("#dialog").close(); paint(); paintFields(); poll();}catch(e){oops(e);}
+async function startExport(what,body){
+  try{await settle(); F=await api(`/film/${F.fid}/${what}`,body); forget(); stopping=false; goal="export"; $("#dialog").close(); paint(); paintFields(); poll();}catch(e){oops(e);}
 }
 const exportActs={
-  exports:exportDialog, export:b=>startExport(b.dataset.v==="editor"?["editor"]:EX.to),
+  exports:exportDialog, export:b=>startExport("export",{to:b.dataset.v==="editor"?["editor"]:EX.to,look:EX.look}), moresubs:()=>startExport("subtitles",{langs:newSubs()}),
   exporting:b=>{const {f,v}=b.dataset; EX[f]=f==="look"?v:EX[f].includes(v)?EX[f].filter(x=>x!==v):[...EX[f],v]; paintExport(); $(`#dialog [data-f="${f}"][data-v="${v}"]`).focus();},
 };

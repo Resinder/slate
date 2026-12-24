@@ -311,7 +311,24 @@ def film_text(fid:str, part:str):
     return Response(film.sample(get_film(fid),part),media_type="image/jpeg")
 
 @router.get("/film/{fid}/subtitles.srt")
-def film_subtitles(fid:str): return Response(titles.srt(get_film(fid).get("said") or []),media_type="application/x-subrip")
+def film_subtitles(fid:str, lang:str=""):
+    """What is said in the finished film, as its captions have it, or in one of the languages that the film names under subtitles."""
+    ctx=get_film(fid); said=film.subtitles(ctx).get(lang) if lang else ctx.get("said") or []
+    if said is None: raise HTTPException(404,"There are no subtitles in this language yet.")
+    return Response(titles.srt(said),media_type="application/x-subrip")
+@router.post("/film/{fid}/subtitles")
+def film_translate_subtitles(fid:str, langs:list[str]=Body(...,embed=True)):
+    """Subtitles of the finished film in more languages. What it says and shows stays as it is."""
+    with film.lock:
+        idle(fid); ctx=get_film(fid)
+        if not langs or not {*langs}<={*LANG_NAMES}: raise HTTPException(400,"unknown language")
+        have=film.subtitles(ctx); words=film.spoken_words(ctx)[1]
+        if not have: raise HTTPException(400,"Nobody speaks in this film, or it is not rendered yet.")
+        def work(j):
+            for lang in dict.fromkeys(langs):
+                if lang not in have: P.check_stop(); film.translated(j,ctx,words,lang)
+        film_job(ctx, work, what="export")
+    return show(ctx)
 
 @router.post("/film/{fid}/voice")
 def film_voice(fid:str, file:str=Body(...), member:str=Body("")):

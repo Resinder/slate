@@ -42,7 +42,18 @@ def test_film_text():
     asked=[]; planner.translate=lambda lines,lang: asked.append((lines,lang)) or {x:"Merhaba." for x in lines}
     v=run(edit(v,settings={"captions_lang":"tr"})); assert asked==[(["Hello there."],"Turkish")] and b"Merhaba." in get(f"/film/{fid}/subtitles.srt"), asked
     v=run(v); assert len(asked)==1
-    v=edit(v,settings={"captions_lang":"de"}); planner.translate=lambda *a: None; CALLS.clear(); api("POST",f"/film/{fid}/render",{"what":"film"}); v=wait(fid,ok=False); assert "translate" in v["error"], v
+    # subtitles as files: what is spoken, whatever the captions say, and any other language without a new mix
+    def more(langs, ok=True): api("POST",f"/film/{fid}/subtitles",{"langs":langs}); return wait(fid,ok=ok)
+    srt=lambda lang,code=None: get(f"/film/{fid}/subtitles.srt?lang={lang}",*[code]*bool(code)); f=v["file"]; assert v["subtitles"]==["en","tr"] and b"Hello there." in srt("en") and b"Merhaba." in srt("tr"),v["subtitles"]
+    srt("de",404); planner.translate=lambda lines,lang: asked.append((lines,lang)) or {x:f"{lang}." for x in lines}; CALLS.clear()
+    v=more(["de","tr","fr","de"]); assert [a[1] for a in asked[1:]]==["German","French"] and asked[1][0]==["Hello there."] and v["subtitles"]==["en","tr","de","fr"] and v["status"]=="done" and v["file"]==f and not CALLS,(asked,v["subtitles"],CALLS)
+    assert b"German." in srt("de") and srt("de").split(b"\n")[1]==srt("en").split(b"\n")[1] and b"Merhaba." in get(f"/film/{fid}/subtitles.srt")
+    for bad in ([],["xx"],["de","<b>"]): api("POST",f"/film/{fid}/subtitles",{"langs":bad},400)
+    planner.translate=lambda *a: None; v=more(["es"],False); assert "translate" in v["error"] and v["failed"]["what"]=="export" and "es" not in v["subtitles"] and v["status"]=="done",v
+    old_=film.load(fid); old_.pop("spoke"); assert list(film.subtitles(old_))==["tr"]  # a film from before
+    old_=film.load(fid); old_["spoke"]["words"]=["Other words."]; assert list(film.subtitles(old_))==["en"]
+    v=edit(v,settings={"captions_lang":"it"}); planner.translate=lambda *a: None; CALLS.clear(); api("POST",f"/film/{fid}/render",{"what":"film"}); v=wait(fid,ok=False); assert "translate" in v["error"], v
+    api("POST",f"/film/{api('POST','/film',{'blank':True})['fid']}/subtitles",{"langs":["de"]},400)
     v=edit(v,settings={"captions_lang":"","captions":""})
 
     # the logo: in a corner until the end card, which has it large; the music goes on under the card
