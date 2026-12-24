@@ -1,13 +1,14 @@
 "use strict";
 // ================= export: the finished film as it is, for a platform, or for a video editor =================
-const EX={to:[],look:"fill"};  // the last choice; to: the platforms, in the order they are made
+const EX={to:[],look:"fill",cuts:["6","15"]};  // the last choice; to: the platforms, in the order they are made; cuts: the lengths of shorter versions
+const fullLength=()=>planned()+(F.settings.card?+F.settings.card_sec:0), cutLengths=()=>F.scenes.length>1?["6","15","30","60"].filter(n=>n<fullLength()*.85):[];
 const alike=p=>Math.abs(p.w/p.h*F.size[1]/F.size[0]-1)<.03;  // the film has this shape already
 function exportDialog(){
   if(!EX.to.length) EX.to=[Object.keys(O.platforms).find(k=>alike(O.platforms[k]))||"tiktok"];
   const d=$("#dialog"); d.className="export"; d.onclose=()=>{d.innerHTML="";}; paintExport(); d.showModal();
 }
 function paintExport(){
-  const picked=EX.to.map(k=>O.platforms[k]), sec=planned()+(F.settings.card?+F.settings.card_sec:0), over=new Set(picked.flatMap(p=>p.limits.filter(([most])=>sec>most).slice(-1).map(x=>x[1]))), old=F.status!=="done", off=old||busy()?" disabled":"";
+  const picked=EX.to.map(k=>O.platforms[k]), sec=fullLength(), over=new Set(picked.flatMap(p=>p.limits.filter(([most])=>sec>most).slice(-1).map(x=>x[1]))), old=F.status!=="done", off=old||busy()?" disabled":"", cuts=cutLengths(), n=cuts.filter(x=>EX.cuts.includes(x)).length;
   const get=(file,name,label,main)=>`<a class="btn${main?" primary":""}" href="${url(file)}" download="${esc(name)}" aria-label="${label}: ${esc(name)}">${icon("download")}${label}</a>`;
   const pressed=(k,v)=>`data-act="exporting" data-f="${k}" data-v="${v}" aria-pressed="${EX[k].includes(v)}"`;
   $("#dialog").innerHTML=`<div class="shead"><h2>Export</h2><form method="dialog"><button class="icon quiet" aria-label="Close">${icon("x")}</button></form></div>
@@ -20,6 +21,9 @@ function paintExport(){
       <p class="dust small">${EX.look==="fit"?"The picture keeps its shape, on a blurred copy of itself.":can("faces")?"What does not fit is cut off. Faces stay in view.":`What does not fit is cut off, the middle stays. To keep faces in view, get face recognition on the <a href="#/models">Models page</a>.`}</p>`)
     +(over.size?`<p class="note warn">This film is ${clock(sec)} long. ${[...over].map(esc).join(" ")}</p>`:"")
     +`<div class="btnrow"><button type="button" data-act="export" data-v="platform"${picked.length?off:" disabled"}>${picked.length>1?`Make ${picked.length} versions`:"Make this version"}</button><span class="dust small">${picked.length===1?`${picked[0].w}×${picked[0].h}. `:""}Captions, title and logo are drawn for each frame.</span></div>
+    ${cuts.length?`<h3>Shorter versions</h3><p class="dust">The writer chooses the scenes that matter and shortens the words. You see each version before it is made.</p>
+    <div class="shapes" role="group" aria-label="Lengths">${cuts.map(x=>`<button type="button" ${pressed("cuts",x)}><b>${x}</b> seconds</button>`).join("")}</div>
+    <div class="btnrow"><button type="button" data-act="shorter"${n?off:" disabled"}>${icon("cut")}${n>1?`Write ${n} versions`:"Write this version"}</button></div>`:""}
     <h3>For a video editor</h3><p class="dust">A zip for DaVinci Resolve or Premiere Pro: every scene as its own clip, voice, music and effects on separate tracks, the subtitles, and a timeline with the same cuts and transitions.</p>
     <button type="button" data-act="export" data-v="editor"${off}>Make the zip</button>${postPart()}`;
 }
@@ -28,5 +32,5 @@ async function startExport(to){
 }
 const exportActs={
   exports:exportDialog, export:b=>startExport(b.dataset.v==="editor"?["editor"]:EX.to),
-  exporting:b=>{const {f,v}=b.dataset; if(f==="to") EX.to=EX.to.includes(v)?EX.to.filter(x=>x!==v):[...EX.to,v]; else EX[f]=v; paintExport(); $(`#dialog [data-f="${f}"][data-v="${v}"]`).focus();},
+  exporting:b=>{const {f,v}=b.dataset; EX[f]=f==="look"?v:EX[f].includes(v)?EX[f].filter(x=>x!==v):[...EX[f],v]; paintExport(); $(`#dialog [data-f="${f}"][data-v="${v}"]`).focus();},
 };

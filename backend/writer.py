@@ -1,8 +1,8 @@
 """Slate Studio — the writer works on a storyboard that exists: changes a scene, adds one, or goes through the whole script.
 Nothing here touches the film: rewrite() says what would be different, and the UI puts that in like any other edit.
 So undo, saving and what is out of date work as they do for an edit by hand. Only translate() writes into the film it gets: that one becomes a copy."""
-import json, re, unicodedata
-import dub, film, planner
+import copy, json, re, unicodedata
+import dub, film, planner, titles
 import pipeline as P
 from config import *
 
@@ -145,6 +145,42 @@ def openings(ctx):
         f"Write THREE other first scenes for this film, about {old['seconds']} seconds each. One of them will take the place of the first scene, everything after it stays, so each must lead into scene 2 and must not say or show what comes later. "
         f"The first two seconds decide whether people keep watching. Each begins in another way and says other words than the first scene as it is now, for example: {ways}. Claim nothing about a product that is not in the brief.\n"
         f'"narration" is in {language(ctx)}, every other field in English.\nReturn a JSON object {{"openings":[three times {{"way":"how it begins, in 2 to 4 English words",{fields(ctx)}}}]}}', read)
+
+def shorter(ctx, sec):
+    """The same film in sec seconds, from the scenes it has: {sec, scenes: [{id, narration}]}, for film.shorten."""
+    old=ctx["scenes"]; talk=ctx["settings"]["narrate"]; said=[x for s in old if s.get("narr") and not film.recording(s) for x in film.uttered(s)]; spoken=sum(x[1] for x in said)
+    pace=sum(len(x[2]) for x in said)/spoken if spoken>4 else dub.LETTERS.get(ctx["settings"]["lang"],14)  # letters a second, by the voices of this film
+    room=sec-min(titles.card_sec(ctx["settings"]),max(1,sec//5)); many=max(1,min(len(old),round(room/3))); most=int((room-.6*many)*pace)
+    def over(got):  # seconds too many, and the version as a film
+        c=film.shorten(copy.deepcopy(ctx),got); return sum(film.least(c,i,film.saying(c,s,pace)) for i,s in enumerate(c["scenes"]))-room, c
+    def read(answer):
+        want={}
+        for x in answer["scenes"]:
+            n=int(x["scene"])
+            if not 1<=n<=len(old): raise ValueError("a scene that is not there")
+            want.setdefault(n,{"id":old[n-1]["id"],**({} if film.said_for_good(ctx,old[n-1]) or not talk else {"narration":re.sub(r"\s+"," ",str(x.get("narration") or "")).strip()})})
+        got={"sec":sec,"scenes":[want[n] for n in sorted(want)]}; long,c=over(got)
+        if talk and any(map(film.turns,old)) and not any(map(film.turns,c["scenes"])): raise ValueError("nobody says anything")
+        if long>max(2,room*.6): raise ValueError(f"{long:.1f} seconds too long")
+        return got
+    def line(n,s):
+        t=film.take(ctx,s); fixed=film.said_for_good(ctx,s)
+        return f"Scene {n} ({film.length(t):.0f} s): {shown(ctx,s,('visual','speaker','narration','replies'))}"+(f" Its words cannot be changed; it needs {film.least(ctx,n-1,film.saying(ctx,s,pace)):.1f} seconds." if fixed else "")+"\n"
+    ad=ctx["mode"]=="ad"
+    got=ask(f"{about(ctx)}"+(f"What the viewer should do: {ctx['cta']}\n" if ctx["cta"] else "")+"".join(line(n,s) for n,s in enumerate(old,1))+
+        f"This {'ad' if ad else 'film'} is finished. Make a version of it that is only {sec} seconds long, for people who give it no more time. Nothing new can be filmed: choose the scenes that stay, about {many} of them, and write shorter words for them. They stay in their order. "
+        f"The first one must catch somebody within two seconds. {'One thing about the product is enough; the last scene shows it or says what to do.' if ad else 'It must make sense to somebody who never saw the long one.'} "
+        +(f"All the words together may have at most {most} letters, which is about {max(2,most//6)} words: whole sentences, but few and short, not cut off. A scene may also stay without words. " if talk else "")+
+        f"Say nothing that is not said above.\n\"narration\" is in {language(ctx)}.\n"
+        'Return a JSON object {"scenes":[{"scene":its number'+(',"narration":"its new words, or empty"' if talk else "")+"}]} with only the scenes that stay.", read)
+    long,c=over(got)
+    if long>.1:  # still too many words: every line gets its part of the room
+        free=[(x,s) for x,s in zip(got["scenes"],c["scenes"]) if x.get("narration")]; words=sum(len(x["narration"]) for x,_ in free); keep=1-long*pace/words if words else 0
+        if keep<.3: raise RuntimeError("The scenes that matter do not fit into this length.")
+        names={m["id"]:m["name"] for m in ctx["cast"]}
+        for (x,_),new in zip(free,planner.dub([(names.get(s["speaker"]) or "Narrator",x["narration"],max(6,int(len(x["narration"])*keep))) for x,s in free],language(ctx),shorter=True)): x["narration"]=min(new,x["narration"],key=len)
+        if over(got)[0]>room*.15: raise RuntimeError("The scenes that matter do not fit into this length.")
+    return got
 
 TITLE_MAX, TAGS_MAX = 100, 5  # YouTube takes 100 letters, Instagram 5 tags
 def post(ctx):

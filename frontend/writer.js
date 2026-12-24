@@ -48,24 +48,44 @@ async function findOpenings(){
   thinking=null; if(page==="film") paint(); if(!list) return; OPEN={fid,done,list};
   if(page==="film"&&F.fid===fid&&!$("#dialog").open) openingsDialog(); else toast(`Other openings for “${title}” are written.`,"showopenings","Show");
 }
-async function openingsDialog(){
-  const d=$("#dialog"), {done,list}=OPEN; d.className="export openings"; d.returnValue=""; d.onclose=async()=>{const on=[...d.querySelectorAll("input:checked")].map(x=>list[+x.value]); d.innerHTML=""; d.oninput=null; if(d.returnValue==="yes"&&on.length) makeOpenings(on);};
-  d.innerHTML=`<div class="shead"><h2>Other openings</h2><form method="dialog"><button class="icon quiet" aria-label="Close">${icon("x")}</button></form></div>
-    <form method="dialog"><p class="dust">Show each to different people and keep the one they stay for. Every opening you choose becomes a film of its own${done?", and only its first scene is made new":""}.</p>
-    ${list.map((g,i)=>check(`name="o${i}" value="${i}"`,true,esc(cap(g.name)),esc(g.set.visual)+[g.set,...g.set.replies].filter(x=>x.narration).map(x=>`<q>${esc(x.narration)}</q>`).join(""))).join("")}
+function openingsDialog(){
+  offerFilms(OPEN,"Other openings",`Show each to different people and keep the one they stay for. Every opening you choose becomes a film of its own${OPEN.done?", and only its first scene is made new":""}.`,
+    g=>[esc(cap(g.name)),esc(g.set.visual)+[g.set,...g.set.replies].filter(x=>x.narration).map(x=>`<q>${esc(x.narration)}</q>`).join("")], g=>({opening:g.set,name:cap(g.name)}));
+}
+let CUTS=null;                       // {fid, done, list, failed, scenes}: shorter versions the writer found in a film. scenes: the film's, as they were then
+async function findShorter(){
+  if(thinking) return toast("The writer is still at work.");
+  const {fid,title}=F, lengths=cutLengths().filter(n=>EX.cuts.includes(n)).map(Number), scenes=F.scenes.map(s=>({id:s.id,pic:onBill(s),words:[s,...s.replies||[]].map(x=>x.narration).filter(Boolean)})); let got;
+  if($("#dialog").open) await closed(); thinking={fid,text:"The writer is choosing scenes for the shorter versions…"}; paint();
+  try{await settle(); got=await jobDone(await api(`/film/${fid}/shorter`,{lengths}));}catch(e){oops(e);}
+  thinking=null; if(page==="film") paint(); if(!got) return; CUTS={fid,done:true,list:got.versions,failed:got.failed,scenes};
+  if(page==="film"&&F.fid===fid&&!$("#dialog").open) shorterDialog(); else toast(`Shorter versions of “${title}” are written.`,"showshorter","Show");
+}
+function shorterDialog(){
+  const {scenes,failed}=CUTS, of=x=>scenes.find(s=>s.id===x.id);
+  offerFilms(CUTS,"Shorter versions",`Every version you choose becomes a film of its own, with the scenes you see here. Only its words are spoken anew and its music is made to fit.${failed.length?` The writer found no good version of ${new Intl.ListFormat("en").format(failed.map(String))} seconds.`:""}`,
+    v=>[`${v.sec} seconds`,`<span class="strip">${v.scenes.map(x=>of(x)?.pic?`<img src="${url(of(x).pic)}" alt="">`:"").join("")}</span>${v.scenes.length} of ${scenes.length} scenes${v.scenes.flatMap(x=>"narration" in x?[x.narration]:of(x)?.words||[]).filter(Boolean).map(t=>`<q>${esc(t)}</q>`).join("")}`],
+    v=>({shorter:v,name:`${v.sec} seconds`}));
+}
+// Suggestions of the writer: each one that stays switched on becomes a film of its own. card: its name and what to say about it, as HTML; body: what makes a copy become it.
+function offerFilms({fid,done,list},title,note,card,body){
+  const d=$("#dialog"); d.className="export openings"; d.returnValue=""; d.onclose=()=>{const on=[...d.querySelectorAll("input:checked")].map(x=>body(list[+x.value])); d.innerHTML=""; d.oninput=null; if(d.returnValue==="yes"&&on.length) makeFilms(fid,done,on);};
+  d.innerHTML=`<div class="shead"><h2>${title}</h2><form method="dialog"><button class="icon quiet" aria-label="Close">${icon("x")}</button></form></div>
+    <form method="dialog"><p class="dust">${note}</p>
+    ${list.map((g,i)=>check(`name="o${i}" value="${i}"`,true,...card(g))).join("")}
     <button class="primary" value="yes"></button></form>`;
   const count=()=>{const n=d.querySelectorAll("input:checked").length, b=d.querySelector(".primary"); b.disabled=!n; b.textContent=n===1?"Make 1 film":`Make ${n} films`;}; d.oninput=count; count(); d.showModal();
 }
-async function makeOpenings(on){
-  const {fid,done}=OPEN, made=[]; lasting("Copying the film…");
+async function makeFilms(fid,done,on){
+  const made=[]; lasting("Copying the film…");
   try{
     if(F?.fid===fid) await settle();
-    for(const g of on){const v=await api(`/film/${fid}/copy`,{opening:g.set,name:cap(g.name)}); made.push(v); if(done) await api(`/film/${v.fid}/render`,{what:"film"});}
+    for(const b of on){const v=await api(`/film/${fid}/copy`,b); made.push(v); if(done) await api(`/film/${v.fid}/render`,{what:"film"});}
   }catch(e){return toast((made.length?`${made.length} of ${on.length} films are there. `:"")+e.message);}
   copied=made[0].fid; toast(made.length===1?(done?"The new film is being made.":"The new film is ready to look at."):done?`${made.length} new films are being made, one after the other.`:`${made.length} new films are ready to look at.`,"opencopy",made.length===1?"Open":"Open the first");
 }
 const writerActs={
-  openings:findOpenings, showopenings:openingsDialog,
+  openings:findOpenings, showopenings:openingsDialog, shorter:findShorter, showshorter:shorterDialog,
   describesounds:()=>askWriter("The writer is listening to the scenes…",'Fill in "sound" in every scene where it is empty: what we hear there. Change nothing else.'),
   rewrite:async()=>{const id=sel, n=F.scenes.indexOf(scene())+1, wish=await askText(`What should change in scene ${n}?`,"Write it in any language. The writer changes only what has to change. For example: make it night, a shorter line, more tension.","Change it"); if(wish) askWriter(`The writer is changing scene ${n}…`,wish,id);},
   between:async()=>{const id=sel, n=F.scenes.indexOf(scene())+1, wish=await askText(`Add a scene after scene ${n}`,"What should happen in it? Leave this empty and the writer decides.","Write it",true); if(wish!==null) askWriter("The writer is writing a scene…",wish,id,true);},
