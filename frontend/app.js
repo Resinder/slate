@@ -209,9 +209,10 @@ function flag(s){
   const m=current(s)?.qc?.match;
   return busy()&&F.job?.scene===s.id?`<span class="live">Now</span>`:rewritten.has(s.id)?`<span class="flag">Rewritten</span>`:s.state==="stale"?`<span class="flag">Edited</span>`:s.state==="new"?(thumb(s)&&!s.photo?`<span class="dust">Preview</span>`:""):m==null?"":`<span class="${m>=70?"":m>=F.settings.qc_threshold?"flag":"bad"}">${m}%</span>`;
 }
-const says=s=>F.settings.narrate?s.recording||s.narration:"";
+const linesOf=s=>[s,...s.replies||[]].filter(x=>x.narration.trim());  // what is said in a scene, one after the other
+const says=s=>F.settings.narrate?s.recording||linesOf(s).map(x=>x.narration).join(" "):"";
 const speaker=s=>{const c=F.cast.find(c=>c.id===s.speaker); return c?`<b>${esc(nameless(c))}</b> `:"";};
-const quote=s=>speaker(s)+(s.recording?"Your recording: "+esc(s.recording):"“"+esc(s.narration)+"”");
+const quote=s=>s.recording?speaker(s)+"Your recording: "+esc(s.recording):linesOf(s).map(x=>speaker(x)+"“"+esc(x.narration)+"”").join(" ");
 const boardHtml=()=>`<div class="board">${F.scenes.map((s,i)=>{const p=thumb(s), t=current(s), words=says(s);
   return `<button class="card${busy()&&F.job?.scene===s.id?" busy":""}" data-act="pick" data-id="${s.id}" data-k="b${s.id}"><span class="frame">${p?`<img src="${url(p)}" alt="">`:icon("picture")}<span class="no">${i+1}</span><span class="meta"><span>${clock(s.state!=="new"&&t?lasts(t):s.seconds)}</span>${flag(s)}</span></span>
     <span class="words">${esc(s.visual)||"Empty scene. Click to describe it."}${words?`<span class="says">${quote(s)}</span>`:""}</span></button>`;}).join("")}</div>`;
@@ -298,8 +299,13 @@ let past=[], future=[];
 const asnow=()=>JSON.stringify({scenes:F.scenes,sounds:F.sounds,settings:F.settings,cast:F.cast,style:F.style,narrator:F.narrator,narrator_file:F.narrator_file});
 const snap=()=>{past.push(asnow()); past=past.slice(-60); future=[];}, forget=()=>{past=[]; future=[];};
 const undo=()=>step(past,future), redo=()=>step(future,past);
+let typedLast="", typedTime=0;
+function typedStep(d){ // words typed without a long pause, or one drag of a slider, are one step to undo; to be called before F changes
+  const at=JSON.stringify([sel,member,tone,d]); if(at!==typedLast||Date.now()-typedTime>1500||!past.length){snap(); paintTools();} typedLast=at; typedTime=Date.now();
+}
 function step(from,to){
-  if(busy()||!from.length) return; to.push(asnow()); ahead=true; const spoke=F.narrator_file; delete F.again; Object.assign(F,JSON.parse(from.pop()));
+  typedLast=""; const now=asnow(); while(from.at(-1)===now) from.pop();  // a field that got its old value back is no step
+  if(busy()||!from.length) return paintTools(); to.push(now); ahead=true; const spoke=F.narrator_file; delete F.again; Object.assign(F,JSON.parse(from.pop()));
   if(spoke!==F.narrator_file){if(F.narrator_file) F.again=F.narrator_file; else F.narrator=false;}
   if(!scene()) sel=null; also.clear(); rewritten.clear(); $("#toast").hidden=true; paint(); paintFields(); dirty();
 }
@@ -376,7 +382,7 @@ const acts=together(craftActs,panelActs,homeActs,quickActs,logoActs,posterActs,b
 });
 const newId=()=>[...crypto.getRandomValues(new Uint8Array(3))].map(b=>b.toString(16).padStart(2,"0")).join("");
 // everything the user says about a scene; its files and takes are the server's
-const WORDS={visual:"",motion:"static",narration:"",how:"",music_mood:"",sound:"",shot:"",angle:"",lens:"",light:"",enter:"",enter_sec:.6,blocking:"",ending:"",speaker:"",lips:false,photo:false,cast:[],stage:[],stage_end:[],vol:100,fit:"",text:"",text_at:"bottom",text_size:"medium"};
+const WORDS={visual:"",motion:"static",narration:"",how:"",replies:[],music_mood:"",sound:"",shot:"",angle:"",lens:"",light:"",enter:"",enter_sec:.6,blocking:"",ending:"",speaker:"",lips:false,photo:false,cast:[],stage:[],stage_end:[],vol:100,fit:"",text:"",text_at:"bottom",text_size:"medium"};
 const words=s=>Object.fromEntries(Object.keys(WORDS).map(k=>[k,structuredClone(s[k])]));
 const blankScene=f=>({...words(WORDS),seconds:5,continues:false,...f,id:newId(),takes:[],take:null,stale:false,state:"new",broken:false,image:null,own:false,end:null,end_own:false,follow:null,line:null,effect:null});
 
@@ -389,6 +395,7 @@ document.addEventListener("input",e=>{
   if(el.name==="how") return formManners(el.form);
   if(d.f||d.c) document.querySelectorAll(`[data-with="${d.f||d.c}"]`).forEach(b=>b.disabled=!String(v).trim());  // buttons that need these words
   if(el.type==="range") el.previousElementSibling.textContent=v+d.unit;
+  if(d.g||d.c||d.a||d.f||d.s||d.y) typedStep(d);
   if(d.d){if(d.d in DRAFT) DRAFT[d.d]=v; else DRAFT.settings[d.d]=v;}
   else if(d.q) Q[d.q]=v;
   else if(d.g){F[d.g]=v; dirty();}
@@ -400,7 +407,8 @@ document.addEventListener("input",e=>{
   else if(d.t) stageTyped(d.t,v);
   else if(d.v==="say") voxText=v; else if(d.v==="own") VOX.own=v;
   else if(d.c){const c=F.cast.find(c=>c.id===member); c[d.c]=v; dirty(); if(d.c==="name"){$(".member.open .row b").textContent=nameless(c); paintStrip();}}
-  else if(d.f){const s=scene(); s[d.f]=v; if(d.f==="photo"){paced(s,+s.seconds||5); ahead=true; paintInfo();} else if(d.f==="seconds"&&v){paced(s,v); ahead=true;} else if(d.f==="text"||d.f==="vol"||d.f==="enter_sec") ahead=true; paintStrip(); paintView(); dirty(); if(d.f==="continues"||d.f==="mute"||d.f==="photo"){paintFields(); $(`[data-f=${d.f}]`).focus();}}
+  else if(d.a){const s=scene(); s.replies[+d.n][d.a]=v; if(d.a==="speaker"&&v&&!s.cast.includes(v)) s.cast.push(v); hearable(s); paintStrip(); paintView(); dirty();}
+  else if(d.f){const s=scene(); s[d.f]=v; if(d.f==="narration") hearable(s); if(d.f==="photo"){paced(s,+s.seconds||5); ahead=true; paintInfo();} else if(d.f==="seconds"&&v){paced(s,v); ahead=true;} else if(d.f==="text"||d.f==="vol"||d.f==="enter_sec") ahead=true; paintStrip(); paintView(); dirty(); if(d.f==="continues"||d.f==="mute"||d.f==="photo"){paintFields(); $(`[data-f=${d.f}]`).focus();}}
   else if(d.s==="remix"||d.s==="lora_weight"){F.settings[d.s]=+v; dirty(); paintFields(); $(`[data-s=${d.s}]`).focus();}
   else if(d.s){if(el.type==="number"&&(!el.value&&!d.auto||!el.checkValidity())) return; F.settings[d.s]=v; dirty(); if(el.type==="checkbox"||d.s==="lora"||d.s==="upscale"){paintFields(); $(`[data-s="${d.s}"]`).focus();}}
 });

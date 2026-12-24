@@ -33,6 +33,10 @@ def test_scene():
     # who speaks is seen; nobody from the cast is the narrator
     answers({"speaker":"Rıza"}); assert writer.rewrite(ctx,"x",ids[1])[1]["set"]=={"cast":[who["Rıza"],who["Ada"]],"speaker":who["Rıza"]}
     answers({"speaker":"narrator"}); assert writer.rewrite(ctx,"x",ids[0])[0]["set"]=={"speaker":""}
+    # the answers of others: names lead to the cast, who answers is seen, empty ones are none
+    asked=answers({"replies":[{"speaker":"ada","narration":"Benim.","how":"afraid"},{"speaker":"Tom","narration":"Ben de."},{"speaker":"Ada","narration":""},"junk"]}); got=writer.rewrite(ctx,"Ada answers",ids[0])[0]["set"]
+    assert sorted(got.pop("cast"))==sorted(who.values()) and got=={"replies":[{"speaker":who["Ada"],"narration":"Benim.","how":"afraid"},{"speaker":"","narration":"Ben de.","how":""}]}, got
+    ctx["scenes"][0]["replies"]=got["replies"]; asked=answers({"replies":[]}); assert writer.rewrite(ctx,"x",ids[0])[0]["set"]=={"replies":[]} and '"speaker": "Ada"' in asked[0], asked; ctx["scenes"][0]["replies"]=[]
     # one more try, then a plain message
     asked=answers("no JSON",'```json\n{"how":"angry"}\n```'); assert writer.rewrite(ctx,"x",ids[0])[0]["set"]=={"how":"angry"} and len(asked)==2
     asked=answers({"shot":"wide","visual":""},{"seconds":"soon"}); refused("other words",ctx,"x",ids[0]); assert len(asked)==2

@@ -118,6 +118,14 @@ const filmPanels={
 const mannersIn=how=>how.split(",").map(x=>x.trim()).filter(Boolean);
 const manners=how=>[["body","What they are going through"],["mood","How they say it"]].map(([k,name])=>`<span class="lab">${name}</span>`+chips("manner",name,O.voice_how[k].map(x=>[x,cap(x)]),mannersIn(how.toLowerCase()))).join("")
   +mannersIn(how.toLowerCase()).filter(x=>["body","mood"].some(k=>O.voice_how[k].includes(x))).map(x=>`<div class="mine">${listen(`/static/examples/manners/${slug(x)}.mp3`,"Hear an example")}<span>${cap(x)}, as Drama 3 says it</span></div>`).join("")+(can("acting")?"":needs("Real sobs, gasps, shouts and laughs","Drama 3"));
+// Who answers in the scene. 7: REPLIES_MAX in planner.py
+const answers=(s,people)=>s.replies.map((r,n)=>{const at=`data-n="${n}"`, no=n+2; return `<div class="answer"><div class="row"><select data-a="speaker" ${at} data-k="as${n}" aria-label="Who says line ${no}">${opt("","Narrator",r.speaker)}${people.map(p=>opt(p.id,nameless(p),r.speaker)).join("")}</select><button type="button" class="quiet" data-act="unanswer" ${at} aria-label="Remove line ${no}" title="Remove this line">${icon("trash")}</button></div>
+    <textarea data-a="narration" ${at} data-k="an${n}" maxlength="1000" aria-label="Line ${no}" placeholder="The answer">${esc(r.narration)}</textarea>
+    <input type="text" data-a="how" ${at} data-k="ah${n}" maxlength="120" list="manners" aria-label="How line ${no} is said" placeholder="Said normally. Or: whispering, afraid" value="${esc(r.how)}"></div>`;}).join("")
+  +(s.replies.length?`<datalist id="manners">${Object.values(O.voice_how).flat().map(x=>`<option value="${esc(x)}">`).join("")}</datalist>`:"")
+  +(s.replies.length<7?`<div class="tools"><button type="button" data-act="answer" data-k="answer">${icon("plus")}Add an answer</button></div>`:"");
+const hearable=s=>{const b=$("#fields [data-act=record]"); if(b) b.disabled=!linesOf(s).length;};
+const voiceless=(s,id)=>[s,...s.replies].forEach(x=>{if(x.speaker===id) x.speaker="";});
 function withManner(how,v){
   const all=mannersIn(how), rest=all.filter(x=>x.toLowerCase()!==v), now=(rest.length<all.length?rest:O.voice_how.body.includes(v)?[v,...all]:[...all,v]).join(", ");
   return now.length>120?how:now;  // the field holds no more
@@ -164,9 +172,10 @@ const sides={
       +field(c?`What ${esc(nameless(c))} says`:"What the narrator says",`<textarea data-f="narration" placeholder="Leave empty for none."${s.recording?" disabled":""}>${esc(s.narration)}</textarea>`)
       +(s.recording||!s.narration&&!s.how?"":field("How it is said",`<input type="text" data-f="how" maxlength="120" value="${esc(s.how||"")}" placeholder="Normally. Or in your own words: tired but relieved">`)
         +manners(s.how||""))
-      +(s.recording?"":!can("speech")?needs("Speech","VoxCPM2"):`<div class="btnrow line">${l&&l.fresh?`${listen(l.wav)}<span class="dust small">${l.sec.toFixed(1)} s</span>`:""}<button type="button" data-act="record" data-with="narration"${s.narration?"":" disabled"}>${icon("voice")}${l&&l.fresh?"Say it again":"Hear it"}</button></div>`)
+      +(s.recording?"":answers(s,people))
+      +(s.recording?"":!can("speech")?needs("Speech","VoxCPM2"):`<div class="btnrow line">${l&&l.fresh?`${listen(l.wav)}<span class="dust small">${l.sec.toFixed(1)} s</span>`:""}<button type="button" data-act="record"${linesOf(s).length?"":" disabled"}>${icon("voice")}${l&&l.fresh?"Say it again":"Hear it"}</button></div>`)
       +mine("recording",s.recording,"Use my own recording",l&&s.recording?listen(l.wav):"")
-      +(c?can("lips")?check(`data-f="lips"`,s.lips,"Move the lips","We see them say it. Best with the face large and turned to the camera, up to about 11 seconds."):needs("Moving lips","LTX-2"):"")+mood(s)+noises(s);},
+      +(!s.recording&&linesOf(s).length>1?`<p class="note small">Lips do not move yet in a scene where several lines are said.</p>`:c?can("lips")?check(`data-f="lips"`,s.lips,"Move the lips","We see them say it. Best with the face large and turned to the camera, up to about 11 seconds."):needs("Moving lips","LTX-2"):"")+mood(s)+noises(s);},
 };
 const fineDetail=(attrs,on)=>can("detail")||on?check(attrs,on,"Draw fine detail","Skin, hair and cloth are drawn again instead of only made larger. About half a minute for every second of film.")+(can("detail")?"":needs("Fine detail","SeedVR2")):needs("Drawing fine detail","SeedVR2");
 const effectsOn=hint=>can("effects")||F.settings.sfx?check(`data-s="sfx"`,F.settings.sfx,"Sound effects",hint)+(can("effects")?"":needs("The effects","Stable Audio 3")):needs("Sound effects","Stable Audio 3");
@@ -206,12 +215,15 @@ const panelActs={
   side:b=>{side=b.dataset.v; paintInfo(); paintFields();}, member:b=>{member=member===b.dataset.id?null:b.dataset.id; paintFields(); document.querySelector(`[data-k="m${b.dataset.id}"]`)?.focus();},
   cast:b=>{change(()=>{const c={id:newId(),kind:b.dataset.v,name:"",look:"",image:null,own:false,voice:"",sample:null,speed:1}; F.cast.push(c); member=c.id;}); $("#fields [data-c=name]").focus();},
   kindof:b=>change(()=>F.cast.find(c=>c.id===member).kind=b.dataset.v),
-  dismiss:b=>{const c=someone(b); change(()=>{F.cast.splice(F.cast.indexOf(c),1); F.scenes.forEach(s=>{s.cast=s.cast.filter(i=>i!==c.id); offStage(s,c.id); if(s.speaker===c.id) s.speaker="";});}); toast(`${nameless(c)} is out of the film.`,"undo","Undo");},
+  dismiss:b=>{const c=someone(b); change(()=>{F.cast.splice(F.cast.indexOf(c),1); F.scenes.forEach(s=>{s.cast=s.cast.filter(i=>i!==c.id); offStage(s,c.id); voiceless(s,c.id);});}); toast(`${nameless(c)} is out of the film.`,"undo","Undo");},
   portrait:b=>render("cast",b.dataset.id), unown:b=>change(()=>{const c=someone(b); c.own=false; c.unown=true;}),
   unvoice:b=>change(()=>{const c=someone(b); if(c){c.voice=""; c.sample=null; c.unsaid=true;} else{F.settings.voice=""; F.narrator=false; F.narrator_file=null;}}),
   retouch:async b=>{const id=b.dataset.id||sel, text=await askText("What should change?","Everything else stays as it is. For example: make it night, or: give her a red scarf.","Change it"); if(text) render("retouch",id,text);},
-  inscene:b=>change(()=>{const s=scene(), id=b.dataset.id; if(s.cast.includes(id)){s.cast=s.cast.filter(i=>i!==id); offStage(s,id); if(s.speaker===id) s.speaker="";} else s.cast.push(id);}),
+  inscene:b=>change(()=>{const s=scene(), id=b.dataset.id; if(s.cast.includes(id)){s.cast=s.cast.filter(i=>i!==id); offStage(s,id); voiceless(s,id);} else s.cast.push(id);}),
   manner:b=>{const form=b.closest("form"), v=b.dataset.v; if(form){form.elements.how.value=withManner(form.elements.how.value,v); formManners(form);} else change(()=>{const s=scene(); s.how=withManner(s.how||"",v);});},
+  answer:()=>{const s=scene(), last=s.replies.at(-1)||s, folk=F.cast.filter(c=>c.kind==="person"&&c.id!==last.speaker), who=(folk.find(c=>s.cast.includes(c.id))||folk[0])?.id||"";
+    change(()=>{s.replies.push({speaker:who,narration:"",how:""}); if(who&&!s.cast.includes(who)) s.cast.push(who);}); $(`#fields [data-k=an${s.replies.length-1}]`)?.focus();},
+  unanswer:b=>{change(()=>scene().replies.splice(+b.dataset.n,1)); $("#fields [data-act=answer]")?.focus();},
   speaker:b=>change(()=>{const s=scene(), id=b.dataset.id; s.speaker=id; if(id&&!s.cast.includes(id)) s.cast.push(id);}),
   speak:()=>change(()=>F.settings.narrate=true), record:()=>render("voice",sel), noise:()=>render("sound",sel), ending:()=>render("end",sel), unlead:()=>change(()=>{const s=scene(); s.follow=null; s.unlead=true;}), unend:()=>change(()=>{const s=scene(); s.end_own=false; s.end=null; s.unend=true;}),
   caption:b=>change(()=>F.settings.captions=b.dataset.v), lettering:b=>change(()=>F.settings.lettering=b.dataset.v),

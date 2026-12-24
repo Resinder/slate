@@ -51,7 +51,7 @@ the material to someone else. From that follows what matters most, in this order
 | Models | Search and download from Civitai and Hugging Face, what suits this graphics card with one button, style add-ons | Other video models and Wan add-ons in films (#46) |
 | Motion | Any length, continuous shots, camera moves, a chosen last picture, transitions, 24 to 60 pictures per second, takes, trimming | Newer video models (#46) |
 | Checking | Score per scene, automatic redo, keep the best take, the picture is checked before it is animated | Check the joins between scenes |
-| Voice | 12 languages, a voice made from a description and tried first, saved voices, characters with their own voice and moving lips, own recording or voice sample, how each line is said, a licence for commercial use | Several people in one scene who talk to each other |
+| Voice | 12 languages, a voice made from a description and tried first, saved voices, characters with their own voice and moving lips, own recording or voice sample, how each line is said, several people who answer each other in one scene, a licence for commercial use | Moving lips when several people talk in one scene |
 | Music and effects | Genre, tempo, key, time and lyrics, versions to compare, your own song, effects from a description that can be tried first, volumes, ducking (also under speech in an uploaded video), loudness | |
 | Publishing | 16:9, 9:16, 1:1, 21:9, 1080p and 4K, with detail drawn by AI, subtitles, end card and logo, export for platforms and for a video editor | |
 | Running it | Survives restarts and failures, clear engine status, stop and continue, time estimate, a setup page that installs what is missing, no leftovers on the disk, automatic tests on Windows and Linux | |

@@ -46,7 +46,7 @@ hope this helps!'''
     for write in (planner.plan_film, planner.plan_ad):  # both ways of asking can be put together
         for dialogue in (False, True):
             asked = []; planner._plan = lambda s,u,seen=(): asked.append(u); write("A tale", 3, "Turkish", dialogue=dialogue)
-            assert ('"speaker"' in asked[0]) == dialogue and "Turkish" in asked[0] and "over the shoulder" in asked[0] and "{" in asked[0] and "picture 1" not in asked[0], asked
+            assert ('"speaker"' in asked[0]) == ('"replies"' in asked[0]) == dialogue and "Turkish" in asked[0] and "over the shoulder" in asked[0] and "{" in asked[0] and "picture 1" not in asked[0], asked
         write("", 3, seen=seen); assert planner.NO_WORDS in asked[1] and "\n1. a red door\n2. a girl\n3. a cat\n" in asked[1], asked[1]
     print("planner self-check OK")
 

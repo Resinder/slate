@@ -59,7 +59,7 @@ const VOX={way:"design",voice:"",gender:"",age:"",pitch:"",accent:"",style:"",ow
 const traits=v=>["gender","age","pitch","accent","style"].map(k=>v[k]).filter(Boolean), instruct=v=>[...traits(v),v.own?.trim()].filter(Boolean).join(", ");
 const plain=w=>cap(w.replace(/ (pitch|accent)$/,"").replace(/^(american|british|australian|canadian|indian|chinese|japanese|korean|portuguese|russian)$/,cap));
 function voiceDialog(member){ // member: a cast member's id, or "" for the narrator
-  const c=F.cast.find(c=>c.id===member), line=F.scenes.find(s=>s.speaker===member&&s.narration)?.narration;
+  const c=F.cast.find(c=>c.id===member), line=F.scenes.flatMap(linesOf).find(x=>x.speaker===member)?.narration;
   if(voxFor!==F.fid+member){voxFor=F.fid+member; tries=[]; tried=0; voxText=line||LINES[F.settings.lang]||""; VOX.voice="";}
   const d=$("#dialog"); d.className="vox"; d.dataset.member=member; d.onclose=()=>{d.innerHTML=""; if(playing) hear(playing);}; paintVoice(); d.showModal();
 }

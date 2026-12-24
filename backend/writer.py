@@ -7,14 +7,14 @@ from config import *
 
 TABLES = {"shot":SHOTS,"angle":ANGLES,"lens":LENSES,"light":LIGHTS,"motion":MOTION_EN}
 ENGLISH = ("visual","blocking","ending","how","music_mood","sound")
-FIELDS = ("visual","cast","blocking",*TABLES,"ending","seconds","speaker","how","narration","music_mood","sound")  # what the writer may change
+FIELDS = ("visual","cast","blocking",*TABLES,"ending","seconds","speaker","how","narration","replies","music_mood","sound")  # what the writer may change
 
 # ---------------- what the writer reads ----------------
 def shown(ctx, s, only=FIELDS):
     """A scene in the writer's words: only what is filled in, and names instead of ids. An empty sound is shown: else the writer
     takes "write what we hear" for done."""
     names={c["id"]:c["name"] for c in ctx["cast"] if c["name"]}
-    s={**s,"cast":[names[i] for i in s["cast"] if i in names],"speaker":names.get(s["speaker"],"")}
+    s={**s,"cast":[names[i] for i in s["cast"] if i in names],"speaker":names.get(s["speaker"],""),"replies":[{**r,"speaker":names.get(r["speaker"],"")} for r in s["replies"] if r["narration"]]}
     return json.dumps({k:s[k] for k in only if s[k] or k=="sound"},ensure_ascii=False)
 def about(ctx):
     cast="; ".join(f"{c['name']} ({c['kind']}): {c['look']}" for c in ctx["cast"] if c["name"])
@@ -39,13 +39,16 @@ def understood(ctx, s, said):
         v=said.get(k)
         if k=="cast":
             if isinstance(v,list): new[k]=[i for i in map(who,v) if i]
+        elif k=="replies":
+            if isinstance(v,list): new[k]=[{**r,"speaker":who(r.get("speaker"))} for r in v if isinstance(r,dict) and r.get("narration")]
         elif not isinstance(v,(str,int,float)): continue
         elif k=="speaker": new[k]=who(v)  # the narrator, when it is nobody from the cast
         elif k in TABLES:
             if str(v).lower().strip() in TABLES[k]: new[k]=v
         elif k!="visual" or str(v).strip(): new[k]=v
     s=planner.normalize_scene({**s,**new})
-    if new.get("speaker") and s["speaker"] not in s["cast"]: s["cast"].insert(0,s["speaker"])
+    for w in [new.get("speaker") and s["speaker"]]+[r["speaker"] for r in new.get("replies") and s["replies"] or []]:
+        if w and w not in s["cast"]: s["cast"].insert(0,w)
     return s
 
 def changes(ctx, s, said):
@@ -103,7 +106,7 @@ def rewrite(ctx, wish, sid="", add=False):
     sid: change this scene, or with add write a new one after it; without sid the wish is about the whole script.
     shortcut: the whole script has to fit into LLM_CONTEXT, about 40 scenes; a film beyond that needs to be sent in parts."""
     old=ctx["scenes"]; same=[{"id":s["id"],"set":{}} for s in old]; i=next((n for n,s in enumerate(old) if s["id"]==sid),-1)
-    near=lambda n,what: f"{what}: {shown(ctx,old[n],('visual','speaker','narration'))}\n" if 0<=n<len(old) else ""
+    near=lambda n,what: f"{what}: {shown(ctx,old[n],('visual','speaker','narration','replies'))}\n" if 0<=n<len(old) else ""
     def really(got):
         if [g.get("id") for g in got]==[s["id"] for s in old] and not any(g["set"] for g in got): raise ValueError("nothing is different")
         return joined(ctx,got)
