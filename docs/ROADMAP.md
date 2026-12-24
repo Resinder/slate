@@ -88,6 +88,7 @@ Feature design docs live beside this file in `docs/`.
 - A film or an ad from a finished script, word for word: pasted, or from a text or Word file
 - Other openings of a film or an ad to compare: three first scenes to choose from, each a film of its own
 - The storyboard on paper or as a PDF, for a client to approve
+- Title, text and tags for YouTube, TikTok and Instagram, and a cover picture out of the film
 
 ## Prioritized backlog
 The reasons behind this order are in [needs-analysis.md](needs-analysis.md).

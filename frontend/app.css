@@ -296,6 +296,8 @@ dialog.export section{display:flex;align-items:center;gap:14px;padding:12px 14px
 dialog.openings .check{margin:0 0 8px;padding:14px 16px;background:var(--s2);border-radius:14px} dialog.openings .check small{margin-top:4px;font-size:14px} dialog.openings q{display:block;margin-top:6px;color:var(--chalk)} dialog.openings form>.dust{margin-bottom:16px} dialog.openings .primary{margin-top:10px}
 dialog.export>h3{margin-top:26px} dialog.export>.field{margin:14px 0 8px} dialog.export .shapes{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));margin:10px 0 14px} dialog.export .seg{margin-bottom:8px} dialog.export .btnrow,dialog.export>:is(button,.btn){margin-top:14px}
 
+dialog.post .copied{position:relative;margin-top:8px} dialog.post .copied .field{margin:0} dialog.post .copied label{padding:10px 0 4px} dialog.post .copied>button{position:absolute;top:0;right:0;min-height:36px;padding-block:4px} dialog.post textarea{min-height:150px} dialog.cover video{display:block;width:100%;max-height:56vh;margin-top:14px;border-radius:14px;background:#000}
+
 /* ---- library ---- */
 .grid.kept{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))} #kept .chips{margin-bottom:22px} .kept .pic{aspect-ratio:1} .kept .tile{display:block}
 .kept .tile>.hear{opacity:1;top:auto;right:auto;position:absolute;inset:8px 8px auto auto;background:#000b;width:38px;min-height:38px}

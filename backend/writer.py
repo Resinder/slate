@@ -1,7 +1,7 @@
 """Slate Studio — the writer works on a storyboard that exists: changes a scene, adds one, or goes through the whole script.
 Nothing here touches the film: rewrite() says what would be different, and the UI puts that in like any other edit.
 So undo, saving and what is out of date work as they do for an edit by hand. Only translate() writes into the film it gets: that one becomes a copy."""
-import json, re
+import json, re, unicodedata
 import dub, film, planner
 import pipeline as P
 from config import *
@@ -145,6 +145,25 @@ def openings(ctx):
         f"Write THREE other first scenes for this film, about {old['seconds']} seconds each. One of them will take the place of the first scene, everything after it stays, so each must lead into scene 2 and must not say or show what comes later. "
         f"The first two seconds decide whether people keep watching. Each begins in another way and says other words than the first scene as it is now, for example: {ways}. Claim nothing about a product that is not in the brief.\n"
         f'"narration" is in {language(ctx)}, every other field in English.\nReturn a JSON object {{"openings":[three times {{"way":"how it begins, in 2 to 4 English words",{fields(ctx)}}}]}}', read)
+
+TITLE_MAX, TAGS_MAX = 100, 5  # YouTube takes 100 letters, Instagram 5 tags
+def post(ctx):
+    """What goes with the film when it is put online: {title, words, tags}, in the language of the film."""
+    st=ctx["settings"]; seen=" / ".join(" ".join(x.split()) for x in (st["title_text"],st["card_text"]) if x.strip())
+    def read(said):
+        title=" ".join(str(said["title"]).split()).strip('"“”')[:TITLE_MAX].strip(); words=re.sub(r"\n{3,}","\n\n",str(said["words"])).strip()[:2000]; tags=[]; got=said.get("tags") or []
+        for t in got if isinstance(got,list) else re.split(r"[#,\s]+",str(got)):
+            t="".join(c for c in str(t) if c=="_" or unicodedata.category(c)[0] in "LMN")  # a tag ends at any other sign
+            if any(map(str.isalpha,t)) and t.casefold() not in map(str.casefold,tags): tags.append(t)
+        if not title or not words: raise ValueError("no title or no text")
+        return {"title":title,"words":words,"tags":" ".join("#"+t for t in tags[:TAGS_MAX])}
+    return ask(f"{about(ctx)}"+(f"Written on the picture: {seen}\n" if seen else "")+(f"What the viewer should do: {ctx['cta']}\n" if ctx["cta"] else "")+
+        "".join(f"Scene {n}: {shown(ctx,s,('visual','speaker','narration','replies'))}\n" for n,s in enumerate(ctx["scenes"],1))+
+        f"The film is finished and goes on YouTube, TikTok and Instagram. Write what stands beside it there, all of it in {language(ctx)}. "
+        f"The title: under 70 letters, makes people want to watch, promises nothing the film does not show. The text: 2 to 4 short sentences, and the first one alone must make people stay, because the rest is folded away. "
+        +("It says what the product does for the viewer and ends with what to do next. " if ctx["mode"]=="ad" else "It does not give the ending away. ")+
+        "Speak to the viewer, never about the making of the film, its scenes or its camera. Use only facts from above: no price, no address, no number and no award that is not there. No tags inside the text.\n"
+        f'Return a JSON object {{"title":"...","words":"the text","tags":["{TAGS_MAX} tags people really search for, without spaces and without #, from the exact subject to the general one"]}}', read)
 
 # ---------------- the whole film in another language ----------------
 def translate(ctx, lang, tell=lambda t:None):
