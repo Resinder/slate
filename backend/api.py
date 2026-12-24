@@ -149,6 +149,15 @@ class Dub(BaseModel):
     lang:str=Field("",description="What is spoken in the video, when Slate should not find out."); people:int=Field(0,ge=0,le=20,description="How many people speak, when Slate should not find out.")
     title:str=Field("",max_length=120); callback:str=""
 
+class Workflow(BaseModel):
+    """One of your own ComfyUI workflows, that you added on the page Workflow. GET /workflows/{id} lists its fields."""
+    model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
+    kind:Literal["workflow"]
+    workflow:str=Field(min_length=1,description="Its id, from workflows in /options.")
+    values:dict[str,str|bool|int|float]=Field({},description="Values by the key of the field. What you leave out stays as it is in the workflow; a seed is a new one each time.")
+    files:dict[str,str]=Field({},description="Ids of uploaded files by the key of the field.")
+    callback:str=""
+
 def choose(**values):
     """Refuse a word that is not in the vocabulary: the pages only offer what there is, so server.py goes on without it."""
     known={"fmt":FORMATS,"upscale":("None",*film.LARGE),"look":LOOKS,"shot":SHOTS,"angle":ANGLES,"lens":LENSES,"light":LIGHTS,"motion":MOTION_EN,"lang":LANG_NAMES,"lyrics_lang":LANG_NAMES,"font":srv.titles.LETTERING,"mark":srv.logo.MARKS,"style":srv.poster.STYLES}
@@ -226,6 +235,14 @@ def make_film(c):
             if ctx:=film.load(fid): ctx["error"]=msg; film.save(ctx)
     return srv.start_job(fid,work,failed,kind="film",what="film")["job_id"]
 
+def make_workflow(c):
+    files=[]
+    try:
+        for i in c.files.values(): f=upload(i); files.append(UploadFile(f.open("rb"),filename=f.name))
+        return srv.flow_run(c.workflow,json.dumps(c.values),list(c.files),files)["job_id"]
+    finally:
+        for f in files: f.file.close()
+
 def make_dub(c):
     """Listen, translate and speak in one go. The page (#/make/dub) opens the same video, to correct a line and mix it again."""
     srv.dub_words(to=c.to,lang=c.lang); f=upload(c.start); d=srv.new_dub(f,f"{c.title or 'Video'}.mp4",c.to,c.lang,c.people,shutil.copy); did=d["id"]
@@ -242,7 +259,9 @@ def show(jid, base):
     if not re.fullmatch("[0-9a-f]{12}",jid): raise HTTPException(404,"There is no such job.")
     j=dict(srv.JOBS.get(jid) or {}); ctx=film.load(jid)  # the job first: one that ends in between must not show the film from before its last step
     if ctx: kind="film"; f=OUTDIR/ctx["file"] if ctx.get("file") else None; error=ctx.get("error")
-    else: f=made(jid); kind=j.get("kind") or (srv.about(f)["kind"] if f else None); error=j.get("error")
+    else:
+        f=made(jid); kind=j.get("kind") or (srv.about(f)["kind"] if f else None); error=j.get("error")
+        if kind=="flow" or f and (srv.about(f)["asked"] or {}).get("flow"): kind="workflow"
     if not kind: raise HTTPException(404,"There is no such job.")
     state=j.get("status","done")
     if state=="running": state="running" if j["active"] else "queued"; error=None
@@ -252,6 +271,7 @@ def show(jid, base):
         state="failed" if error else "done"
     files=[f] if f and state in ("done","failed") else []
     if kind=="logo" and files and (line:=f.with_suffix(".svg")).is_file(): files.append(line)
+    if kind=="workflow" and files: files=[g for n in srv.about(f).get("made") or [f.name] if (g:=OUTDIR/n).is_file()]
     if kind=="object" and files and (view:=f.with_suffix(".view.png")).is_file(): files.append(view)
     if kind=="poster" and files: files=[f.with_name(n) for n in (*(f"{jid}.{k}.png" for k in srv.poster.SIZES),f"{jid}.print.pdf")]  # laid out when they are fetched
     return {"id":jid,"kind":kind,"status":state,"step":j["step"] if state in ("queued","running") else None,"error":error,
@@ -279,11 +299,11 @@ def files_get(name:str):
     return FileResponse(f,filename=f.name)
 
 @router.post("/jobs",status_code=202)
-def jobs_add(request:Request, job:Annotated[Clip|Logo|Poster|Solid|Turntable|Film|Dub,Body(discriminator="kind")]):
+def jobs_add(request:Request, job:Annotated[Clip|Logo|Poster|Solid|Turntable|Film|Dub|Workflow,Body(discriminator="kind")]):
     """Make something. The answer comes at once; ask for the job with ?wait=60, or give a callback, to hear when it is ready."""
     far=is_far(request.scope); base=base_of(request)
     if job.callback: may_call(job.callback,far)
-    jid={"film":make_film,"logo":make_logo,"poster":make_poster,"object":make_object,"turntable":make_turntable,"dub":make_dub}.get(job.kind,make_clip)(job)
+    jid={"film":make_film,"logo":make_logo,"poster":make_poster,"object":make_object,"turntable":make_turntable,"dub":make_dub,"workflow":make_workflow}.get(job.kind,make_clip)(job)
     if job.callback: threading.Thread(target=call_back,args=(job.callback,jid,base,far),daemon=True).start()
     return {"id":jid,"status":"queued","url":f"{base}{ROOT}/jobs/{jid}"}
 
@@ -313,7 +333,12 @@ def jobs_stop(request:Request, id:str):
 @router.get("/options")
 def options():
     """Every value that a job may have, and which models are missing."""
-    return {**srv.options(),**srv.models(),"missing":[{k:s[k] for k in ("id","name","job")} for s in MODEL_SETS if not M.has(s["id"])]}
+    return {**srv.options(),**srv.models(),"workflows":[{k:w[k] for k in ("id","name","makes")} for w in srv.flows()["items"]],"missing":[{k:s[k] for k in ("id","name","job")} for s in MODEL_SETS if not M.has(s["id"])]}
+
+@router.get("/workflows/{id}")
+def workflow(id:str):
+    """One of your workflows with its fields: what you can give, and what it does without it."""
+    return srv.flow_show(id)
 
 @router.get("/openapi.json",include_in_schema=False)
 def openapi(): return get_openapi(title="Slate Studio API",version="1",routes=router.routes)

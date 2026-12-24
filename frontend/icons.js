@@ -4,6 +4,7 @@ const ICONS={
   home:'<path d="M4 11l8-7 8 7v8.500a1 1 0 01-1 1h-4.500v-6h-5v6H5a1 1 0 01-1-1z"/>',
   ad:'<path d="M4 10v4h3.500L17 18.500v-13L7.500 10zM7.500 14l1.500 5h2.500l-1-3.600M20 9.500v5"/>',
   work:'<path d="M3.500 7.500a2 2 0 012-2h4l2 2.500h7a2 2 0 012 2V17a2 2 0 01-2 2h-13a2 2 0 01-2-2z"/>',
+  flow:'<rect x="3" y="4" width="7" height="5.500" rx="1.500"/><rect x="3" y="14.500" width="7" height="5.500" rx="1.500"/><rect x="15" y="9" width="6" height="6" rx="1.500"/><path d="M10 6.750h.5a2 2 0 012 2V10a2 2 0 002 2h.5M10 17.250h.5a2 2 0 002-2V14"/>',
   picture:'<rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="8.5" cy="10" r="1.6"/><path d="M4 17.5l5-4 3.5 2.8L16.5 12l4.5 4.5"/>',
   motion:'<rect x="2.5" y="6" width="13" height="12" rx="2.5"/><path d="M15.5 10.5l6-3v9l-6-3"/>',
   music:'<path d="M9 17.5V5.5l11-2v12"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="15.5" r="2.5"/>',

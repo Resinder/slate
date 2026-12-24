@@ -11,8 +11,8 @@ code="\n".join(f.read_text(encoding="utf-8") for f in [*WEB.glob("*.js"),WEB/"in
 ps=help.parts(); by={p["id"]:p for p in ps}
 assert len(by)==len(ps), "two parts have the same id"
 rooms=re.findall(r'\{id:"(\w+)",name:',(WEB/"home.js").read_text(encoding="utf-8"))
-assert len(rooms)==11, rooms
-pages=[*rooms,"home","storyboard","timeline","lines","work","library","brands","models","setup"]
+assert len(rooms)==12, rooms
+pages=[*rooms,"home","storyboard","timeline","lines","form","work","library","brands","models","setup"]
 for p in pages: assert by.get(p,{}).get("steps"), f"no guide for {p}"
 places={"","#/","#/work","#/library","#/brands","#/models","#/setup",*("#/make/"+r for r in rooms)}
 def there(at):

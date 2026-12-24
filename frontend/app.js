@@ -355,7 +355,7 @@ function paintEngines(){
 
 // ================= events =================
 const together=(...parts)=>parts.reduce((all,p)=>{for(const k in p){if(k in all) throw new Error(`Two buttons are called ${k}`); all[k]=p[k];} return all;},{});
-const acts=together(craftActs,panelActs,homeActs,quickActs,logoActs,posterActs,brandActs,solidActs,dubActs,libraryActs,trimActs,toneActs,timelineActs,writerActs,presetActs,pictureActs,exportActs,fileActs,stageActs,{
+const acts=together(craftActs,panelActs,homeActs,quickActs,logoActs,posterActs,brandActs,solidActs,dubActs,flowActs,libraryActs,trimActs,toneActs,timelineActs,writerActs,presetActs,pictureActs,exportActs,fileActs,stageActs,{
   example:b=>{DRAFT.synopsis=b.textContent.trim(); paintBrief(); $("#synopsis").focus();}, blank:()=>DRAFT.mode==="edit"?startEdit([]):newFilm(true),
   pick:b=>pick(b.dataset.id), film:()=>render("film"), stills:()=>render("stills"),
   rest:()=>render("rest",sel), repair:()=>{const s=F.scenes.find(s=>s.broken); if(s){pick(s.id); render("rest",s.id);}},
@@ -371,7 +371,7 @@ const acts=together(craftActs,panelActs,homeActs,quickActs,logoActs,posterActs,b
   fmt:b=>{const v=b.dataset.v; if(page==="films"){DRAFT.settings.fmt=v; paintBrief();} else{F.settings.fmt=v; dirty(); paintFields();} $(`.shapes [data-k="${v}"]`).focus();},
   words:b=>{side="sound"; pick(b.dataset.id);}, hears:b=>{side="sound"; pick(b.dataset.id); $("#fields [data-f=sound]")?.focus();},
   remove:async b=>{const {id,title}=b.dataset; if(!await ask("Delete for good?",`“${title}” and all its files will be deleted from your disk.`,"Delete")) return;
-    try{const r=await api("/item/"+id,undefined,"DELETE"); if(!r.ok) toast("Some files are open in another program and could not be deleted.");}catch(e){oops(e);} page==="films"?paintShelf():page==="quick"?paintLibrary():page==="dubs"?paintDubs():paintWork();},
+    try{const r=await api("/item/"+id,undefined,"DELETE"); if(!r.ok) toast("Some files are open in another program and could not be deleted.");}catch(e){oops(e);} page==="films"?paintShelf():page==="quick"||page==="flow"?paintLibrary():page==="dubs"?paintDubs():paintWork();},
   settings,
   shut:()=>$("#dialog").close(),
   reload:async()=>{try{if(F) await settle();}catch(e){return oops(e);} location.reload();},
@@ -387,7 +387,7 @@ const words=s=>Object.fromEntries(Object.keys(WORDS).map(k=>[k,structuredClone(s
 const blankScene=f=>({...words(WORDS),seconds:5,continues:false,...f,id:newId(),takes:[],take:null,stale:false,state:"new",broken:false,image:null,own:false,end:null,end_own:false,follow:null,line:null,effect:null});
 
 document.addEventListener("click",e=>{const b=e.target.closest("[data-act]"); if(b&&!b.disabled) acts[b.dataset.act](b,e);});
-document.addEventListener("submit",e=>{if(e.target.method==="dialog") return; e.preventDefault(); ({brief:()=>newFilm(false),quick:quickGo,dubform:dubGo,find:()=>find(),keys:saveKeys,unlock:saveKeys,places:savePlaces,entry:saveEntry,helpform:askSlate})[e.target.id](e.target);});
+document.addEventListener("submit",e=>{if(e.target.method==="dialog") return; e.preventDefault(); ({brief:()=>newFilm(false),quick:quickGo,dubform:dubGo,flowadd:flowAdd,flowform:flowGo,find:()=>find(),keys:saveKeys,unlock:saveKeys,places:savePlaces,entry:saveEntry,helpform:askSlate})[e.target.id](e.target);});
 document.addEventListener("input",e=>{
   if(e.target.dataset.trim) return trimmed(+e.target.dataset.trim,+e.target.value);
   const el=e.target, d=el.dataset, v=el.type==="checkbox"?el.checked:el.type==="number"||el.type==="range"||el.type==="radio"||d.d==="fps"?+el.value:el.value;
@@ -464,14 +464,14 @@ document.addEventListener("drop",e=>{
   undrop(); if(e.target.matches?.("input[type=file]")||!e.dataTransfer.files.length) return; e.preventDefault(); const files=[...e.dataTransfer.files], saved=files.find(isFilm);
   if(saved) return openFilm(saved);
   if(page==="film"){if(e.target.closest?.("#strip")) addClips(files,slot(e.clientX),place2(e)); else if(e.target.closest?.("#screen")) dropped(files);}
-  else if(page==="films"){if(writing) return; DRAFT.mode==="edit"?startEdit(files):addPics(files.filter(f=>!isSound(f)));} else if(["home","work","quick"].includes(page)) offer(files);
+  else if(page==="films"){if(writing) return; DRAFT.mode==="edit"?startEdit(files):addPics(files.filter(f=>!isSound(f)));} else if(page==="flows") flowTake(files[0]); else if(["home","work","quick"].includes(page)) offer(files);
 });
 window.addEventListener("beforeunload",e=>{if(pending||saving){settle().catch(()=>{}); e.preventDefault();}});
 
 async function route(){
   if(page==="film"&&(pending||saving)) try{await settle();}catch(e){oops(e); if(pending){location.hash="#/film/"+F.fid; return;}}  // stay: leaving would lose the edit
   if(page==="dub"&&dubOpen()) try{await dubSave();}catch(e){oops(e); location.hash="#/make/dub/"+dub.id; return;}
-  if(page==="quick") LEFT[Q.kind]=typedIn();
+  if(page==="quick") LEFT[Q.kind]=typedIn(); if(page==="flow") flowLeave();
   if(page==="brands"&&kit) await brandLeave();
   clearTimeout(pollTimer); still(); document.body.classList.remove("infilm"); $("#slot").innerHTML=""; paintMenu();
   if(!O){page=""; app.innerHTML=`<p class="page dust">Starting…</p>`; return;}  // health() calls again when Slate answers

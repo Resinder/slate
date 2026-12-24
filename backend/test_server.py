@@ -55,6 +55,14 @@ def test_memory_guard():
     real_iter=server.psutil.process_iter; server.psutil.process_iter=lambda a: [Program(-1,"opera.exe",2),Program(-2,"opera.exe",3),Program(-3,"blender",6),Program(-4,"editor.exe",4),Program(-5,"svchost.exe",9),Program(-6,None,0),Program(os.getpid(),"slate",9)]
     assert server.hungry()==" Most of the rest is used by Blender (6 GB) and Opera (5 GB)."; server.psutil.process_iter=lambda a: []; assert server.hungry()==""; server.psutil.process_iter=real_iter; server.hungry()
     server.MIN_FREE_RAM=0; work=lambda j: "made"; assert run()["result"]=="made"  # the next job is not touched by the last stop
+    # a job shows its end only when its files are cleared away, and also when that fails
+    for fails in (False,True):
+        def clear():
+            time.sleep(0.05); seen.append(server.JOBS["m"]["status"])
+            if fails: raise SystemExit  # ends the thread without a word
+        seen.clear(); server.start_job("m",work,done=clear)
+        while server.JOBS["m"]["status"]=="running": time.sleep(0.01)
+        assert seen==["running"] and server.JOBS["m"]["status"]=="done", seen
     print("memory guard OK")
 
 if __name__ == "__main__":
