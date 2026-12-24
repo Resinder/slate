@@ -9,7 +9,7 @@ const about=s=>s<60?"under a minute":s<3600?`about ${Math.round(s/60)} min`:`abo
 const cap=s=>s?s[0].toUpperCase()+s.slice(1):"";
 
 let O=null;                          // options: formats, languages, cameras, defaults
-let M={image_models:[],loras:[],voices:[],can:{}};   // what the engines offer; filled in when they answer
+let M={image_models:[],video_models:[],loras:[],voices:[],can:{}};   // what the engines offer; filled in when they answer
 let F=null, sel=null;                // the open film, and the selected scene id (null = the whole film)
 let page="", pollTimer=0;
 
@@ -98,7 +98,7 @@ async function reconnect(){
     M=await api("/models");  // slow while the engines start, so nothing waits for it
   }catch{return;}
   if(page==="film"&&!$("#fields").contains(document.activeElement)) paintFields(); if(page==="quick") refreshForm(); if(page==="work"&&work.length) paintAll();  // some choices need a model, or the brands
-  for(const [name,list] of [["voice",voices],["imgmodel",models],["lora",loras]])
+  for(const [name,list] of [["voice",voices],["imgmodel",models],["vidmodel",animators],["lora",loras]])
     app.querySelectorAll(`[name=${name}],[data-s=${name}],[data-d=${name}]`).forEach(e=>{if(e!==document.activeElement) e.innerHTML=list(e.value);});
 }
 
@@ -110,6 +110,8 @@ const opt=(v,name,cur)=>`<option value="${esc(v)}"${v===cur?" selected":""}>${es
 const opts=(list,cur,names={})=>(cur&&!list.includes(cur)?[cur,...list]:list).map(v=>opt(v,names[v]||v,cur)).join("");
 const langs=cur=>Object.entries(O.langs).map(([k,v])=>opt(k,v,cur)).join("");
 const models=cur=>opt("auto","Auto",cur)+opts(M.image_models,cur==="auto"?"":cur,M.image_titles);
+const animators=cur=>opt("auto","Auto",cur)+opts(M.video_models||[],cur==="auto"?"":cur,M.video_titles);
+const animator=(attrs,cur)=>M.video_models?.length||cur!=="auto"?field("Video model",`<select ${attrs}>${animators(cur)}</select>`):"";  // only a question for people who brought one
 const loras=cur=>opt("","None",cur)+(cur&&!M.loras.some(l=>l.id===cur)?opt(cur,cur,cur):"")+M.loras.map(l=>opt(l.id,l.name,cur)).join("");
 const voices=cur=>opt("",page==="quick"?"As described below":page==="films"&&brandList().find(b=>b.id===DRAFT.brand)?.voice?"Voice of the brand":"Automatic voice",cur)+M.voices.map(v=>opt(v.id,v.name,cur)).join("")+(cur&&!M.voices.some(v=>v.id===cur)?opt(cur,"Saved voice",cur):"");
 const formats=cur=>opts([...O.formats.map(f=>f.name),"Custom"],cur);
@@ -464,8 +466,8 @@ document.addEventListener("dragover",e=>{
 });
 document.addEventListener("dragleave",e=>{if(!e.relatedTarget) undrop();});
 document.addEventListener("drop",e=>{
-  undrop(); if(e.target.matches?.("input[type=file]")||!e.dataTransfer.files.length) return; e.preventDefault(); const files=[...e.dataTransfer.files], saved=files.find(isFilm);
-  if(saved) return openFilm(saved);
+  undrop(); if(e.target.matches?.("input[type=file]")||!e.dataTransfer.files.length) return; e.preventDefault(); const files=[...e.dataTransfer.files], saved=files.find(isFilm), backup=files.find(isBackup);
+  if(saved) return openFilm(saved); if(backup) return bringBack(backup);
   if(page==="film"){if(e.target.closest?.("#strip")) addClips(files,slot(e.clientX),place2(e)); else if(e.target.closest?.("#screen")) dropped(files);}
   else if(page==="films"){if(writing) return; DRAFT.mode==="edit"?startEdit(files):isScript(files[0])?scriptTake(files[0]):addPics(files.filter(f=>!isSound(f)));} else if(page==="flows") flowTake(files[0]); else if(["home","work","quick"].includes(page)) offer(files);
 });

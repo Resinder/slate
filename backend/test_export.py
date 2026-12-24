@@ -7,7 +7,7 @@ import xml.etree.ElementTree as ET
 import export, faces
 from test_titles import grey
 
-def moving(start, prompt, frames, w, h, fps=32, end=None):
+def moving(start, prompt, frames, w, h, fps=32, end=None, model="auto"):
     """A clip in which every picture is different, so that one frame too many or too few is seen."""
     n=len(CALLS); CALLS.append(("clip",start)); f=TMP/f"moving{uuid.uuid4().hex}.mp4"; up,nth=config.FPS[fps]
     P.ff("-f","lavfi","-i",f"testsrc2=s={w}x{h}:r={fps}","-vf",f"hue=h={n*67%360},rotate=t*{1+n%3}","-frames:v",str(frames*up//nth),"-pix_fmt","yuv420p","-crf","10",f); return f

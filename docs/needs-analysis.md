@@ -48,13 +48,13 @@ the material to someone else. From that follows what matters most, in this order
 |---|---|---|
 | Idea → storyboard | AI writer for films and ads, blank storyboard, edit, reorder, undo, scenes and script rewritten on request, saved presets, a storyboard from your own pictures and videos, or from a finished script without changing a word, other openings to compare, the storyboard on paper or as a PDF | |
 | Look | Ready looks or your own words, a cast that keeps its face, shot, angle, lens and light, exact pose, place and gaze of up to four people at the beginning and the end, own picture or video per scene, changing a picture with words, matching colours between scenes, changing a video with words or with somebody from the cast, a pose taken from a photo, a movement taken from a video | |
-| Models | Search and download from Civitai and Hugging Face, what suits this graphics card with one button, style add-ons | Other video models and Wan add-ons in films (#46) |
+| Models | Search and download from Civitai and Hugging Face, what suits this graphics card with one button, style add-ons, your own Wan 2.2 video models | Other families of video models and Wan add-ons in films (#46) |
 | Motion | Any length, continuous shots, camera moves, a chosen last picture, transitions, 24 to 60 pictures per second, takes, trimming | Newer video models (#46) |
 | Checking | Score per scene, automatic redo, keep the best take, the picture is checked before it is animated | None known. A check of the joins was measured on 20 real cuts and dropped: no two pictures were too alike, and low likeness of faces came from small or turned faces |
 | Voice | 12 languages, a voice made from a description and tried first, saved voices, characters with their own voice and moving lips, own recording or voice sample, how each line is said and how names sound, several people who answer each other in one scene, a licence for commercial use | Moving lips when several people talk in one scene |
 | Music and effects | Genre, tempo, key, time and lyrics, versions to compare, your own song, effects from a description that can be tried first, volumes, ducking (also under speech in an uploaded video), loudness | |
 | Publishing | 16:9, 9:16, 1:1, 21:9, 1080p and 4K, with detail drawn by AI, subtitles, end card and logo, export for several platforms at once and for a video editor, a copy of a film in another language, title, text, tags and a cover picture for the post | |
-| Running it | Survives restarts and failures, clear engine status, stop and continue, time estimate, a setup page that installs what is missing, no leftovers on the disk, automatic tests on Windows and Linux | |
+| Running it | Survives restarts and failures, clear engine status, stop and continue, time estimate, a setup page that installs what is missing, no leftovers on the disk, a film or everything kept as one file for another computer, automatic tests on Windows and Linux | |
 
 ## The most important findings
 

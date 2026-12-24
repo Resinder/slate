@@ -82,7 +82,7 @@ def test_jobs():
     D.DOWN.append(1); assert end(make(**job))["error"]=="The writer did not answer."; D.DOWN.clear(); assert sum(f.name.startswith("api_"+talk["id"]) for f in OUT.glob("api_*"))==1; next(OUT.glob(f"api_{talk['id']}*")).unlink()
 
     # what cannot be made is refused at once
-    for bad in ({"look":"nice"},{"motion":"jump"},{"fmt":"huge"},{"voice":"lib:000000000000"},{"imgmodel":"gone"},{"refs":[pic["id"]]},{"callback":"ftp://x"},{"callback":"x"},{"callback":"http://x:y"}):
+    for bad in ({"look":"nice"},{"motion":"jump"},{"fmt":"huge"},{"voice":"lib:000000000000"},{"imgmodel":"gone"},{"vidmodel":"gone"},{"refs":[pic["id"]]},{"callback":"ftp://x"},{"callback":"x"},{"callback":"http://x:y"}):
         refused(400,"bad_request",ask("POST",V+"/jobs",{"kind":"video","prompt":"x",**bad}))
     for bad in ({},{"kind":"video"},{"kind":"video","prompt":" "},{"kind":"cake","prompt":"x"},{"kind":"video","prompt":"x","colour":"red"},{"kind":"film","prompt":"x","scenes":99},{"kind":"film","prompt":"x","start":pic["id"]}):
         refused(422,"invalid",ask("POST",V+"/jobs",bad))

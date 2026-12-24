@@ -10,15 +10,15 @@ ENDS = "mp4|webm|wav|flac|mp3|png|jpe?g|webp"  # nothing that a browser would ru
 LEFT = ("removed","removed_sounds","removed_cast","error","failed","export","exports")  # what only undo and the last job need
 # What people and the writer wrote. The page escapes these; nothing else can hold a sign that means something in a page or in a path.
 WORDS = {"title","style","synopsis","cta","name","own","look","text","visual","narration","how","blocking","ending","sound","music_mood","changed","depicts","issues","title_text","card_text",
-         "lyrics","musicstyle","music","fmt","imgmodel","lora","auto_model","built","key","endkey","tags","of","said","words","translated","line","about"}
+         "lyrics","musicstyle","music","fmt","imgmodel","vidmodel","lora","auto_model","built","key","endkey","tags","of","said","words","translated","line","about"}
 SAFE = re.compile(r"(?![A-Za-z]:)[^<>\"'`&/\\]*")
 class Problem(ValueError):
     """What went wrong, in words for the user."""
 
 def gb(n): return f"{n/1e9:.1f} GB"
-def room(size):
-    free=shutil.disk_usage(OUTDIR).free
-    if size>free-1e9: raise Problem(f"Not enough disk space: the film needs {gb(size)}, and {gb(free)} are free.")
+def room(size, what="film", where=None):
+    free=shutil.disk_usage(where or OUTDIR).free
+    if size>free-1e9: raise Problem(f"Not enough disk space: the {what} needs {gb(size)}, and {gb(free)} are free.")
 
 def strings(x):
     if isinstance(x,str): yield x

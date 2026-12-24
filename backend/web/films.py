@@ -9,7 +9,7 @@ from fastapi import APIRouter, Form, Body, File, UploadFile, HTTPException
 from fastapi.responses import Response, StreamingResponse
 from web.common import from_library, receive
 from web.jobs import running, start_job
-from web.quick import NO_CHANGE, NO_DETAIL
+from web.quick import NO_CHANGE, NO_DETAIL, can_animate
 
 router=APIRouter()
 
@@ -211,6 +211,7 @@ def film_render(fid:str, what:str=Body("film"), scene:str=Body(""), text:str=Bod
         if what=="sound" and not (one and film.sounds(ctx,one)): raise HTTPException(400,"Say first what is heard in this scene.")
         if (what=="sound" or ctx["settings"]["sfx"] and what in ("film","take","animate","rest")) and not M.has("effects"):  # said now, not after an hour of work
             raise HTTPException(400,"Sound effects need Stable Audio 3. You can download it on the Models page, or turn the effects off under Finish.")
+        if what in ("take","animate") or what in ("film","rest") and not all(film.take(ctx,s) for s in ctx["scenes"]): can_animate(ctx["settings"]["vidmodel"])
         if what=="film" and film.finer(ctx) and not M.has("detail"): raise HTTPException(400,NO_DETAIL)
         if what=="end" and not (one and (one["ending"] or one["stage_end"] and one["motion"]!="orbit")): raise HTTPException(400,"Describe first how the scene ends.")
         if what=="cast" and not (someone["look"] if someone else not scene and any(c["look"] for c in ctx["cast"])): raise HTTPException(400,"Describe first how they look.")

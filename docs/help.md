@@ -229,10 +229,12 @@ Below a brand you find the films, ads and posters that wear it.
 Models are the files that draw, film, speak and compose. They stay on your disk and work without the internet.
 
 1. **Get what suits your computer.** This button downloads the models that fit your graphics card. <!-- #rig -->
-2. **See what is there.** Installed shows the models you have. Find more searches Civitai and Hugging Face for picture models and styles. <!-- .tabs -->
+2. **See what is there.** Installed shows the models you have. Find more searches Civitai and Hugging Face for picture models, styles and video models. <!-- .tabs -->
 3. **Files that need an account.** Civitai gives most files only to people with a free account. Make a key there and paste it here once: everything that waits for it starts. <!-- #unlock -->
 
-Each model says whether it fits your graphics card. “Not for ads” means that its licence does not allow ads or other paid work. A download goes on after a restart. When a download fails because it needs an account, this page shows how to get the free key and where to paste it.
+Each model says whether it fits your graphics card. “Not for ads” means that its licence does not allow ads or other paid work. A video model you add must be a Wan 2.2 model that starts from a picture (I2V-A14B). It is two files, one called high and one called low; Slate Studio downloads both. Then choose it in a film under Look, or in the video room.
+
+A download goes on after a restart. When a download fails because it needs an account, this page shows how to get the free key and where to paste it.
 
 ## Setup
 <!-- setup #/setup -->
@@ -240,7 +242,8 @@ What Slate Studio needs to work: the picture engine (ComfyUI), models, and the w
 
 1. **Go from top to bottom.** Each line says whether it is ready. Slate Studio downloads what is missing. Only Ollama you install yourself, from ollama.com; then Slate Studio gets its model. <!-- #sheet -->
 2. **Use another disk.** If the programs or models are somewhere else, or should go there, enter the folder here. <!-- #where -->
-3. **Connect other tools.** Claude, Cursor, n8n, Make or your own scripts can order videos and films. Other computers have no access until you allow it. <!-- #connect -->
+3. **Save a backup.** Your library, brands, presets, names and workflows as one file. Bring it back here, or drop it on any page: it only adds what is missing. <!-- #backup -->
+4. **Connect other tools.** Claude, Cursor, n8n, Make or your own scripts can order videos and films. Other computers have no access until you allow it. <!-- #connect -->
 
 “Put Slate Studio on the desktop” makes a shortcut there and in the Start menu. Press it again when the icon is an old one, or after you have moved the folder of Slate Studio.
 

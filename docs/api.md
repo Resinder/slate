@@ -28,7 +28,7 @@ curl http://127.0.0.1:7860/api/v1/jobs -H "Content-Type: application/json" -d "{
 `kind` is `image`, `video`, `music`, `voice`, [`logo`](#a-logo), [`poster`](#a-poster), [`object`](#a-3d-model), [`film`](#a-film-in-one-call), [`versions`](#a-film-for-every-platform), [`translation`](#a-film-in-another-language), [`dub`](#a-video-in-another-language) or [`workflow`](#your-own-comfyui-workflow). For `voice` the prompt is what is said. More fields for the first four:
 
 - `fmt` (or `"fmt": "Custom"` with `cw` and `ch`), `fps`, `seconds` (video 1 to 60, music 5 to 240)
-- `look`, `shot`, `angle`, `lens`, `light`, `motion` (in `/options`: `looks`, `shots`, `angles`, `lenses`, `lights`, `cameras`), `imgmodel`, `lora`
+- `look`, `shot`, `angle`, `lens`, `light`, `motion` (in `/options`: `looks`, `shots`, `angles`, `lenses`, `lights`, `cameras`), `imgmodel`, `vidmodel`, `lora` (`image_models`, `video_models`, `loras`)
 - `voicetext` (what is said in a video), `voice`, `instruct` (a voice in words), `how` (how it is said: words from `voice_how` in `/options`, such as `ill, whispering`, or your own), `speed`, `music`, `sfx`, `lips`
 - `musicstyle`, `tempo`, `key`, `beat`, `lyrics`, `lyrics_lang`
 - `upscale` (`1080p`, `4K`), `detail`
@@ -215,6 +215,6 @@ Every error has this shape, with a fitting HTTP status:
 | 405 | `method_not_allowed` | the address is right, the method is not |
 | 413 | `too_large` | more than 2 GB for a file, or 1 MB for anything else |
 | 422 | `invalid` | a field is missing, has the wrong type or does not exist |
-| 500 | `internal` | a mistake in Slate Studio; its window says more |
+| 500 | `internal` | a mistake in Slate Studio; `data/slate.log` says more |
 
 A job that was accepted and fails later is not an HTTP error: its `status` is `failed`.

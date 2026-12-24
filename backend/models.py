@@ -76,6 +76,9 @@ def civitai_card(m):
         if files and not files[0]["part"] and v.get("availability","Public")=="Public":
             versions.append({"id":v["id"],"name":v["name"],"base":v.get("baseModel") or "","words":v.get("trainedWords") or [],"files":files,"images":pictures(v),"of":v})
     if not versions: return None
+    for v in versions:
+        for f in v["files"]:
+            if two:=mate(versions,v["id"],f["name"],v["base"]): f["mate"]={"name":two[1]["name"],"size":two[1]["size"]}
     card={**civitai_info(m,versions[0]["of"]),"versions":versions}
     card["images"]=next((v["images"] for v in versions if v["images"]),[])
     for v in versions: del v["of"]
@@ -110,7 +113,31 @@ def usable(name):
     n=name.lower().rsplit("/",1)[-1]
     return n.endswith(".safetensors") and not re.search(r"-\d{5}-of-\d{5}",n) and not re.match(r"(diffusion_pytorch_)?model\.",n)
 
-VIDEO_BASES = ["Wan Video 2.2 I2V-A14B","Wan Video 2.2 T2V-A14B","Wan Video 2.2 TI2V-5B","Wan Video 14B i2v 720p","Wan Video 14B i2v 480p","Wan Video 14B t2v","LTXV 2.3","LTXV2","LTXV","Hunyuan Video","MiniMax H3"]  # as Civitai names them
+# Wan 2.2 is two models that work one after the other. The sites offer them as two files, often as two versions, and only the names tell which is which
+WAN22 = re.compile(r"wan\D{0,12}2[._ ]?2",re.I)
+SIDE = re.compile(r"(?i:high)(?!(?i:er|ly|light|res|quality|detail|def|v?ram))|(?<![A-Za-z])(?i:low)(?!(?i:er|v?ram))|Low(?!er|V?RAM)|(?<=[a-z0-9])LOW(?!V?RAM)")
+LETTER = re.compile(r"(?<![A-Za-z0-9])[HhLl][Nn]?(?![A-Za-z0-9])")
+def half(name, about=""):
+    """("high" or "low", what the other half is called) for a file of Wan 2.2 (a path; the file name counts more than its folders), or None."""
+    if not WAN22.search(f"{about} {name}"): return None
+    for part in (name.rsplit("/",1)[-1],name):
+        rx=next((r for r in (SIDE,LETTER) if r.search(part)),None)
+        if not rx: continue
+        sides={m[0][0].lower() for m in rx.finditer(part)}
+        if len(sides)>1: return None
+        def turn(m):
+            w=m[0]; new=("low" if w[0] in "hH" else "high") if len(w)>2 else ("l" if w[0] in "hH" else "h")+w[1:].lower()
+            return new.upper() if w.isupper() else new.capitalize() if w[0].isupper() else new
+        other=SIDE.sub(turn,name); return "high" if sides=={"h"} else "low",LETTER.sub(turn,other) if rx is LETTER else other
+def mate(versions, vid, name, about=""):
+    """The other half of a file on Civitai, among the versions of its model: (version, file) or None."""
+    if not (h:=half(name,about)): return None
+    at=next((i for i,v in enumerate(versions) if v["id"]==vid),0); word=half(versions[at]["name"],"wan2.2")
+    hits=[(i,v,f) for i,v in enumerate(versions) for f in v.get("files",[]) if f["name"].lower()==h[1].lower()]
+    best=min(hits,key=lambda x:(not (word and x[1]["name"].lower()==word[1].lower()),abs(x[0]-at)),default=None); return best and best[1:]
+
+ANIMATES = "Wan Video 2.2 I2V-A14B"  # the kind that animate.py works with
+VIDEO_BASES = [ANIMATES,"Wan Video 2.2 T2V-A14B","Wan Video 2.2 TI2V-5B","Wan Video 14B i2v 720p","Wan Video 14B i2v 480p","Wan Video 14B t2v","LTXV 2.3","LTXV2","LTXV","Hunyuan Video","MiniMax H3"]  # as Civitai names them
 VIDEO = re.compile(r"wan[-_ ]?\d|wan[-_ ]?video|ltx|video|svd|minimax-h3(?!-image)",re.I)  # the same, in the names of repositories
 KINDS = {"picture":("Checkpoint","text-to-image"), "lora":("LORA",None), "video":("Checkpoint","image-to-video")}
 def search(site, q="", kind="picture", base="", cursor=""):
@@ -126,7 +153,7 @@ def search(site, q="", kind="picture", base="", cursor=""):
         items=[c for c in map(civitai_card,d["items"]) if c]; after=(d.get("metadata") or {}).get("nextCursor")
     else:
         p={"limit":20 if kind=="lora" else 40,"full":"true","cardData":"true","sort":"downloads","filter":"lora" if kind=="lora" else "diffusion-single-file"}
-        if q or base: p["search"]=(q+" "+base).strip()
+        if q or base: p["search"]=(q+" "+re.sub(r"^Wan Video (\S+) (\w+)-",r"Wan\1 \2 ",base)).strip()  # Civitai's "Wan Video 2.2 I2V-A14B" is called "Wan2.2-I2V-A14B" here
         if q and tag: del p["filter"]; p["pipeline_tag"]=tag
         if cursor: p["cursor"]=cursor
         d,head=fetch_json(f"{HUGGING}/api/models?"+urlencode(p)); m=re.search(r"[?&]cursor=([^&>]+)",head.get("Link") or ""); after=m and unquote(m[1])
@@ -139,14 +166,18 @@ def search(site, q="", kind="picture", base="", cursor=""):
             for f in v["files"]: f["fit"]=fit(f["size"],hw)
         if c.get("versions"): c["fit"]=min((f["fit"] for f in c["versions"][0]["files"] if not f["part"]),key=FITS.index)
         c["kind"]=kind
-        c["works"]=c["type"]=="Checkpoint" and c["base"] in BASES
+        c["works"]=c["type"]=="Checkpoint" and (c["base"] in BASES or c["base"]==ANIMATES and any(f.get("mate") for f in c["versions"][0]["files"]))
     items.sort(key=lambda c:(FITS.index(c["fit"]) if c["fit"] else 0, not c["works"]))
     return {"items":items,"next":str(after or "")}
 
 def hugging_files(repo, wanted=usable):
     if not re.fullmatch(r"[\w.-]+/[\w.-]+",repo): raise Problem("Unknown repository.")
     t,_=fetch_json(f"{HUGGING}/api/models/{repo}/tree/main?recursive=true"); hw=hardware()
-    return [{"name":x["path"],"size":x["size"],"sha":(x.get("lfs") or {}).get("oid",""),"fit":fit(x["size"],hw)} for x in t if x["type"]=="file" and wanted(x["path"])]
+    files=[{"name":x["path"],"size":x["size"],"sha":(x.get("lfs") or {}).get("oid",""),"fit":fit(x["size"],hw)} for x in t if x["type"]=="file" and wanted(x["path"])]
+    by={f["name"].lower():f for f in files}
+    for f in files:
+        if (h:=half(f["name"],repo)) and (o:=by.get(h[1].lower())): f["mate"]={"name":o["name"],"size":o["size"]}
+    return files
 
 def best_fit(repo):
     """How the smallest model in a repository would run here; None when that cannot be told. Text encoders and VAEs do not count."""
@@ -363,6 +394,33 @@ def safe_name(name):
     if not n.lower().endswith(".safetensors"): raise Problem("Only safetensors files can be downloaded.")
     return n
 
+def here(name): return any((MODELS/d/name).is_file() for d in (*MAIN,"loras"))
+def civitai_add(m, v, f): add(m["name"],f["downloadUrl"],round(f.get("sizeKB",0)*1024),(f.get("hashes") or {}).get("SHA256"),"",civitai_info(m,v),safe_name(f["name"]))
+def civitai_mate(m, vid, name):
+    """Queue the other half of a model, when Civitai has it and it is not here. False: there is none."""
+    v,f=mate(m.get("modelVersions",[]),vid,name,next((v.get("baseModel") or "" for v in m.get("modelVersions",[]) if v["id"]==vid),"")) or (None,None)
+    if not f or not usable(f["name"]) or not (f.get("downloadUrl") or "").startswith(CIVITAI+"/api/download/"): return False
+    if not here(safe_name(f["name"])): civitai_add(m,v,f)
+    return True
+def called(repo, path):
+    """What a file of a repository is called here. Halves that only differ in their folders take the folder's name with them."""
+    name=safe_name(path)
+    if name.startswith("pytorch_lora_weights"): return repo.split("/")[1]+".safetensors"
+    return safe_name(path.replace("/","_")) if half(path,repo) and not half(name,repo) else name
+def hugging_add(repo, f, info): add(repo.split("/")[1],f"{HUGGING}/{repo}/resolve/main/{quote(f['name'])}",f["size"],f["sha"],"",info,called(repo,f["name"]))
+def other_half(path):
+    """Queue the other half of a model that is installed (its path in MODELS), from where this one came from."""
+    i=stored("models.json").get(path) or {}; name=path.rsplit("/",1)[-1]; h=half(name,"wan2.2") or half(path,"wan2.2"); lost=Problem(f"Slate Studio does not find the other half. It should be called {h[1].rsplit('/',1)[-1] if h else 'like this one'}: look for it on the page this file is from.")
+    if i.get("site")=="civitai":
+        m,_=fetch_json(f"{CIVITAI}/api/v1/models/{i['id']}"); vid=int(i["url"].rsplit("=",1)[-1])
+        names=[f["name"] for v in m.get("modelVersions",[]) if v["id"]==vid for f in v.get("files",[])]  # the file may have another name here
+        if not any(civitai_mate(m,vid,n) for n in sorted(names,key=lambda n:n!=name)): raise lost
+    elif i.get("site")=="huggingface":
+        f=next((f for f in hugging_files(i["id"]) if h and called(i["id"],f["name"]).lower()==h[1].rsplit("/",1)[-1].lower()),None)
+        if not f: raise lost
+        hugging_add(i["id"],f,i)
+    else: raise lost
+
 def fetch(name, files):
     """Queue files, as MODEL_SETS and PARTS list them, that are not here yet."""
     for repo,path,folder,size in files:
@@ -382,13 +440,13 @@ def download(site, id, file=""):
         v,_=fetch_json(f"{CIVITAI}/api/v1/model-versions/{id}")
         f=next((f for f in v["files"] if f["name"]==file),None)
         if not f or not f["downloadUrl"].startswith(CIVITAI+"/api/download/"): raise Problem("This file is not available any more.")
-        info=civitai_info(fetch_json(f"{CIVITAI}/api/v1/models/{v['modelId']}")[0],v)
-        add(info["name"],f["downloadUrl"],round(f.get("sizeKB",0)*1024),(f.get("hashes") or {}).get("SHA256"),"",info,safe_name(f["name"]))
+        if f.get("sizeKB",1000)<100: raise Problem("This is only a placeholder, not a model. Its page on Civitai says where the model is.")
+        m,_=fetch_json(f"{CIVITAI}/api/v1/models/{v['modelId']}"); civitai_add(m,v,f); civitai_mate(m,v["id"],f["name"])
     elif site=="huggingface":
-        f=next((f for f in hugging_files(id) if f["name"]==file),None)
+        files=hugging_files(id); f=next((f for f in files if f["name"]==file),None)
         if not f: raise Problem("This file is not available any more.")
-        repo=id.split("/")[1]; name=safe_name(file)
-        add(repo,f"{HUGGING}/{id}/resolve/main/{quote(file)}",f["size"],f["sha"],"",hugging_info(id),repo+".safetensors" if name.startswith("pytorch_lora_weights") else name)
+        info=hugging_info(id); hugging_add(id,f,info); two=next((x for x in files if x["name"]==f.get("mate",{}).get("name")),None)
+        if two and not here(called(id,two["name"])): hugging_add(id,two,info)
     else: raise Problem("Unknown site.")
     return downloads()
 
@@ -412,7 +470,7 @@ def work():
             d=next((d for d in DOWNLOADS.values() if d["status"]=="waiting"),None)
             if not d or hold: begin.working=False; return
             d["status"]="running"
-        try: d["status"]="done" if GET.get(d["how"],transfer)(d) else "stopped"
+        try: d["status"]="done" if GET.get(d["how"],transfer)(d) else "stopped" if d["stop"] else "waiting"
         except Problem as e: d["error"],d["status"]=str(e),"error"
         except Exception as e: print("download:",repr(e)[:300]); d["error"],d["status"]="The download failed. Try again: it goes on from where it stopped.","error"
         d["step"]=""
@@ -421,16 +479,17 @@ def work():
             try: arrived(f"{d['folder']}/{d['file']}")
             except Exception as e: print("arrived:",repr(e)[:200])
 
+def paused(d): return d["stop"] or hold and not d["how"]  # the next Slate goes on with a model; the parts of a program are finished first
 def transfer(d, place=None):
     """Download, check and put in its folder; or let place(file, d) put it there, when it is not a model.
-    False when the user stopped it; what arrived is kept for the next try."""
+    False when the user stopped it or Slate starts again; what arrived is kept for the next try."""
     MODELS.mkdir(parents=True,exist_ok=True); part=MODELS/f"slate_{d['id']}.part"; h=hashlib.sha256(); have=0; tries=0
     if part.is_file():
         with part.open("rb") as f:
             while b:=f.read(4<<20): h.update(b); have+=len(b)
     d["done"]=have
     while not have or have<d["size"]:
-        if d["stop"]: return False
+        if paused(d): return False
         try:
             with ask(d["url"],{"Range":f"bytes={have}-"} if have else {}) as r:
                 if "text/html" in (r.headers.get("Content-Type") or ""): raise closed(d)
@@ -438,8 +497,8 @@ def transfer(d, place=None):
                 d["size"]=have+int(r.headers.get("Content-Length") or 0) or d["size"]
                 if shutil.disk_usage(MODELS).free<d["size"]-have+5*GB: raise Problem(f"Not enough disk space: {d['size']/GB:.0f} GB are needed, and 5 GB should stay free.")
                 with part.open("ab" if have else "wb") as f:
-                    while not d["stop"] and (b:=r.read(1<<20)): f.write(b); h.update(b); have+=len(b); d["done"]=have; tries=0
-            if have<d["size"] and not d["stop"]: raise OSError("the connection closed early")
+                    while not paused(d) and (b:=r.read(1<<20)): f.write(b); h.update(b); have+=len(b); d["done"]=have; tries=0
+            if have<d["size"] and not paused(d): raise OSError("the connection closed early")
         except urllib.error.HTTPError as e:
             if d["how"] and e.code<500 and e.code!=416: raise Problem(f"The site does not give the file ({e.code}). Try again later.")
             if e.code in (401,403): raise closed(d)
@@ -451,12 +510,17 @@ def transfer(d, place=None):
             tries+=1  # a dropped connection
         if tries>=6: raise Problem("The connection keeps failing. Try again later: the download goes on from where it stopped.")
         if tries: time.sleep(min(30,2**tries))
-    if d["sha"] and h.hexdigest()!=d["sha"]: part.unlink(); raise Problem("The file arrived damaged and was deleted. Try again.")
+    if d["sha"] and h.hexdigest()!=d["sha"] or part.stat().st_size!=have: part.unlink(); raise Problem("The file arrived damaged and was deleted. Try again.")
     if place: place(part,d); part.unlink(); return True
     try: keys=[] if d["file"].endswith((".onnx",".gguf",".ckpt",".bin")) else header(part)[0]  # these only come from MODEL_SETS
     except ValueError: part.unlink(); raise Problem("This is not a valid safetensors file. It was deleted.")
     folder=d["folder"] or folder_of(keys); to=MODELS/folder/d["file"]; to.parent.mkdir(exist_ok=True)
     if to.exists(): to=to.with_name(f"{to.stem}-{d['id'][:6]}{to.suffix}")  # another model with the same file name
-    os.replace(part,to); d["file"],d["folder"]=to.name,folder
+    for n in range(60):  # Windows: a virus scanner reads a large new file for a while
+        try: os.replace(part,to); break
+        except PermissionError:
+            if n==59: raise
+            d["step"]="Another program is reading the file, for example a virus scanner"; time.sleep(1)
+    d["file"],d["folder"]=to.name,folder
     if d["info"]: remember(f"{folder}/{to.name}",d["info"])
     return True

@@ -57,7 +57,7 @@ if errorlevel 1 (
 :again
 rem one line and then a label: cmd reads on at the same place of the file, and an update may have replaced it in the meantime
 set "OPEN="
-echo Slate Studio ended with an error and starts again in 5 seconds. Close this window to end it.
+echo Slate Studio ended with an error and starts again in 5 seconds. The end of data\slate.log says why. Close this window to end it.
 rem not timeout.exe: it does not wait without a console
 ping -n 6 127.0.0.1 >nul
 goto packages

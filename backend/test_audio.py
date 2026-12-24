@@ -106,6 +106,13 @@ def test_graphs():
             clip=server.comfy_i2v("a.png","p",33,64,64,fps,"b.png" if fps==24 else None); g=seen[-1]
             assert g["fi"]["inputs"]["multiplier"]==up and g["cv"]["inputs"]["fps"]==fps*nth and ("last" in g)==(fps==24)
             assert f"{24//nth} fps" in server.ff("-i",clip,"-f","null","-") and abs(server.ff_dur(clip)-3)<0.1,(fps,clip)  # every nth of the 24 frames the fake engine gives
+        real_pick=server.animate.pick
+        for fast in (False,True):  # a model of the user; one with the speed-up built in does all four steps itself
+            server.animate.pick=lambda model: {"high":"sub/h.safetensors","low":"l.safetensors","fast":fast} if model=="mine" else None
+            server.comfy_i2v("a.png","p",33,64,64,24,None,"mine"); g=seen[-1]
+            assert (g["mhi"]["inputs"]["unet_name"],g["mlo"]["inputs"]["unet_name"])==(os.path.join("sub","h.safetensors"),"l.safetensors") and ("lhi" in g)==("k0" in g)==(not fast)
+            assert not fast or g["khi"]["inputs"]["start_at_step"]==0 and g["khi"]["inputs"]["add_noise"]=="enable" and g["khi"]["inputs"]["end_at_step"]==g["klo"]["inputs"]["start_at_step"]
+        server.animate.pick=real_pick
         out=server.talk("a.png",wav,"p",2,64,64,OUT/"_t_talk.mp4",24); g=seen[-1]
         assert g["cam"]["inputs"]["lora_name"].endswith("-static.safetensors")
         assert "comfy" in seen and g["lv"]["inputs"]["length"]%8==1 and abs(server.ff_dur(out)-(3-17/24))<0.1 and not list(OUT.glob("*_said.wav"))  # Wan left the memory before LTX came
@@ -243,7 +250,8 @@ def test_names():
             assert say(text,lang)==want,(text,say(text,lang))
         old=spoken.names(); refused([{"write":"x"}],"sounds"); refused([{"say":"x"}],"Which"); refused([{"write":"x","say":"y","lang":"xx"}],"language"); refused([{"write":"x","say":"y"}]*2,"twice"); refused([{"write":str(i),"say":"y"} for i in range(201)],"200"); assert spoken.names()==old
         spoken.keep([]); assert say("Slate")=="Slate"
-        (config.DATA/"names.json").write_text("{",encoding="utf-8"); assert say("Slate")=="Slate"; refused([{"write":"x","say":"y"}],"Repair"); assert (config.DATA/"names.json").read_text()=="{"
+        f=config.DATA/"names.json"; at=f.stat().st_mtime_ns; f.write_text("{ ",encoding="utf-8"); os.utime(f,ns=(at,at))  # as long and as old as the good one
+        assert say("Slate")=="Slate"; refused([{"write":"x","say":"y"}],"Repair"); assert f.read_text()=="{ "
     finally: config.DATA=was
 
 def test_spoken():

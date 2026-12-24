@@ -10,10 +10,11 @@ def tensors(*names, title=""):
     head=json.dumps({"__metadata__":{"modelspec.title":title},**{n:{"dtype":"U8","shape":[1],"data_offsets":[i,i+1]} for i,n in enumerate(names)}}).encode()
     return len(head).to_bytes(8,"little")+head+b"\0"*len(names)
 LORA=tensors("lora_unet_a.lora_down.weight")+b"\0"*3_000_000; SHA=hashlib.sha256(LORA).hexdigest()
-FILES={"lora":LORA,"bad":LORA,"page":b"<html>","pickle":b"\x80\x04"*50,"locked":LORA}
+FILES={"lora":LORA,"bad":LORA,"page":b"<html>","pickle":b"\x80\x04"*50,"locked":LORA,**{f"wan2.2_own_{s}":tensors("model.diffusion_model.a",title=s) for s in ("high","low")}}
+def wan(id, side): return version(id,"wan2.2_own_"+side,hashlib.sha256(FILES["wan2.2_own_"+side]).hexdigest(),name=side,modelId=20,baseModel=M.ANIMATES)
 def version(id, file, sha=SHA, **more):
     return {"id":id,"name":"v1","modelId":7,"baseModel":"ZImageTurbo","trainedWords":["grainy film, "],"images":[{"url":"https://x/a.jpg","nsfwLevel":1},{"url":"https://x/b.jpg","nsfwLevel":8}],
-        "files":[{"name":file+".safetensors","type":"Model","sizeKB":len(FILES[file])/1024,"hashes":{"SHA256":sha.upper()},"downloadUrl":f"{M.CIVITAI}/api/download/{file}"}],**more}
+        "files":[{"name":file+".safetensors","type":"Model","sizeKB":max(len(FILES[file])/1024,2e3),"hashes":{"SHA256":sha.upper()},"downloadUrl":f"{M.CIVITAI}/api/download/{file}"}],**more}
 def model(**more): return {"id":7,"name":"Film Grain","type":"LORA","creator":{"username":"ann"},"description":"<p>Old <b>film</b>.</p><script>x()</script>","allowCommercialUse":["Image"],"tags":[],"modelVersions":[version(1,"lora")],**more}
 seen=[]; cut=[True]  # requests as (path, Range, Authorization); cut: break the first download off
 class Site(BaseHTTPRequestHandler):
@@ -35,6 +36,8 @@ class Site(BaseHTTPRequestHandler):
             if p.endswith("lora") and cut[0]: cut[0]=False; b=b[:1_500_000]; self.close_connection=True
             return self.wfile.write(b)
         d={"/api/v1/models":{"items":[model(),model(id=8,nsfw=True),model(id=9,tags=["hentai"]),model(id=10,modelVersions=[version(2,"lora",availability="EarlyAccess")])],"metadata":{"nextCursor":"2|x"}},
+           "/api/v1/models/20":model(id=20,name="Own",type="Checkpoint",modelVersions=[wan(21,"high"),wan(22,"low")]),"/api/v1/model-versions/21":wan(21,"high"),
+           "/api/models/a/pair/tree/main":[{"type":"file","path":f"Wan2.2/{d}_noise/own.safetensors","size":5,"lfs":{"oid":"s"}} for d in ("high","low")],
            "/api/v1/models/7":model(),"/api/v1/model-versions/1":version(1,"lora"),"/api/v1/model-versions/3":version(3,"bad","0"*64),"/api/v1/model-versions/4":version(4,"page"),"/api/v1/model-versions/6":version(6,"locked"),
            "/api/v1/model-versions/5":version(5,"pickle",hashlib.sha256(FILES["pickle"]).hexdigest()),
            "/api/models/a/b/tree/main":[{"type":"file","path":"split/x.safetensors","size":5,"lfs":{"oid":"s"}},{"type":"file","path":"m-00001-of-00002.safetensors","size":5},{"type":"file","path":"x.ckpt","size":5},*({"type":"file","path":n,"size":4,"lfs":{"oid":hashlib.sha256(b"onnx").hexdigest()}} for n in ("y.onnx","y.gguf","y.ckpt","y.bin"))],
@@ -87,6 +90,33 @@ def main():
     assert any(s[0]=="/api/download/lora" and s[2]=="Bearer secret" for s in seen)
     assert get(1,"lora")["file"]!="lora.safetensors" and f.read_bytes()==LORA  # the same name again does not overwrite
 
+    # Slate starts again in the middle of a download: it lets go of the file, and the next Slate goes on. Two that write into one file spoil it, whatever each of them counted
+    f.unlink(); real_ask=M.ask; part=lambda: next(config.MODELS.glob("slate_*.part"))
+    def restarts(url,*a,**k):
+        if "Range" in (a[0] if a else {}): M.hold=True
+        return real_ask(url,*a,**k)
+    cut[0]=True; M.ask=restarts; M.DOWNLOADS.clear(); M.download("civitai",1,"lora.safetensors")
+    for _ in range(100):
+        if M.hold and not M.begin.working: break
+        nap(0.05)
+    assert [d["status"] for d in M.stored("downloads.json")]==["waiting"] and 0<part().stat().st_size<len(LORA) and not f.exists()
+    def finish():
+        M.DOWNLOADS.clear(); M.hold=False; M.resume()
+        for _ in range(100):
+            if (d:=M.downloads()["items"][0])["status"] in ("done","error"): return d
+            nap(0.05)
+    M.ask=real_ask; assert finish()["status"]=="done" and f.read_bytes()==LORA
+    def second(url,*a,**k):
+        if "Range" in (a[0] if a else {}): part().open("ab").write(b"x")
+        return real_ask(url,*a,**k)
+    cut[0]=True; M.ask=second; d=get(1,"lora"); assert "damaged" in d["error"] and len(list(config.MODELS.rglob("*.safetensors")))==2,d; M.ask=real_ask
+    # a virus scanner that reads the new file
+    held=[1,1]; move=M.os.replace
+    def locked(a,b):
+        if str(a).endswith(".part") and held: held.pop(); raise PermissionError(13,"in use")
+        move(a,b)
+    M.os.replace=locked; assert get(1,"lora")["status"]=="done" and not held; M.os.replace=move
+
     # damaged, not a model, and a login page instead of the file: words for the user and nothing left behind
     for id,file,word in ((3,"bad","damaged"),(5,"pickle","valid safetensors"),(4,"page","your key")):
         d=get(id,file); assert d["status"]=="error" and word in d["error"],d
@@ -104,6 +134,25 @@ def main():
         if M.downloads()["items"][0]["status"]=="done": break
         nap(0.05)
     assert M.downloads()["items"][0]["status"]=="done",M.downloads(); (config.MODELS/"loras/locked.safetensors").unlink()
+
+    # Wan 2.2 comes in two halves: which belong together is only in their names. Asking for one gets both, and a lost one is found again
+    for name,want in (("wan2.2_i2v_H_nvfp4.safetensors",("high","wan2.2_i2v_L_nvfp4.safetensors")),("smoothMixWan22I2V_i2vLOW.safetensors",("low","smoothMixWan22I2V_i2vHIGH.safetensors")),
+        ("Wan2.2_LowVRAM_HighNoise.safetensors",("high","Wan2.2_LowVRAM_LowNoise.safetensors")),("wan2.2_slow_flow.safetensors",None),("wan2.1_high.safetensors",None),("other_high.safetensors",None)): assert M.half(name)==want,(name,M.half(name))
+    assert [f["mate"]["name"] for f in M.hugging_files("a/pair")]==["Wan2.2/low_noise/own.safetensors","Wan2.2/high_noise/own.safetensors"] and M.called("a/pair","Wan2.2/low_noise/own.safetensors")!=M.called("a/pair","Wan2.2/high_noise/own.safetensors")
+    def both():
+        for _ in range(100):
+            if all(d["status"] in ("done","error") for d in M.downloads()["items"]): break
+            nap(0.05)
+        return {d["file"]:d["status"] for d in M.downloads()["items"]}
+    high,low=(config.MODELS/f"diffusion_models/wan2.2_own_{s}.safetensors" for s in ("high","low"))
+    M.DOWNLOADS.clear(); M.download("civitai",21,high.name); assert both()=={high.name:"done",low.name:"done"} and high.is_file()
+    low.unlink(); M.DOWNLOADS.clear(); M.other_half(f"diffusion_models/{high.name}"); assert both()=={low.name:"done"} and low.is_file()
+    low.unlink(); high.unlink(); M.DOWNLOADS.clear()
+    tiny=M.fetch_json; M.fetch_json=lambda url: ({"modelId":7,"files":[{"name":"NoUse.safetensors","sizeKB":24,"downloadUrl":M.CIVITAI+"/api/download/x"}]},{})
+    try: M.download("civitai",1,"NoUse.safetensors"); assert False
+    except M.Problem as e: assert "placeholder" in str(e)
+    urls=[]; M.fetch_json=lambda url: (urls.append(url) or [],{}); M.search("huggingface","","video",M.ANIMATES); assert "search=Wan2.2+I2V+A14B" in urls[0],urls  # its own name for the family
+    M.fetch_json=tiny
 
     # ONNX, GGUF and other files of a set of Slate's: no safetensors, but checked against the site
     FILES["onnx"]=b"onnx"; ask,M.ask=M.ask,lambda url,*a,**k: ask(re.sub("/a/b/resolve/main/y.*","/store/onnx",url),*a,**k)

@@ -77,6 +77,7 @@ Feature design docs live beside this file in `docs/`.
 - Versions for several platforms at once, and a copy of a film in another language
 - The same in the API and for AI assistants: a film, its versions for platforms and its copy in another language, in one order if you like
 - Copy a film, save it as one `.slate` file, and open such a file on another computer
+- A backup of the library, brands, presets, names and workflows as one file, and bringing it back
 - People who answer each other in one scene, each in their own voice, with a caption per line (#114, first part)
 - Edit: own videos, photos and music on a timeline, without any model; the same timeline for films and ads (#87)
 - Tools for Claude, Cursor and other AI assistants (MCP): order, wait, look at the result and go on from it
@@ -89,6 +90,7 @@ Feature design docs live beside this file in `docs/`.
 - Other openings of a film or an ad to compare: three first scenes to choose from, each a film of its own
 - The storyboard on paper or as a PDF, for a client to approve
 - Title, text and tags for YouTube, TikTok and Instagram, and a cover picture out of the film
+- Your own Wan 2.2 video models in films and videos; both halves are found, downloaded and deleted together
 
 ## Prioritized backlog
 The reasons behind this order are in [needs-analysis.md](needs-analysis.md).
