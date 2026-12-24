@@ -128,6 +128,24 @@ def rewrite(ctx, wish, sid="", add=False):
         f'Return a JSON object with "plan" first, then only the fields of this scene that change: {{"plan":"in English: what the instruction asks for, which fields that touches, what stays",{fields(ctx)}}}',
         lambda said: really(same[:i]+[{**same[i],"set":changes(ctx,old[i],said)}]+same[i+1:]))
 
+def openings(ctx):
+    """Other first scenes for the same film, to see which one people stay for: [{name: how it begins, set: a whole scene}]."""
+    old,*rest=ctx["scenes"]; line=lambda s: re.sub(r"\W+"," ",s["narration"] or s["visual"]).strip().casefold()  # another picture with the same words is no other opening
+    def read(said):
+        got=[]; seen={line(old)}
+        for x in said["openings"]:
+            if not (isinstance(x,dict) and str(x.get("visual") or "").strip()): continue
+            s=created(ctx,x)
+            if line(s) not in seen: seen.add(line(s)); got.append({"name":re.sub(r"\s+"," ",str(x.get("way") or "")).strip(" .")[:40] or f"Opening {len(got)+2}","set":{**s,"continues":False}})
+        if len(got)<2: raise ValueError("no choice of openings")
+        return got[:3]
+    ways=("a question the viewer asks themselves, the problem in the middle of it, the result before anything else, speaking straight to the viewer, the product in use from very close, something nobody expects"
+          if ctx["mode"]=="ad" else "in the middle of the action, a question, the end before the beginning, one small detail, somebody's words, something nobody expects")
+    return ask(f"{about(ctx)}The first scene as it is now: {shown(ctx,old)}\n"+"".join(f"Scene {n}: {shown(ctx,s,('visual','speaker','narration','replies'))}\n" for n,s in enumerate(rest[:8],2))+
+        f"Write THREE other first scenes for this film, about {old['seconds']} seconds each. One of them will take the place of the first scene, everything after it stays, so each must lead into scene 2 and must not say or show what comes later. "
+        f"The first two seconds decide whether people keep watching. Each begins in another way and says other words than the first scene as it is now, for example: {ways}. Claim nothing about a product that is not in the brief.\n"
+        f'"narration" is in {language(ctx)}, every other field in English.\nReturn a JSON object {{"openings":[three times {{"way":"how it begins, in 2 to 4 English words",{fields(ctx)}}}]}}', read)
+
 # ---------------- the whole film in another language ----------------
 def translate(ctx, lang, tell=lambda t:None):
     """What is said and what is written on the picture, in another language. A line gets the room its take has: one that is longer would have the scene animated again."""
