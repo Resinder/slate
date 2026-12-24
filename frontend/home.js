@@ -39,7 +39,7 @@ async function loadWork(){
   work=[...films.items.map(filmWork),...clips.items.filter(x=>x.kind!=="dub").map(clipWork),...dubs.items.map(dubWork)].sort((a,b)=>b.at-a.at);
 }
 async function paintWork(){
-  const here=page; try{await loadWork();}catch{return;} if(page!==here) return;
+  const here=page; try{await loadWork();}catch(e){if(page===here&&!work.length) failed($(here==="home"?"#latest":"#all"),e); else if(page===here) pollTimer=setTimeout(paintWork,4000); return;} if(page!==here) return;
   if(page==="home") paintHome(); else paintAll();
   clearTimeout(pollTimer); if(work.some(x=>x.running)) pollTimer=setTimeout(paintWork,4000);
 }

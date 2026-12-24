@@ -22,7 +22,7 @@ async function libraryPage(){
   page="library"; document.title="Library · Slate Studio";
   app.innerHTML=`<div class="page"><div class="mhead"><h1>Library</h1><button type="button" class="primary" data-act="entry">${icon("plus")}Add</button></div>
     <p class="dust lead">Faces, places, products and voices you use again. Put them in any film, and they look and sound the same.</p><div id="kept"></div></div>`;
-  try{await loadKept();}catch(e){return oops(e);}
+  try{await loadKept();}catch(e){return page==="library"&&failed($("#kept"),e);}
   if(page==="library") paintKept();
 }
 function paintKept(){
@@ -35,7 +35,7 @@ function paintKept(){
 // ---- one entry ----
 function openEntry(id){
   const e=kept.find(e=>e.id===id), d=$("#dialog"), lang=navigator.language.slice(0,2);
-  E={id:"",kind:sortBy||"person",name:"",look:"",speed:1,image:null,sample:null,face:null,...e,lang:O.langs[lang]?lang:"en",photo:null,recording:null,without:[],agreed:false,touched:false,working:"",heard:""};
+  E={id:"",kind:sortBy||"person",name:"",look:"",about:"",speed:1,image:null,sample:null,face:null,...e,lang:O.langs[lang]?lang:"en",photo:null,recording:null,without:[],agreed:false,touched:false,working:"",heard:""};
   E.read=READ[E.lang]||""; E.say=LINES[E.lang]||LINES.en;
   d.className="vox entry"; d.oncancel=leaving; d.onclose=()=>{stopTaking(true); if(playing) hear(playing); for(const f of [E.photo,E.recording]) if(f) URL.revokeObjectURL(f.url); E=null; d.oncancel=null; d.innerHTML="";};
   paintEntry(); d.showModal(); d.querySelector("[data-l=name]").focus();
@@ -54,7 +54,8 @@ function paintEntry(){
   d.innerHTML=`<div class="shead"><h2>${E.id?esc(E.name):"Add to the library"}</h2><button type="button" class="icon quiet" data-act="leave" aria-label="Close">${icon("x")}</button></div><form id="entry">`
     +(E.id?"":`<div class="seg" role="group" aria-label="What it is">${Object.entries({person:"Person",place:"Place",object:"Thing",voice:"Only a voice"}).map(([k,n])=>`<button type="button" data-act="entrykind" data-k="k${k}" data-v="${k}" aria-pressed="${k===E.kind}">${n}</button>`).join("")}</div>`)
     +picture+field("Name",`<input type="text" data-l="name" required maxlength="60" value="${esc(E.name)}" placeholder="${{person:"Ada",place:"The lighthouse",object:"The brass key",voice:"My voice"}[E.kind]}">`)
-    +(E.kind==="voice"?"":field(person?"How they look":"What it looks like",`<textarea data-l="look" placeholder="${{person:"Age, hair, face, clothes",place:"Building, colours, light, weather",object:"Material, colour, shape, size"}[E.kind]}">${esc(E.look)}</textarea>`)+(photo?`<div class="tools"><button type="button" data-act="describe"${off}>${icon("spark")}${E.working==="describe"?"Looking at it…":"Describe it from the photo"}</button></div>`:""))
+    +(E.kind==="voice"?"":field(person?"How they look":"What it looks like",`<textarea data-l="look" placeholder="${{person:"Age, hair, face, clothes",place:"Building, colours, light, weather",object:"Material, colour, shape, size"}[E.kind]}">${esc(E.look)}</textarea>`)+(photo?`<div class="tools"><button type="button" data-act="describe"${off}>${icon("spark")}${E.working==="describe"?"Looking at it…":"Describe it from the photo"}</button></div>`:"")
+      +field("What the writer should know",`<textarea data-l="about" maxlength="2000" placeholder="${{person:"Character, work, how they talk",place:"What happens here, and to whom it belongs",object:"What it does, who it is for, what it costs"}[E.kind]}">${esc(E.about)}</textarea>`))
     +voice+(asks?`<label class="check"><input type="checkbox" required data-l="agreed"${E.agreed?" checked":""}><span>This is me, or this person agreed to it<small>Copying a face or a voice without permission can be against the law.</small></span></label>`:"")
     +`<div class="end">${E.id?`<button type="button" class="quiet" data-act="unkeep">${icon("trash")}Delete</button>`:""}<button class="primary"${off||(taking?" disabled":"")}>${E.working==="save"?"Saving…":E.id?"Save":"Add to the library"}</button></div></form>`
     +(E.id&&E.sample&&!E.recording&&!taking?`<h3>Hear this voice say something</h3>${field("Any words",`<textarea data-l="say">${esc(E.say)}</textarea>`)}${can("speech")?"":needs("Speech","VoxCPM2")}<div class="btnrow"><button type="button" data-act="say"${off||(can("speech")?"":" disabled")}>${icon("play")}${E.working==="say"?"Speaking…":"Speak"}</button>${E.heard?listen(E.heard):""}</div>`:"");
@@ -65,8 +66,8 @@ const working=async(what,fn)=>{ // one thing at a time; the dialog may be closed
   try{return await fn(mine);}catch(e){oops(e);}finally{mine.working=""; if(E===mine) paintEntry();}
 };
 async function sendEntry(mine){
-  const f=new FormData(), {id,kind,name,look,speed,without}=mine, photo=kind!=="voice"&&mine.photo, recording=likely(mine)&&mine.recording;  // a file chosen before the kind was changed is not sent
-  for(const [k,v] of Object.entries({id,kind,name,look,speed})) f.append(k,v);
+  const f=new FormData(), {id,kind,name,look,about,speed,without}=mine, photo=kind!=="voice"&&mine.photo, recording=likely(mine)&&mine.recording;  // a file chosen before the kind was changed is not sent
+  for(const [k,v] of Object.entries({id,kind,name,look,about,speed})) f.append(k,v);
   if(photo) f.append("photo",photo.file,photo.name); if(recording) f.append("recording",recording.file,recording.name); without.forEach(w=>f.append("without",w));
   const e=await api("/library",f); for(const x of [mine.photo,mine.recording]) if(x) URL.revokeObjectURL(x.url);
   if(playing.startsWith("blob:")) hear(playing);

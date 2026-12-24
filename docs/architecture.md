@@ -290,7 +290,7 @@ Somebody who says only a few words gets a voice that is less like theirs. The so
 - `presets.js`: saving a film's settings, and using them in a new film or, as an edit that can be undone, in the open one.
 - `names.js`: how names are said (`/names`), one dialog for films, the Voice room and dubs.
 - `pictures.js`: the pictures in the brief of a new film (`POST /film/pictures`, a job: look at each, write, save the film).
-- `cast.js`: who and what a new film is about (`DRAFT.cast`, ids of the library), and a product read from its web page (`POST /page`).
+- `cast.js`: who and what a new film is about (`DRAFT.cast`, ids of the library), products read from their web pages (`POST /page`), and one ad for each product.
 - `script.js`: a finished script in the brief (`DRAFT.exact`): how it is divided into scenes, shown while it is typed (`POST /script`, `/script/file`).
 - `export.js`: the Export dialog. `post.js`: title, text and tags for the place where a film is put online (`POST /film/{fid}/post`), a picture taken out of a video, in the browser, and the poster of a film: `POST /film/{fid}/poster` in `web/posters.py` takes everything from the finished film (`writer.poster` for the words), so that both say the same. `filmfile.js`: copying a film, saving it as a file and opening one. `print.js`: the storyboard on paper, laid out only while the browser prints.
 - `stage.js`: placing people: what the camera sees, a plan from above to drag them on, and the poses. The server draws and calculates (`POST /stage`, `/stage/pull`, `/stage/photo`).

@@ -37,7 +37,7 @@ async function flowPage(id){
     page="flow"; flow=null; app.innerHTML=`<p class="page dust">Opening…</p>`; w=await api("/flows/"+of);
   }catch(e){
     if(location.hash!==at) return; if(e.status===404){oops(e); location.hash="#/make/flow"; return;}
-    page="flow"; flow=null; app.innerHTML=`<div class="page"><div class="empty" role="alert">${icon("flow")}<h2>This workflow cannot be opened now</h2><p>${esc(e.message)}</p><button type="button" class="primary" data-act="flowagain">Try again</button><a href="#/make/flow">All workflows</a></div></div>`; return;
+    page="flow"; flow=null; app.innerHTML=`<div class="page"></div>`; return failed(app.firstChild,e,["#/make/flow","All workflows"]);
   }
   if(location.hash!==at) return;
   flow=w; flowShown=x?id:""; document.title=w.name+" · Slate Studio";
@@ -80,7 +80,6 @@ function flowResult(){
   put($("#result"),x?madeFigure(x):`<div class="empty">${icon("flow")}<h2>Ready to run</h2><p>What this workflow makes appears here and in Your work.</p></div>`); putMade(list,x);
 }
 const flowActs={
-  flowagain:()=>route(),
   flowname:async()=>{const w=flow, name=await askText("Rename the workflow",`What should “${w.name}” be called?`,"Rename"); if(!name) return;
     try{await api("/flows/"+w.id,{name});}catch(e){return oops(e);} w.name=name; if(flow===w){$("#flowform h1").textContent=name; document.title=name+" · Slate Studio";}},
   flowdrop:async b=>{const {id,title}=b.dataset; if(!await ask("Delete this workflow?",`“${title}” leaves Slate Studio. What it made stays in Your work, and so does your file in ComfyUI.`,"Delete")) return;

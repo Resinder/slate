@@ -33,6 +33,8 @@ function put(el,html){
   el.querySelectorAll("video[data-near]").forEach(v=>near.observe(v));
   if(k) el.querySelector(`[data-k="${k}"]`)?.focus();
 }
+// What could not be read says so in its place, and how to go on. back: [address, name] of the page it belongs to. reconnect() tries again by itself.
+const failed=(el,e,back)=>put(el,`<div class="empty failed" role="alert">${icon("redo")}<h2>This cannot be shown now</h2><p>${esc(e.message)}</p><button type="button" class="primary" data-act="tryagain">Try again</button>${back?`<a href="${back[0]}">${back[1]}</a>`:""}</div>`);
 // A screen reader says what a dialog is about when it opens: its heading. When it closes, the browser gives the focus back,
 // unless a refresh has replaced the button that opened it: then the new one gets it.
 let opener=null;
@@ -47,9 +49,9 @@ function toast(msg,act,label){
   clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.hidden=true,act?9000:6000);
 }
 const oops=e=>toast(e.message);
-function ask(title,text,yes){
+function ask(title,text,yes,no="Cancel",look="stop"){
   return new Promise(ok=>{const d=$("#dialog"); d.className="";
-    d.innerHTML=`<h2>${esc(title)}</h2><p>${esc(text)}</p><form method="dialog" class="end"><button value="">Cancel</button><button class="stop" value="yes">${esc(yes)}</button></form>`;
+    d.innerHTML=`<h2>${esc(title)}</h2><p>${esc(text)}</p><form method="dialog" class="end"><button value="">${no}</button><button class="${look}" value="yes">${esc(yes)}</button></form>`;
     d.returnValue=""; d.onclose=()=>ok(d.returnValue==="yes"); d.showModal();});
 }
 function askText(title,text,yes,free=false){ // -> what was typed, or null when cancelled; free: it may be nothing
@@ -93,7 +95,7 @@ async function reconnect(){
     if(!O){O=await api("/options"); route();}
     else if(page==="film"&&pending) flush().catch(oops);
     // a page that was opened while Slate did not answer is still empty
-    else if((page==="home"||page==="work")&&!work.length) paintWork(); else if(page==="library"&&!$("#kept").innerHTML) libraryPage(); else if(page==="models"&&!I) loadMine(); else if(page==="lost"||page==="dub"&&!dub) route();
+    else if(app.querySelector(".failed")) route(); else if((page==="home"||page==="work")&&!work.length) paintWork(); else if(page==="models"&&!I) loadMine();
     if(page==="setup") loadSetup(true);
     M=await api("/models");  // slow while the engines start, so nothing waits for it
   }catch{return;}
@@ -123,10 +125,10 @@ const field=(label,ctl)=>{const id="f"+(++uid);return `<div class="field"><label
 const check=(attrs,on,label,hint="")=>`<label class="check"><input type="checkbox" ${attrs}${on?" checked":""}><span>${label}${hint?`<small>${hint}</small>`:""}</span></label>`;
 
 // ================= films page =================
-const DRAFT={mode:"film",synopsis:"",exact:false,cta:"",brand:"",cast:[],scenes:4,preset:"",style:"",settings:{lang:""}};
+const DRAFT={mode:"film",synopsis:"",exact:false,cta:"",brand:"",cast:[],each:false,scenes:4,preset:"",style:"",settings:{lang:""}};
 const EXAMPLES={film:["A small robot in an abandoned city finds a flower and protects it through the winter.","A lighthouse keeper discovers that the light is keeping something asleep.","Two rival street musicians have to share one umbrella."],
   ad:["EcoBrew, a reusable cup that keeps coffee hot for six hours. For commuters.","A neighbourhood bakery that opens at 5 a.m. Warm, honest, a little funny.","Trail shoes made from recycled fishing nets."]};
-let writing=false;
+let writing=false;  // true, or what the button says meanwhile
 function filmsPage(mode){
   page="films"; document.title=madeIn(mode).name+" · Slate Studio"; if(DRAFT.mode!==mode) Object.assign(DRAFT,{mode,scenes:mode==="ad"?3:4}); if(mode==="edit") delete DRAFT.settings.fmt;
   app.innerHTML=`<div class="page"><div class="glow"></div><form class="hero" id="brief"></form><div id="shelf"></div></div>`; paintBrief(); paintShelf(); unpack();
@@ -136,16 +138,17 @@ function paintBrief(){
   const s={...O.defaults,...DRAFT.settings}, ad=DRAFT.mode==="ad", box=$("#brief"), off=writing?" disabled":"", exact=scriptOn(); if(!box) return; if(DRAFT.mode==="edit") return box.innerHTML=editStart();
   box.innerHTML=`<div class="kind"><button type="button" class="quiet" data-act="presets">${icon("copy")}<span>${DRAFT.preset?"Preset: "+esc(presets.find(p=>p.id===DRAFT.preset)?.name):"Use a preset"}</span></button><button type="button" class="quiet" data-act="addpics" title="Pictures and videos, one scene for each"${writing||pics.length>=O.max_pictures?" disabled":""}>${icon("picture")}<span>${pics.length?"Add more files":"From your files"}</span></button>${starButtons()}${pics.length?"":`<button type="button" class="quiet" data-act="exact" aria-pressed="${exact}" title="You have the words already: they stay exactly as they are"${off}>${icon("text")}<span>Finished script</span></button>`}</div>
     <h1>${exact?"Paste your script":ad?"What are you advertising?":"What is your film about?"}</h1>
-    <div class="composer${exact?" long":""}"><textarea id="synopsis" aria-label="${exact?"Script":ad?"Product or brief":"Synopsis"}" data-d="synopsis"${exact?' aria-describedby="cuts"':""} placeholder="${exact?SCRIPT_HINT:pics.length?"What should they tell together? You can leave this empty: Slate Studio looks at them and writes one scene for each. A video stays as it is.":ad?"The product, who it is for, and the feeling it should leave.":"A few sentences are enough. Slate Studio writes the scenes, and you change what you like before anything is rendered."}">${esc(DRAFT.synopsis)}</textarea>${exact?`<div id="cuts" role="status">${SC.text===DRAFT.synopsis?scriptCuts():""}</div>`:""}${starRow()}${picRow()}
+    <div class="composer${exact?" long":""}"><textarea id="synopsis" aria-label="${exact?"Script":ad?"Product or brief":"Synopsis"}" data-d="synopsis"${exact?' aria-describedby="cuts"':""} placeholder="${exact?SCRIPT_HINT:pics.length?"What should they tell together? You can leave this empty: Slate Studio looks at them and writes one scene for each. A video stays as it is.":knownEnough()?"What should it say about them? You can leave this empty: the writer knows what your library says.":ad?"The product, who it is for, and the feeling it should leave.":"A few sentences are enough. Slate Studio writes the scenes, and you change what you like before anything is rendered."}">${esc(DRAFT.synopsis)}</textarea>${exact?`<div id="cuts" role="status">${SC.text===DRAFT.synopsis?scriptCuts():""}</div>`:""}${starRow()}${picRow()}
       ${ad?`<input type="text" aria-label="Call to action" data-d="cta" placeholder="Call to action: Order yours today" value="${esc(DRAFT.cta)}">`:""}
       <div class="setup">${choice("look",lookOf(DRAFT.style)).replace("Automatic",DRAFT.style?"From your preset":"Automatic")}${shapes(s.fmt)}</div>
       <div class="bar">${exact?"":pill("Scenes","scenes",`<input type="number" min="1" max="${O.max_scenes}" ${pics.length?`value="${pics.length}" disabled title="One scene for each file"`:`value="${DRAFT.scenes}" data-d="scenes"`}>`)}${pill("Language","globe",`<select data-d="lang">${opt("","As you write",s.lang)}${langs(s.lang)}</select>`)}${pill("Voice","voice",`<select data-d="voice">${voices(s.voice)}</select>`)}${brandList().length?pill("Brand","look",`<select data-d="brand">${brandOptions(DRAFT.brand)}</select>`):""}${pill("Pictures per second","motion",`<select data-d="fps">${O.fps.map(f=>opt(f.fps,f.fps+" fps",s.fps)).join("")}</select>`)}${exact?"":`<label class="pill toggle" title="The writer gives lines to the people in the film"><input type="checkbox" data-d="dialogue"${s.dialogue?" checked":""}>${icon("lips")}People talk</label>`}
-        <span class="gap"></span>${exact?`<button type="button" class="quiet" data-act="openscript"${off}>Open a file</button>`:pics.length?"":`<button type="button" class="quiet" data-act="blank"${off}>Start blank</button>`}<button class="primary"${off}>${icon("spark")}${writing?"Writing the storyboard…":"Write storyboard"}</button></div></div>
+        <span class="gap"></span>${exact?`<button type="button" class="quiet" data-act="openscript"${off}>Open a file</button>`:pics.length?"":`<button type="button" class="quiet" data-act="blank"${off}>Start blank</button>`}<button class="primary"${off}>${icon("spark")}${writing===true?"Writing the storyboard…":writing||(eachAd()?`Write ${products().length} ads`:"Write storyboard")}</button></div></div>
     ${writing?`<p class="examples dust small">${pics.length?"Slate Studio looks at every file first, then it writes. If something is rendering, it waits for that.":"The writer loads first, so this can take a minute."}</p>`:exact||DRAFT.synopsis||pics.length?"":`<div class="examples">${EXAMPLES[DRAFT.mode].map(e=>`<button type="button" data-act="example">${icon("spark")}<span>${esc(e)}</span></button>`).join("")}</div>`}`;
   scriptRead();
 }
 async function newFilm(blank){
-  if(writing) return; if(!blank&&!pics.length&&!DRAFT.synopsis.trim()){$("#synopsis").focus();return toast(scriptOn()?"Paste your script first.":"Describe your film first.");}
+  if(writing) return; if(!blank&&!pics.length&&!DRAFT.synopsis.trim()&&!knownEnough()){$("#synopsis").focus();return toast(scriptOn()?"Paste your script first.":"Describe your film first.");}
+  if(!blank&&eachAd()) return writeAds();
   writing=true; paintBrief();
   try{const v=pics.length?await filmFromPics():await api("/film",{...DRAFT,cast:stars().map(e=>e.id),scenes:+DRAFT.scenes||4,blank}); unseen(v); DRAFT.synopsis=DRAFT.cta=""; DRAFT.cast=[]; DRAFT.exact=writing=false;
     if(page==="films") location.hash="#/film/"+v.fid; else toast(`The storyboard for “${v.title}” is ready.`);}
@@ -171,7 +174,7 @@ let old=false;                       // look at the take although a picture for 
 const next=s=>s.state==="stale"&&s.image&&s.image!==current(s).image?s.image:null;
 async function filmPage(id){
   page="film"; clearTimeout(pollTimer); app.innerHTML=`<p class="page dust">Opening…</p>`;
-  try{F=await api("/film/"+id);}catch(e){page="lost"; app.innerHTML=`<div class="page"><p>${esc(e.message)}</p><p style="margin-top:14px"><a class="btn" href="#/work">Back to your work</a></p></div>`;return;}
+  try{F=await api("/film/"+id);}catch(e){page="lost"; app.innerHTML=`<div class="page"></div>`; return failed(app.firstChild,e,["#/work","Your work"]);}
   if(location.hash!=="#/film/"+id) return;
   sel=tone=null; also.clear(); board=F.mode!=="edit"&&(busy()||!F.file); T=0; watching=ahead=false; zoom=0; panel="look"; side="picture"; member=null; forget(); rewritten.clear(); pending=false; document.body.classList.add("infilm");
   $("#slot").innerHTML=`<a class="btn quiet icon" href="#/make/${madeIn(F.mode).id}" title="Back" aria-label="Back">${icon("left")}</a><input type="text" id="title" aria-label="Title" data-g="title" value="${esc(F.title)}" maxlength="120"><span id="state" class="dust small"></span><button type="button" class="quiet icon" data-act="copydialog" title="Copy or save this film" aria-label="Copy or save this film" aria-haspopup="dialog">${icon("copy")}</button><div id="acts"></div>`;
@@ -362,7 +365,7 @@ function paintEngines(){
 // ================= events =================
 const together=(...parts)=>parts.reduce((all,p)=>{for(const k in p){if(k in all) throw new Error(`Two buttons are called ${k}`); all[k]=p[k];} return all;},{});
 const acts=together(craftActs,panelActs,homeActs,quickActs,logoActs,posterActs,brandActs,solidActs,dubActs,flowActs,libraryActs,trimActs,toneActs,timelineActs,writerActs,presetActs,namesActs,pictureActs,castActs,scriptActs,exportActs,postActs,fileActs,stageActs,tellActs,trashActs,{
-  example:b=>{DRAFT.synopsis=b.textContent.trim(); paintBrief(); $("#synopsis").focus();}, blank:()=>DRAFT.mode==="edit"?startEdit([]):newFilm(true),
+  skip:intoPage, tryagain:()=>route(), example:b=>{DRAFT.synopsis=b.textContent.trim(); paintBrief(); $("#synopsis").focus();}, blank:()=>DRAFT.mode==="edit"?startEdit([]):newFilm(true),
   pick:b=>pick(b.dataset.id), film:()=>render("film"), stills:()=>render("stills"),
   rest:()=>render("rest",sel), repair:()=>{const s=F.scenes.find(s=>s.broken); if(s){pick(s.id); render("rest",s.id);}},
   retake:()=>render("take",sel), animate:()=>render("animate",sel), image:()=>render("image",sel), upload:b=>choose(b.dataset.use,b.dataset.id),
@@ -485,5 +488,7 @@ async function route(){
   if(m) await filmPage(m[1]); else if(room) room.page?await room.page(id):room.mode?filmsPage(room.mode):roomPage(room,id); else if(h==="#/work") workPage(); else if(h==="#/library") libraryPage(); else if(h.startsWith("#/brands")) await brandsPage(h.slice(9)); else if(h==="#/models") modelsPage(); else if(h==="#/setup") setupPage(); else homePage();
   banner(); guideArrive();
 }
-window.addEventListener("hashchange",()=>{$("#dialog").close(); route();});  // Back leaves the page, so its dialog goes too
+// With the keyboard, a new page starts at its own top and not behind the whole menu; a page that has put the focus somewhere keeps it. Its name is read out.
+function intoPage(){app.setAttribute("aria-label",document.title.replace(" · Slate Studio","")); app.blur(); app.focus({preventScroll:true});}
+window.addEventListener("hashchange",async()=>{$("#dialog").close(); await route(); const a=document.activeElement; if(a===document.body||a===app||a.closest(".menu,.top")) intoPage();});  // Back leaves the page, so its dialog goes too
 window.addEventListener("load",()=>{route(); reconnect(); health(); watch();});  // models.js is there by then

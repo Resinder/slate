@@ -32,9 +32,10 @@ def films(): return {"items":[film.card(c, running(c["fid"])) for c in film.all_
 
 @router.post("/film")
 def film_create(synopsis:str=Body(""), mode:str=Body("film"), cta:str=Body(""), scenes:int=Body(4), settings:dict=Body({}), style:str=Body(""), blank:bool=Body(False), brand:str=Body(""), cast:list[str]=Body([]), exact:bool=Body(False)):
-    """Start a film project: the AI writes the storyboard from the synopsis, or it starts with one empty scene. style: the look, when the user chose one. brand: the id of the brand it is for. cast: ids of the library, who and what it is about. exact: the synopsis is a finished script; it decides the scenes, and its words stay as they are."""
-    if not (blank or synopsis.strip()): raise HTTPException(400,"Describe the film first.")
-    ctx=new_film(synopsis,mode,cta,scenes,settings,style,blank,brand=brand,known=chosen(cast),exact=exact and not blank); film.save(ctx); return show(ctx)
+    """Start a film project: the AI writes the storyboard from the synopsis, or it starts with one empty scene. style: the look, when the user chose one. brand: the id of the brand it is for. cast: ids of the library, who and what it is about; when something is written about them there, the synopsis may be empty. exact: the synopsis is a finished script; it decides the scenes, and its words stay as they are."""
+    known=chosen(cast)
+    if not (blank or synopsis.strip() or not exact and any(e["about"] for e in known)): raise HTTPException(400,"Describe the film first.")
+    ctx=new_film(synopsis,mode,cta,scenes,settings,style,blank,brand=brand,known=known,exact=exact and not blank); film.save(ctx); return show(ctx)
 
 def script(text):
     try: return screenplay.read(text)
@@ -74,12 +75,14 @@ def new_film(synopsis, mode, cta, scenes, settings, style, blank=False, seen=(),
     """A film that is not saved yet. seen: what the user's pictures and videos show, see planner.plan_film. fid: its id, when it has files already. known: see chosen(). exact: see film_create."""
     lang=settings.get("lang"); voice=str(settings.get("voice") or ""); ours=voice.startswith("lib:")
     if ours: from_library(library.get,voice[4:])  # before the writer works for minutes
+    own=synopsis.strip()  # what the user wrote for this film; what is true about the chosen ones comes after it and stays with the film, for the writer's later work
+    if not (blank or exact): synopsis="\n\n".join([own]*bool(own)+[f"About {e['name']}: {e['about']}" for e in known if e["about"]])
     b=from_library(brands.get,brand) if brand else None; asked=planner.for_brand(synopsis.strip(),b) if b else synopsis
     lines=script(synopsis) if exact else None
     if blank: plan={"scenes":[{}]}
     else:
         if not synopsis.strip() and lang not in LANG_NAMES: lang="en"  # there are no words whose language it could follow
-        if b and b["about"] and not exact and lang not in LANG_NAMES: lang=planner.tongue(synopsis)
+        if (b and b["about"] or own and own!=synopsis.strip()) and not exact and lang not in LANG_NAMES: lang=planner.tongue(own or synopsis)
         ln=LANG_NAMES.get(lang,planner.SAME); n=max(1,min(MAX_SCENES,scenes))
         known=[look_at(e) for e in known]
         talk=settings.get("dialogue") is True

@@ -27,7 +27,7 @@ A short spot for a product. It works like a film, with a call to action and an e
 
 1. **Describe the product.** What it is, who it is for, and the feeling it should leave. <!-- #synopsis -->
 2. **Say what people should do.** The call to action, for example “Order yours today”. <!-- [data-d=cta] -->
-3. **Show the product.** Choose it from your library, or give the address of its web page: Slate Studio takes its name, description and picture. With your own files, every file becomes one scene. If the client has already approved the text, choose “Finished script”: not a word is changed. <!-- .kind -->
+3. **Show the product.** Choose it from your library, or give the address of its web page: Slate Studio takes its name, description and picture. With several products you can have one ad for each, all in the same style. With your own files, every file becomes one scene. If the client has already approved the text, choose “Finished script”: not a word is changed. <!-- .kind -->
 4. **Write the storyboard.** You can change every scene before anything is rendered. Your logo and the end card are among the settings of the film, under Text. <!-- .bar .primary -->
 
 Some models may not be used for ads or other paid work, or only below a yearly revenue. The Models page says which.

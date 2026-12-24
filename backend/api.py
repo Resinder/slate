@@ -395,7 +395,7 @@ def jobs_stop(request:Request, id:str):
 @router.get("/options")
 def options():
     """Every value that a job may have, and which models are missing."""
-    return {**store.options(),**store.models(),"library":[{k:e[k] for k in ("id","name","kind","look")} for e in library.entries() if e["kind"]!="voice"],"workflows":[{k:w[k] for k in ("id","name","makes")} for w in flows()["items"]],"missing":[{k:s[k] for k in ("id","name","job")} for s in MODEL_SETS if not M.has(s["id"])]}
+    return {**store.options(),**store.models(),"library":[{k:e[k] for k in ("id","name","kind","look","about")} for e in library.entries() if e["kind"]!="voice"],"workflows":[{k:w[k] for k in ("id","name","makes")} for w in flows()["items"]],"missing":[{k:s[k] for k in ("id","name","job")} for s in MODEL_SETS if not M.has(s["id"])]}
 
 @router.get("/workflows/{id}")
 def workflow(id:str):
