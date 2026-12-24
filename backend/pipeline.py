@@ -174,6 +174,15 @@ def acted(how):
     """"ill, whispering" -> what the voice model is told. Known words have a direction that was tried; the rest stays in the user's words, in English."""
     known={k:v for group in VOICE_HOW.values() for k,v in group.items()}; words=[x.strip() for x in how.split(",") if x.strip()]
     return ", ".join([known[w.lower()] for w in words if w.lower() in known]+[x for x in [in_english(", ".join(w for w in words if w.lower() not in known))] if x])
+def script(text, how):
+    """A line as Drama 3 reads it: how it is said, and what the body does before, between and after its sentences."""
+    text=" ".join(re.sub(r"[\[\]<>]"," ",text).split()); words=[x.strip() for x in how.split(",") if x.strip()]; known=[ACTING[w.lower()] for w in words if w.lower() in ACTING]
+    ways=[k[0] for k in known]+[re.sub(r"[\[\]<>]"," ",x) for x in [in_english(", ".join(w for w in words if w.lower() not in ACTING))] if x]; before,mid,after=([x for k in known for x in k[i]] for i in (1,2,3))
+    parts=re.split(r"(?<=[.!?…])\s+(?=\S)",text)
+    if len(parts)==1: parts=re.split(r"(?<=[,;:])\s+(?=\S)",text)
+    said="".join(p+(f" [{mid[i%len(mid)]}] " if mid else " ") for i,p in enumerate(parts[:-1]))+parts[-1]
+    if "whisper" in ", ".join(ways): said=f"<whisper>{said}</whisper>"
+    return " ".join([f"[{', '.join(ways)}]",*(f"[{x}]" for x in before[:2]),said,*(f"[{x}]" for x in after[:1])])
 WHISPER="highpass=f=150,afftfilt=real='hypot(re,im)*cos((random(0)*2-1)*2*3.14)':imag='hypot(re,im)*sin((random(1)*2-1)*2*3.14)':win_size=512:overlap=0.8"  # takes the pitch out: the model only speaks softly
 READS=("en","fr","de","es","it","pt","ja","zh")  # the languages whose numbers ZONOS3 reads
 def language(text):
@@ -183,42 +192,46 @@ def g_voice(text, like=None, instruct="", how="", speed=0, effect_preset="", see
     """A wav of somebody saying the text, in the language it is written in (lang, when it is known). like: a recording whose voice
     is copied; without one, instruct describes the voice. how: the way it is said (whispering, afraid). effect_preset: one of
     VOICE_EFFECTS; plain: a file for the recording without it and without the whisper, to copy the voice from.
-    Calm lines are ZONOS3's when it is installed: it speaks clearer, but cannot act or make up a voice. acted_only: VoxCPM2 in any case."""
+    Calm lines are ZONOS3's when it is installed: it speaks clearer, but cannot act. The others are Drama 3's: it sobs, pants and shouts.
+    Both only copy a voice; VoxCPM2 makes it up, and says what they cannot. acted_only: VoxCPM2 in any case."""
     text=" ".join(re.sub(r"^\s*[(（]([^)）]*)[)）]",r"\1 ",text).split()); seed=seed or random.randrange(1,2**31)  # what stands in brackets at the start is not said, it is a direction
-    ways=[re.sub("[()（）]"," ",y).strip() for y in (in_english(instruct),acted(how))]; said=", ".join(x for x in ways if x); said=f"({said})" if said else ""
+    ways=[re.sub("[()（）]"," ",y).strip() for y in (in_english(instruct),acted(how))]; acts=bool(ways[1]) and not acted_only and models.has("acting")
+    said=", ".join(x for x in ways[:1 if acts else 2] if x); said=f"({said})" if said else ""
     lang=lang or language(text); text=spoken.turkish(text) if lang=="tr" else text
-    calm=not how and not acted_only and models.has("steady") and (lang in READS or not re.search(r"\d",text)); parts=[""]
+    calm=not how and not acted_only and models.has("steady") and (lang in READS or not re.search(r"\d",text)); me="acting" if acts else "steady" if calm else "voice"; parts=[""]
     for s in re.split(r"(?<=[.!?…。！？])\s*(?=\S)",text):  # the engine loses its way in long texts
         if parts[-1] and len(parts[-1])+len(s)>=300: parts.append(s)
         else: parts[-1]=f"{parts[-1]} {s}".strip()
     check_stop()
-    if engines.ALL["steady" if calm else "voice"].state!="ready": release("comfy")
+    if engines.ALL[me].state!="ready": release("comfy")
     files=[]; design=None; tag=uuid.uuid4().hex; out=OUTDIR/f"voice_{tag}.wav"
     try:
-        if calm and not like: like=design=OUTDIR/f"voice_{tag}_design.wav"; _say(said+parts[0],len(parts[0]),None,seed,design)
+        if me!="voice" and not like: like=design=OUTDIR/f"voice_{tag}_design.wav"; _say(said+parts[0],len(parts[0]),None,seed,design)
         for i,part in enumerate(parts):
-            files.append(OUTDIR/f"voice_{tag}_{i}.wav"); _say(part if calm else said+part,len(part),like or (files[0] if i else None),seed,files[-1],lang if calm else None)
+            files.append(OUTDIR/f"voice_{tag}_{i}.wav"); _say(script(part,how) if acts else part if calm else said+part,len(part),like or (files[0] if i else None),seed,files[-1],me,lang)
         n=len(files); chain="".join(f"[{i}:a]{'apad=pad_dur=0.3' if i<n-1 else 'anull'}[a{i}];" for i in range(n))+"".join(f"[a{i}]" for i in range(n))+f"concat=n={n}:v=0:a=1"
         if speed and speed!=1: chain+=f",atempo={speed}"
-        src=[x for f in files for x in ("-i",f)]; effect=",".join(x for x in ("whisper" in ways[1].lower() and WHISPER,VOICE_EFFECTS.get(effect_preset)) if x)
-        def save(chain, to):
+        effect=",".join(x for x in ("whisper" in ways[1].lower() and WHISPER,VOICE_EFFECTS.get(effect_preset)) if x)
+        def save(files, chain, to):
+            src=[x for f in files for x in ("-i",f)]
             loud=float(re.findall(r"I:\s+(\S+) LUFS",ff(*src,"-filter_complex",chain+",ebur128[a]","-map","[a]","-f","null","-"))[-1])  # some voices come out much quieter than others
             ff(*src,"-filter_complex",chain+f",volume={max(-12,min(20,-18-loud)):.1f}dB,alimiter=limit=0.9:level=false[a]","-map","[a]","-ar","48000","-ac","1",to)
-        save(chain+(","+effect if effect else ""),out)
-        if plain: save(chain,plain)
+        save(files,chain+(","+effect if effect else ""),out)
+        if plain: save([like],"[0:a]anull",plain) if acts else save(files,chain,plain)  # nobody copies a voice from its sobs
     finally:
         for f in (*files,design): f and f.unlink(missing_ok=True)
     return out
-def _say(said, letters, like, seed, out, lang=None):
-    """One request: to VoxCPM2, or with a lang ("" for one it reads no numbers in) to ZONOS3. Now and then the engine repeats itself
-    or stops early: then another try with the next seed; the best one stays."""
-    calm=lang is not None; me,url,other=("steady",STEADY,"voice") if calm else ("voice",VOICE,"steady")
-    if engines.ALL[other].state!="stopped" and models.hardware()["vram"]<20*models.GB: engines.ALL[other].stop()  # together they need up to 15 GB, beside what the screen takes
-    body={"input":said,**(({"lang":lang} if lang in READS else {}) if calm else {"flow_steps":25,"cfg_scale":1.8}),**({"speaker_ref_b64":base64.b64encode(Path(like).read_bytes()).decode()} if like else {})}; tries=[]
+def _say(said, letters, like, seed, out, me="voice", lang=""):
+    """One request to one of engines.VOICES. Now and then the engine repeats itself or stops early: then another try with the next seed; the best one stays."""
+    url={"voice":VOICE,"steady":STEADY,"acting":ACTED}[me]; most=letters/6+5 if me=="acting" else letters/3+2  # seconds. Acted lines took up to 15 for 84 letters; beyond that it only made noises
+    for other in engines.VOICES:  # voice and steady need up to 15 GB together, beside what the screen takes; acting 12.5 alone
+        if other!=me and engines.ALL[other].state!="stopped" and models.hardware()["vram"]<(30 if "acting" in (me,other) else 20)*models.GB: engines.ALL[other].stop()
+    how={"voice":{"flow_steps":25,"cfg_scale":1.8},"steady":{},"acting":{"temperature":1.0,"top_p":0.9,"top_k":30}}[me]
+    body={"input":said,**how,**({"lang":lang} if me=="acting" and lang or me=="steady" and lang in READS else {}),**({"speaker_ref_b64":base64.b64encode(Path(like).read_bytes()).decode()} if like else {})}; tries=[]
     for n in range(3):
         check_stop(); engines.ready(me,check_stop); out.write_bytes(post(url+"/tts",{**body,"seed":seed+n},300)); sec=ff_dur(out)
         tries.append((abs(sec-letters/14),n,out.read_bytes()))
-        if letters/30<=sec<=letters/3+2: break
+        if letters/30<=sec<=most: break
     out.write_bytes(min(tries)[2])
 
 # ---- ffmpeg helpers ----

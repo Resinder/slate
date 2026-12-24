@@ -160,11 +160,11 @@ def test_voice_sample():
     TUNED={"flow_steps":25,"cfg_scale":1.8}
     class H(http.server.BaseHTTPRequestHandler):
         def do_POST(self):
-            got.append(json.loads(self.rfile.read(int(self.headers["Content-Length"])))); self.path!="/tts" and got[-1].update(steady=True); sec=lengths.pop(0) if lengths else len(got[-1]["input"])/14
+            got.append(json.loads(self.rfile.read(int(self.headers["Content-Length"])))); self.path!="/tts" and got[-1].update({self.path.split("/")[1]:True}); sec=lengths.pop(0) if lengths else len(got[-1]["input"])/14
             self.send_response(200); self.end_headers(); self.wfile.write(_mk(["-f","lavfi","-i",f"sine=f=400:d={sec}:r=48000","-af","volume=0.3"],OUT/"_t_said.wav").read_bytes())
         def log_message(self,*a): pass
     s=http.server.HTTPServer(("127.0.0.1",0),H); threading.Thread(target=s.serve_forever,daemon=True).start()
-    real=server.release,server.VOICE,server.STEADY; server.release=lambda e: None; server.VOICE=f"http://127.0.0.1:{s.server_port}"; server.STEADY=server.VOICE+"/steady"; files=[]
+    real=server.release,server.VOICE,server.STEADY,server.ACTED; server.release=lambda e: None; server.VOICE=f"http://127.0.0.1:{s.server_port}"; server.STEADY=server.VOICE+"/steady"; server.ACTED=server.VOICE+"/acting"; files=[]
     def say(*a,**k): got.clear(); files.append(server.g_voice(*a,**k)); return server.ff_dur(files[-1])
     def loud(f): return float(re.findall(r"I:\s+(\S+) LUFS",server.ff("-i",f,"-af","ebur128","-f","null","-"))[-1])
     ref=_mk(["-f","lavfi","-i","sine=duration=2"],OUT/"_t_ref.wav"); line="Good morning to all of you, my friends."
@@ -196,8 +196,19 @@ def test_voice_sample():
     for more in ({"how":"afraid"},{"acted_only":True}): say(line,like=ref,**more); assert len(got)==1 and "steady" not in got[0],more
     say("Gemi 1923 yılında battı.",like=ref); assert got[0]["steady"] and got[0]["input"]=="Gemi bin dokuz yüz yirmi üç yılında battı." and "lang" not in got[0],got
     say("In 1923 gebeurde het.",like=ref); assert "steady" not in got[0]  # numbers of a language it does not read
+    # the model that acts, once it is installed, gets every line that is not calm, with the sounds of the body
+    assert set(config.ACTING)=={*body,*mood}  # it knows each word
+    sad,cry=config.ACTING["sad"][0],config.ACTING["crying"][0]
+    assert server.script("Gitti. Dönmedi! Bitti.","Crying")==f"[{cry}] [crying] Gitti. [sobbing] Dönmedi! [sniffles] Bitti. [sobs]" and server.script("Evet, gitti","drunk").endswith("] Evet, [hiccups] gitti [burps]")
+    assert server.script("a [laughs] <b>","sad, very slow")==f"[{sad}, very slow] [sighs] a laughs b" and server.script("Sus.","whispering").endswith("<whisper>Sus.</whisper>")  # no controls from the text
+    installed.add("acting"); say(line,like=ref,how="sad",seed=6,lang="tr",plain=clean); a=got[0]; assert len(got)==1 and a["acting"] and a["input"]==server.script(line,"sad") and a["lang"]=="tr" and base64.b64decode(a["speaker_ref_b64"])==ref.read_bytes(),got
+    assert abs(server.ff_dur(clean)-2)<0.1; clean.unlink()  # a voice is copied from the calm recording, not from the sobs
+    say(line,instruct="male, elderly",how="crying",seed=5,plain=clean); made,copy=got; assert made=={"input":"(male, elderly)"+line,**TUNED,"seed":5} and copy["acting"] and "speaker_ref_b64" in copy and clean.is_file(),got; clean.unlink()
+    lengths[:]=[25,4]; assert abs(say(line,like=ref,how="sad")-4)<0.3 and len(got)==2  # beyond some seconds it only makes noises
+    say(line,like=ref); assert got[0]["steady"]
+    say(line,like=ref,how="sad",acted_only=True); assert not {"acting","steady"}&set(got[0])
     for f in (*files,ref,OUT/"_t_said.wav"): f.unlink()
-    assert not list(OUT.glob("voice_*")); s.shutdown(); server.release,server.VOICE,server.STEADY=real; server.models.has=has
+    assert not list(OUT.glob("voice_*")); s.shutdown(); server.release,server.VOICE,server.STEADY,server.ACTED=real; server.models.has=has
 
 def test_spoken():
     """Turkish numbers as they are said."""

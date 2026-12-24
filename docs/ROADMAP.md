@@ -53,7 +53,7 @@ Feature design docs live beside this file in `docs/`.
 - A setup page that shows what is missing and gets it: ComfyUI, the models and the writer's model (#2)
 - Voices that may be used in ads: VoxCPM2 in a small engine Slate downloads and runs itself, VoiceStudio is not needed any more (#42, first part; #60)
 - Voices in your own words and your own language, three to choose from, and how each line is said: whispering, afraid, tired but relieved
-- Voices that follow the story: ill, eating, out of breath, crying; a steady narrator with a clearer model, ZONOS3-Mini (#95)
+- Voices that follow the story: ill, eating, out of breath, crying; a steady narrator with a clearer model, ZONOS3-Mini; lines that are really acted, with sobs, gasps and shouts: Drama 3 (#95)
 - Sound effects that may be used in ads: Stable Audio 3, from what is heard in each scene, with a try-out per scene (#42)
 - Ask the writer to change a scene, add one or go through the whole script (#45)
 - Enlarging with fine detail: skin, hair and cloth are drawn again for 1080p instead of only made larger (#47)

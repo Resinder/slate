@@ -12,9 +12,9 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
 - **config.py**: service URLs, paths, limits and the vocabulary: formats, frame rates, camera moves, shots, angles, lenses,
   light, looks, transitions, voices. Each word has the text the model gets.
 - **engines.py**: finds, starts, watches and stops ComfyUI and the speech engine. ComfyUI runs on Slate's own port with its own
-  folders in `data/engine/`, without the user's add-ons. Speech is llama.cpp's `llama-server`, once with VoxCPM2 (`voice`)
-  and once with ZONOS3-Mini (`steady`, a choice on the Models page). Each starts with the first line it has to say, and is stopped when ComfyUI needs
-  the memory, when the other one speaks on a card below 20 GB, or after five quiet minutes. `ready(id)` waits for an engine and starts it when a job needs it.
+  folders in `data/engine/`, without the user's add-ons. Speech is llama.cpp's `llama-server`, with VoxCPM2 (`voice`),
+  ZONOS3-Mini (`steady`) or Drama 3 (`acting`); the last two are a choice on the Models page. Each starts with the first line it has to say, and is stopped when ComfyUI needs
+  the memory, when another one speaks and the card has no room for both, or after five quiet minutes. `ready(id)` waits for an engine and starts it when a job needs it.
   `tidy()` removes what Slate sent to ComfyUI and got back when a job ends, and what a crash left behind at the start: only files
   with the names Slate gives (`OURS`; a new file name or `filename_prefix` belongs there too).
   An engine that ends three times in a row stays off, and the page shows its last words. Nothing starts before `start()`,
@@ -134,9 +134,10 @@ memory.
 - **Narration**: recorded once per text, language and voice. If no voice is chosen, later scenes copy the voice of the
   film's first recording. The writer says for each line of a character `how` it sounds: the state of the body and the feeling
   (`VOICE_HOW` in config.py has a direction for each word that was tried). A narrator has none and stays steady.
-  A line with a `how` is VoxCPM2's, which acts; every other line is ZONOS3-Mini's when it is installed, which speaks clearer but
-  cannot act or make up a voice: VoxCPM2 then makes the voice up and ZONOS3-Mini copies it. All calm lines of a film are
-  recorded first, so the models change once. Dubbing stays with VoxCPM2, because ZONOS3-Mini gets slow and unclear with a voice
+  A line with a `how` is Drama 3's when it is installed: `script()` writes the sounds of the body into it (`ACTING` in config.py), so
+  it sobs, pants and shouts. Every other line is ZONOS3-Mini's when it is installed, which speaks clearer but does not act. Both
+  only copy a voice: VoxCPM2 makes it up, and says what they are not there for. All calm lines of a film are recorded first, so the
+  models change once, and other lines copy the calm voice, never the sobs. Drama 3 needs llama.cpp's CUDA build to be fast (`setup.fast()`). Dubbing stays with VoxCPM2, because ZONOS3-Mini gets slow and unclear with a voice
   that spoke another language. `spoken.py` writes Turkish numbers as words, which both models misread.
 - **Uploads** (`POST /film/{id}/upload`): `use` says what the file is for.
   - `picture`: a picture becomes the scene's start picture. A video becomes a take with a `source`; it is never scored
@@ -258,7 +259,7 @@ Somebody who says only a few words gets a voice that is less like theirs. The so
 - `help.js`: the "?" at the top right of every page. A guide opens by itself once on each page (`slate.guide.seen` in the browser) and frames the parts of
   the page one by one; it covers nothing that must be used, and Esc closes it. The same panel holds "Ask Slate". A new page needs a part in `docs/help.md`
   whose steps end with the selector of a real element: `test_help.py` fails without it.
-- `examples/`: one picture or clip for each word of the vocabulary, made with Slate itself. `test_server.py` fails if a
+- `examples/`: one picture, clip or recording for each word of the vocabulary, made with Slate itself. `test_server.py` fails if a
   word has none.
 
 `paint()` draws what the server derives and `paintFields()`

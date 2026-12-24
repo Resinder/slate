@@ -1,7 +1,7 @@
 """Slate Studio — setup: what this computer still needs to make films, and getting it. ComfyUI, the speech
 engine and the writer's model go through the download list of models.py, like the models. Also where programs and models are kept,
 and who may use the API from another computer."""
-import hashlib, hmac, json, os, platform, secrets, shutil, socket, subprocess, tarfile, time, urllib.error, urllib.request, uuid, zipfile
+import functools, hashlib, hmac, json, os, platform, re, secrets, shutil, socket, subprocess, tarfile, time, urllib.error, urllib.request, uuid, zipfile
 from pathlib import Path
 import config, draw, dub, engines, planner
 import models as M
@@ -10,11 +10,16 @@ import psutil
 
 HOME = HERE.parent  # ComfyUI comes here, where config.find_comfy looks
 RELEASE = "https://api.github.com/repos/Comfy-Org/ComfyUI/releases/latest"
-LLAMA = "https://github.com/ggml-org/llama.cpp/releases/download/b13642/llama-b13642-bin-"  # one version that was tried, for every graphics card with Vulkan
+LLAMA = "https://github.com/ggml-org/llama.cpp/releases/download/b13642/"  # one version that was tried, for every graphics card with Vulkan
 SPEECH_BUILDS = {  # (system, processor): file, bytes, SHA-256
-    ("Windows","AMD64"):("win-vulkan-x64.zip",31e6,"bc28e0f0d391e16449a807cea6ff3ab49b036aaab85c621f5e629d81a30db3b8"),
-    ("Windows","ARM64"):("win-vulkan-arm64.zip",20e6,"561f0c28623f736c405e1cbb3bd2ee2d87a55532c8a3cdb24515713319bdf48d"),
-    ("Linux","x86_64"):("ubuntu-vulkan-x64.tar.gz",29e6,"67486149d89cde5212721e86f3fb8fa10a6f9355162f908f5e93db69fb76d1bc")}
+    ("Windows","AMD64"):("llama-b13642-bin-win-vulkan-x64.zip",31e6,"bc28e0f0d391e16449a807cea6ff3ab49b036aaab85c621f5e629d81a30db3b8"),
+    ("Windows","ARM64"):("llama-b13642-bin-win-vulkan-arm64.zip",20e6,"561f0c28623f736c405e1cbb3bd2ee2d87a55532c8a3cdb24515713319bdf48d"),
+    ("Linux","x86_64"):("llama-b13642-bin-ubuntu-vulkan-x64.tar.gz",29e6,"67486149d89cde5212721e86f3fb8fa10a6f9355162f908f5e93db69fb76d1bc")}
+FAST_BUILDS = {  # the same version for NVIDIA cards, which Drama 3 needs: 6 seconds a line instead of 40. (system, CUDA of the driver): the program, CUDA itself
+    ("Windows",13):(("llama-b13642-bin-win-cuda-13.5-x64.zip",241009199,"2fa85fb5593f1daefea0840b6650944f652e2bca9d2496c9aaf0e24f5def2547"),("cudart-llama-bin-win-cuda-13.5-x64.zip",426314199,"c2bf4cc202bfbaaa7a0b75f5082457c3811326947bb216059b72839d844e9cba")),
+    ("Windows",12):(("llama-b13642-bin-win-cuda-12.4-x64.zip",409743182,"0bd93a63cb6f7bdaf1e2d30bccce1588f92619a384e9ae48468dfacf44ab8087"),("cudart-llama-bin-win-cuda-12.4-x64.zip",391443627,"8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6")),
+    ("Linux",13):(("llama-b13642-bin-ubuntu-cuda-13.5-x64.tar.gz",238999946,"5c0d6f223ecab5d46a79c13ada7d3f848c48f9ddb5276afb84a2ba3cfbfd7c4f"),("cudart-llama-b13642-bin-ubuntu-cuda-13.5-x64.tar.gz",444080023,"90ec1ecef455dd16e0f9e92dda338640f2fa99faf909dbb1511318e496aedca6")),
+    ("Linux",12):(("llama-b13642-bin-ubuntu-cuda-12.8-x64.tar.gz",255008112,"2ade6d789400b144faccb10ebfdaf339ca1cc4c6a0e1366244377680ee0c3ec2"),("cudart-llama-b13642-bin-ubuntu-cuda-12.8-x64.tar.gz",594379551,"54fdc5128cff21c46949e8ce32947241d6024af218bf612b7c17e48149657f8c"))}
 _WHISPER="https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-"; _SHERPA="https://github.com/k2-fsa/sherpa-onnx/releases/download/"
 DUB_BUILDS = {  # what dub.TOOLS are in: address, bytes, SHA-256. MT: needs nothing else on Windows
     ("Windows","AMD64"):{"whisper":(_WHISPER+"x64.zip",9168428,"ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b"),
@@ -93,6 +98,16 @@ def package():
     except (OSError,subprocess.TimeoutExpired): cards=""
     return "amd" if "Radeon" in cards else "intel" if "Arc" in cards else "nvidia"
 
+@functools.cache
+def fast():
+    """The speech engine's files for this computer's NVIDIA card, or () when there is none that they run on."""
+    if platform.machine() not in ("AMD64","x86_64"): return ()
+    say=lambda *a: subprocess.run(["nvidia-smi",*a],capture_output=True,text=True,timeout=10).stdout
+    try: cuda=int(re.search(r"CUDA[\w ]*Version: *(\d+)",say())[1]); card=float(say("--query-gpu=compute_cap","--format=csv,noheader").split()[0])
+    except (OSError,TypeError,ValueError,IndexError,subprocess.TimeoutExpired): return ()
+    return FAST_BUILDS.get((platform.system(),13 if cuda>=13 and card>=7.5 else 12),()) if cuda>=12 and card>=5 else ()
+def fast_here(): return any(SPEECH.parent.glob("*ggml-cuda*"))
+
 def get(what):
     """Put it on the download list."""
     if what=="comfyui":
@@ -106,6 +121,8 @@ def get(what):
         file,size,sha=SPEECH_BUILDS.get((platform.system(),platform.machine()),("",0,""))
         if not file: raise M.Problem("There is no speech engine for this kind of computer yet. You can record the narration yourself.")
         M.add("Speech engine",LLAMA+file,int(size),sha,"",None,"llama.cpp","speech")
+    elif what=="fast":
+        for file,size,sha in fast(): M.add("Speech engine for NVIDIA cards",LLAMA+file,size,sha,"",None,file,"fast")
     elif what=="dub":
         parts=DUB_BUILDS.get((platform.system(),platform.machine()))
         if not parts: raise M.Problem("Slate Studio cannot dub on this kind of computer yet.")
@@ -153,6 +170,13 @@ def unpack_speech(part, d):
     if not found: damaged(part,new)
     [engines.ALL[v].stop() for v in engines.VOICES]; shutil.rmtree(SPEECH.parent,ignore_errors=True); move(found,SPEECH.parent); shutil.rmtree(new,ignore_errors=True)
 
+def unpack_fast(part, d):
+    """The program and CUDA's libraries come in two files. They wait in a folder until both are there, then take the place of the speech engine."""
+    d["step"]="Unpacking"; new=DATA/"speech.new"; ready=DATA/"speech.fast"; unpack(part,new); got=[f for f in new.rglob("*") if f.is_file()]
+    if not any(f.name==SPEECH.name or "cudart" in f.name for f in got): damaged(part,new)
+    ready.mkdir(exist_ok=True); [os.replace(f,ready/f.name) for f in got]; shutil.rmtree(new,ignore_errors=True)
+    if (ready/SPEECH.name).is_file() and any(ready.glob("*cudart*")): [engines.ALL[v].stop() for v in engines.VOICES]; shutil.rmtree(SPEECH.parent,ignore_errors=True); move(ready,SPEECH.parent)
+
 def unpack_dub(part, d):
     """One of dub.TOOLS: a program with its libraries, or a small model."""
     d["step"]="Unpacking"; what=d["file"]; new=config.DATA/"dub.new"/what; to=config.DUB/what
@@ -176,5 +200,6 @@ def pull(d):
     except urllib.error.URLError: raise M.Problem("Ollama is not running. Open it from the Start menu, then try again.")
     raise M.Problem("Ollama stopped in the middle. Try again: it goes on from there.")
 
-M.GET.update(comfyui=lambda d: M.transfer(d,unpack_comfy), speech=lambda d: M.transfer(d,unpack_speech), dub=lambda d: M.transfer(d,unpack_dub), writer=pull)
-M.WITH.update({s:(lambda: SPEECH.is_file(),lambda: get("speech")) for s in ("speech","steady")}, dub=(lambda: all(map(dub.tool,dub.TOOLS)),lambda: get("dub")))
+M.GET.update(comfyui=lambda d: M.transfer(d,unpack_comfy), speech=lambda d: M.transfer(d,unpack_speech), fast=lambda d: M.transfer(d,unpack_fast), dub=lambda d: M.transfer(d,unpack_dub), writer=pull)
+M.WITH.update({s:(lambda: SPEECH.is_file(),lambda: get("speech")) for s in ("speech","steady")},
+    acting=(lambda: SPEECH.is_file() and (fast_here() or not fast()),lambda: get("fast" if fast() else "speech")), dub=(lambda: all(map(dub.tool,dub.TOOLS)),lambda: get("dub")))
