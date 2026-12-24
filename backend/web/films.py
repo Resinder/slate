@@ -1,7 +1,7 @@
 """Slate Studio — HTTP: films and ads, from the storyboard to the export."""
 import json, re, shutil, uuid
 from urllib.parse import quote
-import brands, export, film, filmfile, library, planner, reviewer, titles, webpage, writer
+import brands, export, film, filmfile, library, planner, reviewer, screenplay, titles, webpage, writer
 import models as M
 import pipeline as P
 from config import LANG_NAMES, MAX_PICTURES, MAX_SCENES, OUTDIR, PLATFORMS
@@ -31,10 +31,23 @@ def film_job(ctx, work, **extra):
 def films(): return {"items":[film.card(c, running(c["fid"])) for c in film.all_films() if c]}
 
 @router.post("/film")
-def film_create(synopsis:str=Body(""), mode:str=Body("film"), cta:str=Body(""), scenes:int=Body(4), settings:dict=Body({}), style:str=Body(""), blank:bool=Body(False), brand:str=Body(""), cast:list[str]=Body([])):
-    """Start a film project: the AI writes the storyboard from the synopsis, or it starts with one empty scene. style: the look, when the user chose one. brand: the id of the brand it is for. cast: ids of the library, who and what it is about."""
+def film_create(synopsis:str=Body(""), mode:str=Body("film"), cta:str=Body(""), scenes:int=Body(4), settings:dict=Body({}), style:str=Body(""), blank:bool=Body(False), brand:str=Body(""), cast:list[str]=Body([]), exact:bool=Body(False)):
+    """Start a film project: the AI writes the storyboard from the synopsis, or it starts with one empty scene. style: the look, when the user chose one. brand: the id of the brand it is for. cast: ids of the library, who and what it is about. exact: the synopsis is a finished script; it decides the scenes, and its words stay as they are."""
     if not (blank or synopsis.strip()): raise HTTPException(400,"Describe the film first.")
-    ctx=new_film(synopsis,mode,cta,scenes,settings,style,blank,brand=brand,known=chosen(cast)); film.save(ctx); return show(ctx)
+    ctx=new_film(synopsis,mode,cta,scenes,settings,style,blank,brand=brand,known=chosen(cast),exact=exact and not blank); film.save(ctx); return show(ctx)
+
+def script(text):
+    try: return screenplay.read(text)
+    except screenplay.Problem as e: raise HTTPException(400,str(e))
+@router.post("/script")
+def script_read(text:str=Body(...,embed=True)):
+    """How a finished script would be divided into scenes: see screenplay.read. Nothing is kept and no model works."""
+    return script(text)
+@router.post("/script/file")
+def script_file(file:UploadFile=File(...)):
+    """The words of a script in a file: see screenplay.document."""
+    try: return {"text":screenplay.document(file.file.read(screenplay.FILE_MAX))}
+    except screenplay.Problem as e: raise HTTPException(400,str(e))
 
 @router.post("/page")
 def page_read(url:str=Body(...,embed=True)):
@@ -57,17 +70,22 @@ def look_at(e):
     try: return library.put(e["id"],look=reviewer.describe(library.folder(e["id"])/e["image"],e["kind"]))
     except (OSError,ValueError,KeyError) as err: print("describe:",repr(err)); return e  # the writer gets only the name
 
-def new_film(synopsis, mode, cta, scenes, settings, style, blank=False, seen=(), fid="", brand="", known=()):
-    """A film that is not saved yet. seen: what the user's pictures and videos show, see planner.plan_film. fid: its id, when it has files already. known: see chosen()."""
+def new_film(synopsis, mode, cta, scenes, settings, style, blank=False, seen=(), fid="", brand="", known=(), exact=False):
+    """A film that is not saved yet. seen: what the user's pictures and videos show, see planner.plan_film. fid: its id, when it has files already. known: see chosen(). exact: see film_create."""
     lang=settings.get("lang"); voice=str(settings.get("voice") or ""); ours=voice.startswith("lib:")
     if ours: from_library(library.get,voice[4:])  # before the writer works for minutes
     if brand: from_library(brands.get,brand)
+    lines=script(synopsis) if exact else None
     if blank: plan={"scenes":[{}]}
     else:
         if not synopsis.strip() and lang not in LANG_NAMES: lang="en"  # there are no words whose language it could follow
         ln=LANG_NAMES.get(lang,planner.SAME); n=max(1,min(MAX_SCENES,scenes))
         known=[look_at(e) for e in known]
-        talk=settings.get("dialogue") is True; plan=planner.plan_ad(synopsis,n,ln,cta,talk,seen=seen,known=known) if mode=="ad" else planner.plan_film(synopsis,n,ln,talk,seen=seen,known=known)
+        talk=settings.get("dialogue") is True
+        if exact:
+            plan=planner.plan_script(lines["scenes"],mode=="ad",known); settings={**settings,"dialogue":any(l["speaker"] for s in lines["scenes"] for l in s["lines"])}
+            if plan: plan["title"]=lines["title"] or plan["title"]
+        else: plan=planner.plan_ad(synopsis,n,ln,cta,talk,seen=seen,known=known) if mode=="ad" else planner.plan_film(synopsis,n,ln,talk,seen=seen,known=known)
         if not plan: raise HTTPException(502,"The writer (Ollama) did not answer with a storyboard. Check that Ollama is running, or start with a blank storyboard.")
     if lang not in LANG_NAMES: lang=plan.get("lang") or "en"
     settings={"lyrics_lang":lang,**settings,"lang":lang}

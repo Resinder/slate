@@ -85,6 +85,7 @@ Feature design docs live beside this file in `docs/`.
 - Edit: a picture that stands still, taken from under the play head (#87)
 - A film or an ad about people, places and products of your library, chosen before the storyboard is written
 - An ad from a web page: the product's name, description and picture, read from the shop's page
+- A film or an ad from a finished script, word for word: pasted, or from a text or Word file
 
 ## Prioritized backlog
 The reasons behind this order are in [needs-analysis.md](needs-analysis.md).

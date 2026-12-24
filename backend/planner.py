@@ -16,8 +16,9 @@ CONTINUES=('"continues":"true ONLY if this is the same uninterrupted shot as the
 
 # No example of a style here: a local writer copies it into the film, whatever the story is.
 # The picture model draws whatever the text names, so a character described in the style turns up in every scene, also instead of another one.
-LOOK=('"style":"the visual style only, 6-14 words: the medium, two or three colours and the mood that suit THIS story, in colour unless the synopsis asks for black and white. NO time of day, weather, person, animal, object or place here, it is added to every scene",'
-      '"cast":[{"name":"short English name as the scenes use it, one entry per character even if the story reveals who they are later","kind":"person, place or object (an animal counts as person)","look":"what it looks like in every scene: age, build, hair, clothes, material, colours; under 20 words"}]')
+STYLE=('"style":"the visual style only, 6-14 words: the medium, two or three colours and the mood that suit THIS story, in colour unless the synopsis asks for black and white. NO time of day, weather, person, animal, object or place here, it is added to every scene"')
+CAST=('"cast":[{"name":"short English name as the scenes use it, one entry per character even if the story reveals who they are later","kind":"person, place or object (an animal counts as person)","look":"what it looks like in every scene: age, build, hair, clothes, material, colours; under 20 words"}]')
+LOOK=STYLE+","+CAST
 _one=lambda table: ", ".join(k for k in table)
 SCENE=('"visual":"what the camera sees in THIS scene, English, present tense. Begin with the place, the time of day and the weather, and say them again in every scene, because each picture is drawn on its own; then who is there and one clear action. Do NOT repeat the style or the looks, they are added automatically",'
        '"cast":["names from the cast above that are visible in this scene; whatever is named here must have an entry with a look above"],'
@@ -44,6 +45,7 @@ def _llm_chat(messages, timeout=300, as_json=False):
     return post(LLM_BASE+"/chat/completions")["choices"][0]["message"]["content"]
 
 REPLIES_MAX = 7
+NO_MOOD = re.compile(r"(?:none|no music|silence|silent|n/?a|null|-*)\.?",re.I)  # an answer, but nothing to compose from
 def normalize_scene(s):
     photo=s.get("photo") is True; sec=float(s.get("seconds") or 5)
     pick=lambda k,table,none="": v if (v:=str(s.get(k) or "").lower().strip()) in table else none
@@ -51,7 +53,7 @@ def normalize_scene(s):
         "lens":pick("lens",LENSES),"light":pick("light",LIGHTS),"enter":pick("enter",TRANSITIONS),"enter_sec":round(max(0.2,min(3,float(s.get("enter_sec") or 0.6))),2),"blocking":str(s.get("blocking") or "").strip()[:500],"ending":str(s.get("ending") or "").strip()[:1000],
         "cast":list(dict.fromkeys(str(c) for c in s.get("cast") or [] if isinstance(c,str)))[:8],"speaker":str(s.get("speaker") or ""),"lips":s.get("lips") is not False,
         "photo":photo,"seconds":round(max(0.5,min(60,sec)),2) if photo else max(2,min(30,int(sec))),  # photo: a still picture, no video model
-        "narration":str(s.get("narration","")).strip(),"how":str(s.get("how") or "").strip()[:120],"music_mood":str(s.get("music_mood","")).strip(),"sound":str(s.get("sound") or "").strip()[:500],
+        "narration":str(s.get("narration","")).strip(),"how":str(s.get("how") or "").strip()[:120],"music_mood":"" if NO_MOOD.fullmatch(mood:=str(s.get("music_mood") or "").strip()) else mood,"sound":str(s.get("sound") or "").strip()[:500],
         "replies":[{"speaker":str(r.get("speaker") or ""),"narration":str(r.get("narration") or "").strip()[:1000],"how":str(r.get("how") or "").strip()[:120]} for r in s.get("replies") or [] if isinstance(r,dict)][:REPLIES_MAX],  # what is said after the first line, in the same fields
         "stage":stage.checked(s.get("stage")),"stage_end":stage.checked(s.get("stage_end")),
         "vol":100 if s.get("vol") is None else max(0,min(200,int(s["vol"]))),"fit":pick("fit",("fill","whole")),  # vol: how loud its own sound is; fit: how a photo sits in the frame, see film.whole
@@ -90,10 +92,15 @@ def _parse_plan(content, seen=(), strict=False, known=()):
         if strict and len(got)!=len(seen): raise ValueError(f"{len(got)} scenes for {len(seen)} pictures")
         # shot, angle and light are in the picture already; other words for them would work against it
         plan["scenes"]=[{**s,"visual":words if sec else s.get("visual") or words,"shot":"","angle":"","light":"","continues":False,**({"seconds":sec} if sec else {})} for s,(words,sec) in zip([*got,*[{}]*len(seen)],seen)]
+    return _with(known,plan)
+
+def named(c, text): return re.search(rf"(?<!\w){re.escape(c['name'])}(?!\w)",text,re.I)
+def _with(known, plan):
+    """The checked plan (see normalize_plan), with known in the cast and in every scene that is about them."""
     plan["cast"]=[{**k,"look":k["look"] or k["name"]} for k in known]+list(plan.get("cast") or [])  # the first of a name counts
     plan=normalize_plan(plan); names={k["name"].strip().lower() for k in known}
     for s in plan["scenes"] if plan else []:  # it sometimes writes about somebody and forgets to say that they are in the scene
-        s["cast"]=[*s["cast"],*(c["id"] for c in plan["cast"] if c["name"].lower() in names and c["id"] not in s["cast"] and re.search(rf"(?<!\w){re.escape(c['name'])}(?!\w)",s["visual"],re.I))][:8]
+        s["cast"]=[*s["cast"],*(c["id"] for c in plan["cast"] if c["name"].lower() in names and c["id"] not in s["cast"] and named(c,s["visual"]))][:8]
     return plan
 
 def _plan(sysmsg, usr, seen=(), known=()):
@@ -129,6 +136,48 @@ def plan_film(synopsis, n_scenes, lang="English", dialogue=False, seen=(), known
          f'"scenes":[{{{SCENE},'
          f'"seconds":5,{_line(dialogue,"narration line for this scene in "+lang+", 8-14 words, telling the story instead of describing the picture, never repeating an earlier line",lang)},"music_mood":"short English music style/mood",{CONTINUES}}}]}}')
     return _plan(sysmsg, usr, seen, known)
+
+AT_ONCE = 12  # shots of a finished script in one question: more do not fit into LLM_CONTEXT together with their answer
+def _shot(n, s):
+    says=[f'{l["speaker"] or "The narrator"} says'+(" (only heard, not seen)" if l["off"] or not l["speaker"] else "")+(f' ({l["how"]})' if l["how"] else "")+f': "{l["narration"]}"' for l in s["lines"]]
+    return f"{n}. "+" | ".join([x for x in (s["seen"],*says) if x]+[f"{name}: {s[k]}" for k,name in (("text","Written on the picture"),("sound","Sound"),("music","Music")) if s[k]])
+def plan_script(shots, ad=False, known=()):
+    """The scenes of a finished script (screenplay.read) -> a plan (see normalize_plan) with exactly its words. The writer only finds the pictures. None if it is unreachable.
+    known: see plan_film."""
+    sysmsg="You are the director of a film whose script is finished. Output ONLY valid JSON, no prose, no markdown fences."
+    speakers=list(dict.fromkeys(l["speaker"] for s in shots for l in s["lines"] if l["speaker"])); plan={}; cast=[]; got={}
+    for first in range(1,len(shots)+1,AT_ONCE):
+        nos=range(first,min(first+AT_ONCE,len(shots)+1)); answered=False
+        for _ in range(2):  # a local model now and then returns broken JSON, or forgets a shot
+            if all(n in got for n in nos): break
+            if plan:  # the later parts look like the first one
+                begin=f'The style is decided: {plan["style"]}. Already in the cast: '+"; ".join(f'{c.get("name")}, {c.get("kind")}: {c.get("look")}' for c in cast)+". "; head=CAST.replace("one entry per character","only those who are not in the cast yet, one entry per character")
+            else:
+                begin="First define ONE visual style and the CAST: one entry for EACH character, creature, important object or place that appears in more than one shot. "
+                head=f'"lang":"the language of the spoken words, one of: {_one(LANG_NAMES)}","title":"short title in that language, 2-5 words",{LOOK}'
+            usr=(f"This is part of the finished script of {'an ad' if ad else 'a film'} with {len(shots)} shots. Its words are final: they are spoken as they stand, so do not write, change or translate them.\n"
+                 +"\n".join(_shot(n,shots[n-1]) for n in nos)+f"\n{_chosen(known)}\nWrite the pictures for shots {nos[0]} to {nos[-1]}, one entry for each number, none left out and none joined. "
+                 'What the script says is seen has to be in the "visual". Where it says nothing about the picture, find one that carries what is said. Who speaks is in the shot, from the front in a medium shot or close-up, unless they are only heard. '
+                 +(f"The people who speak are {', '.join(speakers)}: use exactly these names in the cast and in every shot. " if speakers else "")+begin+"Vary the shots and angles as a real director does. "
+                 f'Return a JSON object: {{{head},'
+                 f'"scenes":[{{"scene":{nos[0]},{SCENE},"music_mood":"short English music style/mood",{CONTINUES}}}]}}')
+            try:
+                said=json.loads(re.search(r"\{.*\}",_llm_chat([{"role":"system","content":sysmsg},{"role":"user","content":usr}],as_json=True),re.S).group(0)); found=[x for x in said["scenes"] if isinstance(x,dict)]
+            except Exception as e: print("planner:",repr(e)[:200]); continue
+            answered=True; plan=plan or {k:str(said.get(k) or "") for k in ("lang","title","style")}; cast+=[c for c in said.get("cast") or [] if isinstance(c,dict)]
+            for x in found:
+                if str(x.get("scene")).strip().isdigit() and int(x["scene"]) in nos and str(x.get("visual") or "").strip(): got.setdefault(int(x["scene"]),x)
+        if not answered: return None
+    scenes=[]
+    for n,s in enumerate(shots,1):
+        x=got.get(n,{}); line,*replies=s["lines"] or [{}]; keep={k:x[k] for k in ("cast","blocking","shot","angle","light","motion","continues") if x.get(k)}
+        scenes.append({**keep,"visual":x.get("visual") or s["seen"] or "The same place, a moment later","sound":x.get("sound") or s["sound"],"music_mood":x.get("music_mood") or s["music"],"text":s["text"],"seconds":s["seconds"] or 4,
+            **({"continues":False} if s["cut"] else {}),**{k:line.get(k,"") for k in ("speaker","how","narration")},"replies":replies,"lips":not line.get("off")})
+    plan=_with(known,{**plan,"cast":cast+[{"name":n,"kind":"person","look":n} for n in speakers],"scenes":scenes}); ids={c["name"].lower():c for c in plan["cast"]}
+    for s,raw in zip(plan["scenes"],shots):  # who is only heard is not in the picture, unless it shows them
+        for c in [ids[l["speaker"].lower()] for l in raw["lines"] if l["off"] and l["speaker"]]:
+            if c["id"] in s["cast"] and not named(c,s["visual"]) and not any(l["speaker"]==c["name"] and not l["off"] for l in raw["lines"]): s["cast"].remove(c["id"])
+    return plan
 
 def translate(lines, lang):
     """{line: the line in that language}, for captions and other words on the picture. None when the writer does not answer."""

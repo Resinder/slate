@@ -22,7 +22,7 @@ from web.common import KINDS, about, inside, receive
 from web.jobs import JOBS, cancel, running, start_job
 from web.dubs import dub_job, dub_words, new_dub
 from web.files import gallery
-from web.films import abroad, chosen, film_export, get_film, idle, new_film
+from web.films import abroad, chosen, film_export, get_film, idle, new_film, script
 from web.flows import flow_run, flow_show, flows
 from web.logos import logo_new
 from web.objects import object_new, object_turn
@@ -151,6 +151,7 @@ class Film(Shapes):
     scenes:int=Field(4,ge=1,le=MAX_SCENES); mode:Literal["film","ad"]="film"; cta:str=Field("",description="For an ad: what the viewer should do.")
     brand:str=Field("",description="Id of one of the brands in /options: its logo, colours, lettering and line.")
     cast:list[str]=Field([],description="Ids of people, places and things under library in /options. The film is about them, and they look the same in every scene.")
+    exact:bool=Field(False,description="The prompt is a finished script: it decides the scenes, and its words are spoken as they stand. “Name: line”, a screenplay, a table of picture and sound, or plain text for a narrator, with what is seen in [brackets].")
     style:str=""; settings:dict=Field({},description="See defaults in /options.")
     callback:str=""
 
@@ -272,10 +273,11 @@ def make_film(c):
     if unknown:=set(c.settings)-set(film.DEFAULTS): raise HTTPException(400,f"settings: there is no “{sorted(unknown)[0]}”. {ROOT}/options lists them under defaults.")
     try: choose(**c.settings,brand=c.brand); dry=film.create(c.prompt,c.mode,c.cta,c.settings,{"scenes":[{}]})
     except (ValueError,TypeError) as e: raise HTTPException(400,f"bad settings: {e}")
+    if c.exact: script(c.prompt)
     renders(dry); known=chosen(c.cast); fid=uuid.uuid4().hex[:12]
     def write(j):
         j["step"]="Writing the storyboard"; P.release("comfy")
-        try: return new_film(c.prompt,c.mode,c.cta,c.scenes,c.settings,c.style,fid=fid,brand=c.brand,known=known)
+        try: return new_film(c.prompt,c.mode,c.cta,c.scenes,c.settings,c.style,fid=fid,brand=c.brand,known=known,exact=c.exact)
         except HTTPException as e: raise RuntimeError(e.detail)
         finally: reviewer.unload()
     return film_job(fid,c,write)

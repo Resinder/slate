@@ -46,7 +46,7 @@ the material to someone else. From that follows what matters most, in this order
 
 | Stage | Covered | Missing |
 |---|---|---|
-| Idea → storyboard | AI writer for films and ads, blank storyboard, edit, reorder, undo, scenes and script rewritten on request, saved presets, a storyboard from your own pictures and videos | |
+| Idea → storyboard | AI writer for films and ads, blank storyboard, edit, reorder, undo, scenes and script rewritten on request, saved presets, a storyboard from your own pictures and videos, or from a finished script without changing a word | |
 | Look | Ready looks or your own words, a cast that keeps its face, shot, angle, lens and light, exact pose, place and gaze of up to four people at the beginning and the end, own picture or video per scene, changing a picture with words, matching colours between scenes, changing a video with words or with somebody from the cast, a pose taken from a photo, a movement taken from a video | |
 | Models | Search and download from Civitai and Hugging Face, what suits this graphics card with one button, style add-ons | Other video models and Wan add-ons in films (#46) |
 | Motion | Any length, continuous shots, camera moves, a chosen last picture, transitions, 24 to 60 pictures per second, takes, trimming | Newer video models (#46) |

@@ -12,6 +12,8 @@ clips** (each clip's last frame seeds the next) instead of one oversized render.
 
 ## What it does today
 
+- **Films and ads** — from an idea, from your own pictures and videos, from a product's web page, or from a finished script (a screenplay,
+  a table with picture and sound, a Word file) whose words stay exactly as they are.
 - **Video** — any requested duration, split into safe chunks and chained for continuity, at 24, 25, 30 or 60 fps.
 - **Image** — single still, choice of model, with your own people and products in it. Any picture loses its background with
   one click, fine hair included, and new ones can be drawn without one: a PNG for stickers, shop pages and layouts.
@@ -99,9 +101,9 @@ enter the folder at the bottom of the setup page.
 
 ```
 backend/    Python: server.py and web/ (API), film.py (film projects), stage.py (positions and poses), logo.py (logos), poster.py (posters), brands.py (brands), solid.py (3D models), pipeline.py (media
-            engine), draw.py (pictures), engines.py (starts ComfyUI and the speech engine), planner.py, writer.py (changes a storyboard), dub.py and split.py (dubbing), flow.py (your ComfyUI workflows), reviewer.py (QC), models.py (Models page), setup.py (setup page), help.py (help), api.py (public API), mcp.py (the same for AI assistants), library.py, webpage.py (a product from its web page), presets.py, titles.py
+            engine), draw.py (pictures), engines.py (starts ComfyUI and the speech engine), planner.py, writer.py (changes a storyboard), dub.py and split.py (dubbing), flow.py (your ComfyUI workflows), reviewer.py (QC), models.py (Models page), setup.py (setup page), help.py (help), api.py (public API), mcp.py (the same for AI assistants), library.py, webpage.py (a product from its web page), screenplay.py (a finished script), presets.py, titles.py
             (captions, title, logo, end card), grade.py (matching colours), export.py (platforms, video editors), config.py, tests
-frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, library.js, writer.js, presets.js, pictures.js, cast.js, export.js, stage.js, models.js, setup.js, connect.js, help.js, icons.js, app.css, examples/, viewer/ (no build step)
+frontend/   index.html, app.js, home.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, library.js, writer.js, presets.js, pictures.js, cast.js, script.js, export.js, stage.js, models.js, setup.js, connect.js, help.js, icons.js, app.css, examples/, viewer/ (no build step)
 docs/       design docs & roadmap, help.md (the help inside the program)
 ```
 
