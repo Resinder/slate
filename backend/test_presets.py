@@ -37,7 +37,7 @@ def test_presets():
 
     # how names are said: only the line a name stands in counts as not spoken yet, and it is as before without the entry
     names=lambda *items,fail=None: api("POST","/names",{"items":list(items)},fail); fresh=lambda: [(x["line"] or {}).get("fresh") for x in api("GET",f"/film/{v['fid']}")["scenes"]]
-    s=v["scenes"]; s[0]["narration"]="Slate opens."; v=run(edit(v,scenes=s)); assert v["status"]=="done" and len(s)>1 and all(fresh()),fresh()
+    s=v["scenes"]; s[0]["narration"],s[1]["narration"],s[2]["narration"]="Slate opens.","A door.","Good night."; v=run(edit(v,scenes=s)); assert v["status"]=="done" and len(s)>1 and all(fresh()),fresh()
     assert names({"write":"Slate","say":"Slayt"})["items"]==api("GET","/names")["items"]==[{"write":"Slate","say":"Slayt","lang":""}]; assert fresh()==[False]+[True]*(len(s)-1),fresh()
     names({"write":"Slate"},fail=400); assert not fresh()[0]; names(); assert all(fresh()) and api("GET",f"/film/{v['fid']}")["status"]=="done"
 
