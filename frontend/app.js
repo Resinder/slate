@@ -264,11 +264,11 @@ function flush(){
   // files are named only when removed: a tab left open must not remove a newer one
   const sent={title:f.title,style:f.style,synopsis:f.synopsis,settings:f.settings,tune:f.tune,
     cast:f.cast.map(c=>({id:c.id,kind:c.kind,name:c.name,look:c.look,voice:c.voice,speed:c.speed,own:c.unown?false:undefined,sample:c.unsaid?false:undefined})),
-    scenes:f.scenes.map(s=>({...words(s),id:s.id,like:s.like,seconds:+s.seconds||5,continues:s.continues,take:s.take,keep:s.keep,own:s.drop?false:undefined,end_own:s.unend?false:undefined,recording:s.recording===false?false:undefined,mute:s.mute,speech:s.speech,trims:trims(s)})),
+    scenes:f.scenes.map(s=>({...words(s),id:s.id,like:s.like,seconds:+s.seconds||5,continues:s.continues,take:s.take,keep:s.keep,own:s.drop?false:undefined,end_own:s.unend?false:undefined,follow:s.unlead?false:undefined,recording:s.recording===false?false:undefined,mute:s.mute,speech:s.speech,trims:trims(s)})),
     sounds:f.sounds.map(({id,like,at,from,len,vol,talk,fade})=>({id,like,at,from,len,vol,talk,fade}))};
   for(const k of ["song","narrator","logo"]) if(f[k]===false) sent[k]=false;
   if(f.again) sent.narrator=f.again;  // undone
-  delete f.tune; f.cast.forEach(c=>{delete c.unown; delete c.unsaid;}); f.scenes.forEach(s=>{delete s.keep; delete s.drop; delete s.unend;});
+  delete f.tune; f.cast.forEach(c=>{delete c.unown; delete c.unsaid;}); f.scenes.forEach(s=>{delete s.keep; delete s.drop; delete s.unend; delete s.unlead;});
   return saving=api("/film/"+f.fid,sent).then(v=>{
     if(f.again===sent.narrator) delete f.again;
     for(const k of ["file","status","size","change_time","estimate","error","failed","job","song","narrator","narrator_file","logo","subtitles","tunes","references","export","music"]) f[k]=v[k];
@@ -276,7 +276,7 @@ function flush(){
     v.scenes.forEach((n,i)=>{const s=f.scenes.find(x=>x.id===n.id); if(!s) return; delete s.like;
       if(s.take===sent.scenes[i].take) s.take=n.take;
       const cut=trims(s), moved=cut+""!==sent.scenes[i].trims+"";  // trimmed again since then
-      for(const k of ["takes","stale","state","broken","lost","image","own","end","end_own","line","effect","talks","still","recording","whole"]) s[k]=n[k];
+      for(const k of ["takes","stale","state","broken","lost","image","own","end","end_own","follow","line","effect","talks","still","recording","whole"]) s[k]=n[k];
       if(moved) setTrims(s,cut);});
     if(!pending&&!grab?.on) f.sounds=v.sounds;
     drawn++; if(F===f){if(!pending) ahead=false; paint(); samples();}
@@ -365,7 +365,7 @@ const newId=()=>[...crypto.getRandomValues(new Uint8Array(3))].map(b=>b.toString
 // everything the user says about a scene; its files and takes are the server's
 const WORDS={visual:"",motion:"static",narration:"",how:"",music_mood:"",sound:"",shot:"",angle:"",lens:"",light:"",enter:"",enter_sec:.6,blocking:"",ending:"",speaker:"",lips:false,photo:false,cast:[],stage:[],stage_end:[],vol:100,fit:"",text:"",text_at:"bottom",text_size:"medium"};
 const words=s=>Object.fromEntries(Object.keys(WORDS).map(k=>[k,structuredClone(s[k])]));
-const blankScene=f=>({...words(WORDS),seconds:5,continues:false,...f,id:newId(),takes:[],take:null,stale:false,state:"new",broken:false,image:null,own:false,end:null,end_own:false,line:null,effect:null});
+const blankScene=f=>({...words(WORDS),seconds:5,continues:false,...f,id:newId(),takes:[],take:null,stale:false,state:"new",broken:false,image:null,own:false,end:null,end_own:false,follow:null,line:null,effect:null});
 
 document.addEventListener("click",e=>{const b=e.target.closest("[data-act]"); if(b&&!b.disabled) acts[b.dataset.act](b,e);});
 document.addEventListener("submit",e=>{if(e.target.method==="dialog") return; e.preventDefault(); ({brief:()=>newFilm(false),quick:quickGo,dubform:dubGo,find:()=>find(),keys:saveKeys,unlock:saveKeys,places:savePlaces,entry:saveEntry,helpform:askSlate})[e.target.id](e.target);});
@@ -404,14 +404,14 @@ for(const [name,on] of [["pointerover",true],["pointerout",false]]) document.add
   if(on) v.play().catch(()=>{}); else{v.pause(); if(v.poster) v.load(); else v.currentTime=.5;}
 });
 // ---- the user's own files: from a file dialog, or dropped on the viewer or the timeline ----
-const ACCEPT={image:"image/*",end:"image/*",cast:"image/*",picture:"image/*,video/*",clips:"image/*,video/*,audio/*",recording:"audio/*,video/*",sound:"audio/*,video/*",logo:"image/*",music:"audio/*,video/*",voice:"audio/*,video/*"};
+const ACCEPT={image:"image/*",end:"image/*",follow:"video/*",cast:"image/*",picture:"image/*,video/*",clips:"image/*,video/*,audio/*",recording:"audio/*,video/*",sound:"audio/*,video/*",logo:"image/*",music:"audio/*,video/*",voice:"audio/*,video/*"};
 const isSound=f=>/^audio\//.test(f.type)||/\.(mp3|wav|m4a|aac|flac|ogg|opus|wma)$/i.test(f.name);
 let use="", whose="";                // what the chosen file is for, and the cast member it belongs to
 function choose(u,id=""){use=u; whose=id; const f=$("#file"); f.accept=ACCEPT[u]; f.multiple=u==="clips"||u==="sound"||u==="picture"&&!sel; f.click();}
 async function upload(files,use,id="",at=-1){ // at: a place in the film; there every file becomes a scene of its own. A sound: the second where it begins, the next one behind it
   if(!files.length||busy()) return;
   if(use==="voice"&&!await ask("Is this your voice?","Slate Studio copies the voice in this recording. Use your own voice, or one whose speaker agreed to it.","Yes, use it")) return;
-  const fid=F.fid, to=use==="cast"||use==="voice"?id:at<0&&sel&&["picture","recording","end"].includes(use)?sel:"", had=new Set(F.scenes.map(s=>s.id)); let v=null, n=0;
+  const fid=F.fid, to=use==="cast"||use==="voice"?id:at<0&&sel&&["picture","recording","end","follow"].includes(use)?sel:"", had=new Set(F.scenes.map(s=>s.id)); let v=null, n=0;
   try{
     await settle(); uploading="Adding your file…"; still(); paint(); paintFields();
     for(const f of files){if(files.length>1){uploading=`Adding file ${n+1} of ${files.length}…`; paint();}

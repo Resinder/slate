@@ -90,6 +90,13 @@ MODEL_SETS = [  # what Slate itself works with. about: the repository that descr
         ("Comfy-Org/Bernini-R","diffusion_models/wan2.2_bernini_r_low_noise_int8_convrot.safetensors","diffusion_models",14535868680),
         ("lightx2v/Wan2.1-T2V-14B-StepDistill-CfgDistill-Lightx2v","loras/Wan21_T2V_14B_lightx2v_cfg_step_distill_lora_rank64.safetensors","loras",631344264),
         *_WAN_PARTS]},
+    {"id":"follow","name":"SCAIL-2","job":"Lets the people in a scene move like the people in your video","about":"zai-org/SCAIL-2","ads":True,"licence":"MIT. SAM 3.1, which finds the people: SAM License, not for military use","files":[
+        ("Comfy-Org/SCAIL-2","diffusion_models/wan2.1_14B_SCAIL_2_int8_convrot.safetensors","diffusion_models",16654506256),
+        ("Comfy-Org/SCAIL-2","loras/wan2.1_SCAIL_2_DPO_lora_bf16.safetensors","loras",1226936552),
+        ("lightx2v/Wan2.1-I2V-14B-480P-StepDistill-CfgDistill-Lightx2v","loras/Wan21_I2V_14B_lightx2v_cfg_step_distill_lora_rank64.safetensors","loras",739472104),
+        ("Comfy-Org/Wan_2.1_ComfyUI_repackaged","split_files/clip_vision/clip_vision_h.safetensors","clip_vision",1264219396),
+        ("Comfy-Org/sam3.1","checkpoints/sam3.1_multiplex_fp16.safetensors","checkpoints",1745546848),
+        *_WAN_PARTS]},
     {"id":"lips","name":"LTX-2","job":"Makes characters speak: lips that follow the voice","about":_LTX,"ads":True,"licence":"LTX-2 Community: free below $10 million yearly revenue","files":[
         (_LTX,"ltx-2-19b-dev-fp8.safetensors","checkpoints",27078716018),
         (_LTX,"ltx-2-19b-distilled-lora-384.safetensors","loras",7674558424),

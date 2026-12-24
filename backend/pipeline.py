@@ -535,6 +535,37 @@ def change(src, words, out, fps, refs=(), status=lambda s:None):
     joined=out.with_name(out.stem+"_j.mp4"); concat_clips(parts,joined,fps); ff("-i",joined,"-vf",fill(w,h),"-frames:v",n,"-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","16",out); joined.unlink()
     return out
 
+FOLLOW_AREA, FOLLOW_PIECE, FOLLOW_LAP = 832*480, 81, 5  # pixels SCAIL-2 draws; frames of one piece and how many of them the next one starts from, as it was trained
+def follow(start, lead, words, sec, w, h, out, fps):
+    """The people in the picture (in ComfyUI input) move like the people in the video lead, from left to right (SCAIL-2). words: what is seen, in English. Lasts at least sec; when lead is shorter, they stay as they are at its end."""
+    only("follow"); k=min(1,(FOLLOW_AREA/w/h)**.5); W,H=(max(256,round(x*k/32)*32) for x in (w,h)); rate=base_rate(fps); name=f"film_lead_{uuid.uuid4().hex[:6]}.mp4"
+    n=max(5,math.ceil((sec*rate-1)/4)*4+1)  # the model counts in fours
+    ff("-i",lead,"-an","-vf",f"{fill(W,H)},fps={rate},tpad=stop_mode=clone:stop_duration={sec+1:.3f}","-frames:v",str(n),"-c:v","libx264","-pix_fmt","yuv420p","-crf","12",COMFY_IN/name); seed=random.randint(1,2**31)
+    g={"v":N("LoadVideo",file=name),"c":N("GetVideoComponents",video=["v",0]),"im":N("LoadImage",image=start),"ref":N("ImageScale",image=["im",0],upscale_method="lanczos",width=W,height=H,crop="center"),
+       "sam":N("CheckpointLoaderSimple",ckpt_name="sam3.1_multiplex_fp16.safetensors"),"who":N("CLIPTextEncode",clip=["sam",1],text="person"),
+       "tv":N("SAM3_VideoTrack",images=["c",0],model=["sam",0],conditioning=["who",0],detection_threshold=0.5,max_objects=4,detect_interval=1),
+       "tr":N("SAM3_VideoTrack",images=["ref",0],model=["sam",0],conditioning=["who",0],detection_threshold=0.5,max_objects=4,detect_interval=1),
+       "mk":N("SCAIL2ColoredMask",driving_track_data=["tv",0],ref_track_data=["tr",0],object_indices="",sort_by="left_to_right",replacement_mode=False),
+       "clip":N("CLIPLoader",clip_name="umt5_xxl_fp8_e4m3fn_scaled.safetensors",type="wan",device="default"),"vae":N("VAELoader",vae_name="wan_2.1_vae.safetensors"),
+       "p":N("CLIPTextEncode",clip=["clip",0],text=words),"q":N("CLIPTextEncode",clip=["clip",0],text=""),
+       "eye":N("CLIPVisionLoader",clip_name="clip_vision_h.safetensors"),"see":N("CLIPVisionEncode",clip_vision=["eye",0],image=["ref",0],crop="none"),
+       "u":N("UNETLoader",unet_name="wan2.1_14B_SCAIL_2_int8_convrot.safetensors",weight_dtype="default"),"m1":N("LoraLoaderModelOnly",model=["u",0],lora_name="wan2.1_SCAIL_2_DPO_lora_bf16.safetensors",strength_model=1.0),
+       "m2":N("LoraLoaderModelOnly",model=["m1",0],lora_name="Wan21_I2V_14B_lightx2v_cfg_step_distill_lora_rank64.safetensors",strength_model=0.8),"m":N("ModelSamplingSD3",model=["m2",0],shift=5.0),
+       "k":N("KSamplerSelect",sampler_name="euler"),"s":N("BasicScheduler",model=["m2",0],scheduler="simple",steps=6,denoise=1)}
+    done=0; whole=None
+    while done<n:
+        i=str(done); f=min(FOLLOW_PIECE,n-done+(FOLLOW_LAP if done else 0)); more={"previous_frames":whole} if done else {}
+        g["w"+i]=N("WanSCAILToVideo",positive=["p",0],negative=["q",0],vae=["vae",0],width=W,height=H,length=f,batch_size=1,pose_video=["c",0],pose_video_mask=["mk",0],replacement_mode=False,pose_strength=1.0,pose_start=0.0,pose_end=1.0,
+                    reference_image=["ref",0],reference_image_mask=["mk",1],clip_vision_output=["see",0],video_frame_offset=done,previous_frame_count=FOLLOW_LAP,**more)
+        g["d"+i]=N("SamplerCustom",model=["m",0],add_noise=True,noise_seed=seed,cfg=1,positive=["w"+i,0],negative=["w"+i,1],sampler=["k",0],sigmas=["s",0],latent_image=["w"+i,2])
+        g["o"+i]=N("VAEDecode",samples=["d"+i,1],vae=["vae",0]); new=["o"+i,0]
+        if done:  # the colours of a later piece drift
+            g|={"n"+i:N("ImageFromBatch",image=new,batch_index=FOLLOW_LAP,length=4096),"l"+i:N("ImageFromBatch",image=whole,batch_index=-1,length=1),
+                "x"+i:N("ColorTransfer",image_target=["n"+i,0],image_ref=["l"+i,0],method="reinhard_lab",source_stats="per_frame",strength=1.0),"b"+i:N("ImageBatch",image1=whole,image2=["x"+i,0])}; new=["b"+i,0]
+        whole=new; done+=f-(FOLLOW_LAP if done else 0)
+    ff("-i",filmed(g,whole,fps),"-an","-vf",fill(w,h),"-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","16",out)
+    return out
+
 def frame_at(mp4, t, out_png):
     """Extract the frame at t seconds from mp4 as an image (for QC / thumbnails)."""
     ff("-ss",f"{max(0,t):.2f}","-i",mp4,"-frames:v","1",out_png)

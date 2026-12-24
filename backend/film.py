@@ -17,6 +17,7 @@ DEFAULTS = {"fmt":"YouTube 16:9 (832×480)","cw":832,"ch":480,"imgmodel":"auto",
 EDIT = {"narrate":False,"music":False,"qc_check":False,"match":False,"upscale":"1080p","fps":30}  # a film cut from the user's own files: nothing asks for a model
 LARGE = {"1080p":1080,"4K":2160}  # lines on the short side
 RATE = 3.2   # seconds per megapixel-frame (measured on an RTX 5070 Ti); replaced by the last real render
+FOLLOWED = 40  # seconds for one second that follows a video, the same way
 KEEP = 0.5   # a trimmed take keeps at least this many seconds
 lock = threading.RLock()  # hold it around load -> change -> save
 
@@ -61,7 +62,7 @@ def all_films():
 
 def new_scene(sid=None, **fields):
     return {"id":sid or uuid.uuid4().hex[:6], **planner.normalize_scene({}), **fields,
-            "takes":[], "take":None, "stale":False, "image":None, "own":False, "end":None, "end_own":False}
+            "takes":[], "take":None, "stale":False, "image":None, "own":False, "end":None, "end_own":False, "follow":None}
 
 SOUNDS_MAX = 60
 def lay_sounds(ctx, want):
@@ -148,7 +149,7 @@ def outdate(s, picture=True):
     s["stale"]=s["stale"] or bool(s["takes"]) and not own_take(s)
     if picture and not s["own"]: s["image"]=None
     s.pop("before",None)
-def told(ctx, s): return [ctx["style"],frame_size(ctx),*(s[k] for k in DRAWN+MOVED)]
+def told(ctx, s): return [ctx["style"],frame_size(ctx),*(s[k] for k in DRAWN+MOVED),(s.get("follow") or {}).get("clip")]
 def taken_back(s, was, words, new):
     """Remembers what a scene had before its words, the look or the format changed, and gives it back when they return (undo): the take fits again. Anything else that happened to the scene ends that."""
     had=lambda x,*more: {k:x[k] for k in ("stale","image","end",*more)}; now=lambda x: had(x,"take","own")
@@ -204,6 +205,7 @@ def edit(ctx, e):
                 if p["who"] in known and p["who"] not in s["cast"]: s["cast"].append(p["who"])
             if any(was[k]!=s[k] for k in DRAWN): outdate(s)
             if any(was[k]!=s[k] for k in MOVED): outdate(s,picture=False)
+            if x.get("follow") is False and s.get("follow"): s["follow"]=None; outdate(s,picture=False)
             if x.get("end_own") is False and s["end_own"]: s.update(end_own=False,end=None); outdate(s,picture=False)
             if (was["ending"],was["stage_end"])!=(s["ending"],s["stage_end"]) and not s["end_own"]: s["end"]=None
             t=x.get("take")
@@ -278,9 +280,12 @@ def logo(ctx): return (ctx.get("logo") or {}).get("image")
 def voice_key(ctx): return ctx["settings"]["voice"] or (ctx.get("narrator") or {}).get("wav","")
 def members(ctx, s): return [c for i in s["cast"] for c in ctx["cast"] if c["id"]==i]
 def speaker(ctx, s): return next((c for c in ctx["cast"] if c["id"]==s["speaker"]),None)
+def led(s):
+    """The user's video whose people show the people of this scene how to move, or None."""
+    f=s.get("follow"); return f if f and not s["photo"] and (OUTDIR/f["clip"]).is_file() and models.has("follow") else None
 def mouth(ctx, s):
     """What the scene's character is seen saying, or None when nobody's lips have to move."""
-    if not (speaker(ctx,s) and s["lips"] and not s["photo"] and ctx["settings"]["narrate"] and models.has("lips")): return None
+    if not (speaker(ctx,s) and s["lips"] and not s["photo"] and not led(s) and ctx["settings"]["narrate"] and models.has("lips")): return None
     n=recording(s); return n["wav"] if n else narr_key(ctx,s) if s["narration"] else None
 def wanted(ctx, s): return {"fps":ctx["settings"]["fps"],"said":mouth(ctx,s)}
 def outdated(ctx, s):
@@ -385,7 +390,7 @@ def lines(ctx):
     return 0 if n<=min(frame_size(ctx)) else P.LARGE if finer(ctx) else n if any((t:=take(ctx,s)) and original(t) for s in ctx["scenes"]) else 0
 def redraws(ctx, t): return finer(ctx) and not (original(t) and t.get("lines",0)>=.9*P.LARGE)  # an original that is large enough has the real detail
 def large(ctx, t): return OUTDIR/f'{Path(t["clip"]).stem}_{"large" if redraws(ctx,t) else lines(ctx)}.mp4'  # made once, so a changed film draws only what is new
-def cost(ctx, s): w,h=frame_size(ctx); return 2 if s["photo"] else 15+s["seconds"]*12 if mouth(ctx,s) else s["seconds"]*base_rate(ctx["settings"]["fps"])*w*h/1e6*RATE
+def cost(ctx, s): w,h=frame_size(ctx); return 2 if s["photo"] else 25+s["seconds"]*FOLLOWED if led(s) else 15+s["seconds"]*12 if mouth(ctx,s) else s["seconds"]*base_rate(ctx["settings"]["fps"])*w*h/1e6*RATE
 def change_time(ctx): w,h=frame_size(ctx); return base_rate(ctx["settings"]["fps"])*min(w*h,P.CHANGE_AREA)/1e6*P.CHANGE_RATE  # seconds for one second of video
 def to_render(ctx, s): return s["stale"] or not take(ctx,s) and not own_take(s) or outdated(ctx,s)
 def voice_of(ctx, s):
@@ -452,8 +457,12 @@ def card(ctx, job=None):
 def prepare(ctx, use, raw, name):
     """Turn an uploaded file into what the film needs; slow, so it runs before attach() and without the lock.
     use: picture (or video; for a scene), end (picture a scene arrives at), cast (picture of a cast member), recording (a scene's
-    narration), music, logo, voice (a sample of the narrator, or of a cast member), sound (a piece anywhere under the film)."""
+    narration), follow (a video that shows a scene's people how to move), music, logo, voice (a sample of the narrator, or of a cast member), sound (a piece anywhere under the film)."""
     fid=ctx["fid"]; tag=f"{fid}_{uuid.uuid4().hex[:6]}"; name=(name or "your file")[:120]; kind,sound=P.probe(raw)
+    if use=="follow":
+        if kind!="video": raise ValueError("There is no video in this file.")
+        clip=OUTDIR/f"{tag}_follow.mp4"; P.ff("-i",raw,"-t","30","-an","-vf","scale='trunc(min(1280,iw)/2)*2':-2,setsar=1","-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","18",clip)  # no scene is longer
+        sec=P.ff_dur(clip); return {"clip":clip.name,"name":name,"sec":sec,"thumb":P.frame_at(clip,sec/2,OUTDIR/f"{tag}_follow.jpg").name}
     if use not in ("picture","end","cast","logo"):
         if not sound: raise ValueError("There is no sound in this file.")
         wav=(P.own_voice if use=="voice" else P.own_sound)(raw, OUTDIR/f"{tag}_{use}.wav")
@@ -510,6 +519,7 @@ def attach(ctx, use, sid, new, at=-1):
         if sid or use!="picture": raise KeyError(sid)
         s=new_scene(); ctx["scenes"].insert(at,s)
     if use=="recording": s["narr"]={"own":new["name"],"key":None,"wav":new["wav"],"sec":new["sec"]}; ctx["settings"]["narrate"]=True; return
+    if use=="follow": s.update(follow=new,photo=False,seconds=max(2,min(30,round(new["sec"])))); outdate(s,picture=False); return
     if use=="end": s.update(end=new["image"],end_own=True); outdate(s,picture=False); return
     s["image"]=new["image"]; s["own"]=True; image_changed(s)
     if "shape" in new: s["shape"]={new["image"]:new["shape"]}
@@ -697,7 +707,7 @@ def image_changed(s):
 def new_take(j, ctx, i, chain=True):
     """Render scene i once more and put that take in the film. It starts from the previous scene's last frame
     when the scene continues it, else from the scene's own start image."""
-    global RATE
+    global RATE, FOLLOWED
     s=ctx["scenes"][i]; n=len(s["takes"]); w,h=frame_size(ctx); name=f"{ctx['fid']}_{s['id']}_t{n}"; follows=image=None; left_out=0
     j["scene"]=s["id"]; j["eta"]=time.time()+cost(ctx,s)+sum(cost(ctx,x) for x in j.get("rest",[]) if x is not s)
     [(wav,wsec)]=narrations(j,ctx,[s]); said=mouth(ctx,s); fps=ctx["settings"]["fps"]; rate=base_rate(fps)
@@ -717,6 +727,10 @@ def new_take(j, ctx, i, chain=True):
             if glides(s): P.glide(clip,s["motion"])
         except P.Wandered: pass  # nobody sees lips that small: they speak in a clip like any other
     lead,small=P.LEAD if clip else 0,bool(said and not clip)
+    if not clip and led(s):
+        step("the movement follows your video"); sec=max(s["seconds"],wsec+0.5 if wsec else 0); t0=time.time()
+        clip=_retry(lambda: P.follow(start, OUTDIR/s["follow"]["clip"], prompt(ctx,s,still=True), sec, w, h, OUTDIR/f"{name}.mp4", fps)); FOLLOWED=(time.time()-t0)/sec
+        if glides(s): P.glide(clip,s["motion"])
     if not clip:
         end=end_picture(j,ctx,s,COMFY_IN/start); end=end and P.to_input(end,name); t0=time.time()
         clip=_retry(lambda: P.render_one_scene(prompt(ctx,s), frames, start, w, h, name, step, fps, end, prompt(ctx,s,before=True)))

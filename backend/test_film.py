@@ -28,7 +28,9 @@ def fake_engines():
         CALLS.append(kind); f=OUT/f"voice_{next(n)}.wav" if kind=="voice" else TMP/f"{kind}{next(n)}.wav"
         P.ff("-f","lavfi","-i",f"sine=frequency={300+next(n)}:duration={sec}",f); return f
     def change(src,words,out,fps,refs=(),status=None): CALLS.append("change"); ASKED.append((words,[Path(r).name for r in refs])); P.ff("-i",src,"-vf","negate",out); return out
-    P.change=change; P.release=lambda engine: None; reviewer.unload=lambda: None  # the real engines may be running
+    def follow(start,lead,words,sec,w,h,out,fps):
+        CALLS.append(("follow",Path(lead).name)); ASKED.append((words,sec)); P.ff("-loop","1","-i",config.COMFY_IN/start,"-vf",f"scale={w}:{h},setsar=1","-r",fps,"-t",sec,"-pix_fmt","yuv420p",out); return Path(out)
+    P.follow=follow; P.change=change; P.release=lambda engine: None; reviewer.unload=lambda: None  # the real engines may be running
     models.has=lambda sid: sid in HAVE or sid=="effects"; P.klein=klein; P.talk=talk
     P.detail=lambda src,out,fps,status=None: CALLS.append("large") or P.upscale_video(src,out,P.LARGE) or out; P.first_frame=image; P.comfy_i2v=clip; P.image_models=lambda lora="":["m"]
     def say(text,like=None,plain=None,lang="",**more):
@@ -296,6 +298,11 @@ def test_direction():
     server.posed.read=lambda im: None; send("/stage/photo",jpg,422); send("/stage/photo",b"no picture",400)
     server.posed.read=lambda im: {"pose":"wave","limbs":{"larm":[0,2,0],"tail":[1,0,0]},"turn":30}; got=send("/stage/photo",jpg); assert got["pose"]=="wave" and got["turn"]==30 and got["limbs"]=={"larm":[0,1,0]}, got
     server.posed.read=read; HAVE.discard("pose"); assert not list(OUT.glob("pose_*")), list(OUT.glob("pose_*"))
+    # the movement of people in the user's video: instead of the end pose and the lips, and only the movement of that video is kept
+    HAVE.add("follow"); was=v["scenes"][1]; send(f"/film/{fid}/upload",pic,400,use="follow",scene=b["id"]); lead=media("lead.mp4","-f","lavfi","-i","testsrc=s=321x240:d=3:r=25","-f","lavfi","-i","sine=d=3","-shortest"); send(f"/film/{fid}/upload",lead,404,use="follow",scene="ffffff")
+    v=send(f"/film/{fid}/upload",lead,use="follow",scene=b["id"]); one=v["scenes"][1]; f=one["follow"]; assert one["seconds"]==3 and one["image"]==was["image"] and states(v)==["ok","stale"] and f["name"]=="mine" and P.probe(OUT/f["clip"])==("video",False) and (OUT/f["thumb"]).is_file(), one
+    v=run(v); assert v["status"]=="done" and ("follow",f["clip"]) in CALLS and not any(isinstance(c,tuple) and c[0] in ("clip","talk") for c in CALLS) and "in the end" not in ASKED[-1][0], (CALLS,ASKED)
+    s=v["scenes"]; s[1]["follow"]=False; v=edit(v,scenes=s); assert v["scenes"][1]["follow"] is None and states(v)==["ok","stale"]; HAVE.discard("follow")
     s=v["scenes"]; s[1].update(stage=[],stage_end=[],blocking="",cast=[attic["id"]]); v=edit(v,scenes=s); assert v["scenes"][1]["end"] is None; v=run(v); assert v["status"]=="done"
 
     # how scenes join, how loud the parts are and how the film ends need a new mix only
