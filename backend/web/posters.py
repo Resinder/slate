@@ -6,7 +6,7 @@ from urllib.parse import quote
 import brands, film, logo, planner, poster, titles
 import models as M
 import pipeline as P
-from config import OUTDIR
+from config import LANG_NAMES, OUTDIR
 import cv2, numpy as np
 from fastapi import APIRouter, Form, Body, File, UploadFile, HTTPException
 from fastapi.responses import Response
@@ -48,7 +48,7 @@ def keep_sign(id, src): film.put(OUTDIR/f"{id}.logo.png",logo.coded(poster.clear
 def poster_new(topic:str=Form(""),head:str=Form(""),text:str=Form(""),call:str=Form(""),small:str=Form(""),picture:str=Form(""),style:str=Form("photo"),font:str=Form("Heavy"),keep:bool=Form(True),brand:str=Form(""),file:UploadFile=File(None),logo:UploadFile=File(None)):
     """topic: what it is for; the writer makes the words and the picture of it, unless they are given: head, text, call, small are used as they are, picture says what it shows.
     file: the user's own picture, used as it is, or with keep off put into a new one. logo: a picture of a logo.
-    brand: the id of a brand; its colours and lettering come before the others, its logo when there is none here."""
+    brand: the id of a brand; its colours and lettering come before the others, its logo when there is none here. The writer knows what the brand says about itself."""
     asked={k:v for k,v in locals().items() if isinstance(v,(str,int)) and v}|{"keep":keep,"files":bool(file and file.filename or logo and logo.filename)}
     own={k:v for k,v in (("head",head),("text",text),("call",call),("small",small)) if v.strip()}; topic,picture=topic.strip()[:2000],picture.strip()[:1000]; mine=bool(file and file.filename)
     if not (topic or own): raise HTTPException(400,"Say what it is for, or write the words yourself.")
@@ -65,7 +65,7 @@ def poster_new(topic:str=Form(""),head:str=Form(""),text:str=Form(""),call:str=F
     def work(j):
         words=dict(own)
         if not own or draws and not picture:
-            j["step"]="Writing the words"; P.release("comfy"); got=planner.poster("\n".join([topic,*own.values()]).strip()); asked["picture"]=picture or got["picture"]
+            j["step"]="Writing the words"; P.release("comfy"); words="\n".join([topic,*own.values()]).strip(); ln=LANG_NAMES.get(planner.tongue(words) if worn and worn["about"] else "",planner.SAME); got=planner.poster(planner.for_brand(words,worn),ln); asked["picture"]=picture or got["picture"]
             if not own:
                 words={k:got[k] for k in poster.TEXTS}
                 for f in dict.fromkeys((font,*titles.LETTERING)):  # a language whose letters the chosen lettering does not have

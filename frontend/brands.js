@@ -1,7 +1,7 @@
 "use strict";
-// Brands: a logo, colours, lettering, a line, a voice and music that films, ads and posters share. The page with all of them, the page of one, and the choice that
+// Brands: a logo, colours, lettering, a line, a voice and music that films, ads and posters share, and what the writer should know. The page with all of them, the page of one, and the choice that
 // puts one on a film or a poster. A new one can come from the company’s own web page. The server draws both samples (backend/brands.py); every change saves itself.
-let kitPage=null;                       // that page in the dialog: {url, reading, got: what POST /brands/page answered, pics: the logos as pictures, pick, name, line}
+let kitPage=null;                       // that page in the dialog: {url, reading, got: what POST /brands/page answered, pics: the logos as pictures, pick, name, line, about}
 let kit=null, kitNext={}, kitTimer=0, kitSaving=Promise.resolve();  // the open brand; its changes that wait to be saved; the savings, one after another
 const brandList=()=>M.brands||[], brandPic=(b,name,w)=>`/brands/${b.id}/${name}.jpg?w=${w}&v=${b.at}`;
 const swatch=b=>`<span class="swatch" aria-hidden="true">${["ground","ink","accent"].map(k=>`<i style="background:${esc(b[k])}"></i>`).join("")}</span>`;
@@ -25,6 +25,7 @@ function paintBrand(){
     <div class="brandset"><div class="brandsees"><figure><img data-sees="card" alt="The end card of an ad in this brand"><figcaption>End card of a film or an ad</figcaption></figure><figure><img data-sees="poster" alt="A poster in this brand"><figcaption>Poster</figcaption></figure>
         <div class="btnrow"><button type="button" class="primary" data-act="brandad">${icon("ad")}Write an ad with it</button><button type="button" data-act="brandposter">${icon("poster")}Make a poster with it</button></div></div>
       <div>${field("Name",`<input type="text" data-r="name" maxlength="60" value="${esc(b.name)}">`)}${field("Line under the logo",`<input type="text" data-r="line" maxlength="80" value="${esc(b.line)}" placeholder="A slogan or your address: yourshop.com">`)}
+        ${field("What the writer should know",`<textarea data-r="about" rows="3" maxlength="800" placeholder="What you sell and to whom, what is true about it, how you talk, words you never use">${esc(b.about)}</textarea><p class="dust small">For the scripts, posters and posts of this brand.</p>`)}
         <div class="field"><span class="lab">Logo</span>${b.logo?`<div class="mine"><img src="${esc(b.logo)}" alt="The logo" id="brandsign"><span>${esc(b.name)}</span><button type="button" class="quiet" data-act="brandunlogo">Remove</button></div>`:""}${drop("brandlogo",b.logo?"Another logo: drop it here or click":"Your logo: drop it here or click",ACCEPT.image,` data-r="logo"`)}<button type="button" class="quiet" data-act="ourlogo" data-to="brand">${icon("logo")}Take one you made here</button></div>
         <div id="brandlook"></div>${brandSound()}<button type="button" class="quiet" data-act="branddrop">${icon("trash")}Delete this brand</button></div></div>`);
   tellBrand(); brandRows();
@@ -67,35 +68,35 @@ async function brandTook(file){
   if(kit?.id===id){$("#brands")._html=""; paintBrand();}  // also empties the field for the file
 }
 function siteDialog(){
-  const d=$("#dialog"); kitPage={url:"",reading:false,got:null,pics:[],pick:0,name:"",line:""}; d.className="frompage"; d._html=""; d.onclose=()=>{kitPage=null; d._html=""; d.innerHTML=""; $("[data-act=brandsite]")?.focus();}; paintSite(); d.showModal(); $("#siteurl").focus();
+  const d=$("#dialog"); kitPage={url:"",reading:false,got:null,pics:[],pick:0,name:"",line:"",about:""}; d.className="frompage"; d._html=""; d.onclose=()=>{kitPage=null; d._html=""; d.innerHTML=""; $("[data-act=brandsite]")?.focus();}; paintSite(); d.showModal(); $("#siteurl").focus();
 }
 function paintSite(){
   const {url,reading,got,pics,pick}=kitPage;
   put($("#dialog"),`<div class="shead"><h2>A brand from your website</h2><form method="dialog"><button class="icon quiet" aria-label="Close">${icon("x")}</button></form></div><form id="siteform">
     <div class="field"><label for="siteurl">Address of your website</label><div class="pageurl"><input id="siteurl" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="yourshop.com" data-k="url" value="${esc(url)}" required${reading?" disabled":""}><button${got?"":' class="primary"'} data-k="read" type="${got?"button":"submit"}" data-act="readsite"${reading?" disabled":""}>${reading?"Reading…":got?"Read again":"Read the website"}</button></div></div>
     ${got?`${pics.length?`<h3 id="signs">Which one is your logo?</h3><div class="pagepics signs" role="group" aria-labelledby="signs">${pics.map((p,i)=>`<button type="button" data-act="sitepic" data-i="${i}" data-k="s${i}" aria-pressed="${i===pick}" aria-label="Logo ${i+1}"><img src="${esc(p)}" alt=""></button>`).join("")}</div>`:`<p class="note">There is no logo on this page that can be used. You can add it in a moment.</p>`}
-      ${field("Name",`<input type="text" name="called" maxlength="60" value="${esc(kitPage.name)}" required>`)}${field("Line under the logo",`<input type="text" name="line" maxlength="80" value="${esc(kitPage.line)}">`)}
+      ${field("Name",`<input type="text" name="called" maxlength="60" value="${esc(kitPage.name)}" required>`)}${field("Line under the logo",`<input type="text" name="line" maxlength="80" value="${esc(kitPage.line)}">`)}${field("What the writer should know",`<textarea name="about" rows="3" maxlength="800" placeholder="What you sell and to whom, how you talk">${esc(kitPage.about)}</textarea>`)}
       <div class="end"><button class="primary" data-k="use">${pics.length&&pick<0?"Make it without a logo":"Make the brand"}</button></div>`
-      :`<p class="dust small">Slate Studio takes the name and the logo, and the colours from the logo. You can change all of it. Use only a brand that is yours, or that you work for.</p>`}</form>`);
+      :`<p class="dust small">Slate Studio takes the name, the logo, the colours from the logo and what the page says about you. You can change all of it. Use only a brand that is yours, or that you work for.</p>`}</form>`);
 }
 async function readSite(){
   const mine=kitPage; if(!mine||mine.reading) return; mine.url=$("#siteurl").value.trim(); if(!mine.url) return $("#siteurl").focus();
   Object.assign(mine,{reading:true,got:null}); paintSite();
   try{const got=await api("/brands/page",{url:mine.url}), pics=[];
     for(const l of got.logos){if(l.startsWith("data:")) pics.push(l); else try{const b=await drawSvg(l); pics.push(await new Promise(ok=>{const r=new FileReader(); r.onload=()=>ok(r.result); r.readAsDataURL(b);}));}catch{}}  // one that cannot be drawn is left out
-    Object.assign(mine,{got,pics:[...new Set(pics)],url:got.url,name:got.name,line:got.line}); mine.pick=mine.pics.length?0:-1;}
+    Object.assign(mine,{got,pics:[...new Set(pics)],url:got.url,name:got.name,line:got.line,about:got.about}); mine.pick=mine.pics.length?0:-1;}
   catch(e){oops(e);}
   mine.reading=false; if(kitPage===mine){paintSite(); (mine.got?$("[data-act=sitepic]")||$("#siteform [name=called]"):$("#siteurl")).focus();}
 }
 async function useSite(){
   const mine=kitPage; if(!mine.got||document.activeElement.id==="siteurl") return readSite();  // Enter in the address reads it again
-  const {called,line}=$("#siteform").elements, fd=new FormData(), b=$("#siteform .end button"); fd.set("name",called.value); fd.set("line",line.value); fd.set("hue",mine.got.hue); b.disabled=true;
+  const {called,line,about}=$("#siteform").elements, fd=new FormData(), b=$("#siteform .end button"); fd.set("name",called.value); fd.set("line",line.value); fd.set("about",about.value); fd.set("hue",mine.got.hue); b.disabled=true;
   try{if(mine.pick>=0) fd.set("file",await(await fetch(mine.pics[mine.pick])).blob(),"logo.png"); const x=await api("/brands",fd); keepBrand(x); if(kitPage===mine) $("#dialog").close(); go("#/brands/"+x.id);}
   catch(e){b.disabled=false; oops(e);}
 }
 const brandActs={
   brandsite:siteDialog, readsite:readSite,
-  sitepic:b=>{const i=+b.dataset.i, {called,line}=$("#siteform").elements; Object.assign(kitPage,{pick:kitPage.pick===i?-1:i,name:called.value,line:line.value}); paintSite();},
+  sitepic:b=>{const i=+b.dataset.i, {called,line,about}=$("#siteform").elements; Object.assign(kitPage,{pick:kitPage.pick===i?-1:i,name:called.value,line:line.value,about:about.value}); paintSite();},
   brandnew:async()=>{const name=await askText("New brand","What is it called?","Make it"); if(!name) return; const fd=new FormData(); fd.set("name",name); try{const b=await api("/brands",fd); go("#/brands/"+b.id);}catch(e){oops(e);}},
   brandfont:b=>{brandSet({font:b.dataset.v}); brandRows();}, brandhues:b=>{const {ground,ink,accent}=kit.palettes[b.dataset.n]; brandSet({ground,ink,accent}); brandRows();},
   brandunlogo:()=>brandChange({logo:false}), brandunvoice:()=>{if(playing===kit.voice.wav) hear(playing); return brandChange({voice:""});},

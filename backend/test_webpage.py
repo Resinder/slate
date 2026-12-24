@@ -66,15 +66,15 @@ def test_owner():
     real=W.public; W.public=lambda ip: True; svg='<svg viewBox="0 0 9 9"><title>A & B</title><path d="M0 0h9v9z"/></svg>'; read=lambda path: W.owner(HOME+path)
     try:
         page("/img/logo.png",drawn(2000,500,".png",clear=True),"image/png"); page("/tiny.png",drawn(20,20,".png"),"image/png"); page("/icon.svg",'<?xml version="1.0"?>\n'+svg.replace("9z","8z"),"image/svg+xml"); page("/team.jpg",drawn(),"image/jpeg")
-        page("/shop",f'''<title>Good shoes | Acme</title><meta property="og:site_name" content="Acme &amp; Co"><meta name="theme-color" content="#0A5"><link rel="icon" href="/icon.svg"><link rel="apple-touch-icon" href="/tiny.png">
+        page("/shop",f'''<title>Good shoes | Acme</title><meta property="og:site_name" content="Acme &amp; Co"><meta name="theme-color" content="#0A5"><meta name="description" content="Shoes  for long walks"><link rel="icon" href="/icon.svg"><link rel="apple-touch-icon" href="/tiny.png">
             <a href="/men"><svg viewBox="0 0 1 1"><path d="menu"/></svg></a><img src="/team.jpg" alt="Our whole team in front of the new building, with the logo"><a href="/"><span>{svg}</span></a>
             <div class="site-logo"><img src="data:image/gif;base64,x" data-src="img/logo.png"></div>'''+data({"@type":"Organization","name":"Acme Ltd","slogan":"Walk on","logo":{"@type":"ImageObject","url":"/img/logo.png"}}))
-        r=read("/shop"); assert (r["name"],r["line"],r["hue"],len(r["logos"]))==("Acme & Co","Walk on","#00aa55",3),r
+        r=read("/shop"); assert (r["name"],r["line"],r["about"],r["hue"],len(r["logos"]))==("Acme & Co","Walk on","Shoes for long walks","#00aa55",3),r
         a,b,c=r["logos"]; assert a.startswith("<svg") and "A &amp; B" in a and a.endswith("</svg>") and "menu" not in a and c.startswith("<svg") and "8z" in c,(a,c)  # what leads home first, the icon last
         b=cv2.imdecode(np.frombuffer(base64.b64decode(b.split(",")[1]),np.uint8),-1); assert b.shape==(250,1000,4) and not b[...,3].any(),b.shape  # smaller, and what is clear stays clear
 
         # a page that says little: the name from its address; and nothing of it breaks the reading
-        page("/bare","<title>127.0.0.1</title><svg class=logo><path>"); r=read("/bare"); assert r["line"]=="127.0.0.1" and r["name"] and r["logos"]==[] and r["hue"]=="",r
+        page("/bare","<title>127.0.0.1</title><svg class=logo><path>"); r=read("/bare"); assert r["line"]=="127.0.0.1" and r["about"]=="" and r["name"] and r["logos"]==[] and r["hue"]=="",r
         page("/odd",'<meta name="theme-color" content="red"><title>Odd</title><a href="http://["><img src="x"></a><img class="logo" src="http://["><img class="logo" src="/gone.png">'+data({"logo":[{"url":3},None],"name":["x"]})); assert read("/odd")["logos"]==[]
         page("/shut2","",code=403)
         try: read("/shut2")
