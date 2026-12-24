@@ -4,7 +4,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_film import *
 import io, zipfile
 import cv2, numpy as np
-import planner, poster
+import planner, poster, writer
 from test_library import fetch
 from test_logo import at, done, picture
 
@@ -104,6 +104,17 @@ def many(path, files, fail=None, **fields):
     except urllib.error.HTTPError as e: assert e.code==fail,(path,e.code,e.read()[:300]); return
     assert not fail,(path,fields,r); return r
 
+def test_film_poster():
+    """After test_order: its server and its picture models."""
+    writer.poster=lambda ctx,s: {"head":"Жук","text":"Her sabah.","call":"Al"}; f=api("POST","/film",{"synopsis":"x","mode":"ad","cta":"Hemen al"}); to=f"/film/{f['fid']}/poster"; one=f["scenes"][0]["id"]
+    api("POST",to,{"scene":one},400); api("POST",to,{"scene":"nobody"},404); api("POST","/film/000000000000/poster",{"scene":one},404); f=run(edit(f,settings={"lettering":"Fashion","card_text":"Hemen al\nyesil.com\nAl"})); send(f"/film/{f['fid']}/upload",cv(cup()),use="logo")
+    CALLS.clear(); id,j=done(api("POST",to,{"scene":one})); assert j["status"]=="done" and "klein" not in CALLS,(j,CALLS); v=api("GET","/poster/"+id)
+    assert (v["head"],v["call"],v["small"])==("Жук","Al","yesil.com") and v["font"]!="Fashion" and set(v["has"])=={"picture","cut","logo"} and not list(OUT.glob(id+"_*")),v
+    id,j=done(api("POST",to,{"scene":one,"anew":True})); assert j["status"]=="done" and CALLS.count("klein")==1 and ASKED[-1][1]==1 and f["scenes"][0]["visual"] in ASKED[-1][0],(j,ASKED[-1])
+    HAVE.discard("references"); api("POST",to,{"scene":one,"anew":True},400); HAVE.add("references")
+    def fails(ctx,s): raise RuntimeError("no writer")
+    writer.poster=fails; id,j=done(api("POST",to,{"scene":one})); assert j["status"]=="error" and not list(OUT.glob(id+"*")),j
+
 if __name__=="__main__":
-    for t in (test_logo_on_ground,test_design,test_order): t(); print("ok:",t.__name__,flush=True)
+    for t in (test_logo_on_ground,test_design,test_order,test_film_poster): t(); print("ok:",t.__name__,flush=True)
     P.STOP.set(); shutil.rmtree(TMP,ignore_errors=True); os._exit(0)

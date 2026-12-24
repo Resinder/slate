@@ -165,6 +165,24 @@ def post(ctx):
         "Speak to the viewer, never about the making of the film, its scenes or its camera. Use only facts from above: no price, no address, no number and no award that is not there. No tags inside the text.\n"
         f'Return a JSON object {{"title":"...","words":"the text","tags":["{TAGS_MAX} tags people really search for, without spaces and without #, from the exact subject to the general one"]}}', read)
 
+def poster(ctx, s):
+    """The words of the film's poster: {head, text, call}. s: the scene it shows. A film has its own title on it, an ad a headline."""
+    ad=ctx["mode"]=="ad"; title=" ".join(ctx["title"].split()); told=" ".join(ctx["synopsis"].split())
+    own=not ad and 0<len(title)<=60 and not title.endswith("…") and (title==told or not told.startswith(title))  # the first words of the synopsis are no title
+    def read(said):
+        got={k:" ".join(str(said.get(k) or "").split()).strip('"“”') for k in ("head","text","call")}
+        if own: got["head"]=title
+        if not ad: got["call"]=""
+        if not got["head"] or not got["text"]: raise ValueError("no headline or no text")
+        return got
+    return ask(f"{about(ctx)}Title: {title}\n"+(f"What the viewer should do: {ctx['cta']}\n" if ctx["cta"] else "")+
+        "".join(f"Scene {n}: {shown(ctx,x,('visual','speaker','narration','replies'))}\n" for n,x in enumerate(ctx["scenes"],1))+
+        f"The {'ad' if ad else 'film'} is finished and gets a poster that shows this: {s['visual'] or 'a scene of it'}\nWrite the words on the poster, all of them in {language(ctx)}, as people really speak it. "
+        +("It makes the same promise as the ad. The headline: 2 to 6 words, the one thing somebody walking past should keep. The text: one sentence with the reason to care, at most 16 words. The call: what to do now, 2 to 4 words. "
+          if ad else "The headline: 2 to 6 words. The text: the line under the title of a film poster, one short sentence that makes people curious and does not give the ending away, at most 12 words. ")+
+        "Use only facts from above: no price, no date, no address and no award that is not there.\n"
+        'Return a JSON object {"head":"the headline","text":"..."'+(',"call":"..."' if ad else "")+"}", read)
+
 # ---------------- the whole film in another language ----------------
 def translate(ctx, lang, tell=lambda t:None):
     """What is said and what is written on the picture, in another language. A line gets the room its take has: one that is longer would have the scene animated again."""

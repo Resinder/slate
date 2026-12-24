@@ -93,6 +93,14 @@ def test_post():
     ctx["mode"]="ad"; asked=answers({"title":"t"*200,"words":"w","tags":"#one #Two, two"}); got=writer.post(ctx); assert len(got["title"])==100 and got["tags"]=="#one #Two" and "the product" in asked[0], got
     answers({"title":"t","words":"w","tags":None}); assert writer.post(ctx)["tags"]==""
 
+def test_poster():
+    ctx,ids,who=story(); s=ctx["scenes"][1]; ctx["title"]="  Kapı  "; before=json.dumps(ctx)
+    asked=answers({"head":"x","text":" "},{"head":"Something else","text":' "Kim  çaldı?" ',"call":"Buy"}); assert writer.poster(ctx,s)=={"head":"Kapı","text":"Kim çaldı?","call":""},"a film has its title on it"
+    assert len(asked)==2 and json.dumps(ctx)==before and all(x in asked[0] for x in ("Turkish","Kim o?","this: Ada waits.","the ending away")) and '"call"' not in asked[0],asked[0]
+    ctx.update(mode="ad",cta="Sipariş ver"); asked=answers({"head":"","text":"t"},{"head":"Taze","text":"Her sabah.","call":"Sipariş ver"}); assert writer.poster(ctx,s)=={"head":"Taze","text":"Her sabah.","call":"Sipariş ver"} and '"call":"..."}' in asked[0] and "Sipariş ver" in asked[0],asked[0]
+    ctx.update(mode="film",title="t"*80); answers({"head":"Kapı","text":"t"}); assert writer.poster(ctx,s)["head"]=="Kapı","too long for a title"
+    ctx.update(title="Somebody knocks at",synopsis="Somebody knocks at night."); answers({"head":"Kapı","text":"t"}); assert writer.poster(ctx,s)["head"]=="Kapı","half a synopsis is no title"
+
 def test_api():
     """What the UI does with the answer: only a scene whose picture or movement changed is rendered again, and an older list brings everything back."""
     fake_engines(); threading.Thread(target=lambda: uvicorn.run(server.app,host="127.0.0.1",port=PORT,log_level="error"),daemon=True).start()
@@ -126,4 +134,4 @@ def test_api():
     asks(v,400,wish=" "); asks(v,404,wish="x",scene="../x"); asks(v,404,add=True)
 
 if __name__ == "__main__":
-    test_scene(); test_add(); test_script(); test_translate(); test_openings(); test_post(); test_api(); shutil.rmtree(TMP,ignore_errors=True); print("writer self-check OK")
+    test_scene(); test_add(); test_script(); test_translate(); test_openings(); test_post(); test_poster(); test_api(); shutil.rmtree(TMP,ignore_errors=True); print("writer self-check OK")
