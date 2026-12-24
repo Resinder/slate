@@ -31,7 +31,7 @@ function paintBrand(){
         <div class="btnrow"><button type="button" class="primary" data-act="brandad">${icon("ad")}Write an ad with it</button><button type="button" data-act="brandposter">${icon("poster")}Make a poster with it</button></div></div>
       <div>${field("Name",`<input type="text" data-r="name" maxlength="60" value="${esc(b.name)}">`)}${field("Line under the logo",`<input type="text" data-r="line" maxlength="80" value="${esc(b.line)}" placeholder="A slogan or your address: yourshop.com">`)}
         ${field("What the writer should know",`<textarea data-r="about" rows="3" maxlength="800" placeholder="What you sell and to whom, what is true about it, how you talk, words you never use">${esc(b.about)}</textarea><p class="dust small">For the scripts, posters and posts of this brand.</p>`)}
-        <div class="field"><span class="lab">Logo</span>${b.logo?`<div class="mine"><img src="${esc(b.logo)}" alt="The logo" id="brandsign"><span>${esc(b.name)}</span><button type="button" class="quiet" data-act="brandunlogo">Remove</button></div>`:""}${drop("brandlogo",b.logo?"Another logo: drop it here or click":"Your logo: drop it here or click",ACCEPT.image,` data-r="logo"`)}<button type="button" class="quiet" data-act="ourlogo" data-to="brand">${icon("logo")}Take one you made here</button></div>
+        <div class="field"><span class="lab">Logo</span>${b.logo?`<div class="mine"><img alt="The logo" id="brandsign"><span>${esc(b.name)}</span><button type="button" class="quiet" data-act="brandunlogo">Remove</button></div>`:""}${drop("brandlogo",b.logo?"Another logo: drop it here or click":"Your logo: drop it here or click",ACCEPT.image,` data-r="logo"`)}<button type="button" class="quiet" data-act="ourlogo" data-to="brand">${icon("logo")}Take one you made here</button></div>
         <div id="brandlook"></div>${brandSound()}<button type="button" class="quiet" data-act="branddrop">${icon("trash")}Delete this brand</button></div></div><section id="brandmade"></section>`);
   tellBrand(); brandRows(); brandMade();
 }
@@ -49,7 +49,7 @@ async function brandChange(change){ // what the server has to answer first
   const {id}=kit; await brandSave(); try{const b=await api("/brands/"+id,change); keepBrand(b); if(kit?.id===id) kit={...b,...kitNext};}catch(e){oops(e);} if(kit?.id===id){$("#brands")._html=""; paintBrand();}
 }
 function brandRows(){ // what depends on the logo, the colours and the name
-  if($("#brandsign")) $("#brandsign").style.background=kit.ground;
+  if($("#brandsign")) Object.assign($("#brandsign"),{src:`/brands/${kit.id}/sign.png?v=${kit.at}`}).style.background=kit.ground;
   const b=kit, same=p=>["ground","ink","accent"].every(k=>p[k]===b[k]);
   put($("#brandlook"),`<span class="lab">Colours</span>${b.palettes.length?`<div class="chips hues" role="group" aria-label="Colours that go with the logo">${b.palettes.map((p,i)=>`<button type="button" data-act="brandhues" data-n="${i}" data-k="rh${i}" aria-pressed="${same(p)}" aria-label="Set ${i+1}" style="background:${esc(p.ground)};color:${esc(p.ink)}"><b>Aa</b><i style="background:${esc(p.accent)}"></i></button>`).join("")}</div>`:""}
     <div class="spots">${[["ground","Ground"],["ink","Words"],["accent","Accent"]].map(([k,n])=>`<label><input type="color" data-r="${k}" data-k="rc${k}" value="${esc(b[k])}">${n}</label>`).join("")}</div>${b.readable?"":`<p class="note warn">The words are hard to read on this ground. Make one of the two lighter or darker.</p>`}

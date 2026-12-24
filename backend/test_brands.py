@@ -91,6 +91,7 @@ def test_brands():
 
     # from a logo of the Logo room, and through the public API
     l,j=done(many("/logo",{"file":cv(drawn())},name="Fener",tagline="Since 1921",keep="true")); assert j["status"]=="done",j; k=new(made=l); assert k["name"]=="Fener" and k["line"]=="Since 1921" and k["logo"] and k["palettes"],k; new(404,made=nobody)
+    alone,j=done(many("/logo",{"file":cv(drawn())},name="Fener",keep="true")); assert abs(new(made=alone)["shape"]-k["shape"])<.01,"its line is not written twice, in the logo and under it"
     assert k["id"] in [x["id"] for x in api("GET","/api/v1/options")["brands"]]; api("POST","/api/v1/jobs",{"kind":"poster","prompt":"x","brand":nobody},400); api("POST","/api/v1/jobs",{"kind":"film","synopsis":"x","brand":nobody},400)
     r=api("POST","/api/v1/jobs",{"kind":"poster","prompt":"a lighthouse","brand":k["id"]}); s=api("GET",f"/api/v1/jobs/{r['id']}?wait=30"); assert s["status"]=="done" and colours(api("GET","/poster/"+r["id"]))==colours(k),s
     n=change(k,logo=False); assert n["logo"] is None and len(list((config.DATA/"brands"/k["id"]).iterdir()))==1

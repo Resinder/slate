@@ -60,9 +60,9 @@ def with_sign(file, change):
 def brands_all(): return {"items":[brands.show(b) for b in brands.entries()]}
 @router.post("/brands")
 def brand_new(name:str=Form(""), made:str=Form(""), line:str=Form(""), about:str=Form(""), hue:str=Form(""), file:UploadFile|None=File(None)):
-    """A new brand, empty, or with the logo in file or (made) one of the Logo room, with its name, tagline and lettering. hue: #rrggbb, for a logo without a colour."""
+    """A new brand, empty, or with the logo in file or (made) one of the Logo room, with its name, tagline and lettering; the tagline becomes the line under the logo. hue: #rrggbb, for a logo without a colour."""
     note=read_logo(made) if made else None; l=note["logo"] if note else {}
-    return with_sign(file,lambda sign: brands.put("",logo.png(l,1000) if l else sign,hue,name=name or (l["name"] or note["title"] if l else ""),line=l.get("tagline") or line,about=about,font=l.get("font")))
+    return with_sign(file,lambda sign: brands.put("",logo.png({**l,"tagline":""},1000) if l else sign,hue,name=name or (l["name"] or note["title"] if l else ""),line=l.get("tagline") or line,about=about,font=l.get("font")))
 @router.post("/brands/page")
 def brand_page(url:str=Body(...,embed=True)):
     """Whose page on the internet this is: name, line, about, hue and what could be the logo, as the text of an SVG or a data address. Nothing is kept."""
@@ -77,8 +77,9 @@ def brand_change(id:str, change:dict=Body(...)):
 def brand_logo(id:str, file:UploadFile=File(...)): return with_sign(file,lambda sign: brands.put(id,sign))
 @router.get("/brands/{id}/{name}")
 def brand_file(id:str, name:str, w:int=720):
-    """Its logo or its voice, or how it looks: poster.jpg or card.jpg (the end card of an ad), w pixels wide."""
+    """Its logo or its voice, or how it looks: sign.png (the logo on its ground), poster.jpg or card.jpg (the end card of an ad), w pixels wide."""
     b=from_library(brands.get,id); w=max(120,min(1920,w))&~1; more={"headers":{"Cache-Control":"max-age=3600"}}
+    if name=="sign.png" and (sign:=brands.worn(b)) is not None: return Response(logo.coded(sign),media_type="image/png",**more)
     if name=="poster.jpg": return Response(cv2.imencode(".jpg",brands.poster_sample(b,w),[cv2.IMWRITE_JPEG_QUALITY,90])[1].tobytes(),media_type="image/jpeg",**more)
     if name=="card.jpg": return Response(brands.card_sample(b,w,round(w*9/32)*2),media_type="image/jpeg",**more)
     if not (f:=inside(brands.folder(id),name)): raise HTTPException(404,"not found")

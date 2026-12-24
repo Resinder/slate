@@ -65,14 +65,27 @@ def cleared(img, side=1000):
     x,y,w,h=cv2.boundingRect(np.uint8(img[...,3]>24))
     if not w: raise RuntimeError("This logo is empty.")
     img=img[y:y+h,x:x+w]; k=side/max(w,h); return cv2.resize(img,None,fx=k,fy=k,interpolation=cv2.INTER_AREA) if k<1 else img
+def lights(px): v=px/255; return np.where(v<=.04045,v/12.92,((v+.055)/1.055)**2.4)@[.0722,.7152,.2126]
+def lost(px, ground):
+    """Which pixels go under in the ground: as light as it, and not of a colour that shows all the same (yellow on white)."""
+    light,g=lights(px),shine(ground); return ((np.maximum(light,g)+.05)/(np.minimum(light,g)+.05)<1.7)&(np.abs(px.astype(int)-bgr(ground)).max(-1)<110)
+def letters(img, ground):
+    """A logo whose letters go under in the ground, with those in the colour that can be read there and the rest as it was. What touches
+    the rest (the dark stripes on a yellow board) stays. None when that is much: there the ground would eat into the drawing."""
+    solid=img[...,3]>24; gone=solid&lost(img[...,:3],ground); read=on(ground)
+    broad=lambda m: cv2.morphologyEx(np.uint8(m),cv2.MORPH_OPEN,np.ones((5,5),np.uint8)); rest=broad(solid&~gone)  # broad: without the soft rim of the letters
+    n,part,size,_=cv2.connectedComponentsWithStats(np.uint8(gone)); beside=lambda m: np.isin(np.arange(n),part[(cv2.dilate(np.uint8(m),np.ones((7,7),np.uint8))>0)&gone])
+    held=beside(rest)
+    if size[held,-1].sum()>.25*rest.sum() or beside(broad(solid&~gone&lost(img[...,:3],read))).any(): return None  # the second: white paper inside a letter that would turn white
+    out=img.copy(); free=cv2.dilate(np.uint8(gone&~held[part]),np.ones((5,5),np.uint8))>0; out[free&(rest==0),:3]=bgr(read); return out
 def mark(img):
-    """A logo -> what draws it for a ground: as it is where it can be seen; else in one colour, or on a plate when that would fill in its drawing."""
-    seen=img[img[...,3]>200][:,:3]; seen=seen[::max(1,len(seen)//4000)] if len(seen) else np.zeros((1,3),np.uint8); v=seen/255; light=np.where(v<=.04045,v/12.92,((v+.055)/1.055)**2.4)@[.0722,.7152,.2126]
+    """A logo -> what draws it for a ground: as it is where it can be seen; else in one colour, with other letters, or on a plate when that would fill in its drawing."""
+    seen=img[img[...,3]>200][:,:3]; seen=seen[::max(1,len(seen)//4000)] if len(seen) else np.zeros((1,3),np.uint8); light=lights(seen)
     def put(ground):
-        g=shine(ground); lost=((np.maximum(light,g)+.05)/(np.minimum(light,g)+.05)<1.7).mean()
-        if lost<.12: return img
+        if lost(seen,ground).mean()<.12: return img
         if light.std()<.12: return np.dstack([np.full((*img.shape[:2],3),bgr(on(ground)),np.uint8),img[...,3]])
-        plate=max(("#ffffff","#101012"),key=lambda c: ((np.maximum(light,shine(c))+.05)/(np.minimum(light,shine(c))+.05)>1.7).mean()); h,w=img.shape[:2]; m=round(.16*min(w,h)); out=logo.drawn([([pill(w+2*m,h+2*m,m)],plate)],w+2*m,h+2*m,1); over(out[...,:3],img,m,m); return out
+        if (own:=letters(img,ground)) is not None: return own
+        plate=min(("#ffffff","#101012"),key=lambda c: lost(seen,c).mean()); h,w=img.shape[:2]; m=round(.16*min(w,h)); out=logo.drawn([([pill(w+2*m,h+2*m,m)],plate)],w+2*m,h+2*m,1); over(out[...,:3],img,m,m); return out
     return put
 
 # ---------------- words ----------------

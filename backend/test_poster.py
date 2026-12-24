@@ -22,6 +22,13 @@ def test_logo_on_ground():
     photo=np.random.default_rng(1).integers(0,255,(200,300,3),np.uint8); assert poster.cleared(photo)[...,3].min()==255
     one=np.zeros((100,300,4),np.uint8); one[20:80,20:280]=(20,20,20,255); put=poster.mark(one); assert at(put("#ffffff"),.5,.5)==[20,20,20,255] and at(put("#101012"),.5,.5)==[255,255,255,255]
     on=poster.mark(m)("#0c0c0c"); assert on.shape[0]>m.shape[0] and at(on,.5,.04)[:3]==[255,255,255],"black and white: a plate, its drawing would be gone in one colour"
+    # a yellow board with dark stripes and a dark name: on a dark ground the name turns white and the board stays; on white all stays
+    for name,paper in (("Slate",False),("Slit",True),("Slate",True)):
+        s=np.full((120,420,4),255,np.uint8); s[...,3]=255*paper; s[10:110,10:110]=(61,203,255,255)
+        for x in (25,60): s[10:30,x:x+15]=(12,11,11,255)
+        cv2.putText(s,name,(140,80),cv2.FONT_HERSHEY_SIMPLEX,2,(12,11,11,255),9); s=poster.cleared(s); on=poster.mark(s)("#0b0b0c"); assert (poster.mark(s)("#ffffff")==s).all()
+        if name=="Slate" and paper: assert on.shape[0]>s.shape[0] and at(on,.5,.04)[:3]==[255,255,255],"paper is left inside a and e: white letters would be filled in, so a plate"; continue
+        word=on[:,125:][on[:,125:,3]>200]; assert on.shape==s.shape and word[:,:3].min()>230 and on[60,50,:3].tolist()==[61,203,255] and on[10,24,:3].max()<30,(name,on.shape,word.min(0),on[10,24])
     try: poster.cleared(np.zeros((50,50,4),np.uint8)); assert 0
     except RuntimeError as e: assert "empty" in str(e)
 
