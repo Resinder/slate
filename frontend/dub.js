@@ -5,6 +5,10 @@ const dubVoice=new Audio(), tongue=k=>O.langs[k]||k, tongues=(cur,none)=>opt("",
 const headcount=n=>`<input type="number" name="people" data-auto="1" min="1" max="20" placeholder="Find out"${n?` value="${n}"`:""}>`;
 
 // ---- all of them ----
+const SHOWN=["en","tr","es","ja"];  // the languages of frontend/examples/dub; the first is the original
+const dubShown=()=>`<section id="dubshown"><div class="shelf"><h2>Hear an example</h2></div><video controls playsinline preload="none" poster="/static/examples/dub/news.webp" src="/static/examples/dub/en.mp4" aria-label="A cat reads the news"></video>
+    <div class="seg" role="group" aria-label="Language of the example">${SHOWN.map((k,i)=>`<button type="button" data-act="dubtry" data-v="${k}" aria-pressed="${!i}">${esc(tongue(k))}</button>`).join("")}</div>
+    <p class="note small">Slate Studio made the whole sketch in English, also the voices: they belong to nobody. Then it dubbed it. Listen how both voices stay the same, and the music too.</p></section>`;
 function dubsPage(){
   page="dubs"; document.title="Dubbing · Slate Studio";
   app.innerHTML=`<div class="page quick"><form id="dubform"><h1>Dub a video</h1>${can("dub")?"":needs("Listening to a video","the Dubbing models")}${can("speech")?"":needs("Speaking","VoxCPM2")}
@@ -13,7 +17,7 @@ function dubsPage(){
     <div class="pair">${field("Spoken now",`<select name="lang">${tongues("","Find out")}</select>`)}${field("How many people speak",headcount(0))}</div>
     ${check(`name="sure" value="true" required`,false,"I may use the voices in this video","They are copied to say the new words. Ask the people who speak.")}
     <button class="primary submit">Listen and translate</button>
-    <p class="note small">You correct the words before anybody says them. Music and noises stay, but singing counts as a voice and is lost under the new lines.</p></form><div id="dublist"></div></div>`;
+    <p class="note small">You correct the words before anybody says them. Music and noises stay, but singing counts as a voice and is lost under the new lines.</p></form><div><div id="dublist"></div>${dubShown()}</div></div>`;
   paintDubs(); unpack();
 }
 const dubHow=d=>d.step!==null?`<span class="live">${esc(d.step)}</span>`:d.error?`<span class="err">Stopped with an error</span>`:d.ready?`In ${esc(tongue(d.to))}`:d.lines?`${d.lines===1?"One line":d.lines+" lines"} to check`:"Not listened to yet";
@@ -105,6 +109,8 @@ const dubSave=()=>dubSaving=dubSaving.catch(()=>{}).then(async()=>{
 window.addEventListener("beforeunload",e=>{if(dubOpen()){dubSave().catch(()=>{}); e.preventDefault();}});
 
 const dubActs={
+  dubtry:b=>{const v=$("#dubshown video"), at=v.ended?0:v.currentTime, src=`/static/examples/dub/${b.dataset.v}.mp4`;  // the same moment, in another language
+    for(const x of b.parentElement.children) x.setAttribute("aria-pressed",x===b); if(v.getAttribute("src")!==src){v.src=src; v.currentTime=at;} v.play().catch(()=>{});},
   dubshow:b=>dubShow(!!b.dataset.v), dubhalt:b=>{b.disabled=true; api("/cancel/"+dub.id,{}).catch(oops);},
   dubhear:b=>{const l=dubLine(b), v=$("#dubplay"); dubVoice.pause(); v.pause(); dubShow(false); v.currentTime=l.start; v.play().then(()=>{dubEnd=l.end;}).catch(()=>toast("Your browser cannot play this video."));},
   dubsaid:b=>{$("#dubplay").pause(); dubVoice.src=url(dubLine(b).wav); dubVoice.play().catch(oops);},
