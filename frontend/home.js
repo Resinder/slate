@@ -20,6 +20,7 @@ const roomOf=kind=>ROOMS.find(r=>r.kind===kind), madeIn=mode=>ROOMS.find(r=>r.mo
 function paintMenu(){
   const at=location.hash.split("/").slice(0,3).join("/")||"#/", link=([to,name,pic])=>`<a href="${to}" data-k="${to}"${to===at||at.startsWith(to+"/")?` aria-current="page"`:""}>${icon(pic)}<span>${name}</span></a>`;
   put($("#rooms"),link(["#/","Home","home"])+MENU.map(([name,list])=>`<div class="${name.toLowerCase()}" role="group" aria-label="${name}"><b aria-hidden="true">${name}</b>${list.map(link).join("")}</div>`).join(""));
+  const menu=$(".menu"); if(menu.scrollHeight>menu.clientHeight) $("#rooms [aria-current]")?.scrollIntoView({block:"nearest"});
 }
 const go=to=>{if(location.hash===to) route(); else location.hash=to;};
 
@@ -69,7 +70,7 @@ function paintAll(){
   const words=seeking.toLowerCase().split(/\s+/).filter(Boolean), found=work.filter(x=>words.every(w=>x.title.toLowerCase().includes(w))), n=id=>found.filter(x=>x.room===id).length, list=found.filter(x=>!showing||x.room===showing);
   put($("#all"),!work.length?`<div class="empty">${icon("work")}<h2>Nothing made yet</h2><p>Films, clips, pictures, music and voices are kept here.</p><a class="btn primary" href="#/">Make the first one</a></div>`
     :`<div class="chips" role="group" aria-label="Show">${[{id:"",name:"All"},...ROOMS].filter(r=>!r.id||r.id===showing||work.some(x=>x.room===r.id)).map(r=>`<button type="button" class="chip" data-act="show" data-k="s${r.id}" data-v="${r.id}" aria-pressed="${r.id===showing}">${r.name} <span class="dust">${r.id?n(r.id):found.length}</span></button>`).join("")}</div>`
-    +(list.length?`<div class="grid">${list.map(x=>workTile(x)).join("")}</div>`:`<p class="dust">Nothing matches your search.</p>`));
+    +(list.length?`<h2 class="sr">What you made</h2><div class="grid">${list.map(x=>workTile(x)).join("")}</div>`:`<p class="dust">Nothing matches your search.</p>`));
 }
 
 // ================= what a file can be used for =================
