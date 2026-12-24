@@ -2,7 +2,7 @@
 The endpoints are in web/, one module per kind of work; the public API in api.py and mcp.py; config in config.py."""
 import mimetypes, os, subprocess, sys, threading, time, webbrowser
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I/embedded python: script dir not on sys.path
-import api, engines, mcp, report, trash
+import api, engines, mcp, place, report, trash
 import models as M
 from config import FRONTEND, INDEX_HTML, SETTINGS
 from web import dubs, files, films, flows, jobs, kept, logos, objects, packages, posters, quick, stages, store, studio
@@ -14,6 +14,15 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 app = FastAPI()
 mimetypes.add_type("model/gltf-binary",".glb")
+
+# what can be done while the disk with the films is not connected: everything else could write films
+ALWAYS={"setup","models","finds","accounts","engines","update","cancel","quit","help"}
+@app.middleware("http")
+async def films_are_there(request, call_next):
+    path=request.scope["path"]; say="The disk with your films is not connected. Connect it, or choose another folder under Setup."
+    if place.lost and request.method not in ("GET","HEAD") and path.split("/")[1] not in ALWAYS:
+        return api.problem(409,say) if path.startswith(api.ROOT+"/") else JSONResponse({"error":say},status_code=409)
+    return await call_next(request)
 
 @app.middleware("http")
 async def same_origin_only(request, call_next):
@@ -42,6 +51,6 @@ if __name__=="__main__":
         while True: api.sweep(); trash.empty(trash.KEEP); time.sleep(3600)
     threading.Thread(target=sweeping,daemon=True).start()
     try: studio.SERVER.run()
-    finally: engines.end()
+    finally: engines.end(); place.finish()
     # shortcut: this process waits for the new one and keeps its memory (about 100 MB); it only happens during the setup
     if studio.restart.on: sys.exit(subprocess.call([sys.executable,*(a for a in sys.orig_argv[1:] if a!="--open")]))

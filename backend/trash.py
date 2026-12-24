@@ -1,8 +1,11 @@
-"""What the user deleted. It stays for a month in deleted/<id>/, beside the folder of the films, so that a wrong click takes nothing away for good."""
-import json, os, shutil, time
-from config import OUTDIR
+"""What the user deleted. It stays for a month in deleted/<id>/, beside the folder of the films or in data/, so that a wrong click takes nothing away for good."""
+import errno, json, os, shutil, time
+from config import DATA, OUTDIR
 
-DIR=OUTDIR.with_name("deleted"); KEEP=30*24*3600  # on the same disk, so moving only changes a name
+DIR=OUTDIR.with_name("deleted"); KEPT_DIR=DATA/"deleted"; KEEP=30*24*3600  # each on the disk of what it holds, so moving only changes a name
+def at(id):
+    """The folder of what was deleted under this id."""
+    return next((d for x in (KEPT_DIR,DIR) if (d:=x/id).is_dir()),DIR/id)
 
 def move(files, to):
     """All of them or none: half a film helps nobody. False when one is open in another program."""
@@ -22,7 +25,7 @@ def put(id):
     elif not any(d.iterdir()): d.rmdir()
     return ok
 def back(id):
-    d=DIR/id; ok=move(list(d.iterdir()),OUTDIR)
+    d=at(id); ok=move(list(d.iterdir()),OUTDIR)
     if ok: d.rmdir()
     return ok
 
@@ -30,7 +33,7 @@ def back(id):
 KEPT={"entry.json":"library","brand.json":"brand","preset.json":"preset","flow.json":"workflow"}
 def take(d):
     """A whole folder, by its name. One rename, so it is there or here, never half. False when a file in it is open in another program."""
-    DIR.mkdir(parents=True,exist_ok=True); to=DIR/d.name
+    KEPT_DIR.mkdir(parents=True,exist_ok=True); to=KEPT_DIR/d.name
     if not d.exists(): return True
     shutil.rmtree(to,ignore_errors=True)  # deleted before, and brought back by a backup since
     try: os.replace(d,to)
@@ -40,17 +43,19 @@ def give(id, to):
     """Such a folder back to where it was."""
     if to.exists(): raise ValueError("It is here already.")
     to.parent.mkdir(parents=True,exist_ok=True)
-    try: os.replace(DIR/id,to)
-    except OSError: return False
+    try: os.replace(at(id),to)
+    except OSError as e:
+        if e.errno!=errno.EXDEV: return False
+        shutil.move(at(id),to)  # deleted before KEPT_DIR was there, and the films are on another disk now
     return True
 def hold(id, name, note):
     """What is only a note. The caller takes it out of its own place when this has not failed."""
-    d=DIR/id; d.mkdir(parents=True,exist_ok=True); (d/name).write_text(json.dumps(note),encoding="utf-8"); os.utime(d)
-def held(id, name): return json.loads((DIR/id/name).read_text(encoding="utf-8"))
-def drop(id): shutil.rmtree(DIR/id,ignore_errors=True)
-def kind(id): return next((k for n,k in KEPT.items() if (DIR/id/n).is_file()),"")
+    d=KEPT_DIR/id; d.mkdir(parents=True,exist_ok=True); (d/name).write_text(json.dumps(note),encoding="utf-8"); os.utime(d)
+def held(id, name): return json.loads((at(id)/name).read_text(encoding="utf-8"))
+def drop(id): shutil.rmtree(at(id),ignore_errors=True)
+def kind(id): return next((k for n,k in KEPT.items() if (at(id)/n).is_file()),"")
 
-def folders(): return [d for d in DIR.iterdir() if d.is_dir()] if DIR.is_dir() else []
+def folders(): return [d for x in {DIR,KEPT_DIR} if x.is_dir() for d in x.iterdir() if d.is_dir()]  # one and the same while the disk with the films is away
 def size(d): return sum(f.stat().st_size for f in d.iterdir())
 def items():
     """The last deleted first."""

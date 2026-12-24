@@ -82,15 +82,16 @@ def status():
 # ---------------- where things are ----------------
 def save(**values):
     SETTINGS.update(values); M.store("settings.json",{k:v for k,v in SETTINGS.items() if v})
+def writable(folder):
+    try: folder.mkdir(parents=True,exist_ok=True); test=folder/"slate_test.tmp"; test.write_bytes(b""); test.unlink()
+    except OSError: raise M.Problem("Slate Studio cannot write in this folder. Choose another one.")
 def set_folders(folders):
     """The user says where the programs are and where the models go; an empty folder lets Slate look for itself again."""
     folders={k:str(v).strip().strip('"') for k,v in folders.items() if k in ("comfyui","models")}
     if any(d["status"]=="running" for d in M.DOWNLOADS.values()): raise M.Problem("Something is being downloaded. Stop it, or wait until it is there, and then change the folder.")
     if any(f and not Path(f).is_absolute() for f in folders.values()): raise M.Problem("Give the whole path, for example D:\\AI\\models." if os.name=="nt" else "Give the whole path, for example /home/you/models.")
     if folders.get("comfyui") and not comfy_in(folders["comfyui"]): raise M.Problem("There is no ComfyUI in this folder. It is the folder that holds main.py, or the one above it.")
-    if folders.get("models"):
-        try: to=Path(folders["models"]); to.mkdir(parents=True,exist_ok=True); test=to/"slate_test.tmp"; test.write_bytes(b""); test.unlink()
-        except OSError: raise M.Problem("Slate Studio cannot write in this folder. Choose another one.")
+    if folders.get("models"): writable(Path(folders["models"]))
     save(**folders); changed()
 
 # ---------------- other computers and the API ----------------

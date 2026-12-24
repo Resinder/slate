@@ -8,7 +8,7 @@ let adding=false, sought=false;      // adding: the button was pressed; sought: 
 
 function setupPage(){
   page="setup"; document.title="Setup · Slate Studio";
-  app.innerHTML=`<div class="page"><div class="mhead"><h1>Setup</h1></div><p id="pc" class="dust">Looking at what this computer has…</p><div id="lacks"></div><div id="locked"></div><div id="version"></div><div id="loads" aria-live="polite"></div><div id="sheet"></div><div id="accounts"></div><div id="where"></div><div id="backup"></div><div id="connect"></div><div id="ondesk"></div></div>`;
+  app.innerHTML=`<div class="page"><div class="mhead"><h1>Setup</h1></div><p id="pc" class="dust">Looking at what this computer has…</p><div id="lacks"></div><div id="locked"></div><div id="version"></div><div id="loads" aria-live="polite"></div><div id="sheet"></div><div id="accounts"></div><div id="filmsat"></div><div id="where"></div><div id="backup"></div><div id="connect"></div><div id="ondesk"></div></div>`;
   links=null; loadSetup(true); watchLoads(); loadVersion(); loadLinks();
 }
 async function loadSetup(all){
@@ -18,7 +18,7 @@ async function loadSetup(all){
   if(lacked&&!S.lacks.length) api("/engines/start",{}).then(health).catch(()=>{});  // they may have given up without it
   lacked=S.lacks.length>0;
   wanted??=new Set(I.sets.filter(s=>s.advised).map(s=>s.id));
-  paintSetup(); paintAccounts(); if(all&&!$("#where").contains(document.activeElement)) paintPlaces(); if(all){loadBackup(); loadConnect();}
+  paintSetup(); paintAccounts(); if(all&&!$("#where").contains(document.activeElement)) paintPlaces(); if(all){loadFilmsAt(); loadBackup(); loadConnect();}
   if(S.found&&!sought){sought=true; toast("Slate Studio found a program that you installed, and starts again to use it."); H=await api("/setup/restart",{}).catch(()=>H); health();}
   setupTimer=setTimeout(loadSetup,5000);  // the user installs Ollama in the meantime
 }

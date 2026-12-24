@@ -101,7 +101,7 @@ def delete_item(id:str):
 def deleted(): return {"items":trash.items()}
 @router.post("/deleted/{id}/restore")
 def restore(id:str):
-    if not re.fullmatch("[0-9a-f]{12}",id) or not (trash.DIR/id).is_dir(): raise HTTPException(404,"This is not there any more.")
+    if not re.fullmatch("[0-9a-f]{12}",id) or not trash.at(id).is_dir(): raise HTTPException(404,"This is not there any more.")
     back={"library":library.restore,"brand":brands.restore,"preset":presets.restore,"workflow":flow.restore}.get(trash.kind(id))
     with film.lock, dub.lock:
         if not (from_library(back,id) if back else trash.back(id)): raise HTTPException(409,"It was not restored: a file of it is open in another program.")
