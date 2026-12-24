@@ -57,6 +57,7 @@ def models_downloads(): return M.downloads()
 @router.post("/models/download")
 def models_download(site:str=Body(...), id:str|int=Body(...), file:str=Body("")):
     if site=="parts": ask_site(more_parts,id,True); return M.downloads()
+    if site=="again": ask_site(M.renew,str(id)); return M.downloads()
     return ask_site(M.download,site,id,file)
 @router.post("/models/stop/{did}")
 def models_stop(did:str): M.stop(did); return M.downloads()

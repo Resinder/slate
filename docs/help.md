@@ -228,6 +228,8 @@ Models are the files that draw, film, speak and compose. They stay on your disk 
 
 Each model says whether it fits your graphics card. “Not for ads” means that its licence does not allow ads or other paid work. A video model you add must be a Wan 2.2 model that starts from a picture (I2V-A14B). It is two files, one called high and one called low; Slate Studio downloads both. Then choose it in a film under Look, or in the video room.
 
+A file that is longer or shorter than it should be is damaged, and gives broken pictures. Slate Studio does not use it: it stands at the top of Installed, where you download it again or delete it.
+
 A download goes on after a restart. When a download fails because it needs an account, this page shows how to get the free key and where to paste it.
 
 ## Setup

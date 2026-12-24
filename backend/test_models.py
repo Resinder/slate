@@ -6,10 +6,10 @@ sys.path.insert(0,str(Path(__file__).parent)); import config, scratch
 TMP=scratch.folder(); config.DATA=TMP/"data"; config.MODELS=TMP/"models"; config.MODELS.mkdir()
 import models as M
 
-def tensors(*names, title=""):
-    head=json.dumps({"__metadata__":{"modelspec.title":title},**{n:{"dtype":"U8","shape":[1],"data_offsets":[i,i+1]} for i,n in enumerate(names)}}).encode()
-    return len(head).to_bytes(8,"little")+head+b"\0"*len(names)
-LORA=tensors("lora_unet_a.lora_down.weight")+b"\0"*3_000_000; SHA=hashlib.sha256(LORA).hexdigest()
+def tensors(*names, title="", size=1):
+    head=json.dumps({"__metadata__":{"modelspec.title":title},**{n:{"dtype":"U8","shape":[size],"data_offsets":[i*size,i*size+size]} for i,n in enumerate(names)}}).encode()
+    return len(head).to_bytes(8,"little")+head+b"\0"*len(names)*size
+LORA=tensors("lora_unet_a.lora_down.weight",size=3_000_000); SHA=hashlib.sha256(LORA).hexdigest()
 FILES={"lora":LORA,"bad":LORA,"page":b"<html>","pickle":b"\x80\x04"*50,"locked":LORA,**{f"wan2.2_own_{s}":tensors("model.diffusion_model.a",title=s) for s in ("high","low")}}
 def wan(id, side): return version(id,"wan2.2_own_"+side,hashlib.sha256(FILES["wan2.2_own_"+side]).hexdigest(),name=side,modelId=20,baseModel=M.ANIMATES)
 def version(id, file, sha=SHA, **more):
@@ -163,7 +163,7 @@ def main():
     assert M.has("tiny") and M.downloads()["items"][0]["error"]==""; config.MODEL_SETS.pop(); M.ask=ask
 
     # installed: a file copied in by hand is looked up; one that Civitai does not know keeps its own title
-    (config.MODELS/"checkpoints").mkdir(); (config.MODELS/"checkpoints/mine.safetensors").write_bytes(tensors("model.diffusion_model.a","vae.b",title="My model")+b"\0"*2_000_000)
+    (config.MODELS/"checkpoints").mkdir(); (config.MODELS/"checkpoints/mine.safetensors").write_bytes(tensors("model.diffusion_model.a","vae.b",title="My model",size=1_000_000))
     for s in config.MODEL_SETS: M.remember("set:"+s["id"],{"name":"","about":"","ads":True})
     M.installed()
     for _ in range(100):
@@ -189,7 +189,7 @@ def main():
         nap(0.05)
     M.hashes=hashes; assert M.stored("models.json")[key]["images"]==["https://x/a.jpg"]
     # delete: only what the user added
-    (config.MODELS/"vae").mkdir(); (config.MODELS/"vae/part.safetensors").write_bytes(b"\0"*2_000_000)
+    (config.MODELS/"vae").mkdir(); (config.MODELS/"vae/part.safetensors").write_bytes(tensors("decoder.a",size=2_000_000))
     for path in ("vae/part.safetensors","../models.json","checkpoints/none.safetensors"):
         try: M.delete(path); assert False,path
         except M.Problem: pass
@@ -197,5 +197,25 @@ def main():
     try: M.delete("checkpoints/mine.safetensors"); assert False
     except M.Problem: M.busy=lambda: False
     M.delete("checkpoints/mine.safetensors"); assert not (config.MODELS/"checkpoints/mine.safetensors").exists() and "checkpoints/mine.safetensors" not in M.stored("models.json")
+
+    # damaged: longer or shorter than the file says. It is said, not looked up, and the new download takes its place
+    f=config.MODELS/"loras/lora.safetensors"; item=lambda: next(i for i in M.installed()["items"] if i["path"]=="loras/lora.safetensors")
+    def refused(path):
+        try: M.renew(path); assert False,path
+        except M.Problem as e: return str(e)
+    assert not item()["damaged"] and M.here("lora.safetensors") and "not damaged" in refused("loras/lora.safetensors"); M.DOWNLOADS.clear()
+    for raw in (LORA+b"\0"*500_000,LORA[:-500_000]):
+        f.write_bytes(raw); assert item()["damaged"] and not M.here("lora.safetensors") and M.unknown({"loras/lora.safetensors":1},(),{})==[]
+        M.renew("loras/lora.safetensors")
+        for _ in range(300):
+            if M.downloads()["items"][0]["status"] not in ("waiting","running"): break
+            nap(0.05)
+        assert M.downloads()["items"][0]["status"]=="done" and f.read_bytes()==LORA and not item()["damaged"] and item()["words"]==["grainy film, "],M.downloads()
+    (config.MODELS/"vae/part.safetensors").write_bytes(b"\0"*2_000_000); assert "does not find" in refused("vae/part.safetensors"); M.delete("vae/part.safetensors")  # a damaged part helps no model
+    FILES["bad"]=LORA+b"\0"; v=version(3,"bad",hashlib.sha256(FILES["bad"]).hexdigest()); M.DOWNLOADS.clear(); M.add("Bad",v["files"][0]["downloadUrl"],len(FILES["bad"]),"","",None,"bad.safetensors")
+    for _ in range(300):
+        if M.downloads()["items"][0]["status"] not in ("waiting","running"): break
+        nap(0.05)
+    assert "not a valid" in M.downloads()["items"][0]["error"] and not M.here("bad.safetensors")  # damaged on the site itself
     print("ok: fit, search, folders, resumed and refused downloads, keys, lookup")
 main()
