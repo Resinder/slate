@@ -1,11 +1,11 @@
 """Slate Studio — HTTP layer: FastAPI app, the job queue and endpoints.
 Film projects in film.py, media engine in pipeline.py, planning in planner.py, verification in reviewer.py, starting the engines in engines.py, config in config.py."""
-import base64, sys, os, json, re, shutil, subprocess, uuid, threading, time, traceback, urllib.error, webbrowser
+import base64, copy, sys, os, json, re, shutil, subprocess, uuid, threading, time, traceback, urllib.error, webbrowser
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I/embedded python: script dir not on sys.path
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote
-import api, draw, dub, engines, export, film, help, library, logo, planner, poster, presets, reviewer, setup, stage, titles, writer
+import api, draw, dub, engines, export, film, help, library, logo, planner, posed, poster, presets, reviewer, setup, stage, titles, writer
 import models as M
 import pipeline as P
 from config import *
@@ -277,10 +277,11 @@ def show_poster(id):
 def picture_in(file, jid, tag):
     """An uploaded picture, upright, as a file of the job."""
     raw=receive(file,jid)
-    try: ok=P.probe(raw)[0]=="image"
-    except RuntimeError: ok=False
-    if not ok: raw.unlink(); raise HTTPException(400,"This file is not a picture Slate Studio can read.")
-    return P.own_photo(raw,OUTDIR/f"{jid}_{tag}.png",clear=tag=="logo")
+    try:
+        if P.probe(raw)[0]=="image": return P.own_photo(raw,OUTDIR/f"{jid}_{tag}.png",clear=tag=="logo")
+    except RuntimeError: pass
+    finally: raw.unlink(missing_ok=True)
+    raise HTTPException(400,"This file is not a picture Slate Studio can read.")
 def poster_picture(j, id, words, src, keep):
     """The picture of a poster and its cut-out. src: the user's picture, taken as it is (keep) or put into a new one."""
     pic=src
@@ -799,8 +800,27 @@ def stage_preview(scene:dict=Body(...), w:int=Body(832), h:int=Body(480)):
     """How the scene's camera sees its stage at the beginning and at the end. Nothing is saved."""
     s=planner.normalize_scene(scene); s["continues"]=scene.get("continues") is True; w,h=(max(64,min(4096,x)) for x in (w,h)); out={"stage":s["stage"],"stage_end":s["stage_end"]}
     for k,there in (("start",stage.start(s)),("end",s["stage_end"])):
-        if there: jpg,cam,outside=stage.preview(s,w,h,k=="end"); out[k]={"out":outside,"image":"data:image/jpeg;base64,"+base64.b64encode(jpg).decode(),"camera":cam}
+        if there: out[k]=stage_seen(*stage.preview(s,w,h,k=="end"))
     return out
+def stage_seen(jpg, cam, outside): return {"out":outside,"image":"data:image/jpeg;base64,"+base64.b64encode(jpg).decode(),"camera":cam}
+
+@app.post("/stage/pull")
+def stage_pull(scene:dict=Body(...), w:int=Body(832), h:int=Body(480), end:bool=Body(False), id:str=Body(...), grip:str=Body(...), x:float|None=Body(None), y:float|None=Body(None), near:float=Body(0)):
+    """Somebody's hand, foot, knee, elbow or upper body goes to a point of the picture (0 to 1), or nearer to the camera (metres): how the limbs are then, and a small picture."""
+    s=planner.normalize_scene(scene); s["continues"]=scene.get("continues") is True; w,h=(max(64,min(4096,v)) for v in (w,h)); who=next((p for p in (s["stage_end"] if end else stage.start(s)) if p["id"]==id),None)
+    if grip not in stage.GRIPS or not who or "thing" in stage.POSES[who["pose"]] or (x is None)!=(y is None) or not all(stage.real(v) for v in (near,x or 0,y or 0)): raise HTTPException(400,"There is nothing to move here.")
+    was=copy.deepcopy(s); inside=lambda v: v if v is None else max(0,min(1,v)); who["limbs"]=stage.pull(who,stage.setting(was,w,h,end)[1],grip,inside(x),inside(y),max(-1,min(1,near)))
+    return {"limbs":who["limbs"],**stage_seen(*stage.preview(s,w,h,end,was,360))}
+
+@app.post("/stage/photo")
+def stage_photo(file:UploadFile=File(...)):
+    """How the person in a photo holds their body. The photo is not kept."""
+    if not M.has("pose"): raise HTTPException(400,"Taking a pose from a photo needs the pose reader. You can download it on the Models page.")
+    pic=picture_in(file,f"pose_{uuid.uuid4().hex[:8]}","photo")
+    try: got=posed.read(cv2.imdecode(np.fromfile(pic,np.uint8),cv2.IMREAD_COLOR))
+    finally: pic.unlink(missing_ok=True)
+    if not got: raise HTTPException(422,"Nobody was found in this photo. Take one that shows a person from the head to the hips at least.")
+    return stage.checked([got])[0]
 
 @app.get("/options")
 def options():
@@ -812,7 +832,7 @@ def options():
 
 @app.get("/models")
 def models():
-    return {"image_models":draw.usable(),"loras":P.loras(),"voices":library.voices(),"can":{k:M.has(k) for k in ("references","faces","lips","speech","music","effects","detail","dub","cutout","acting")}}
+    return {"image_models":draw.usable(),"loras":P.loras(),"voices":library.voices(),"can":{k:M.has(k) for k in ("references","faces","lips","speech","music","effects","detail","dub","cutout","acting","pose")}}
 
 def more_parts(path):
     """Download the text encoders and the VAE that a picture model (its path in MODELS) still needs."""

@@ -30,20 +30,54 @@ V = lambda *a: np.array(a,float)
 unit = lambda v: v/(np.linalg.norm(v)+1e-9)
 def ry(degrees): a=math.radians(degrees); c,s=math.cos(a),math.sin(a); return np.array([[c,0,s],[0,1,0],[-s,0,c]])
 
+real = lambda v: isinstance(v,(int,float)) and abs(v)<1e6  # a number, neither NaN nor endless
+def way(v):
+    """A direction as the page sent it, one metre long; None when it is none."""
+    return np.round(unit(V(*v)),3).tolist() if isinstance(v,(list,tuple)) and len(v)==3 and all(map(real,v)) and np.linalg.norm(v)>1e-3 else None
+
 def checked(raw):
     """The people of a stage as the page sent them, with nothing impossible left in it."""
     out=[]
     for p in [p for p in raw or [] if isinstance(p,dict)][:MOST] if isinstance(raw,list) else []:
         num=lambda k,lo,hi,d: round(float(max(lo,min(hi,p[k] if isinstance(p.get(k),(int,float)) and p[k]==p[k] else d))),2)  # ==: not NaN
         pose=p.get("pose") if p.get("pose") in POSES else "stand"; free=next(i for i in "abcdefgh" if all(o["id"]!=i for o in out))
+        limbs=p["limbs"] if isinstance(p.get("limbs"),dict) and "thing" not in POSES[pose] else {}
         out.append({"id":p["id"] if p.get("id") in list("abcdefgh") and all(o["id"]!=p["id"] for o in out) else free,"who":str(p.get("who") or "")[:6],"pose":pose,
             "x":num("x",-8,8,0),"z":num("z",-8,8,0),"turn":round((num("turn",-3600,3600,0)+180)%360-180,2),"gaze":str(p.get("gaze") or "ahead"),"tall":num("tall",.1,6,POSES[pose].get("tall",1.75))})
+        limbs={k:way(limbs[k]) for k in LIMBS if way(limbs.get(k))}|({"twist":limbs["twist"]} if real(limbs.get("twist")) and abs(limbs["twist"])<=90 else {})
+        if limbs: out[-1]["limbs"]=limbs  # what was moved by hand or read from a photo; the rest is as in the pose
     for p in out:
         if p["gaze"] not in GAZES and p["gaze"] not in [o["id"] for o in out if o is not p]: p["gaze"]="ahead"
     return out
 
 # ---------------- the mannequin ----------------
 BONES = dict(spine=.50,neck=.06,head=.13,shoulder=.18,hip=.095,arm=.29,fore=.26,hand=.10,thigh=.43,shin=.43,foot=.17)
+LIMBS = ("spine",*(s+k for s in "lr" for k in ("arm","fore","hand","thigh","shin","foot")))
+def posture(who):
+    """The pose of somebody with the limbs that were moved. A hand goes along with its forearm."""
+    p,limbs=POSES[who["pose"]],who.get("limbs") or {}; return {k:v for k,v in p.items() if k[1:]!="hand" or k[0]+"fore" not in limbs}|limbs
+def rest(k): s=1 if k[0]=="l" else -1; return {"spine":(0,1,0),"arm":(s*.18,-1,0),"fore":(s*.05,-1,.15),"thigh":(s*.08,-1,.02),"shin":(s*.02,-1,-.02)}[k if k=="spine" else k[1:]]
+def apart(a, b, k): x,y=(unit(V(*p.get(k,rest(k)))) for p in (a,b)); return math.degrees(math.acos(max(-1,min(1,x@y))))  # degrees between two poses
+def nearest(limbs):
+    """The pose of the list that is closest to these limbs."""
+    return min((p for p in POSES.values() if "thing" not in p),key=lambda p:sum(apart(p,limbs,k)*n for k,n in (("spine",3),*((s+k,1) for s in "lr" for k in ("arm","fore","thigh","shin")))))["name"]
+def held(who):
+    """In words: the pose, and each limb that was moved well away from it."""
+    p,q=POSES[who["pose"]],posture(who); out=[p["words"]]; moved=lambda *ks: any(apart(p,q,k)>35 for k in ks)
+    if not who.get("limbs") or "thing" in p: return p["words"]
+    J,_=joints(q); spine=unit(V(*q.get("spine",(0,1,0))))
+    if moved("spine"): out.append("the upper body "+("leans far " if spine[1]<.7 else "leans ")+(("forward" if spine[2]>0 else "back") if abs(spine[2])>abs(spine[0]) else f"to the {'left' if spine[0]>0 else 'right'} side") if spine[1]<.95 else "the upper body is upright")
+    side_=lambda v,s: "to the front" if v[2]>max(abs(v[0]),.4) else "to the back" if v[2]<-max(abs(v[0]),.4) else "to the side" if v[0]*s>0 else "across the body"
+    for s,k,name in ((1,"l","left"),(-1,"r","right")):
+        if moved(k+"arm",k+"fore"):
+            hand=J[k+"wri"]; reach=unit(hand-J[k+"sho"]); straight=unit(J[k+"elb"]-J[k+"sho"])@unit(hand-J[k+"elb"])>.6
+            out.append(f"the {name} "+("hand is near the face" if np.linalg.norm(hand-J["head"])<.27 else ("arm is raised high above the head" if straight else "hand is above the head") if hand[1]>J["head"][1]+.1 else
+                ("arm hangs down" if reach[1]<-.85 else f"arm is stretched out {side_(reach,s)}{' and up' if reach[1]>.4 else ' and down' if reach[1]<-.5 else ''}") if straight else "elbow is bent, the hand "+("at the hip" if hand[1]<J["chest"][1]-.3 else "in front of the chest" if hand[2]-J["chest"][2]>.12 else "beside the body" if (hand[0]-J["chest"][0])*s>.2 else "at the chest")))
+        if moved(k+"thigh",k+"shin"):
+            thigh=unit(J[k+"kne"]-J[k+"hip"]); reach=unit(J[k+"ank"]-J[k+"hip"]); straight=thigh@unit(J[k+"ank"]-J[k+"kne"])>.75
+            out.append(f"the {name} "+(("leg is straight under the body" if reach[1]<-.9 else f"leg is stretched out {side_(reach,s)}") if straight else f"knee is raised {side_(thigh,s)}" if thigh[1]>-.5 else "knee is bent"))
+    return ", ".join(out)
+
 def joints(p):
     """Limb directions (x to the person's left, y up, z ahead) -> joint positions, the lowest point on the ground."""
     B=BONES; g=lambda k,d: unit(V(*p.get(k,d))); side=ry(p.get("twist",0))@V(1,0,0); sp=g("spine",(0,1,0)); J={"pelvis":V(0,0,0),"chest":sp*B["spine"]}; side=unit(side-sp*(side@sp))
@@ -59,7 +93,7 @@ def joints(p):
 class Body:
     """Somebody (or something) on the stage, in the set's metres."""
     def __init__(self, who):
-        p=POSES[who["pose"]]; self.who=who; self.R=ry(who["turn"]); self.at=V(who["x"],0,who["z"]); self.box=None; put=lambda v: self.R@v+self.at
+        p=posture(who); self.who=who; self.R=ry(who["turn"]); self.at=V(who["x"],0,who["z"]); self.box=None; put=lambda v: self.R@v+self.at
         if "thing" in p:
             a,b=(who["tall"]*v/2 for v in p["thing"]); t=who["tall"]; self.k=1; self.box=(V(-a,0,-b),V(a,t,b)); self.ahead=self.R@V(0,0,1)
             self.J={str(n):put(V(x,y,z)) for n,(x,y,z) in enumerate((x,y,z) for x in (-a,a) for y in (0,t) for z in (-b,b))}; self.J["head"]=put(V(0,t*.75,0)); return
@@ -169,7 +203,7 @@ def words(bodies, cam, names=()):
     out=[]; name=called(bodies,names); here=[b for b in bodies if visible(b,cam)]
     depth=[project(cam,b.J["head"])[2] for b in here]; across=[project(cam,b.J["head"])[0]/cam["w"] for b in here]; apart=len(here)>1 and max(across)-min(across)>.12
     for b,z,x in zip(here,depth,across):
-        p=POSES[b.who["pose"]]; said=[f"{name[b.who['id']]} {p['words']}","on the left" if x==min(across) and apart or not apart and x<.36 else "on the right" if x==max(across) and apart or not apart and x>.64 else "in the middle"]
+        said=[f"{name[b.who['id']]} {held(b.who)}","on the left" if x==min(across) and apart or not apart and x<.36 else "on the right" if x==max(across) and apart or not apart and x>.64 else "in the middle"]
         if len(here)>1 and max(depth)>1.35*min(depth): said.append("in the foreground" if z==min(depth) else "in the background" if z==max(depth) else "")
         if not b.box:
             said.append(sides(b,cam,bodies)); g=b.who["gaze"]; other=next((o for o in bodies if o.who["id"]==g),None); aside=b.look(cam,bodies)@cam["right"]; ys=[project(cam,v)[1] for v in b.J.values()]
@@ -190,7 +224,7 @@ def moves(scene, names=()):
         p=b.who; was=a.get(p["id"]); old=next((o for o in first if o.who["id"]==p["id"]),None); far=np.linalg.norm(b.at-old.at) if old else 0; said=[]
         if far>.4: across=(b.at-old.at)@cam["right"]/far; nearer=(old.at-b.at)@cam["f"]/far; said.append("moves "+("toward the camera" if nearer>.7 else "away from the camera" if nearer<-.7 else "to the right" if across>0 else "to the left"))
         if was and abs((p["turn"]-was["turn"]+180)%360-180)>50: said.append("turns around" if abs((p["turn"]-was["turn"]+180)%360-180)>130 else "turns")
-        if not was or was["pose"]!=p["pose"]: said.append(("then " if said else "")+POSES[p["pose"]]["words"])
+        if not was or any(was.get(k)!=p.get(k) for k in ("pose","limbs")): said.append(("then " if said else "")+held(p))
         if was and was["gaze"]!=p["gaze"]: said.append({"camera":"looks into the camera","up":"looks up","down":"looks down"}.get(p["gaze"],"turns the head"))
         if said: out.append(name[p["id"]]+" "+", ".join(said))
     return ". ".join(s[:1].upper()+s[1:] for s in out)
@@ -213,11 +247,27 @@ def alone(scene, w, h):
 
 def encoded(bodies, cam, kind): return cv2.imencode(kind,picture(bodies,cam))[1].tobytes()
 
-def preview(scene, w, h, end=False):
-    """What the page shows: the picture (JPEG bytes), where the camera is, for the view from above, and who is outside the picture."""
-    k=640/max(w,h); bodies,cam=setting(scene,round(w*k),round(h*k),end)
+GRIPS = {"neck":("pelvis","","spine"),**{s+j:(s+a,s+b if b else "",s+limb) for s in "lr" for j,a,b,limb in (("elb","sho","","arm"),("wri","sho","elb","fore"),("kne","hip","","thigh"),("ank","hip","kne","shin"))}}
+def pull(who, cam, grip, x=None, y=None, near=0):
+    """Take a joint to a point of the picture (shares of its width and height), or nearer to the camera by some metres: the limbs that do it.
+    An elbow, a knee and the neck turn around the joint before them; a hand or a foot takes the whole arm or leg along."""
+    b=Body(who); J=b.J; at=J[grip]; a,mid,limb=GRIPS[grip]; a=J[a]; eye=cam["pos"]; to=at+unit(eye-at)*near; put=lambda **new: {**who.get("limbs",{}),**{k:way((b.R.T@v).tolist()) for k,v in new.items()}}
+    if x is not None: ray=unit(cam["f"]+cam["right"]*(x-.5)*cam["w"]/cam["k"]-cam["up"]*(y-.5)*cam["h"]/cam["k"]); to=eye+ray*((at-eye)@cam["f"])/(ray@cam["f"])
+    if not mid:
+        if x is not None:  # where the line of sight meets the ball that this joint can reach, on the side where it is now
+            m=(a-eye)@ray; n=eye+ray*m-a; free=np.linalg.norm(at-a)**2-n@n; to=a+n+ray*math.sqrt(max(free,0))*(1 if (at-a)@ray>0 else -1)
+        return put(**{limb:to-a})
+    e=J[mid]; one,two=np.linalg.norm(e-a),np.linalg.norm(at-e); far=max(abs(one-two)+.02,min(one+two-.002,np.linalg.norm(to-a))); d=unit(to-a); to=a+d*far
+    out=(e-a)-d*((e-a)@d)
+    if np.linalg.norm(out)<.02: out=b.ahead*(1 if grip[1:]=="ank" else -1); out=out-d*(out@d)  # a straight limb bends as limbs do
+    along=(one*one-two*two+far*far)/2/far; bend=a+d*along+unit(out)*math.sqrt(max(one*one-along*along,0)); return put(**{GRIPS[mid][2]:bend-a,limb:to-bend})
+
+def preview(scene, w, h, end=False, still=None, size=640):
+    """What the page shows: the picture (JPEG bytes), where the camera is, for the view from above, and who is outside the picture. still: the camera stays as it was for this scene."""
+    k=size/max(w,h); w,h=round(w*k),round(h*k); bodies,cam=setting(scene,w,h,end); cam=setting(still,w,h,end)[1] if still else cam
     c=cam; flat=lambda v: [round(float(v[0]),3),round(float(v[2]),3)]
-    return encoded(bodies,cam,".jpg"),{"at":flat(c["pos"]),"to":flat(c["f"]),"high":round(float(c["pos"][1]),2),"half":round(math.degrees(math.atan(c["w"]/2/c["k"])),1)},[b.who["id"] for b in bodies if not visible(b,cam)]
+    return encoded(bodies,cam,".jpg"),{"at":flat(c["pos"]),"to":flat(c["f"]),"high":round(float(c["pos"][1]),2),"half":round(math.degrees(math.atan(c["w"]/2/c["k"])),1),
+        "grips":{b.who["id"]:{g:[round(x/w,4),round(y/h,4)] for g in GRIPS for x,y,z in (project(c,b.J[g]),) if z>.1 and 0<x<w and 0<y<h} for b in bodies if not b.box}},[b.who["id"] for b in bodies if not visible(b,cam)]
 
 if __name__=="__main__":
     for f,p in FILES.items():
