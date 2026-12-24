@@ -71,6 +71,10 @@ def test_stop():
         filmfile.room=room; place.move(place.wish(FAR),{}); filmfile.room=lambda *a: filmfile_full(); place.finish()
         assert M.stored("settings.json")=={"films_failed":"Not enough disk space"} and not FAR.exists() and len(all_(HERE))==2
     finally: filmfile.room=room
+    # the disk with the settings is full at the last step: the films stay where they are, and Slate starts again all the same
+    fresh(); was=all_(HERE); place.move(place.wish(FAR),{}); real=M.store
+    def full(*a): raise OSError(28,"No space left on device")
+    M.store=full; place.finish(); M.store=real; assert "films" not in config.SETTINGS and "films" not in M.stored("settings.json") and all_(HERE)==was and not FAR.exists()
     # the disk with the films is pulled out while they are copied
     fresh(); place.move(place.wish(FAR),{}); os.rename(OUT,HERE/"gone"); place.finish(); os.rename(HERE/"gone",OUT)
     assert "films" not in config.SETTINGS and "not connected" in config.SETTINGS["films_failed"] and len(all_(HERE))==2

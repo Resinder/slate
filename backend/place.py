@@ -55,10 +55,10 @@ def wish(folder):
         there=os.listdir(where/p) if (where/p).is_dir() else []
         if there and not any(re.match("[0-9a-f]{12}",n) for n in there): raise M.Problem(f"This folder has a folder “{p}” with something else in it. Choose another one.")
     setup.writable(where); return where
-def switch(where):
+def switch(where, olds=None):
     """The other folder counts from the next start on. Nothing is copied: the disk with the films is not there."""
     (where/"outputs").mkdir(parents=True,exist_ok=True)
-    setup.save(films="" if where==OWN else str(where),old_films=old(where),films_failed="")
+    setup.save(films="" if where==OWN else str(where),old_films=old(where) if olds is None else olds,films_failed="")
 
 def bring(where, say=lambda done,of: None, stop=lambda: None):
     """Copy what the other folder does not have yet. A newer file that it has of the same name stays."""
@@ -110,8 +110,11 @@ def finish():
     try:
         print("Your films move to",to); bring(to); here=mine()
         for n in added-set(here): (to/n).unlink(missing_ok=True)  # deleted since it was copied
-        switch(to); setup.save(old_films=[*old(to),*([str(HOME)] if here else [])])
-    except Exception as e: undo(to); setup.save(films_failed=str(e)[:300] or repr(e))
+        switch(to,[*old(to),*([str(HOME)] if here else [])])  # in one go: a new folder that counts is never undone
+    except Exception as e:
+        undo(to)
+        try: setup.save(films_failed=str(e)[:300] or repr(e))
+        except OSError as f: print("settings:",f)  # Slate starts again all the same
 
 def forget():
     """Delete the old copies. What another program holds open stays, and stays in the list."""

@@ -81,7 +81,7 @@ def status():
 
 # ---------------- where things are ----------------
 def save(**values):
-    SETTINGS.update(values); M.store("settings.json",{k:v for k,v in SETTINGS.items() if v})
+    M.store("settings.json",{k:v for k,v in {**SETTINGS,**values}.items() if v}); SETTINGS.update(values)  # in this order: what could not be saved does not count
 def writable(folder):
     try: folder.mkdir(parents=True,exist_ok=True); test=folder/"slate_test.tmp"; test.write_bytes(b""); test.unlink()
     except OSError: raise M.Problem("Slate Studio cannot write in this folder. Choose another one.")
@@ -182,17 +182,24 @@ def unpack(part, new):
             with tarfile.open(part) as t: t.extractall(new,filter="data")
     except (zipfile.BadZipFile,tarfile.TarError): damaged(part,new)
 def damaged(part, new): part.unlink(); shutil.rmtree(new,ignore_errors=True); raise M.Problem("The file arrived damaged and was deleted. Try again.")
+def voices_off(d):
+    """The speech engines end, so that their files can be replaced; not while somebody speaks in a film."""
+    while SPEECH.is_file() and M.busy():
+        if d["stop"]: raise M.Problem("Stopped before it was put in its place. Try again when nothing is being made.")
+        d["step"]="Waiting for the render to finish"; time.sleep(1)
+    for v in engines.VOICES: engines.ALL[v].stop()
+
 def unpack_speech(part, d):
     d["step"]="Unpacking"; new=DATA/"speech.new"; unpack(part,new); found=next((f.parent for f in new.rglob(SPEECH.name)),None)
     if not found: damaged(part,new)
-    [engines.ALL[v].stop() for v in engines.VOICES]; shutil.rmtree(SPEECH.parent,ignore_errors=True); move(found,SPEECH.parent); shutil.rmtree(new,ignore_errors=True)
+    voices_off(d); shutil.rmtree(SPEECH.parent,ignore_errors=True); move(found,SPEECH.parent); shutil.rmtree(new,ignore_errors=True)
 
 def unpack_fast(part, d):
     """The program and CUDA's libraries come in two files. They wait in a folder until both are there, then take the place of the speech engine."""
     d["step"]="Unpacking"; new=DATA/"speech.new"; ready=DATA/"speech.fast"; unpack(part,new); got=[f for f in new.rglob("*") if f.is_file()]
     if not any(f.name==SPEECH.name or "cudart" in f.name for f in got): damaged(part,new)
     ready.mkdir(exist_ok=True); [os.replace(f,ready/f.name) for f in got]; shutil.rmtree(new,ignore_errors=True)
-    if (ready/SPEECH.name).is_file() and any(ready.glob("*cudart*")): [engines.ALL[v].stop() for v in engines.VOICES]; shutil.rmtree(SPEECH.parent,ignore_errors=True); move(ready,SPEECH.parent)
+    if (ready/SPEECH.name).is_file() and any(ready.glob("*cudart*")): voices_off(d); shutil.rmtree(SPEECH.parent,ignore_errors=True); move(ready,SPEECH.parent)
 
 def unpack_dub(part, d):
     """One of dub.TOOLS: a program with its libraries, or a small model."""

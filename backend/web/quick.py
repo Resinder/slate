@@ -130,7 +130,7 @@ def voice_try(text:str=Body(...), voice:str=Body(""), instruct:str=Body(""), how
     if not text.strip(): raise HTTPException(400,"Write something to say.")
     said=speech(voice,instruct,speed,effect,seed,how); jid=uuid.uuid4().hex[:12]
     def work(j):
-        j["step"]="Speaking"; old=sorted(OUTDIR.glob("try_*.wav"),key=lambda p:p.stat().st_mtime)[:-9]
+        j["step"]="Speaking"; old=sorted(OUTDIR.glob("try_*.wav"),key=mtime)[:-9]
         out=P.g_voice(text[:500],**said)
         dst=OUTDIR/f"try_{jid}.wav"; os.replace(out,dst)
         for f in old: film.discard(f.name)

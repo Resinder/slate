@@ -14,7 +14,7 @@ def fill():
     pic,wav=TMP/"p.png",TMP/"v.wav"; pic.write_bytes(cv2.imencode(".png",np.full((40,60,3),(20,20,200),np.uint8))[1].tobytes()); wav.write_bytes(b"RIFF"+b"\1"*3_000_000)
     ada=library.put(image=pic,sample={"wav":wav,"name":"From “A <b>film</b>”","sec":3.5},name="Ada & Söhne",look="a <tall> woman",kind="person",own=True,speed=1.2); cup=library.put(name="Cup",kind="object",about="Keeps <tea> hot.")
     sign=np.full((60,200,3),255,np.uint8); sign[10:50,20:180]=(20,150,30); b=brands.put(sign=sign,name="Kahve",line="Since 1921",about="a\nb",voice="lib:"+ada["id"]); brands.put(name="Bare")
-    presets.write([{"id":"a"*12,"name":"Mine","at":5.0,"style":"oil","voice":"lib:"+ada["id"],"settings":{"fmt":"Custom","cw":64,"musicstyle":"jazz & <soul>"}}])
+    presets.write([{"id":"a"*12,"name":"Mine","at":5.0,"style":"oil"*1300,"voice":"lib:"+ada["id"],"settings":{"fmt":"Custom","cw":64,"musicstyle":"jazz & <soul>"}}])
     spoken.keep([{"write":"Nguyen","say":"win","lang":""},{"write":"Slate","say":"sleyt","lang":"tr"}]); flow.write({"id":"b"*12,"name":"Sky","at":1.0,"makes":["image"],"graph":GRAPH}); return ada,cup,b
 def tree(): return {f.relative_to(config.DATA).as_posix():f.read_bytes() for f in config.DATA.rglob("*") if f.is_file()}
 def saved(): return b"".join(backup.pack(backup.kept()))

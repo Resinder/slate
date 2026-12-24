@@ -124,6 +124,19 @@ def main():
     assert not list(config.MODELS.rglob("*.part")) and len(list(config.MODELS.rglob("*.safetensors")))==2
     M.stop(M.downloads()["items"][0]["id"]); assert not M.downloads()["items"]
 
+    # a full disk: the model that is there counts, and the queue goes on. A part goes when its download is taken off the list. A file that is held for a moment is saved all the same
+    kept_=M.store
+    def full(*a):
+        if threading.current_thread() is not threading.main_thread(): raise OSError(28,"No space left on device")
+        kept_(*a)
+    M.store=full; assert get(1,"lora")["status"]=="done" and get(1,"lora")["status"]=="done"; M.store=kept_
+    left=config.MODELS/"slate_abc.part"; left.write_bytes(b"x"); M.DOWNLOADS.clear(); M.DOWNLOADS["abc"]={"id":"abc","status":"stopped"}; M.stop("abc"); assert not M.DOWNLOADS and not left.exists()
+    held+=[1,1]
+    def busy_file(a,b):
+        if held: held.pop(); raise PermissionError(13,"in use")
+        move(a,b)
+    M.os.replace=busy_file; M.store("try.json",{"a":1}); M.os.replace=move; assert not held and M.stored("try.json")=={"a":1}
+
     # a file for people with an account waits for the key; a wrong key is refused at once, the right one starts it
     M.set_keys({"civitai":""}); d=get(6,"locked"); assert d["status"]=="error" and d["needs"]=="civitai" and d["page"].startswith(M.CIVITAI+"/models/7"),d
     for wrong in ("wrong","ş"):

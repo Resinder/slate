@@ -1,5 +1,5 @@
 """Slate Studio — HTTP: what several pages need: files that come in, files that are there, and errors in words."""
-import json, shutil, time, uuid, urllib.error
+import http.client, json, shutil, time, uuid, urllib.error
 import film
 import models as M
 import pipeline as P
@@ -56,3 +56,5 @@ def ask_site(fn, *args):
     except urllib.error.HTTPError as e:
         raise HTTPException(502,"The site refused your API key. Check it, or clear it to go on without one." if e.code in (401,403) else f"The site answered with an error ({e.code}). Try again in a minute.")
     except OSError: raise HTTPException(502,"The site did not answer. Check your internet connection.")
+    except (ValueError,LookupError,TypeError,AttributeError,http.client.HTTPException) as e:  # the page of a hotel's network, half an answer, or the site has changed
+        print("site:",repr(e)[:300]); raise HTTPException(502,"The site answered with something that Slate Studio does not understand. Try again in a minute.")

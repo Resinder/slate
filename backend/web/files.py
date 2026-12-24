@@ -2,7 +2,7 @@
 import json, os, re, shutil, uuid
 import brands, dub, film, flow, library, presets, projects, stars, trash
 import pipeline as P
-from config import OUTDIR
+from config import OUTDIR, mtime
 from fastapi import APIRouter, Body, HTTPException
 from fastapi.responses import JSONResponse, FileResponse, Response
 from web.common import KINDS, about, from_library, inside, let_go
@@ -29,10 +29,10 @@ def wave(name:str):
 def gallery():
     """Everything made outside a film (id.ext), newest first. Films have their own list."""
     items=[]; fav=stars.all_(); of=projects.all_()
-    for f in sorted(OUTDIR.glob("*.*"), key=lambda p:p.stat().st_mtime, reverse=True):
+    for f in sorted(OUTDIR.glob("*.*"), key=mtime, reverse=True):
         t=KINDS.get(f.suffix.lower()[1:])
-        if t and re.fullmatch("[0-9a-f]{12}",f.stem) and not film.manifest(f.stem).exists():
-            items.append({"id":f.stem,"file":f.name,"type":t,"at":f.stat().st_mtime,"starred":f.stem in fav,"project":of.get(f.stem,""),**about(f)})
+        if t and re.fullmatch("[0-9a-f]{12}",f.stem) and not film.manifest(f.stem).exists() and (at:=mtime(f)):
+            items.append({"id":f.stem,"file":f.name,"type":t,"at":at,"starred":f.stem in fav,"project":of.get(f.stem,""),**about(f)})
     return {"items":items}
 
 @router.post("/item/{id}/name")

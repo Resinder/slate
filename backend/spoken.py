@@ -1,6 +1,6 @@
 """Slate Studio — spoken: a text as it is said aloud. Names are said as the user wrote down, for every film, voice and dub, in DATA/names.json;
 Turkish numbers become words, because the speech models read other languages' numbers better."""
-import json, os, re, threading
+import json, re, threading
 import config
 
 # ---------------- names ----------------
@@ -32,7 +32,7 @@ def keep(items):
     if len(new)>MOST: raise ValueError(f"The list holds {MOST} names.")
     with lock:
         _read.clear(); names()  # a list that cannot be read is never written over; two changes within one tick of the clock have the same time
-        config.DATA.mkdir(parents=True,exist_ok=True); tmp=config.DATA/"names.tmp"; tmp.write_text(json.dumps(new,ensure_ascii=False),encoding="utf-8"); os.replace(tmp,config.DATA/"names.json"); _read.clear()
+        config.DATA.mkdir(parents=True,exist_ok=True); config.put(config.DATA/"names.json",json.dumps(new,ensure_ascii=False).encode()); _read.clear()
 
 LETTER = r"[^\W\u3040-\u9fff]"  # Chinese and Japanese write no spaces between words
 def as_said(text, lang=""):

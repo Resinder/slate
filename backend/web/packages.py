@@ -3,7 +3,7 @@ import json, re, zipfile
 from pathlib import Path
 from urllib.parse import quote
 import dub, film, filmfile, logo, poster, titles
-from config import LANG_NAMES, OUTDIR, PLATFORMS
+from config import LANG_NAMES, OUTDIR, PLATFORMS, mtime
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 from web.common import KINDS, about
@@ -26,7 +26,7 @@ def family(ctx):
 def posters_of(fids):
     """[(id, note)] of the posters made of these films, the newest first."""
     out=[]
-    for f in sorted(OUTDIR.glob("[0-9a-f]"*12+".json"),key=lambda f:f.stat().st_mtime,reverse=True):
+    for f in sorted(OUTDIR.glob("[0-9a-f]"*12+".json"),key=mtime,reverse=True):
         try: note=json.loads(f.read_text(encoding="utf-8"))
         except (OSError,ValueError): continue
         if note.get("kind")=="poster" and (note.get("asked") or {}).get("film") in fids: out.append((f.stem,note))
@@ -83,7 +83,7 @@ def result_of(id):
     """(kind, title, file) of anything that was made; the file is None when there is none yet."""
     if film.manifest(id).is_file(): c=film.load(id); f=film.view(c)["file"]; return "film",c["title"],f and OUTDIR/f
     if dub.manifest(id).is_file(): d=dub.load(id); f=dub.view(d)["file"]; return "dub",d["title"],f and OUTDIR/f
-    f=next((f for f in OUTDIR.glob(f"{id}.*") if f.suffix[1:].lower() in KINDS),None); a=about(f) if f else {}
+    f=next((f for f in OUTDIR.glob(f"{id}.*") if f.stem==id and f.suffix[1:].lower() in KINDS),None); a=about(f) if f else {}
     return a.get("kind",""),a.get("title",""),f
 @router.get("/works.zip")
 def works(ids:str):

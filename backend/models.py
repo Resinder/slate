@@ -23,7 +23,7 @@ def stored(name):
     try: return json.loads((DATA/name).read_text(encoding="utf-8"))
     except (OSError,ValueError): return {}
 def store(name, value):
-    DATA.mkdir(exist_ok=True); tmp=DATA/(name+".tmp"); tmp.write_text(json.dumps(value),encoding="utf-8"); os.replace(tmp,DATA/name)
+    DATA.mkdir(exist_ok=True); put(DATA/name,json.dumps(value).encode())
 def remember(key, info):
     with lock: d=stored("models.json"); d[key]=info; store("models.json",d)
 WHO = {"civitai":"/api/v1/me", "huggingface":"/api/whoami-v2"}  # who a key belongs to; 401 when nobody has it
@@ -503,7 +503,10 @@ def stop(did):
         if not d: return
         d["stop"]=True
         if d["status"]=="waiting": d["status"]="stopped"
-        elif d["status"]!="running": DOWNLOADS.pop(did)  # finished, failed or stopped before: take it off the list
+        elif d["status"]!="running":  # finished, failed or stopped before: take it off the list, with the part that is there
+            DOWNLOADS.pop(did)
+            try: (MODELS/f"slate_{did}.part").unlink(missing_ok=True)
+            except OSError: pass
         keep()
 
 def again(did):
@@ -521,7 +524,9 @@ def work():
         except Problem as e: d["error"],d["status"]=str(e),"error"
         except Exception as e: print("download:",repr(e)[:300]); d["error"],d["status"]="The download failed. Try again: it goes on from where it stopped.","error"
         d["step"]=""
-        with lock: keep()
+        try:
+            with lock: keep()
+        except OSError as e: print("downloads:",e)  # a full disk: the others go on, or say so themselves
         if d["status"]=="done" and not d["how"]:
             try: arrived(f"{d['folder']}/{d['file']}")
             except Exception as e: print("arrived:",repr(e)[:200])
@@ -570,6 +575,7 @@ def transfer(d, place=None):
         except PermissionError:
             if n==59: raise
             d["step"]="Another program is reading the file, for example a virus scanner"; time.sleep(1)
-    if d["info"]: remember(f"{folder}/{to.name}",{**d["info"],"sha":d["sha"],"file":d["file"]})  # finds.py knows by these when there is a newer one
+    try: d["info"] and remember(f"{folder}/{to.name}",{**d["info"],"sha":d["sha"],"file":d["file"]})  # finds.py knows by these when there is a newer one
+    except OSError as e: print("models:",e)  # the model is there and works, only without its picture and words
     d["file"],d["folder"]=to.name,folder
     return True

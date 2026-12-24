@@ -121,6 +121,9 @@ def test_dub():
     # the same language: the words as they are
     v=make(v,what="translate",to="en"); assert not WRITER and [l["said"] for l in v["lines"]]==[l["text"] for l in v["lines"]]
 
+    # another language that the writer does not finish: the lines stay under their own
+    DOWN.append(1); w=make(v,False,what="translate",to="tr"); assert w["to"]=="en" and [l["said"] for l in w["lines"]]==[l["said"] for l in v["lines"]],w; DOWN.clear()
+
     # a recording of a browser does not say how long it is
     n=dub.load(did); assert api("POST",f"/item/{did}/name",{"title":"  My  talk "})=={"title":"My talk"} and dub.load(did)=={**n,"title":"My talk"}
     live=media("live.webm","-i",TMP/"talk.mov","-c:v","libvpx","-c:a","libopus","-live","1"); w=send("/dub",live,**ok); assert 11.9<w["seconds"]<12.1 and len(done(w["id"])["lines"])==3 and api("DELETE",f"/item/{w['id']}")["ok"] and not parts(w["id"]),w
