@@ -39,7 +39,7 @@ function paintStrip(){
     const wave=t?.sound&&!s.mute?`<img class="wave" src="/wave/${encodeURIComponent(t.sound)}" alt="" draggable="false">`:"";
     return `<div class="col${s.id===sel||also.has(s.id)?" held":""}" data-id="${s.id}" style="--sec:${span(s,i)};--in:${t?first(t,i):0};--full:${t?t.sec:0};--mix:${mixOf(s,i)}${i&&thumb(F.scenes[i-1])?`;--was:url('${url(thumb(F.scenes[i-1]))}')`:""}">${link}<button class="shot ${s.state}${now?" busy":""}${p?"":" plain"}" data-act="clip" data-id="${s.id}" data-k="${s.id}" aria-current="${s.id===sel}" aria-label="${clipName(i)}: ${esc((s.visual||(s.photo?"photo":t?"video":"empty")).slice(0,80))}, ${secs(span(s,i))}"${p?` style="--pic:url('${url(p)}')"`:""}>
       ${p?"":`<span class="txt">${esc(s.visual)||(edit?"Empty":"Empty scene")}</span>`}${i?`<i class="blend"></i>`:""}${wave}<span class="no">${n}</span><span class="meta"><span>${lengthOf(span(s,i))}</span>${flag(s)}</span></button>${run?"":`${chained(s,i)&&!ends(t)[0]?"":`<i class="edge" data-edge="0"></i>`}<i class="edge" data-edge="1"></i>${mixOf(s,i)*pps>=26?`<i class="edge" data-edge="2" title="Pull to make the transition longer or shorter"></i>`:""}`}${written?lane(" put","title","i",s,esc(s.text),esc(s.text)||"Put words on this clip",`Words on the picture of ${clipName(i).toLowerCase()}`,!!s.text):""}${st.narrate?lane("","words","w",s,said?s.recording?speaker(s)+esc(said):linesOf(s).map(x=>speaker(x)+esc(x.narration)).join(" "):"",esc(said)||"Add words to this clip",`Words of ${clipName(i).toLowerCase()}`,!!said):""}${st.sfx?lane(" fx","hears","h",s,esc(heard(s)),esc(heard(s)),`Sound effects of ${clipName(i).toLowerCase()}`):""}</div>`;
-  }).join("")+`</div>${tonesHtml()}<button class="score${st.music?"":" off"}" data-act="panel" data-v="music" data-k="score"${st.music&&F.music?` style="--pic:url('/wave/${encodeURIComponent(F.music.wav)}');--long:${F.music.sec}"`:""}><span>${icon("music")}${st.music?esc(F.song||st.musicstyle||"Music from the scenes' moods"):edit?"Drop a song here":"No music"}</span></button>`);
+  }).join("")+`</div>${tonesHtml()}<button class="score${st.music?"":" off"}" data-act="panel" data-v="music" data-k="score"${st.music&&F.music?` style="--pic:url('/wave/${encodeURIComponent(F.music.wav)}');--long:${F.music.sec}"`:""}><span>${icon("music")}${st.music?esc(F.song||st.musicstyle||"Music from the scenes' moods"):edit?noMouse?"Add a song":"Drop a song here":"No music"}</span></button>`);
   put($("#adds"),run?"":edit?`<button class="add" data-act="addfiles" data-k="addfiles">${icon("upload")}Files</button><button class="add" data-act="fromwork" data-k="fromwork">${icon("work")}Your work</button><button class="add" data-act="add" data-k="add">${icon("spark")}AI scene</button>`
     :`<button class="add" data-act="add" data-k="add">${icon("plus")}Scene</button><button class="add" data-act="addfiles" data-k="addfiles">${icon("upload")}Files</button>`);
   T=Math.min(T,all); paintRuler(); paintTools(); follow();
@@ -268,7 +268,7 @@ const timelineActs={
 // ---------------- a new project ----------------
 let waiting=null;                                           // the files for the project that is opening: {fid, files}
 const editStart=()=>`<h1>Put your film together</h1>
-  <button type="button" class="droparea" data-act="startedit"${writing?" disabled":""}><span class="reel" aria-hidden="true">${[3,2,5,2,4].map(n=>`<i style="flex-grow:${n}"></i>`).join("")}</span><b>${writing?"Opening…":"Drop your videos, photos and music here"}</b><span>or click to choose them. They come in order on a timeline, ready to move, trim and split.</span></button>
+  <button type="button" class="droparea" data-act="startedit"${writing?" disabled":""}><span class="reel" aria-hidden="true">${[3,2,5,2,4].map(n=>`<i style="flex-grow:${n}"></i>`).join("")}</span><b>${writing?"Opening…":noMouse?"Choose videos, photos and music":"Drop your videos, photos and music here"}</b><span>${noMouse?"":"or click to choose them. "}They come in order on a timeline, ready to move, trim and split.</span></button>
   <p class="kind"><button type="button" class="quiet" data-act="blank"${writing?" disabled":""}>Start with an empty timeline</button></p>`;
 const nearest=(list,r)=>{const off=f=>Math.abs(Math.log(f.w/f.h/r)); return [...list].sort((a,b)=>off(a)-off(b)||b.w*b.h-a.w*a.h)[0];};  // of these formats the one most like r, width by height; the larger of two alike
 function proportion(file){ // width by height of a picture or video; null when the browser cannot read it
@@ -285,7 +285,7 @@ async function startEdit(files=[]){ // the film takes the format nearest to the 
   if(writing) return; writing=true; if(page==="films") paintBrief(); let v;
   try{
     const r=await proportion(files.find(f=>!isSound(f))), fmt=DRAFT.settings.fmt||r&&nearest(O.formats,r).name;
-    v=await api("/film",{blank:true,mode:"edit",settings:fmt?{fmt}:{}}); gather(v.fid);
+    v=await api("/film",{blank:true,mode:"edit",settings:fmt?{fmt}:{}}); if(!files.length) untouched=v; gather(v.fid);
   }catch(e){oops(e);}
   writing=false; if(!v){if(page==="films") paintBrief(); return;} waiting={fid:v.fid,files}; location.hash="#/film/"+v.fid;
 }
