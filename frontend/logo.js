@@ -7,7 +7,7 @@ const VERSIONS=[["colour","In colour"],["white","White"],["black","Black"]];
 const logoFile=(x,on,ext)=>`/logo/${x.id}/${on}.${ext}?v=${x.at}`, lettersIn=(font,text)=>`/lettering/${encodeURIComponent(font)}.svg?text=${encodeURIComponent(text.trim().slice(0,40))}`;
 async function showLogo(x){
   lWant=x?.id||""; if(!x){if(L){L=null; put($("#edit"),"");} return;}
-  if(L?.id===x.id&&$("#edit").firstChild) return;
+  if(L?.id===x.id&&$("#edit").firstChild&&(L.at>=x.at||lLeft||lStep&&performance.now()-lStep<3000)) return;  // newer in the library: it was changed in another window
   let l; try{l=await api("/logo/"+x.id);}catch(e){if(lWant===x.id){L=null; put($("#edit"),""); oops(e);} return;}
   if(page==="quick"&&lWant===x.id){L=l; lPast=[]; paintLogo();}
 }

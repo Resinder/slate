@@ -1,7 +1,7 @@
 "use strict";
 // ================= deleting, and what was deleted in the last 30 days =================
 let gone=[], binned=[];                      // what was deleted last, for Undo; what the list shows
-const repaint=()=>page==="films"?paintShelf():page==="quick"||page==="flow"?paintLibrary():page==="dubs"?paintDubs():page==="home"||page==="work"?paintWork():page==="brands"?kit?loadWork().then(brandMade,oops):brandsPage():page==="library"?loadKept().then(paintKept,oops):page==="flows"?paintFlows():0;
+const repaint=()=>page==="films"?paintShelf():page==="quick"||page==="flow"?paintLibrary():page==="dubs"?paintDubs():page==="home"||page==="work"?paintWork():page==="brands"?kit?loadWork().then(brandMade,oops):refetch().then(()=>page==="brands"&&!kit&&paintBrands(),oops):page==="library"?loadKept().then(()=>page==="library"&&paintKept(),oops):page==="flows"?paintFlows():0;
 const KEEPS={library:"Library",brand:"Brand",preset:"Preset",workflow:"Workflow"};
 const binKind=x=>KEEPS[x.kind]||(x.kind==="film"?madeIn(x.mode):roomOf(x.kind))?.name;
 const binDays=x=>{const d=Math.max(1,Math.ceil(30-(Date.now()/1000-x.at)/86400)); return d===1?"1 day left":d+" days left";};

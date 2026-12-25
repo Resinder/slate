@@ -9,7 +9,7 @@ const tonesEnd=()=>Math.max(0,...F.sounds.map(x=>x.at+x.len));
 const placeTone=x=>`--at:${x.at};--len:${x.len};--from:${x.from}`;
 function tonesHtml(){
   const run=busy(), rows=[], all=planned();
-  if(!F.sounds.length) return F.mode==="edit"?`<button class="score off" data-act="addtones" data-k="addtones"${run?" disabled":""}><span>${icon("sound")}Drop sounds here: a voice, an effect, another song</span></button>`:"";
+  if(!F.sounds.length) return F.mode==="edit"?`<button class="score off" data-act="addtones" data-k="addtones"${run?" disabled":""}><span>${icon("sound")}${noMouse?"Add sounds":"Drop sounds here"}: a voice, an effect, another song</span></button>`:"";
   const h=[...F.sounds].sort((a,b)=>a.at-b.at).map(x=>{ // sounds at the same time lie below each other
     let r=rows.findIndex(end=>end<=x.at+.001); if(r<0) r=rows.length; rows[r]=x.at+x.len;
     return `<div class="bit${heldTone()===x?" held":""}${x.talk?" talk":""}${x.at>=all?" past":""}" data-id="${x.id}" style="${placeTone(x)};--row:${r};--full:${x.sec}"><button class="tone" data-act="tone" data-id="${x.id}" data-k="n${x.id}" aria-current="${heldTone()===x}" aria-label="Sound ${esc(x.name)}, from ${stamp(x.at)}, ${secs(x.len)}" title="${esc(x.name)}${x.at>=all?" (the film ends before it)":""}"><img src="/wave/${encodeURIComponent(x.wav)}" alt="" draggable="false"${x.vol?"":" hidden"}><span>${esc(x.name)}</span></button>${run?"":`<i class="edge" data-edge="0"></i><i class="edge" data-edge="1"></i>`}</div>`;}).join("");

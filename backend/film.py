@@ -1,7 +1,7 @@
 """Slate Studio — film projects. One JSON manifest per film on disk is the only source of truth: the UI edits it,
 a render brings the film up to date with it, and nothing is lost when the server stops.
 Every render of a scene is kept as a "take"; the scene's `take` index says which one is in the film."""
-import copy, json, os, re, shutil, threading, time, uuid
+import copy, hashlib, json, os, re, shutil, threading, time, uuid
 from pathlib import Path
 import cv2
 import numpy as np
@@ -253,6 +253,9 @@ def edit(ctx, e):
 
 UNDONE = ("style","settings","cast","removed_cast","scenes","removed","sounds","removed_sounds","song","logo","narrator","narrators","brand","score","laid_by")
 def snapshot(ctx): return json.dumps({k:ctx[k] for k in UNDONE if k in ctx})
+def mark(ctx):
+    """Different as soon as something is different that an edit can change. An edit says with it which film it started from."""
+    return hashlib.sha1(json.dumps([ctx.get(k) for k in ("title","synopsis",*UNDONE)],ensure_ascii=False,sort_keys=True).encode("utf-8","replace")).hexdigest()[:12]
 def go_back(ctx, was):
     """The film as it was at this snapshot, for changes that the server makes (a file, a brand, a new take). What was made since then and does not stand against it stays: nobody renders twice because of undo."""
     x=json.loads(was); now={s["id"]:s for s in ctx.get("removed",[])+ctx["scenes"]}; people={c["id"]:c for c in ctx["cast"]}
@@ -558,7 +561,7 @@ def view(ctx, job=None, brief=False):
     status=("running" if job else "done" if built else "changed" if f else "partial" if set(states)-{"new"} else "draft")
     return {**{k:ctx.get(k) for k in ("fid","title","synopsis","mode","cta","style","settings","error","failed","brand")},"sounds":ctx.get("sounds",[]),**{k:(ctx.get(k) or {}).get("name") for k in ("song","narrator")},"narrator_file":(ctx.get("narrator") or {}).get("wav"),"logo":ctx.get("logo"),"music":(m if (m:=ctx.get("score")) and m["tags"]==music_key(ctx) else None) or ctx.get("song"),"subtitles":list(subtitles(ctx)) if f else [],**{k:kept.get(k) for k in ("post","cover","review")},"file":f,"built":built,"exports":[x for x in ctx.get("exports",[]) if x["film"]==f],"status":status,
             "cast":ctx["cast"],"tunes":[{"wav":t["wav"],"sec":t["sec"],"used":t["wav"]==(ctx.get("score") or {}).get("wav")} for t in ctx["tunes"]],"references":with_klein(ctx),"same":compared(ctx),
-            "size":frame_size(ctx),**({} if brief else {"change_time":round(change_time(ctx)),"estimate":round(estimate(ctx))}),"scenes":scenes,
+            "size":frame_size(ctx),**({} if brief else {"change_time":round(change_time(ctx)),"estimate":round(estimate(ctx)),"rev":mark(ctx)}),"scenes":scenes,
             "job":job and {"what":job.get("what"),"part":job.get("part"),"step":job["step"],"scene":job.get("scene"),"eta":left(ctx,job)}}
 def left(ctx, job):
     """Seconds until the job is done. A film is saved after every step, so what is missing and the time of the last save tell it."""
