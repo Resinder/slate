@@ -7,12 +7,12 @@ const GIVES={civitai:"Most of its models and add-ons need an account",huggingfac
 let links=null, toKeys=false;        // links: {site: "", works, refused or saved}; toKeys: somebody asked for this part of the page
 
 async function loadLinks(){try{links=await api("/models/keys");}catch{return;} paintAccounts();}
-function paintAccounts(){
+function paintAccounts(){  // every few seconds: no field() here, its new id each time would paint the box again and wipe the message about a refused key
   const box=$("#accounts"); if(!box||!I) return;
   const typed=[...box.querySelectorAll("input")].map(i=>[i.name,i.value]), said={works:["ok","Connected"],refused:["bad","The site does not accept this key any more"],saved:["","Saved. The site did not answer just now"],asking:["","Checking the key…"],"":["","Not connected"]};
   put(box,`<h2>Accounts</h2><p class="dust">Slate Studio works without them. A free account opens the models that these sites give only to their members.</p><form id="keys">${Object.entries(SITE).map(([s,[name,where,first,then]])=>{
     const is=links?links[s]:I.keys[s]?"asking":"", [look,text]=said[is], has=is&&is!=="refused";
-    const way=`<ol><li><a href="${where}" target="_blank" rel="noopener noreferrer">Open your ${name} account</a>: ${first}.</li><li>${then}</li><li>Paste it here.</li></ol>${field(name+" key",`<input type="password" name="${s}" data-k="key-${s}" autocomplete="off">`)}<button class="${has?"":"primary"}">Connect</button>`;
+    const way=`<ol><li><a href="${where}" target="_blank" rel="noopener noreferrer">Open your ${name} account</a>: ${first}.</li><li>${then}</li><li>Paste it here.</li></ol><div class="field"><label for="key-${s}">${name} key</label><input type="password" id="key-${s}" name="${s}" data-k="key-${s}" autocomplete="off"></div><button class="${has?"":"primary"}">Connect</button>`;
     return `<section class="account"><h3>${name}</h3><p class="linked ${look}">${is==="works"?icon("check"):""}${text}</p><p class="dust small">${GIVES[s]}.</p>${has?`<details><summary>Use another key</summary>${way}</details>`:way}${is?` <button type="button" class="quiet" data-act="nokey" data-v="${s}">Remove the key</button>`:""}</section>`;}).join("")}
     <p class="err" role="alert"></p></form><p class="dust small">A key stays on this computer and is sent only to its own site.</p>${links&&Object.values(links).includes("works")&&(findsBusy||finds)?`<p class="note">${findsBusy?"Looking for models that fit your card…":finds.items.length?`There are more models that fit your card. <button type="button" data-act="showfits">See them</button>`:"There is nothing new for your card at the moment."}</p>`:""}`);
   for(const [n,v] of typed){const i=box.querySelector(`[name="${n}"]`); if(i&&v&&!i.value) i.value=v;}

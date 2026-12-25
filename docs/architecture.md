@@ -333,7 +333,7 @@ Somebody who says only a few words gets a voice that is less like theirs. The so
 - `search.js`: the search in the menu and on Ctrl+K. It builds one list (`huntAll`) from what the page has, and loads the rest while it is open. A new page, setting or kind of thing that people look for gets a line there; other words for it stand in `TAGS`.
   the page one by one; it covers nothing that must be used, and Esc closes it. The same panel holds "Ask Slate". A new page needs a part in `docs/help.md`
   whose steps end with the selector of a real element: `test_help.py` fails without it.
-- `tell.js`: tells of long jobs that ended (`ended` in `/health`), with a notification of the browser when the user allowed it and looks at something else.
+- `tell.js`: shows on every page what runs and what waits (`jobs` in `/health`), and tells of long jobs that ended (`ended` there), with a notification of the browser when the user allowed it and looks at something else.
   `trash.js`: deleting, Undo and “Recently deleted”. `siftBox` and `sift` in `works.js` are the search field of every shorter list (brands, workflows, presets, the dialogs). `kept.js`: the three dots on what is kept.
 - `examples/`: one picture, clip or recording for each word of the vocabulary, made with Slate itself. `test_server.py` fails if a
   word has none.

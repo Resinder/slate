@@ -92,7 +92,7 @@ def poster_new(topic:str=Form(""),head:str=Form(""),text:str=Form(""),call:str=F
         if sign: keep_sign(jid,sign)
         elif its is not None: film.put(OUTDIR/f"{jid}.logo.png",cv2.imencode(".png",its)[1].tobytes())
         return laid_out(j,jid,d,worn,asked)
-    return start_job(jid,work,done=lambda: tidied(jid),kind="poster")
+    return start_job(jid,work,done=lambda: tidied(jid),kind="poster",title=film.called(head.strip() or topic))
 
 @router.post("/film/{fid}/poster")
 def poster_film(fid:str, scene:str=Body(...,embed=True), anew:bool=Body(False,embed=True)):
@@ -115,7 +115,7 @@ def poster_film(fid:str, scene:str=Body(...,embed=True), anew:bool=Body(False,em
             try: keep_sign(jid,OUTDIR/sign)
             except RuntimeError: pass  # nothing is left of it without its ground: the poster goes without a logo
         return laid_out(j,jid,d,worn,asked)
-    return start_job(jid,work,done=lambda: tidied(jid),kind="poster")
+    return start_job(jid,work,done=lambda: tidied(jid),kind="poster",title=ctx["title"])
 
 @router.post("/poster/{id}/picture")
 def poster_redraw(id:str, picture:str=Form(""), keep:bool=Form(True), page:str=Form(""), file:UploadFile=File(None)):

@@ -109,6 +109,8 @@ def test_report():
     now=time.time(); job=lambda **k: {"status":"done","error":None,"at":now-60,"ended":now,"kind":"video",**k}; JOBS=jobs.JOBS; real=dict(JOBS); JOBS.clear()
     for k,j in dict(a=job(),b=job(at=now-5),c=job(at=now-900,ended=now-700),d=job(status="cancelled"),e=job(kind=None),f=job(status="error"),g={"status":"running","at":now-60}).items(): JOBS[k.rjust(12,"0")]=j
     assert [(x["id"][-1],x["status"]) for x in studio.lately()]==[("a","done"),("f","error")], studio.lately()
+    JOBS.clear(); JOBS.update({f"{i:012x}":{"status":"running","step":s,"active":a,"at":now-t,"kind":k,"title":n} for i,(s,a,t,k,n) in enumerate([("Waiting",False,5,"image","A fox"),("Waiting",False,9,None,""),("Drawing",True,2,"logo","Kahve")])})
+    assert [(x["title"],x["kind"],x["active"]) for x in studio.at_work()]==[("Kahve","logo",True),("",None,False),("A fox","image",False)], studio.at_work()
     JOBS.clear(); JOBS.update(real); print("report OK")
 
 if __name__ == "__main__":

@@ -122,7 +122,7 @@ def generate(kind:str=Form("video"),topic:str=Form(""),motion:str=Form("static")
             raise HTTPException(400,"One of these files is not a picture Slate Studio can read.")
     def clean():
         for f in OUTDIR.glob(f"{jid}_*"): f.unlink(missing_ok=True)  # the upload and what was made from it, also after a stop
-    return start_job(jid, lambda j: run_job(j,jid,p), done=clean, kind=kind)
+    return start_job(jid, lambda j: run_job(j,jid,p), done=clean, kind=kind, title=film.called(topic or p["name"]))
 
 @router.post("/voice/try")
 def voice_try(text:str=Body(...), voice:str=Body(""), instruct:str=Body(""), how:str=Body(""), speed:float=Body(1.0), effect:str=Body(""), seed:int=Body(0)):

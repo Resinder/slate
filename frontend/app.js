@@ -21,6 +21,7 @@ async function api(path,body,method){
   catch{health();throw new Error("Slate Studio is not running. Start Slate Studio from your desktop, then try again.");}
   const d=await r.json().catch(()=>({}));
   if(!r.ok) throw Object.assign(new Error(typeof d.detail==="string"?d.detail:d.error||`The request failed (${r.status}).`),{status:r.status});
+  if(body!==undefined&&(d.job_id||d.job)) setTimeout(health,200);  // something was ordered: the menu shows it at once
   return d;
 }
 // A page of many videos loads the first picture of a video only when it comes near the window.
@@ -72,11 +73,11 @@ async function health(){
   if(h&&H?.runs&&h.runs!==H.runs) runs=h.runs; H=h; if(h){again=h.restarting; endedJobs(h.ended);}
   if(runs&&h&&!again&&page==="setup") return location.reload();  // elsewhere the banner asks: there may be typed words
   const lamp=(e,name)=>`<span>${light(e)}${name}</span>`, now=h&&!h.restarting?`${h.engine.state} ${h.voice.state==="missing"}`:"";
-  document.querySelectorAll(".lights").forEach(l=>put(l,lamp(h?.engine,"Picture")+lamp(h?.voice,"Voice")+lamp(h?.writer,"Writer"))); if(enginesOpen()) paintEngines();
+  document.querySelectorAll(".lights").forEach(l=>put(l,lamp(h?.engine,"Picture")+lamp(h?.voice,"Voice")+lamp(h?.writer,"Writer"))); if(enginesOpen()) paintEngines(); paintJobs();
   const msg=banner();
   if(h&&(now!==seen||!O)) reconnect();
   seen=now;
-  healthTimer=setTimeout(health,again?1500:msg||enginesOpen()?5000:20000);
+  healthTimer=setTimeout(health,again?1500:jobsOpen()?2000:h?.jobs.length||msg||enginesOpen()?5000:20000);
 }
 function banner(){
   if(H===undefined) return ""; const h=H, set=`<a class="btn" href="#/setup">Open the setup</a>`, here=page==="setup";
@@ -200,7 +201,7 @@ function paint(){ // everything that comes from the server; the form fields are 
     +(F.status==="done"||F.scenes.every(bare)?"":`<button class="primary" data-act="film" data-k="film">${label}${F.estimate?`<span class="small">${about(F.estimate)}</span>`:""}</button>`)
     +(F.file?`<button${F.status==="done"?' class="primary"':""} data-act="exports" data-k="exports" aria-haspopup="dialog">${icon("download")}Export</button>`:""));
   const at=j&&F.scenes.findIndex(s=>s.id===j.scene)+1;
-  put($("#prog"),loading()?`<div class="now"><span>${loading()}</span></div>`:run?`<div class="now"><span class="live">${j.what==="export"?"Exporting":"Rendering"}</span><span>${at?`${edit?"Clip":"Scene"} ${at} of ${n}: `:""}${j.part?esc(j.part)+": ":""}${esc(j.step)}</span><span class="dust small">${j.eta?about(j.eta)+" left":""}</span><span class="grow"></span>${j.what==="film"?stages(j.step):""}${tellButton()}</div>`
+  put($("#prog"),loading()?`<div class="now"><span>${loading()}</span></div>`:run?`<div class="now"><span class="live">${j.step.startsWith("Waiting")?"In the queue":j.what==="export"?"Exporting":"Rendering"}</span><span>${at?`${edit?"Clip":"Scene"} ${at} of ${n}: `:""}${j.part?esc(j.part)+": ":""}${esc(j.step)}</span><span class="dust small">${j.eta?about(j.eta)+" left":""}</span><span class="grow"></span>${j.what==="film"?stages(j.step):""}${tellButton()}</div>`
     :thinking?.fid===F.fid?`<div class="now"><span class="live">Writing</span><span>${esc(thinking.text)}</span><span class="dust small">You can go on meanwhile.</span></div>`
     :F.error?`<div class="fail" role="alert"><span>${wentWrong()} ${esc(F.error)}</span><button type="button" class="quiet icon" data-act="hush" data-k="hush" title="Close" aria-label="Close">${icon("x")}</button></div>`:"");
   paintView(); paintStrip(); paintInfo();
@@ -317,8 +318,8 @@ function flush(){
 // ---- undo: a removed scene stays on the server with its takes, so sending an older list brings it back ----
 let past=[], future=[];
 const asnow=()=>JSON.stringify({scenes:F.scenes,sounds:F.sounds,settings:F.settings,cast:F.cast,style:F.style,narrator:F.narrator,narrator_file:F.narrator_file,song:F.song,logo:F.logo,tunes:F.tunes});
-const snap=()=>{past.push(asnow()); past=past.slice(-60); future=[];}, forget=()=>{past=[]; future=[];};
-const turned=v=>{if(v.was){past.push(JSON.stringify({at:v.was})); past=past.slice(-60); future=[];}};  // the server changed the film here (a file, a brand, a new take) and knows how it was
+const stepped=was=>{past.push(was); past=past.slice(-60); future=[]; if($("#toast [data-act=undo]")) $("#toast").hidden=true;}, snap=()=>stepped(asnow()), forget=()=>{past=[]; future=[];};
+const turned=v=>{if(v.was) stepped(JSON.stringify({at:v.was}));};  // the server changed the film here (a file, a brand, a new take) and knows how it was
 const undo=()=>step(past,future), redo=()=>step(future,past);
 let leaping=false;
 async function leap(from,to){

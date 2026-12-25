@@ -37,7 +37,7 @@ def object_new(topic:str=Form(""),keep:bool=Form(True),label:bool=Form(False),fi
         if not (keep and stands(src)): j["step"]="Cutting it out"; src=P.cutout(src,OUTDIR/f"{jid}_cut.png")
         j["step"]="Making it solid"; glb,view=OUTDIR/f"{jid}_made.glb",OUTDIR/f"{jid}_made.png"; solid.make(src,glb); seen=solid.dress(src,glb,label,lambda s: j.update(step=s)); yaw=-25 if seen and seen[0]<0 else 25; solid.look(glb,view,yaw); P.check_stop()
         os.replace(view,OUTDIR/f"{jid}.view.png"); film.put(OUTDIR/f"{jid}.json",json.dumps({"title":title[:200],"kind":"object","yaw":yaw,"asked":asked}).encode()); os.replace(glb,OUTDIR/f"{jid}.glb"); return f"{jid}.glb"
-    return start_job(jid,work,done=lambda: swept(jid),kind="object")
+    return start_job(jid,work,done=lambda: swept(jid),kind="object",title=film.called(title))
 
 @router.post("/object/{id}/turn")
 def object_turn(id:str, shape:str=Form("16:9"), seconds:int=Form(6), ground:str=Form("#e8e4dc"), yaw:float=Form(None), file:UploadFile=File(None)):
@@ -51,4 +51,4 @@ def object_turn(id:str, shape:str=Form("16:9"), seconds:int=Form(6), ground:str=
         else: behind=np.full((h,w,3),[int(ground[i:i+2],16) for i in (5,3,1)],np.uint8)
         made=OUTDIR/f"{jid}_made.mp4"; solid.turn(glb,made,seconds,w,h,behind,yaw,lambda s: j.update(step=s)); P.check_stop()
         film.put(OUTDIR/f"{jid}.json",json.dumps({"title":note["title"],"kind":"video"}).encode()); os.replace(made,OUTDIR/f"{jid}.mp4"); return f"{jid}.mp4"
-    projects.follow(id,jid); return start_job(jid,work,done=lambda: swept(jid),kind="video")
+    projects.follow(id,jid); return start_job(jid,work,done=lambda: swept(jid),kind="video",title=film.called(note["title"]))

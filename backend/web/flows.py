@@ -65,4 +65,4 @@ def flow_run(id:str, values:str=Form("{}"), fields:list[str]=Form([]), files:lis
             if kind=="object": solid.look(part,OUTDIR/f"{jid}_seen.png",note.setdefault("yaw",25)); os.replace(OUTDIR/f"{jid}_seen.png",OUTDIR/f"{i}.view.png")
             os.utime(part,(time.time()-ids.index(i)*.05,)*2); names.insert(0,new.name); film.put(OUTDIR/f"{i}.json",json.dumps({**note,"kind":kind}).encode()); os.replace(part,new)
         film.put(OUTDIR/f"{jid}.json",json.dumps({**json.loads((OUTDIR/f"{jid}.json").read_text(encoding="utf-8")),"made":names}).encode()); return names[0]
-    return start_job(jid,work,done=lambda: swept(jid),kind="flow")
+    return start_job(jid,work,done=lambda: swept(jid),kind="flow",title=d["name"])

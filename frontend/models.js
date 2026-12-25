@@ -6,12 +6,12 @@ let ownSeek="";  // the words looked for among the installed models
 let I=null, loads=[], loadTimer=0, scanTimer=0;
 let card=null;                       // what the dialog shows: {c, own (installed), set, v (version), files}
 
-const gb=n=>n>=1e9?(n/1e9).toFixed(n<1e10?1:0)+" GB":Math.max(1,Math.round(n/1e6))+" MB";
+const gb=n=>n>=1e12?(n/1e12).toFixed(1)+" TB":n>=1e9?(n/1e9).toFixed(n<1e10?1:0)+" GB":Math.max(1,Math.round(n/1e6))+" MB";
 const FIT={fits:["good","Fits your card"],slow:["mid","Runs, but slowly"],large:["low","Needs a larger card"]};
 const FITNOTE={slow:"It is larger than your card's memory, so part of it works from the much slower system memory.",large:"It is larger than your card and system memory together can handle. You can download it, but it will probably not run here."};
 const tags=(c,fit=c.fit,got)=>`<div class="tags">${got?`<span class="good">On this computer</span>`:""}${FIT[fit]?`<span class="${FIT[fit][0]}">${FIT[fit][1]}</span>`:""}${c.ads===false?`<span class="mid">Not for ads</span>`:""}</div>`;
 const TYPES={picture:"Picture model",lora:"Style add-on (LoRA)",video:"Video model",music:"Music model",part:"Part of a model"};
-const typeOf=c=>c.kind?TYPES[c.kind]:c.type==="LORA"?TYPES.lora:c.type==="text-to-image"||c.type==="Checkpoint"?/video/i.test(c.base)?TYPES.video:TYPES.picture:c.type==="image-to-video"?TYPES.video:cap(c.type.replaceAll("-"," "));
+const typeOf=c=>c.kind?TYPES[c.kind]:c.type==="LORA"?TYPES.lora:c.type==="text-to-image"||c.type==="Checkpoint"?/video/i.test(c.base)?TYPES.video:TYPES.picture:c.type==="image-to-video"?TYPES.video:cap((c.type||"").replaceAll("-"," "));
 const lacks=s=>s.missing||!s.program, PROGRAMS={speech:"speech fast",steady:"speech fast",acting:"speech fast"};  // PROGRAMS: what brings the program of a set
 const coming=s=>loads.some(d=>(d.status==="waiting"||d.status==="running")&&(d.how&&PROGRAMS[s.id]?.includes(d.how)||s.files.some(f=>f.file===d.file)));  // is something this set lacks on its way?
 const active=()=>loads.some(d=>d.status==="waiting"||d.status==="running");
@@ -104,7 +104,7 @@ function paintMine(){
 const FAMILIES=["ZImageTurbo","Flux.2 Klein 4B","Flux.2 Klein 9B","Flux.1 D","SDXL 1.0","Illustrious","Pony","SD 1.5"], VIDEOS=["Wan Video 2.2 I2V-A14B","Wan Video 2.2 T2V-A14B","Wan Video 2.2 TI2V-5B","LTXV 2.3","LTXV2","Hunyuan Video","MiniMax H3"];
 function paintFind(){
   const has=bases();
-  $("#find").innerHTML=field("Search",`<input type="search" data-z="q" value="${esc(Z.q)}" placeholder="for example: realistic, anime, film grain">`)
+  $("#find").innerHTML=field("Search",`<input type="search" data-z="q" value="${esc(Z.q)}" placeholder="film grain, or a model's web address">`)
     +field("What",`<select data-z="kind">${["picture","lora","video"].map(k=>opt(k,TYPES[k].replace(/ \(|$/,"s$&"),Z.kind)).join("")}</select>`)
     +field("Made for",`<select data-z="base">${opt("","Any base model",Z.base)}${(Z.kind==="video"?VIDEOS:FAMILIES).map(b=>opt(b,b+(has.has(b)?" (you have a model)":""),Z.base)).join("")}</select>`)
     +field("From",`<select data-z="site">${opt("civitai","Civitai",Z.site)}${opt("huggingface","Hugging Face",Z.site)}</select>`)+`<button class="primary">Search</button>`;

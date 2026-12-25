@@ -137,7 +137,7 @@ const homeActs={
     fillActs(b,actsItem("copydialog","copy","Copy or save…",F.fid,' aria-haspopup="dialog"')+actsItem("fileone","work","Put in a project",F.fid,' aria-haspopup="dialog"')+actsItem("remove","trash","Delete",F.fid,titled(x)+off));},
   usemenu:b=>{const x=library.find(x=>x.id===b.dataset.id); fillActs(b,usesOf([x.kind]).map((u,i)=>actsItem("use",u.pic,u.name,x.id,` data-n="${i}"`)).join("")+(x.type==="video"?actsItem("cover","picture","Take a picture from it",x.id,' aria-haspopup="dialog"'):""));},
   rename:async b=>{const {id,title}=b.dataset, name=await askText("Rename","","Rename",false,title); if(!name||name===title) return;
-    try{const got=await api(`/item/${id}/name`,{title:name}); toast("Renamed."); if(page==="dub"&&dub?.id===id){dub.title=got.title; paintDubName();}
+    try{const got=await api(`/item/${id}/name`,{title:name}); toast("Renamed."); if(page==="dub"&&dub?.id===id){dub.title=got.title; paintDubName(); paintDub();}
       await repaint(); if(L?.id===id) paintLogo(); if(bill?.id===id) paintPoster();}catch(e){oops(e);}},
   duplicate:async b=>{const {id,title}=b.dataset; toast(`Copying “${title.slice(0,60)}”…`); try{const f=await api(`/${/^#.film/.test(tiled.get(id).href)?"film":"item"}/${id}/copy`,{}); toast(`“${f.title}” is ready.`); repaint();}catch(e){oops(e);}},
   // something made here goes on like any other file
