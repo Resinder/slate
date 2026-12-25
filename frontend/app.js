@@ -52,7 +52,7 @@ function toast(msg,act,label){
   clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.hidden=true,act?9000:6000);
 }
 const aloud=msg=>{toast(msg); $("#toast").className="sr";};  // for what everybody else sees on the page already: a toast would only cover its buttons
-const oops=e=>toast(e.message);
+const oops=e=>toast(e.message,e.act,e.label);
 function ask(title,text,yes,no="Cancel",look="stop"){
   return new Promise(ok=>{const d=$("#dialog"); d.className="";
     d.innerHTML=`<h2>${esc(title)}</h2><p>${esc(text)}</p><form method="dialog" class="end"><button value="">${no}</button><button class="${look}" value="yes">${esc(yes)}</button></form>`;
@@ -299,7 +299,7 @@ async function settle(){while(saving||pending) await (saving||flush());}
 function flush(){
   const f=F; pending=false; clearTimeout(saveTimer);
   // files are named only when removed: a tab left open must not remove a newer one
-  const sent={title:f.title,style:f.style,synopsis:f.synopsis,settings:f.settings,tune:f.tune,
+  const sent={rev:f.rev,title:f.title,style:f.style,synopsis:f.synopsis,settings:f.settings,tune:f.tune,
     cast:f.cast.map(c=>({id:c.id,kind:c.kind,name:c.name,look:c.look,voice:c.voice,speed:c.speed,own:c.unown?false:c.back?.own,sample:c.unsaid?false:c.back?.sample})),
     scenes:f.scenes.map(s=>({...words(s),id:s.id,like:s.like,seconds:+s.seconds||5,continues:s.continues,take:s.take,keep:s.keep,fine:s.fine,own:s.drop?false:s.back?.own,end_own:s.unend?false:s.back?.end_own,follow:s.unlead?false:s.back?.follow,recording:s.recording===false?false:s.back?.recording,mute:s.mute,speech:s.speech,trims:trims(s)})),
     sounds:f.sounds.map(({id,like,at,from,len,vol,talk,fade})=>({id,like,at,from,len,vol,talk,fade}))};
@@ -308,7 +308,7 @@ function flush(){
   const once=[f,...f.cast,...f.scenes].map(o=>{const was={}; for(const k of ONCE) if(k in o){was[k]=o[k]; delete o[k];} return [o,was];});
   return saving=api("/film/"+f.fid,sent).then(v=>{
     if(f.again===sent.narrator) delete f.again;
-    for(const k of ["file","built","status","size","change_time","estimate","error","failed","job","song","narrator","narrator_file","logo","subtitles","tunes","references","exports","music","post","cover","review","same"]) if(f[k]!==false||sent[k]===false||!["song","narrator","logo"].includes(k)) f[k]=v[k];  // taken out since then: that is still to be sent
+    for(const k of ["rev","file","built","status","size","change_time","estimate","error","failed","job","song","narrator","narrator_file","logo","subtitles","tunes","references","exports","music","post","cover","review","same"]) if(f[k]!==false||sent[k]===false||!["song","narrator","logo"].includes(k)) f[k]=v[k];  // taken out since then: that is still to be sent
     v.cast.forEach(n=>{const c=f.cast.find(x=>x.id===n.id); if(c) for(const k of ["image","own","sample"]) c[k]=n[k];});
     v.scenes.forEach((n,i)=>{const s=f.scenes.find(x=>x.id===n.id); if(!s) return; delete s.like;
       if(s.take===sent.scenes[i].take) s.take=n.take;
@@ -317,8 +317,25 @@ function flush(){
       if(moved) setTrims(s,cut);});
     if(!pending&&!grab?.on) f.sounds=v.sounds;
     drawn++; if(F===f){if(!pending) ahead=false; paint(); samples();}
-  },e=>{if(!e.status){pending=true; for(const [o,was] of once) Object.assign(o,{...was,...o});} throw e;}).finally(()=>saving=null);  // no answer: keep it and send it again on reconnect
+  },async e=>{
+    if(!e.status||e.status===409) for(const [o,was] of once) Object.assign(o,{...was,...o});
+    if(!e.status) pending=true;  // no answer: keep it and send it again on reconnect
+    else if(e.status===409&&F===f&&await catchUp(true).catch(()=>false)&&!busy()) Object.assign(e,{act:"undo",label:"Use mine instead"});
+    throw e;}).finally(()=>saving=null);
 }
+// The same film is open in another window or on a phone, and was changed there: show the newest. What was here is one step of undo.
+async function catchUp(mine=false){
+  const f=F, here=()=>page==="film"&&F===f&&location.hash==="#/film/"+f.fid&&(mine||!pending&&!saving&&!leaping&&!busy()&&!$("#dialog").open); if(!f||!here()) return false;
+  const v=await api("/film/"+f.fid); if(!here()||!mine&&v.rev===f.rev&&v.status===f.status&&v.file===f.file) return false;
+  if(v.rev!==f.rev){snap(); if(!mine) toast("This film was changed in another window or on another device. Here is the newest version.");}
+  pending=false; clearTimeout(saveTimer); F=v; $("#title").value=v.title; if(!scene()) sel=null; also.clear(); rewritten.clear(); old=ahead=false; drawn++; paint(); paintFields(); poll(); return true;
+}
+// back at this window: something may have been made, changed or deleted in another one
+let lookedAt=0;
+for(const [on,when] of [[window,"focus"],[document,"visibilitychange"]]) on.addEventListener(when,()=>{
+  if(document.hidden||!O||Date.now()-lookedAt<1000) return; lookedAt=Date.now();  // both events come together
+  if(page==="film") catchUp().catch(()=>{}); else if(!$("#dialog").open) repaint();
+});
 // ---- undo: a removed scene stays on the server with its takes, so sending an older list brings it back ----
 let past=[], future=[];
 const asnow=()=>JSON.stringify({scenes:F.scenes,sounds:F.sounds,settings:F.settings,cast:F.cast,style:F.style,narrator:F.narrator,narrator_file:F.narrator_file,song:F.song,logo:F.logo,tunes:F.tunes});

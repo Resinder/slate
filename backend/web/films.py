@@ -212,9 +212,11 @@ def film_get(fid:str):
 @router.post("/film/{fid}")
 def film_edit(fid:str, edit:dict=Body(...)):
     with film.lock:
-        idle(fid); ctx=get_film(fid)
+        idle(fid); ctx=get_film(fid); now=film.mark(ctx)
         try: film.edit(ctx, edit)
         except (ValueError,TypeError,AttributeError,StopIteration) as e: raise HTTPException(400,f"bad edit: {e}")
+        # an edit brings all scenes: one from a page that was open since before would undo what another window or a phone changed. The same edit sent twice, because the answer got lost, changes nothing
+        if edit.get("rev",now)!=now and film.mark(ctx)!=now: raise HTTPException(409,"This film was changed in another window or on another device. Here is the newest version.")
         film.save(ctx)
     return show(ctx)
 
