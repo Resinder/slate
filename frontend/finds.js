@@ -16,7 +16,7 @@ function paintFinds(){
 
 // ---- what fits the card, before anything is searched for ----
 const FITS={picture:["Picture models","They draw the pictures, and the start of every scene"],video:["Video models","They set the pictures in motion"],lora:["Style add-ons","They give the models you have another look"]};
-const FITSORT={popular:["Popular this month"],likes:["Most liked",falling(c=>c.likes||0)],new:["Newest",falling(c=>c.at||"")],size:["Smallest first",(a,b)=>sizeHere(a)-sizeHere(b)]}, FEW=8, wider=new Set();  // popular: as the server has mixed them; wider: the kinds that are shown whole
+const FITSORT={popular:["Popular this month"],likes:["Most liked",falling(c=>c.likes||0)],new:["Newest",falling(c=>c.at||"")],size:["Smallest first",(a,b)=>a.size-b.size]}, FEW=8, wider=new Set();  // popular: as the server has mixed them; wider: the kinds that are shown whole
 function fitsHtml(){
   if(!finds) return findsError?`<div class="fail" role="alert">${esc(findsError)}</div><button type="button" data-act="lookagain" data-k="lookagain">Try again</button>`:`<p class="dust" style="margin-top:22px">Asking Civitai and Hugging Face what fits your card…</p>`;
   const at=new Map(finds.items.map((c,n)=>[c,n])), all=inTurn(finds.items,FITSORT,"fits").filter(c=>!LISTED.hide||!isHere(c));
@@ -24,7 +24,7 @@ function fitsHtml(){
       `<button type="button" class="quiet" data-act="lookagain" data-k="lookagain"${findsBusy?" disabled":""}>${icon("redo")}${findsBusy?"Looking…":"Look again"}</button>`)
     +(findsError?`<div class="fail" role="alert">${esc(findsError)}</div>`:finds.part?`<p class="note small">One of the sites did not answer everything, so there may be more. Look again later.</p>`:"")
     +(Object.entries(FITS).map(([k,[title,note]])=>{const r=all.filter(c=>c.kind===k), more=wider.has(k)?0:r.length-FEW;
-      return r.length?shelf(title,note,(more>0?r.slice(0,FEW):r).map(c=>tile(c,"fit",at.get(c),`${[c.base,sizeHere(c)&&gb(sizeHere(c))].filter(Boolean).map(esc).join(", ")}<br>${liked(c)}`)).join(""))+(more>0?`<div class="more"><button type="button" data-act="widen" data-v="${k}">Show ${more} more</button></div>`:""):"";}).join("")||`<p class="dust">${finds.items.length?"You have all of these already.":"Nothing new at the moment."} Search above, or look again another day.</p>`);
+      return r.length?shelf(title,note,(more>0?r.slice(0,FEW):r).map(c=>tile(c,"fit",at.get(c),`${[baseName(c.base),c.size&&gb(c.size)].filter(Boolean).map(esc).join(", ")}<br>${liked(c)}`)).join(""))+(more>0?`<div class="more"><button type="button" data-act="widen" data-v="${k}">Show ${more} more</button></div>`:""):"";}).join("")||`<p class="dust">${finds.items.length?"You have all of these already.":"Nothing new at the moment."} Search above, or look again another day.</p>`);
 }
 
 // ---- newer versions ----
