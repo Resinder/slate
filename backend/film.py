@@ -672,7 +672,7 @@ def _retry(fn, n=2):
     for a in range(n):
         try: return fn()
         except Exception as e:
-            if a==n-1 or isinstance(e,P.Wandered): raise
+            if a==n-1 or isinstance(e,(P.Wandered,P.engines.Fell)): raise
             print("retrying after:", repr(e)[:300]); time.sleep(2)
 
 def first_said(ctx, key, just=()):

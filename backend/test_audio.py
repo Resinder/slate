@@ -174,6 +174,19 @@ def test_comfy_run():
         server.jget=dead
         try: server.comfy_run({}); assert False
         except RuntimeError as e: assert "stopped" in str(e)
+        # it ends while it is asked: the same graph once more, and no more than that
+        done=lambda *a: {"p":{"status":{"completed":True},"outputs":{"1":{"images":[{"filename":"a.png","type":"output"}]}}}}; server.jget=done
+        for falls,want in ((1,2),(9,2)):
+            tries=[]
+            def falling(url,body,**k):
+                if url.endswith("/free"): return {}
+                tries.append(body)
+                if len(tries)<=falls: raise ConnectionResetError(10054,"closed by the remote host")
+                return {"prompt_id":"p"}
+            server.jpost=falling
+            try: assert server.comfy_run({"1":"x"}).name=="a.png" and falls==1
+            except server.engines.Fell as e: assert falls==9 and "ComfyUI" in str(e) and "10054" not in str(e),e
+            assert len(tries)==want and tries==[{"prompt":{"1":"x"}}]*want,tries
         # the memory runs out: the graph is interrupted, ComfyUI gives its memory back, and the same graph runs once more; the second time it stays
         asked=[]; graph={"1":"the same"}; room=server.MIN_FREE_RAM; free=server.release; server.MIN_FREE_RAM=0; server.release=lambda e: asked.append(e)
         def post(url,body,**k): asked.append(url.rsplit("/",1)[1]); asked[-1]=="prompt" and (runs.append(body["prompt"]),len(runs)==1 and (server.LOW.set() if low else server.STOP.set())); return {"prompt_id":"p"}

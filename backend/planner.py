@@ -1,6 +1,6 @@
 """Writes the storyboard: synopsis -> scenes.
 Any OpenAI-compatible chat API works (local Ollama by default, others through SLATE_LLM_*)."""
-import os, re, json, queue, threading, uuid, urllib.error, urllib.request
+import http.client, os, re, json, queue, threading, uuid, urllib.error, urllib.request
 import draw, stage
 from config import VOICE_HOW, MOTION_EN, SHOTS, ANGLES, LENSES, LIGHTS, TRANSITIONS, LANG_NAMES
 
@@ -52,6 +52,7 @@ def _lines(url, body, timeout, key=""):
                     got.put(line)
             got.put(None)
         except urllib.error.HTTPError as e: got.put(OSError(why(e)))
+        except (ConnectionError,http.client.HTTPException) as e: print("writer:",repr(e)[:200]); got.put(OSError("The writer stopped in the middle of its answer. Check that Ollama is running, then try again."))
         except Exception as e: got.put(e)
     threading.Thread(target=read,daemon=True).start()
     try:

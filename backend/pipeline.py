@@ -74,20 +74,25 @@ def image_models(lora=""):
 def comfy_run(graph, timeout=1200, every=False):
     """Run a graph and return the file it saved (every: a list of all), which stays in COMFY_OUT until the job ends.
     timeout: seconds without a sign of life. A slow card may take as long as it needs.
-    When the memory runs out, ComfyUI gives everything back and the same graph gets one more try."""
-    check_stop(); release("voice"); LOW.clear(); YIELDS.set()
+    When the memory runs out, ComfyUI gives everything back and the same graph gets one more try. It also gets one when ComfyUI ends meanwhile."""
+    check_stop(); release("voice"); LOW.clear(); YIELDS.set(); fell=False
     try:
-        try: return run_graph(graph,timeout,every)
-        except Crowded: release("comfy")
-        for _ in range(20):
-            check_stop()
-            if psutil.virtual_memory().available>3*MIN_FREE_RAM: break
-            time.sleep(1)
-        LOW.clear(); return run_graph(graph,timeout,every)
+        while True:
+            try: return run_graph(graph,timeout,every)
+            except engines.Fell as e:
+                if fell: raise
+                fell=True; print("once more:",e); continue
+            except Crowded: release("comfy")
+            for _ in range(20):
+                check_stop()
+                if psutil.virtual_memory().available>3*MIN_FREE_RAM: break
+                time.sleep(1)
+            LOW.clear()
     finally: YIELDS.clear(); LOW.clear()
 
 def run_graph(graph, timeout, every):
-    engines.ready("comfy",check_stop); pid = jpost(COMFY+"/prompt", {"prompt":graph})["prompt_id"]
+    engines.ready("comfy",check_stop); program=engines.ALL["comfy"].proc
+    with engines.asked("comfy"): pid = jpost(COMFY+"/prompt", {"prompt":graph})["prompt_id"]
     log=engines.ALL["comfy"].log; size=quiet=lost=0; last=time.monotonic()
     while True:
         now=time.monotonic(); quiet+=min(10,now-last); last=now  # a night asleep is no work
@@ -104,7 +109,7 @@ def run_graph(graph, timeout, every):
         try: h = jget(COMFY+f"/history/{pid}"); lost = 0
         except OSError as e:  # busy for a moment, or gone: engines.py starts it again, but the job is lost
             lost += 1; print("comfy:", repr(e)[:200])
-            if lost==3: raise RuntimeError("ComfyUI stopped while it was working, probably because the memory was full.")
+            if lost==3: raise engines.fell("comfy",program)
             time.sleep(1); continue
         if pid in h:
             st = h[pid].get("status",{})
@@ -267,7 +272,14 @@ def _say(said, letters, like, seed, out, me="voice", lang=""):
     how={"voice":{"flow_steps":25,"cfg_scale":1.8},"steady":{},"acting":{"temperature":1.0,"top_p":0.9,"top_k":30}}[me]
     body={"input":said,**how,**({"lang":lang} if me=="acting" and lang or me=="steady" and lang in READS else {}),**({"speaker_ref_b64":base64.b64encode(Path(like).read_bytes()).decode()} if like else {})}; tries=[]
     for n in range(3):
-        check_stop(); engines.ready(me,check_stop); out.write_bytes(post(url+"/tts",{**body,"seed":seed+n},300)); sec=ff_dur(out)
+        for again in (True,False):
+            check_stop(); engines.ready(me,check_stop)
+            try:
+                with engines.asked(me): out.write_bytes(post(url+"/tts",{**body,"seed":seed+n},300)); break
+            except engines.Fell as e:
+                if not again: raise
+                print("once more:",e)
+        sec=ff_dur(out)
         if loudest(out)<-35: continue  # for some descriptions of a voice, about one take in 16 of VoxCPM2 is mute
         tries.append((abs(sec-letters/14),n,out.read_bytes()))
         if letters/30<=sec<=most: break
