@@ -17,7 +17,7 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   folders in `data/engine/`, without the user's add-ons. Speech is llama.cpp's `llama-server`, with VoxCPM2 (`voice`),
   ZONOS3-Mini (`steady`) or Drama 3 (`acting`); the last two are a choice on the Models page. Each starts with the first line it has to say, and is stopped when ComfyUI needs
   the memory, when another one speaks and the card has no room for both, or after five quiet minutes; that last one only by the Slate that started it, because another Slate may be using it. One that a killed
-  Slate left behind is used again, and ends when its memory is needed or with a click on Stop. `ready(id)` waits for an engine and starts it when a job needs it.
+  Slate left behind is used again, and ends when its memory is needed or with a click on Stop. `asked(id)` goes around each request: an engine that ends or hangs meanwhile is started again and asked once more. `ready(id)` waits for an engine and starts it when a job needs it.
   `tidy()` removes what Slate sent to ComfyUI and got back when a job ends, and what a crash left behind at the start: only files
   with the names Slate gives (`OURS`; a new file name or `filename_prefix` belongs there too).
   `asked(id)` goes around a request: when the connection breaks off it raises `Fell`, a sentence with the exit code and the last words. `comfy_run` and `_say` then ask once more,
@@ -141,10 +141,10 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
 - **trash.py**: what the user deletes moves to `deleted/<id>/` beside `outputs/`, all of its files or none, and is gone for good after 30 days. What is kept (library, brands, presets, workflows) goes there too: the name of the note in the folder says what it was, and its own module brings it back. **stars.py**: the ids of the favourites. **projects.py**: which project each id belongs to; a project is only a name. The page puts in what is new (`gather` in works.js, called wherever something is ordered); a copy, a poster of a film and a turntable follow their original (`projects.follow`).
 - **awake.py**: `awake(why)` keeps the computer from going to sleep by itself; the job queue and the downloads hold it while they work.
 - **report.py**: `data/slate.log`, which gets what Slate prints (without the page's own requests); `say()`, for the few lines that the user sees in Slate's window; and the report of a problem, without keys and the user's name.
-- **server.py**: the start of the program. A small process stays and runs the real one (`--served`), again when that ends with `AGAIN`: an update, a changed folder or address. It puts the app together: the pages, a middleware that refuses cross-site requests, `Gate`, and the routers.
+- **server.py**: the start of the program. A small process stays and runs the real one (`--served`), again when that ends with `AGAIN`: an update, a changed folder or address. `claim` takes the port before any engine starts: when Slate has it already, this one ends; when another program has it, it says which one and waits. It puts the app together: the pages, a middleware that refuses cross-site requests, `Gate`, and the routers.
 - **web/**: HTTP only, one module with its own `router` per kind of work: `quick`, `films`, `dubs`, `logos`, `posters`, `packages` (everything of a film in one zip), `objects` (3D), `flows`,
   `stages`, `kept` (library, brands, presets, names), `files` (what was made, and deleting it), `store` (models and options) and `studio` (setup, updates,
-  engines, health, help). `jobs.py` has the queue with its one GPU lock (a job with `beside=True` only writes and does not wait for it), `common.py` what several of them need (files that come in, errors in
+  engines, health, help). `jobs.py` has the queue with its one GPU lock (a job with `beside=True` only writes and does not wait for it), and `told` turns what a system or a library says into a sentence for the user; `common.py` what several of them need (files that come in, errors in
   words). A new kind of work gets a module here and its place in the list in `server.py`. Nothing in `web/` imports `server.py`, which runs as `__main__`.
 
 ## Film projects

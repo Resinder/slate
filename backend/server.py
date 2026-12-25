@@ -1,6 +1,6 @@
 """Slate Studio — the program: the app with its pages, who may ask it, and the start.
 The endpoints are in web/, one module per kind of work; the public API in api.py and mcp.py; config in config.py."""
-import mimetypes, os, signal, subprocess, sys, threading, time, webbrowser
+import errno, http.client, json, mimetypes, os, signal, socket, subprocess, sys, threading, time, urllib.request, webbrowser
 AGAIN=75  # the exit code that asks for a new start
 def serve(args):
     """Run the program with these arguments, and again each time it asks for that. Here and not in the start scripts: an old one runs on after an update."""
@@ -16,6 +16,7 @@ os.environ.setdefault("OPENBLAS_NUM_THREADS","1")  # numpy reserves about 25 MB 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I/embedded python: script dir not on sys.path
 import api, engines, mcp, place, report, setup, trash
 import models as M
+import psutil
 from config import FRONTEND, INDEX_HTML
 from web import dubs, files, films, flows, jobs, kept, logos, objects, packages, posters, quick, stages, store, studio
 from fastapi import FastAPI
@@ -54,15 +55,44 @@ def index(): return INDEX_HTML.read_text(encoding="utf-8")
 for m in (jobs,quick,logos,objects,flows,posters,files,dubs,films,packages,kept,stages,store,studio,api,mcp): app.include_router(m.router)
 for e in (StarletteHTTPException,RequestValidationError,Exception): app.add_exception_handler(e,api.failed)
 
+PORT=7860; HOME=f"http://127.0.0.1:{PORT}"
+def running():
+    """Is it Slate that answers at the address?"""
+    try:
+        with urllib.request.urlopen(HOME+"/health",timeout=10) as r: return "runs" in json.loads(r.read())
+    except (OSError,ValueError,TypeError,http.client.HTTPException): return False
+def holder():
+    """The name of the program that has the port, or ""."""
+    try: return next((psutil.Process(c.pid).name() for c in psutil.net_connections("tcp") if c.pid and c.status==psutil.CONN_LISTEN and c.laddr.port==PORT),"")
+    except psutil.Error: return ""
+def claim(host, every=5):
+    """Take the address before any engine starts, and wait while another program has it. None: Slate runs already."""
+    said=False
+    while True:
+        s=socket.socket()
+        if os.name!="nt": s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)  # on Windows it would let two programs share it
+        try: s.bind((host,PORT)); s.listen(); return s
+        except OSError as e:
+            s.close()
+            if e.errno not in (errno.EADDRINUSE,errno.EACCES,getattr(errno,"WSAEADDRINUSE",0),getattr(errno,"WSAEACCES",0)): raise
+            if running(): return None
+            if not said:
+                who=holder(); said=True; kept=os.name=="nt" and not who and getattr(e,"winerror",0)==10013
+                report.say(f"Windows keeps port {PORT} for itself, often for WSL, Hyper-V or Docker. Restart the computer, then start Slate Studio again." if kept else
+                    f"{who or 'Another program'} already uses the address {HOME}, which Slate Studio needs. Close it: Slate Studio then goes on by itself.")
+        time.sleep(every)
+
 if __name__=="__main__":
-    import uvicorn; report.keep(); engines.start(); M.resume()
-    if "--open" in sys.argv: threading.Timer(2,webbrowser.open,("http://127.0.0.1:7860",)).start()
+    import uvicorn; report.keep(); door=claim(setup.listens())
+    if not door: report.say("Slate Studio runs already: this one ends."); "--open" in sys.argv and webbrowser.open(HOME); sys.exit(0)
+    engines.start(); M.resume()
+    if "--open" in sys.argv: threading.Timer(2,webbrowser.open,(HOME,)).start()
     # proxy_headers: uvicorn would believe a local program that says for whom it asks
-    studio.SERVER=uvicorn.Server(uvicorn.Config(app,host=setup.listens(),port=7860,proxy_headers=False,timeout_graceful_shutdown=5,use_colors=False))
+    studio.SERVER=uvicorn.Server(uvicorn.Config(app,host=setup.listens(),port=PORT,proxy_headers=False,timeout_graceful_shutdown=5,use_colors=False))
     def sweeping():
         setup.writer()  # which model writes, also when no page is open
         while True: api.sweep(); trash.empty(trash.KEEP); time.sleep(3600)
     threading.Thread(target=sweeping,daemon=True).start()
-    try: studio.SERVER.run()
+    try: studio.SERVER.run(sockets=[door])
     finally: engines.end(); place.finish()
     if studio.restart.on: sys.exit(AGAIN)

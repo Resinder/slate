@@ -44,11 +44,18 @@ def put(p, data):
     """Write a file whole or not at all."""
     tmp=p.with_name(p.name+".tmp")
     with tmp.open("wb") as f: f.write(data); f.flush(); os.fsync(f.fileno())  # on the disk before it gets its name: a power cut would leave an empty file
+    swap(tmp,p)
+def swap(new, p):
+    """Put a file in the place of another."""
     for n in range(5):  # Windows: an antivirus, an indexer or a page may hold the file for a moment
-        try: os.replace(tmp,p); return
+        try: os.replace(new,p); return
         except PermissionError:
             if n==4: raise
             time.sleep(0.2)
+def rid(f):
+    """Delete what is not needed any more. What another program holds open stays: that is no reason to lose the work it was for."""
+    try: f.unlink(missing_ok=True)
+    except OSError as e: print("left:",f.name,repr(e)[:120])
 def mtime(f):
     """When a file was changed last; 0 when it was deleted a moment ago."""
     try: return f.stat().st_mtime

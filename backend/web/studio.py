@@ -7,7 +7,7 @@ from config import FRONTEND, HERE, OUTDIR, broken
 from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from web.common import about, ask_site
-from web.jobs import JOBS, no_job, running, start_job
+from web.jobs import JOBS, begin, no_job, running, start_job
 
 router=APIRouter()
 
@@ -37,6 +37,8 @@ def restart():
     restart.on=M.hold=True
     def work():
         while M.busy() or any(d["status"]=="running" for d in list(M.DOWNLOADS.values())): time.sleep(.5)  # the new process goes on with the downloads
+        with begin: M.leaving=not M.busy()
+        if not M.leaving: return work()  # a job came in between
         time.sleep(2)  # open pages hear of it, and do not say that Slate has stopped
         if SERVER: SERVER.should_exit=True
     threading.Thread(target=work,daemon=True).start()
@@ -76,7 +78,7 @@ def setup_shortcut(): ask_site(setup.shortcut); return {"ok":True}
 @router.post("/quit")
 def quit():
     """End Slate and its engines, as closing its window does. Downloads go on with the next start."""
-    no_job("Shut down Slate Studio")
+    with begin: no_job("Shut down Slate Studio"); M.leaving=bool(SERVER)
     if SERVER: threading.Timer(.5,setattr,(SERVER,"should_exit",True)).start()  # after this answer
     return {"ok":True}
 @router.get("/setup/version")

@@ -57,7 +57,7 @@ def run_job(j, jid, p):
         short=film.LARGE.get(p["upscale"],0)
         if short and not (p["detail"] and short==P.LARGE): j["step"]=f"Upscaling to {p['upscale']}"; P.upscale_video(mixed,dst,short)
         else: shutil.copy(mixed,dst)
-        for f in tmp: f.unlink(missing_ok=True)
+        for f in tmp: rid(f)
     P.check_stop(); (OUTDIR/f"{jid}.json").write_text(json.dumps({"title":(p["topic"] or p["name"])[:200],"kind":p["kind"],"asked":p["asked"],**({"take":p["take"]} if p["take"] else {})}),encoding="utf-8")
     os.replace(dst,made:=OUTDIR/f"{jid}{dst.suffix}"); return made.name  # last and at once: a list never shows half a file, and none stays after a failure
 
@@ -121,7 +121,7 @@ def generate(kind:str=Form("video"),topic:str=Form(""),motion:str=Form("static")
             for x in OUTDIR.glob(f"{jid}_*"): x.unlink(missing_ok=True)
             raise HTTPException(400,"One of these files is not a picture Slate Studio can read.")
     def clean():
-        for f in OUTDIR.glob(f"{jid}_*"): f.unlink(missing_ok=True)  # the upload and what was made from it, also after a stop
+        for f in OUTDIR.glob(f"{jid}_*"): rid(f)  # the upload and what was made from it, also after a stop
     return start_job(jid, lambda j: run_job(j,jid,p), done=clean, kind=kind, title=film.called(topic or p["name"]))
 
 @router.post("/voice/try")

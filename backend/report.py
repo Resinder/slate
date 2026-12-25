@@ -1,5 +1,5 @@
 """Slate's own log, data/slate.log, and the report of a problem. The user reads it, copies it and sends it to whom they want: Slate sends it nowhere."""
-import logging, os, platform, re, sys, threading, time
+import ctypes, logging, os, platform, re, sys, threading, time
 from pathlib import Path
 import psutil
 import engines, models as M, planner, setup
@@ -35,8 +35,13 @@ def hung_up(r):
     """A browser that ends a connection early, for example of a video it no longer shows. asyncio on Windows reports that as an error."""
     return bool(r.exc_info) and isinstance(r.exc_info[1],ConnectionResetError) and "_call_connection_lost" in r.getMessage()
 
+def no_marking():
+    """A click into Windows' console window marks text there, and until a key is pressed everything waits that wants to write in it: the whole of Slate. So a click does nothing."""
+    if os.name!="nt": return
+    k=ctypes.windll.kernel32; window=ctypes.c_void_p(k.GetStdHandle(-10)); mode=ctypes.c_ulong()
+    if k.GetConsoleMode(window,ctypes.byref(mode)): k.SetConsoleMode(window,mode.value&~0x40|0x80)  # without quick edit; 0x80: this counts
 def keep():
-    DATA.mkdir(exist_ok=True); sys.stdout,sys.stderr=Both(sys.stdout),Both(sys.stderr); logging.getLogger("asyncio").addFilter(lambda r: not hung_up(r))
+    no_marking(); DATA.mkdir(exist_ok=True); sys.stdout,sys.stderr=Both(sys.stdout),Both(sys.stderr); logging.getLogger("asyncio").addFilter(lambda r: not hung_up(r))
     print(f"\n  SLATE STUDIO\n\n  Open it   http://127.0.0.1:7860\n  End it    close this window\n  Details   {LOG}\n",file=sys.stdout.out,flush=True); say("Slate Studio starts")
 
 def tail(f, n):
