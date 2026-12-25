@@ -243,9 +243,9 @@ Models are the files that draw, film, speak and compose. They stay on your disk 
 3. **Files that need an account.** Civitai gives most files only to people with a free account. Make a key there and paste it here once: everything that waits for it starts. Your accounts are under Setup. <!-- #unlock -->
 4. **Free up space.** Choose what you do not need and delete it. Files that another model needs stay. <!-- [data-act=freeup] -->
 
-Each model says whether it fits your graphics card. “Not for ads” means that its licence does not allow ads or other paid work. A video model you add must be a Wan 2.2 model that starts from a picture (I2V-A14B). It is two files, one called high and one called low; Slate Studio downloads both. Then choose it in a film under Look, or in the video room.
+Slate Studio picks the version and file of a model that suit your card. “Paid on Civitai” means that its maker sells it there. “Not for ads”: its licence does not allow paid work. A video model you add must be a Wan 2.2 model that starts from a picture (I2V-A14B). It is two files, one called high and one called low; Slate Studio downloads both. Then choose it in a film under Look, or in the video room.
 
-Newer versions and models that fit your card are looked for once a day; “Look again” and “Look for newer versions now” do it at once. A newer version comes beside the old one. The recommended sets get theirs with an update of Slate Studio.
+Newer versions are looked for once a day, or when you press “Look for newer versions now”. They come beside the old ones. The recommended sets get theirs with an update of Slate Studio.
 
 A file that is longer or shorter than it should be is damaged, and gives broken pictures. Slate Studio does not use it: it stands at the top of Installed, where you download it again or delete it.
 

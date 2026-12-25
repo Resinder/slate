@@ -34,6 +34,10 @@ M.busy=lambda: any(j["status"]=="running" for j in list(JOBS.values())); M.arriv
 def bases():
     """The base models that the picture models on this computer belong to: an add-on needs one of its own family."""
     fits={m["family"] for m in draw.all_models().values()}; return [b for b,f in draw.OF_BASE.items() if f in fits]
+M.own=bases
+def parts():
+    """{base model: bytes} of what a model without its text encoder and VAE brings along, as far as it is not here."""
+    return {b:n for b,f in draw.OF_BASE.items() if draw.FAMILIES[f].get("text") and (n:=sum(PARTS[p][3] for p in draw.missing({"whole":False,"family":f})))}
 @router.get("/models/found")
 def models_found(again:bool=False):
     """What else suits this computer, and newer versions of what is here. Asked from the sites once a day."""
@@ -41,24 +45,24 @@ def models_found(again:bool=False):
 @router.get("/models/installed")
 def models_installed():
     """What is there, whether Slate can work with it, and which files it still needs for that."""
-    r=M.installed(); mine={f"{m['folder']}/{m['file']}":m for m in draw.all_models().values()}; fits={m["family"] for m in mine.values()}
-    loras={"loras/"+l["file"] for l in draw.all_loras().values() if l["family"] in fits}
+    r=M.installed(); all_=draw.all_models(); path=lambda m:f"{m['folder']}/{m['file']}"; mine={path(m):m for m in all_.values()}; fits={m["family"] for m in mine.values()}
+    loras={"loras/"+l["file"]:n for n,l in draw.all_loras().items() if l["family"] in fits}; use={path(m):["imgmodel",n] for n,m in all_.items()}|{p:["lora",n] for p,n in loras.items()}  # use: which choice of the rooms this is
     for i in r["items"]:
-        m=mine.get(i["path"]); i["works"]=bool(m) or i["path"] in loras
+        m=mine.get(i["path"]); i["works"]=bool(m) or i["path"] in loras; i["use"]=use.get(i["path"])
         i["needs"]=[{"file":Path(PARTS[p][1]).name,"size":PARTS[p][3]} for p in (draw.missing(m) if m else [])]
     by={i["path"]:i for i in r["items"]}
     for n,m in animate.all_models().items():  # two files, shown as one model. pair: its name; other: the file of the half that is not here
         both=[by[p] for p in animate.halves(m) if p in by]
         if not both: continue
         i=both[0]; told=next((x for x in both if x["name"]),i)
-        i|={**{k:told[k] for k in ("name","by","about","base","words","images","ads","licence","url","site")},"kind":"video","works":True,"pair":n,"other":m["other"].rsplit("/",1)[-1],"fast":animate.fast(n,m),
+        i|={**{k:told[k] for k in ("name","by","about","base","words","images","ads","licence","url","site")},"kind":"video","works":True,"use":["vidmodel",n],"pair":n,"other":m["other"].rsplit("/",1)[-1],"fast":animate.fast(n,m),
             "halves":[{k:x[k] for k in ("path","file","size")} for x in both],"needs":[{"file":Path(f[1]).name,"size":f[3]} for f in animate.missing(n,m)],"size":sum(x["size"] for x in both),"fit":max((x["fit"] for x in both),key=M.FITS.index)}
         for x in both[1:]: r["items"].remove(x)
-    return {**r,"bases":bases(),"own":finds.here(),"rows":room.rows(r)}
+    return {**r,"bases":bases(),"families":list(draw.OF_BASE),"parts":parts(),"own":finds.here(),"rows":room.rows(r)}
 @router.get("/models/search")
 def models_search(site:str="civitai", q:str="", kind:str="picture", base:str="", cursor:str="", order:str="popular"): return ask_site(M.search,site,q.strip()[:200],kind,base,cursor,order)
 @router.get("/models/files")
-def models_files(repo:str): return {"files":ask_site(M.hugging_files,repo)}
+def models_files(repo:str, kind:str="lora"): return ask_site(M.hugging_models,repo,kind)
 @router.get("/models/downloads")
 def models_downloads(): return M.downloads()
 @router.post("/models/download")

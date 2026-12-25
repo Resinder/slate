@@ -8,5 +8,9 @@ const page=vm.createContext({console,URL,Intl,document:any,location:{hash:"",sea
 page.window=page.self=page;
 const all=fs.readdirSync(dir).filter(n=>n.endsWith(".js")), lost=all.filter(n=>!names.includes(n));
 if(lost.length) throw new Error("not in index.html: "+lost);
-for(const n of names) vm.runInContext(fs.readFileSync(path.join(dir,n),"utf8"),page,{filename:n});
+const home={};                       // function -> its file: of two functions with one name the later one wins without a word
+for(const n of names){
+  const code=fs.readFileSync(path.join(dir,n),"utf8"); vm.runInContext(code,page,{filename:n});
+  for(const [,f] of code.matchAll(/^(?:async )?function\*? ?(\w+)/gm)){if(home[f]) throw new Error(`function ${f} is in ${home[f]} and in ${n}`); home[f]=n;}
+}
 console.log("ok:",names.length,"scripts");

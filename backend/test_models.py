@@ -1,5 +1,5 @@
 """Self-check for models.py. A small local server plays Civitai and Hugging Face: python test_models.py"""
-import hashlib, json, re, sys, threading, time
+import hashlib, io, json, re, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent)); import config, scratch
@@ -15,7 +15,7 @@ FILES={"lora":LORA,"bad":LORA,"page":b"<html>","pickle":b"\x80\x04"*50,"locked":
 def wan(id, side): return version(id,"wan2.2_own_"+side,hashlib.sha256(FILES["wan2.2_own_"+side]).hexdigest(),name=side,modelId=20,baseModel=M.ANIMATES)
 def version(id, file, sha=SHA, **more):
     return {"id":id,"name":"v1","modelId":7,"baseModel":"ZImageTurbo","trainedWords":["grainy film, "],"images":[{"url":"https://x/a.jpg","nsfwLevel":1},{"url":"https://x/b.jpg","nsfwLevel":8}],
-        "files":[{"name":file+".safetensors","type":"Model","sizeKB":max(len(FILES[file])/1024,2e3),"hashes":{"SHA256":sha.upper()},"downloadUrl":f"{M.CIVITAI}/api/download/{file}"}],**more}
+        "files":[{"name":file+".safetensors","type":"Model","sizeKB":14e6 if file.startswith("wan") else max(len(FILES[file])/1024,2e3),"hashes":{"SHA256":sha.upper()},"downloadUrl":f"{M.CIVITAI}/api/download/{file}"}],**more}
 def model(**more): return {"id":7,"name":"Film Grain","type":"LORA","creator":{"username":"ann"},"description":"<p>Old <b>film</b>.</p><script>x()</script>","allowCommercialUse":["Image"],"tags":[],"modelVersions":[version(1,"lora")],**more}
 seen=[]; cut=[True]  # requests as (path, Range, Authorization); cut: break the first download off
 class Site(BaseHTTPRequestHandler):
@@ -70,7 +70,7 @@ def main():
     assert r["next"]=="2|x" and c["about"]=="Old film." and c["images"]==["https://x/a.jpg"] and c["ads"] and c["versions"][0]["files"][0]["fit"]=="fits"
     # the address of a page leads to that model, whatever else is chosen
     for url in ("https://civitai.com/models/7/old-film","civitai.com/models/7","https://civitai.com/models/7?modelVersionId=1"): c,=M.search("huggingface",url,"video")["items"]; assert (c["id"],c["kind"],c["versions"][0]["files"][0]["fit"])==(7,"lora","fits"),c
-    pair={"high":21,"low":22}; assert [[v["id"] for v in M.search("civitai",f"https://civitai.com/models/20/own?modelVersionId={n}")["items"][0]["versions"]][0] for n in pair.values()]==[21,22]
+    pair={"high":21,"low":22}; pages=[M.search("civitai",f"https://civitai.com/models/20/own?modelVersionId={n}")["items"][0] for n in pair.values()]; assert [c["versions"][c["pick"]]["id"] for c in pages]==[21,22] and all(c["works"] for c in pages)
     for url in ("https://civitai.com/models/404","https://huggingface.co/no/such"):
         try: M.search("civitai",url); assert False
         except M.Problem as e: assert "no model at this address" in str(e)
@@ -78,7 +78,14 @@ def main():
     except M.Problem as e: assert "for adults" in str(e)
     ask,M.hugging_info=M.hugging_info,lambda repo: M.hugging_card({"id":repo,"tags":["lora"]}); c,=M.search("civitai","https://huggingface.co/a/b/tree/main")["items"]; M.hugging_info=ask; assert (c["id"],c["kind"],c["size"])==("a/b","lora",5),c
     more=version(1,"lora"); more["files"]=[{"name":"vae.safetensors","type":"VAE","sizeKB":9e3},{"name":"NoUse.safetensors","type":"Model","sizeKB":1},{"name":"m.safetensors","type":"Model","sizeKB":9e3}]
-    assert [(f["name"],f["part"]) for f in M.civitai_card(model(modelVersions=[more]))["versions"][0]["files"]]==[("m.safetensors",False),("vae.safetensors",True)]  # the model first, no placeholders
+    assert [(f["name"],f["part"]) for f in M.civitai_card(model(modelVersions=[more]))["versions"][0]["files"]]==[("m.safetensors",""),("vae.safetensors","VAE")]  # the model first, no placeholders
+    # what a maker sells is not the choice, and said; so is what comes in a kind of file that the engine does not read
+    sold,kept=version(3,"lora",name="v3",paidAccess={"permanent":True,"endsAt":None}),version(1,"lora"); c=M.civitai_card(model(modelVersions=[sold,kept])); assert (c["pick"],c["paid"])==(1,"") and "not free" in c["picked"] and [v["paid"] for v in c["versions"]]==["always",""],c
+    c=M.civitai_card(model(modelVersions=[sold,kept]),want="3"); assert (c["pick"],c["paid"],c["picked"])==(0,"always","")  # asked for by its address
+    only=lambda name,**more: model(type="Checkpoint",modelVersions=[version(1,"lora",files=[{"name":name,"type":"Model","sizeKB":6e6,"metadata":{},**more}])])
+    assert M.civitai_card(only("zit-Q8.gguf")) is None and M.unread([("a.gguf","Model"),("svdq-int4.safetensors","UNet"),("a-nf4.safetensors","Model"),("a.gguf","Text Encoder"),("a.safetensors","Model")])==["GGUF","NF4","Nunchaku"]
+    f=M.civitai_card(only("zit.safetensors",type="UNet"))["versions"][0]["files"][0]; assert f["grade"]=="fp8" and not f["whole"] and f["why"],f
+    c=only("sdxl.safetensors",type="UNet"); c["modelVersions"][0]["baseModel"]="SDXL 1.0"; assert M.civitai_card(c) is None  # of no use without the rest of it
     assert [f["name"] for f in M.hugging_files("a/b")]==["split/x.safetensors"]
     try: M.hugging_files("../../etc"); assert False
     except M.Problem: pass
@@ -149,6 +156,9 @@ def main():
 
     # a file for people with an account waits for the key; a wrong key is refused at once, the right one starts it
     M.set_keys({"civitai":""}); d=get(6,"locked"); assert d["status"]=="error" and d["needs"]=="civitai" and d["page"].startswith(M.CIVITAI+"/models/7"),d
+    # what its maker sells is not the key's fault, and has nothing to do with one
+    for body,word in ((b'{"error":"Early Access","deadline":"2099-01-01T06:29:02.348Z"}',"free from 1 January 2099"),(b'{"error":"Early Access"}',"another version"),(b"<html>","Add your Civitai API key")):
+        d={"url":M.CIVITAI+"/x","info":{}}; e=str(M.closed(d,io.BytesIO(body))); assert word in e and bool(d.get("shut"))==("key" not in e),e
     for wrong in ("wrong","ş"):
         try: M.set_keys({"civitai":wrong}); assert False
         except M.Problem as e: assert "Copy it again" in str(e)
@@ -183,14 +193,25 @@ def main():
     assert [asks("huggingface","",o)[0] for o in M.ORDERS]==["downloads","downloads","likes","createdAt"]
     try: M.search("civitai",order="odd"); assert False
     except M.Problem: pass
-    # a card from Hugging Face says how large its smallest model is, with the other half of a pair
+    # a card from Hugging Face says how large the model is that suits this computer, with the other half of a pair
     M.fetch_json=lambda url: ([{"type":"file","path":f"wan2.2_{s}.safetensors","size":n,"lfs":{}} for s,n in (("high",5),("low",6),("text_encoder",1))],{}) if "/tree/" in url else ([{"id":"a/wan","siblings":[{"rfilename":"wan2.2_high.safetensors"}],"tags":["lora"],"likes":4,"downloads":9,"createdAt":"2026-01-02"}],{})
     readme,M.hugging_readme=M.hugging_readme,lambda repo: ""; c,=M.search("huggingface","","lora")["items"]; M.hugging_readme=readme
     assert (c["size"],c["fit"],c["likes"],c["downloads"],c["at"])==(11,"fits",4,9,"2026-01-02"),c
-    M.fetch_json=lambda url: 1/0 if "/tree/" not in url else (_ for _ in ()).throw(OSError("down")); assert M.smallest("a/b")=={"fit":None,"size":0}
+    M.fetch_json=lambda url: 1/0 if "/tree/" not in url else (_ for _ in ()).throw(OSError("down")); assert M.suited("a/b","lora")=={"fit":None,"size":0,"works":True}  # nothing is known, so nothing is said against it
     parts=[{"type":"file","path":p,"size":5,"lfs":{}} for p in ("vae/flux2-vae.safetensors","ae.safetensors","split_files/text_encoders/qwen.safetensors","x_lora.safetensors")]; M.fetch_json=lambda url: (parts,{})
-    assert M.smallest("a/b","picture")["fit"] is None and M.smallest("a/b","lora")["size"]==5  # parts are not a model to suggest
-    parts.append({"type":"file","path":"eclipse.safetensors","size":9,"lfs":{}}); assert M.smallest("a/b","picture")["size"]==9
+    assert M.suited("a/b","picture")["none"] and M.suited("a/b","lora")["size"]==5  # parts are not a model to suggest
+    parts.append({"type":"file","path":"eclipse.safetensors","size":6*10**9,"lfs":{}}); assert M.suited("a/b","picture")["size"]==6*10**9
+    # a repository with models for many jobs: of the pairs that start from a picture the one that fits
+    sizes=(("ti2v_5B",10),("t2v_high_noise",14),("t2v_low_noise",14),("i2v_high_noise_fp16",28),("i2v_low_noise_fp16",28),("i2v_high_noise_fp8",14),("i2v_low_noise_fp8",14)); parts[:]=[{"type":"file","path":f"wan2.2_{n}.safetensors","size":s*10**9,"lfs":{}} for n,s in sizes]
+    r=M.hugging_models("a/wan2.2","video"); f=r["files"][0]; assert (f["name"],r["works"],r["size"],r["fit"])==("wan2.2_i2v_high_noise_fp8.safetensors",True,28*10**9,"fits") and "too large" in f["why"],r
+    parts[:]=parts[:3]; assert not M.hugging_models("a/wan2.2","video")["works"]
+    # nothing that the engine reads: the reason has a name, and a search counts it instead of showing it
+    parts[:]=[{"type":"file","path":p,"size":5*10**9,"lfs":{}} for p in ("svdq-int4-x.safetensors","x-nf4.safetensors","x.gguf")]; r=M.hugging_models("a/z-image-turbo","picture"); assert not r["size"] and r["left"]==["GGUF","NF4","Nunchaku"],r
+    parts[:]=[{"type":"file","path":"taef1.safetensors","size":9*10**6,"lfs":{}}]; listing=[{"id":"a/"+n,"siblings":[{"rfilename":"taef1.safetensors"}],"tags":t} for n,t in (("z-turbo",[]),("add-on",["lora"]),("mac",["mlx"]),("wan-animate",[]))]
+    M.fetch_json=lambda url: (parts if "/tree/" in url else listing if "/api/models?" in url else listing[0],{}); M.hugging_readme=lambda repo: ""; r=M.search("huggingface"); assert not r["items"] and r["left"]==1,r
+    parts.append({"type":"file","path":"z.safetensors","size":6*10**9,"lfs":{}}); r=M.search("huggingface"); assert [c["id"] for c in r["items"]]==["a/z-turbo"] and not r["left"],r
+    c,=M.search("huggingface","a/z-turbo")["items"]; assert (c["id"],c["size"],c["fit"])==("a/z-turbo",6*10**9,"fits"); M.hugging_readme=readme  # its name there is an address too
+    assert M.usable("a/z.safetensors") and not M.usable("transformer/0.safetensors")  # one piece of many
     M.fetch_json=tiny
 
     # ONNX, GGUF and other files of a set of Slate's: no safetensors, but checked against the site
@@ -234,12 +255,12 @@ def main():
     # newer versions: the same base model, later, and the file most like ours; one that is here too is said to be here. One site that is down does not spoil the rest
     old,ours=M.fetch_json,M.stored("models.json")[key]; assert ours["file"]=="lora.safetensors" and ours["sha"]==SHA
     v1,v2=version(1,"lora",publishedAt="2026-01-01"),version(12,"lora",publishedAt="2026-03-01",name="v2",description="<p>Less <b>noise</b>.</p>")
-    page=model(modelVersions=[version(14,"lora",publishedAt="2026-05-01",baseModel="Pony"),version(13,"lora",publishedAt="2026-04-01",availability="EarlyAccess"),v2,v1]); hug=[{"type":"file","path":"split/x.safetensors","size":5,"lfs":{"oid":"new"}}]
-    asked=[]
+    page=model(modelVersions=[version(14,"lora",publishedAt="2026-05-01",baseModel="Pony"),version(13,"lora",publishedAt="2026-04-01",availability="EarlyAccess"),version(15,"lora",publishedAt="2026-04-02",paidAccess={"permanent":True,"endsAt":None}),v2,v1]); hug=[{"type":"file","path":"split/x.safetensors","size":5,"lfs":{"oid":"new"}}]
+    asked=[]; large=lambda id,**more: version(id,"lora",files=[{"name":"m.safetensors","type":"Model","sizeKB":6.7e6}],**more)
     def answer(url):
         if "/api/v1/models?ids=" in url: asked.append(url); return {"items":[page,{**page,"id":8}]},{}  # all in one request; 9 was taken away
         if "/api/models/a/b/tree" in url: return hug,{}
-        if "/api/v1/models?" in url: return {"items":[model(id=n,name=f"M{n}",type="Checkpoint",modelVersions=[version(n,"lora",baseModel=b)]) for n,b in ((7,"Pony"),(31,"Pony"),(32,"Pony"),(33,"SDXL 1.0"),(34,"Other"))]+[model(id=35,name="Sexy film",type="Checkpoint",modelVersions=[version(35,"lora",baseModel="Pony")])]},{}
+        if "/api/v1/models?" in url: return {"items":[model(id=n,name=f"M{n}",type="Checkpoint",modelVersions=[large(n,baseModel=b)]) for n,b in ((7,"Pony"),(31,"Pony"),(32,"Pony"),(33,"SDXL 1.0"),(34,"Other"))]+[model(id=35,name="Sexy film",type="Checkpoint",modelVersions=[large(35,baseModel="Pony")]),model(id=36,name="Sold",type="Checkpoint",modelVersions=[large(36,baseModel="Pony",paidAccess={"permanent":True,"endsAt":None})])]},{}
         raise OSError("down")
     M.fetch_json=answer; n=finds.found([])["newer"][key]; assert (n["version"],n["name"],n["about"],n["file"],n["here"])==(12,"v2","Less noise.","lora.safetensors",False) and n["fit"] in M.FITS,n
     first=finds.found([]); assert [c["id"] for c in first["items"] if c["kind"]=="picture"]==[7,33,31,32] and first["part"] and "civitai:7" in finds.here() and "civitai:31" not in finds.here()  # the page marks the installed one; nothing Slate cannot draw with, and not one family after the other

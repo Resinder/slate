@@ -31,7 +31,7 @@ def discover(bases):
     if bases: look+=[("civitai","lora",list(bases),lambda c:c["base"] in bases),("huggingface","lora","",lambda c:c["base"] in bases)]
     def one(x):
         site,kind,base,good=x
-        return [c for c in M.search(site,"",kind,base,)["items"] if c["fit"]=="fits" and c["images"] and (site,c["id"]) not in sets and good(c)
+        return [c for c in M.search(site,"",kind,base,)["items"] if c["fit"]=="fits" and not c.get("paid") and c["images"] and (site,c["id"]) not in sets and good(c)
                 and not SHY.search(c["name"]) and plain(c["name"]) not in map(plain,bases)]  # the base model itself, packed by somebody else
     found={}
     for (_,kind,_,_),cards in zip(look,each(one,look)):
@@ -72,15 +72,15 @@ def newer():
     return out
 
 def of_civitai(m, rel, i):
-    """The latest version for the same base model; of its files the one most like ours.
+    """The latest free version for the same base model; of its files the one most like ours, or the one that suits this computer when that does not fit.
     shortcut: makers also give variants as versions ("anime", "photo"), so the page says what it is called and leaves the choice to the user."""
     ours=next((v for v in m.get("modelVersions",[]) if str(v["id"])==version(i)),None); name=rel.rsplit("/",1)[-1]
     if not ours: return None
     side=(M.half(name,i.get("base") or "") or [""])[0]; size=(MODELS/rel).stat().st_size; best=None
     for v in M.civitai_versions(m):
         files=[f for f in v["files"] if not f["part"] and (M.half(f["name"],v["base"]) or [""])[0]==side]
-        if files and v["base"]==ours.get("baseModel") and v["at"]>(ours.get("publishedAt") or "9") and (not best or v["at"]>best["at"]):
-            f=min(files,key=lambda f:abs(f["size"]-size)); best={"version":v["id"],"file":f["name"],"size":f["size"]+(f.get("mate") or {}).get("size",0),"fit":M.fit(f["size"],M.hardware()),"name":v["name"],"at":v["at"],"about":M.plain(v["of"].get("description"),400)}
+        if files and not v["paid"] and v["base"]==ours.get("baseModel") and v["at"]>(ours.get("publishedAt") or "9") and (not best or v["at"]>best["at"]):
+            f=min(files,key=lambda f:abs(f["size"]-size)); f=f if f["fit"]=="fits" else files[0]; best={"version":v["id"],"file":f["name"],"size":f["size"]+(f.get("mate") or {}).get("size",0),"fit":f["fit"],"name":v["name"],"at":v["at"],"about":M.plain(v["of"].get("description"),400)}
     return best
 
 def of_hugging(files, rel, i):
@@ -93,7 +93,7 @@ def of_hugging(files, rel, i):
 def found(bases, again=False):
     """{"at", "items", "newer", "part"}: asked once a day, or again. part: a site did not answer, so there may be more."""
     with lock:
-        d=M.stored("found.json"); sign=[M.hardware()["vram"],MOST,*bases]
+        d=M.stored("found.json"); sign=["free",M.hardware()["vram"],MOST,*bases]  # the word changes when the cards hold something else
         if again or d.get("sign")!=sign or time.time()-d["at"]>(DAY if not d["part"] else 600):
             each.lost=0; d={"sign":sign,"items":discover(bases),"newer":newer(),"at":time.time(),"part":each.lost>0}; M.store("found.json",d)
     got=mine()
