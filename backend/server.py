@@ -24,7 +24,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-app = FastAPI()
+app = FastAPI(default_response_class=api.Answer)
 mimetypes.add_type("model/gltf-binary",".glb")
 
 # what can be done while the disk with the films is not connected: everything else could write films

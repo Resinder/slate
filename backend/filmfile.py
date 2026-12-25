@@ -73,7 +73,7 @@ def pack(ctx):
     """The .slate file, piece by piece."""
     ctx={k:v for k,v in ctx.items() if k not in LEFT}; more=film.beside(ctx["fid"]); out=Out()
     with zipfile.ZipFile(out,"w") as z:
-        z.writestr("film.json",json.dumps({"slate":KNOWN,"film":ctx,"beside":more},ensure_ascii=False))
+        z.writestr("film.json",json.dumps({"slate":KNOWN,"film":ctx,"beside":more},ensure_ascii=False).encode("utf-8","replace"))
         for f in files({**ctx,"beside":more}): yield from pour(z,out,f,f.name)
     yield out.take()
 

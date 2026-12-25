@@ -4,8 +4,8 @@ import brands, dub, film, flow, library, presets, projects, stars, trash
 import pipeline as P
 from config import OUTDIR, mtime
 from fastapi import APIRouter, Body, HTTPException
-from fastapi.responses import JSONResponse, FileResponse, Response
-from web.common import KINDS, about, from_library, inside, let_go
+from fastapi.responses import FileResponse, Response
+from web.common import KINDS, Answer, about, from_library, inside, let_go
 from web.jobs import running
 from web.logos import logo_lock
 from web.posters import poster_lock
@@ -14,7 +14,7 @@ router=APIRouter()
 
 @router.get("/outputs/{name}")
 def out(name:str):
-    f=inside(OUTDIR,name); return FileResponse(f) if f else JSONResponse({"error":"not found"},status_code=404)
+    f=inside(OUTDIR,name); return FileResponse(f) if f else Answer({"error":"not found"},status_code=404)
 
 @router.get("/wave/{name}")
 def wave(name:str):
@@ -34,7 +34,7 @@ def results():
     for at,name,id,t in sorted(made,key=lambda x:x[0],reverse=True): items.append({"id":id,"file":name,"type":t,"at":at,"starred":id in fav,"project":of.get(id,""),**about(OUTDIR/name)})
     return items
 @router.get("/gallery")
-def gallery(): return JSONResponse({"items":results()})  # it is plain already: FastAPI would go through all of it once more
+def gallery(): return Answer({"items":results()})  # it is plain already: FastAPI would go through all of it once more
 
 @router.post("/item/{id}/name")
 def name_item(id:str, title:str=Body(...,embed=True)):

@@ -9,7 +9,7 @@ import pipeline as P
 from config import *
 from fastapi import APIRouter, Body, File, HTTPException, Query, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
-from fastapi.exception_handlers import http_exception_handler, request_validation_exception_handler
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.openapi.docs import get_swagger_ui_html
@@ -18,7 +18,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTex
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 from starlette.datastructures import Headers
 from web import store
-from web.common import KINDS, about, inside, receive
+from web.common import Answer, KINDS, about, inside, receive
 from web.jobs import JOBS, cancel, running, start_job
 from web.dubs import dub_job, dub_words, new_dub
 from web.files import results
@@ -35,13 +35,13 @@ PAUSES = (5,30,120)  # seconds between the tries of a callback
 
 # ================= ERRORS =================
 CODES = {400:"bad_request",403:"forbidden",404:"not_found",405:"method_not_allowed",409:"conflict",413:"too_large",422:"invalid",500:"internal",502:"no_answer"}
-def problem(status, message): return JSONResponse({"error":{"code":CODES.get(status,"error"),"message":str(message)}},status_code=status)
+def problem(status, message): return Answer({"error":{"code":CODES.get(status,"error"),"message":str(message)}},status_code=status)
 
 async def failed(request, e):
     """Every error of the app comes here: under ROOT it gets the API's shape, elsewhere the one it always had."""
     ours=request.scope["path"].startswith(ROOT+"/")
     if isinstance(e,RequestValidationError):
-        return problem(422,"; ".join(f"{'.'.join(map(str,x['loc'][1:]))}: {x['msg']}" for x in e.errors())) if ours else await request_validation_exception_handler(request,e)
+        return problem(422,"; ".join(f"{'.'.join(map(str,x['loc'][1:]))}: {x['msg']}" for x in e.errors())) if ours else Answer({"detail":[{k:x[k] for k in ("type","loc","msg")} for x in e.errors()]},422)  # not what was sent: NaN cannot be sent back
     if hasattr(e,"status_code"): return problem(e.status_code,e.detail) if ours else await http_exception_handler(request,e)
     return problem(500,"Something went wrong in Slate Studio. Its window says what.") if ours else PlainTextResponse("Internal Server Error",500)
 

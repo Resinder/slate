@@ -9,7 +9,7 @@ const wired=()=>`<svg class="wires" viewBox="0 0 300 130" preserveAspectRatio="x
 async function flowsPage(){
   page="flows"; flow=null; document.title="Workflows · Slate Studio";
   app.innerHTML=`<div class="page quick"><form id="flowadd"><h1>Use a ComfyUI workflow</h1>
-    <div class="field"><span class="lab">Your workflow</span>${drop("file","A .json file: drop it here or click",".json,.png"," required")}</div>
+    <div class="field"><span class="lab">Your workflow</span>${drop("file","A .json file: drop or paste it, or click",".json,.png"," required")}</div>
     <button class="primary submit">Make a form of it</button>
     <ol class="note small steps"><li>Open the workflow in ComfyUI.</li><li>Choose File → Export Workflow (API).</li><li>Bring the file here. A PNG that ComfyUI made with it works too.</li></ol>
     <p class="note small">It may use all nodes that come with ComfyUI. Add-ons (custom nodes) and nodes of paid services do not run in Slate Studio.</p></form><div><div id="flowlist"></div></div></div>`;
@@ -46,7 +46,7 @@ async function flowPage(id){
 }
 function flowField(f,v){
   const name=`name="${esc(f.key)}"`, hint=f.about?` title="${esc(f.about)}"`:"", label=esc(f.label), files={picture:["A picture",ACCEPT.image],video:["A video",ACCEPT.follow],sound:["A sound",ACCEPT.sound],model:["A 3D model",".glb,.gltf,.obj,.fbx,.stl,.ply"]}[f.kind];
-  if(files) return `<div class="field"${hint}><span class="lab">${label}</span>${drop(esc(f.key),files[0]+": drop it here or click",files[1]," required")}</div>`;
+  if(files) return `<div class="field"${hint}><span class="lab">${label}</span>${drop(esc(f.key),files[0]+": drop or paste it, or click",files[1]," required")}</div>`;
   if(f.kind==="switch") return check(name+hint,v,label);
   if(f.kind==="seed") return field(label,`<input type="number" ${name} data-auto="1" min="0" max="${Number.MAX_SAFE_INTEGER}" placeholder="New each time" title="The same number with the same settings gives the same result">`)+(v===f.value?"":`<p class="note small">The last one was ${esc(v)}.</p>`);
   if(f.kind==="choice"){const gone=!f.options.some(o=>String(o)===String(v)), list=f.options.map(o=>opt(String(o),String(o),gone?"":String(v))).join("");

@@ -18,7 +18,8 @@ const FAR=!["127.0.0.1","localhost"].includes(location.hostname);  // a phone or
 async function api(path,body,method){
   if(body instanceof FormData) body=await withoutSvg(body);
   let r; const json=body!==undefined&&!(body instanceof FormData);
-  try{r=await fetch(path,{method:method||(body===undefined?"GET":"POST"),body:json?JSON.stringify(body):body,headers:json?{"Content-Type":"application/json"}:{}});}
+  // a cut emoji is half a character, which no file can hold
+  try{r=await fetch(path,{method:method||(body===undefined?"GET":"POST"),body:json?JSON.stringify(body,(k,v)=>typeof v==="string"&&v.toWellFormed?v.toWellFormed():v):body,headers:json?{"Content-Type":"application/json"}:{}});}
   catch{health();throw new Error("Slate Studio is not running. Start Slate Studio from your desktop, then try again.");}
   const d=await r.json().catch(()=>({}));
   if(!r.ok) throw Object.assign(new Error(typeof d.detail==="string"?d.detail:d.error||`The request failed (${r.status}).`),{status:r.status});
@@ -456,6 +457,7 @@ document.addEventListener("input",e=>{
 });
 document.addEventListener("change",e=>{ // a number outside its limits goes to the nearest limit
   const el=e.target; if(el.type==="file"&&el.dataset.b) return el.files.length&&posterTook(el.dataset.b,el.files[0]); if(el.type==="file"&&el.dataset.r) return el.files.length&&brandTook(el.files[0]); if(el.id==="posephoto") return el.files.length&&poseTook(el); if(el.closest(".dropzone")) return showFile(el);
+  if(el.name==="restyle"&&el.form.dataset.fits===el.form.elements.fmt.value) return fitShape(el.form);  // still the size that was found for the video
   if(el.dataset.dub) return dubLeft(el);
   if(el.type!=="number"||el.checkValidity()&&(el.value||el.dataset.auto)) return;
   el.value=el.value?Math.max(+el.min,Math.min(+el.max,el.step==="any"?+(+el.value).toFixed(2):Math.round(+el.value))):el.defaultValue; if(!el.checkValidity()) el.value=el.defaultValue;
@@ -508,11 +510,20 @@ document.addEventListener("dragover",e=>{
   if(page==="film"&&e.target.closest?.("#strip")){const to=e.target.closest(".score,.tones"); if(busy()) return; if(!to) mark(slot(e.clientX)); else{to.classList.add("drop"); const t=place2(e); if(t>=0) mark(0,t);}} else e.target.closest?.("#screen,.droparea")?.classList.add("drop");
 });
 document.addEventListener("dragleave",e=>{if(!e.relatedTarget) undrop();});
+function arrive(files,e){ // files that were dropped, or pasted: then without e
+  const saved=files.find(isFilm), backup=files.find(isBackup); if(saved) return openFilm(saved); if(backup) return bringBack(backup);
+  if(page==="film"){if(e?.target.closest?.("#strip")) addClips(files,slot(e.clientX),place2(e)); else if(!e||e.target.closest?.("#screen")) dropped(files);}
+  else if(page==="films"){if(writing) return; DRAFT.mode==="edit"?startEdit(files):isScript(files[0])?scriptTake(files[0]):addPics(files.filter(f=>!isSound(f)));} else if(page==="flows") flowTake(files[0]); else if(["home","work","quick","library"].includes(page)) offer(files);
+}
 document.addEventListener("drop",e=>{
-  undrop(); if(e.target.matches?.("input[type=file]")||!e.dataTransfer.files.length) return; e.preventDefault(); const files=[...e.dataTransfer.files], saved=files.find(isFilm), backup=files.find(isBackup);
-  if(saved) return openFilm(saved); if(backup) return bringBack(backup);
-  if(page==="film"){if(e.target.closest?.("#strip")) addClips(files,slot(e.clientX),place2(e)); else if(e.target.closest?.("#screen")) dropped(files);}
-  else if(page==="films"){if(writing) return; DRAFT.mode==="edit"?startEdit(files):isScript(files[0])?scriptTake(files[0]):addPics(files.filter(f=>!isSound(f)));} else if(page==="flows") flowTake(files[0]); else if(["home","work","quick"].includes(page)) offer(files);
+  undrop(); if(e.target.matches?.("input[type=file]")||!e.dataTransfer.files.length) return; e.preventDefault(); arrive([...e.dataTransfer.files],e);
+});
+document.addEventListener("paste",e=>{
+  const c=e.clipboardData; if(!c?.files.length||c.types.includes("text/plain")) return;  // words from an office program bring a picture of themselves along
+  const files=[...c.files].map(f=>f.name==="image.png"?new File([f],"Pasted picture.png",{type:f.type}):f), d=$("#dialog"), fits=el=>files.every(f=>el.accept.split(",").some(a=>a.endsWith("/*")?f.type.startsWith(a.slice(0,-1)):f.name.toLowerCase().endsWith(a)));
+  const free=[...(d.open?d:app).querySelectorAll(".dropzone input")].filter(el=>el.checkVisibility()&&fits(el)&&(el.multiple||!el.files.length&&files.length===1)), to=free.includes(e.target)?e.target:free.length===1&&free[0];
+  e.preventDefault(); if(!to) return d.open||arrive(files);
+  const t=new DataTransfer(); for(const f of [...(to.multiple?to.files:[]),...files]) t.items.add(f); to.files=t.files; to.dispatchEvent(new Event("change",{bubbles:true}));
 });
 window.addEventListener("beforeunload",e=>{if(pending||saving){settle().catch(()=>{}); e.preventDefault();}});
 

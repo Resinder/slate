@@ -8,7 +8,7 @@ import api as A
 from config import *
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 router=APIRouter(); NOW="2026-07-28"; BEFORE=("2025-11-25","2025-06-18"); META="io.modelcontextprotocol/"
@@ -127,5 +127,5 @@ async def mcp(request:Request):
         if not isinstance(m,dict) or m.get("jsonrpc")!="2.0" or not isinstance(m.get("method",""),str): raise Wrong(400,-32600,"Invalid Request")
         if "method" not in m or "id" not in m: return Response(status_code=202)  # an answer or a notification: there is nothing to say to it
         if isinstance(m["id"],bool) or not isinstance(m["id"],(str,int)): raise Wrong(400,-32600,"Invalid Request")
-        id=m["id"]; return JSONResponse({"jsonrpc":"2.0","id":id,"result":await answer(request,m)})
-    except Wrong as e: return JSONResponse({"jsonrpc":"2.0","id":id,"error":e.error},status_code=e.status)
+        id=m["id"]; return A.Answer({"jsonrpc":"2.0","id":id,"result":await answer(request,m)})
+    except Wrong as e: return A.Answer({"jsonrpc":"2.0","id":id,"error":e.error},status_code=e.status)
