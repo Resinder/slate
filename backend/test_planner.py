@@ -77,14 +77,28 @@ def test_mood():
 
 def test_ask():
     """Ollama is asked with a context size and gives the memory back; any other service gets the usual form."""
-    import io, json
-    sent=[]; base,real=planner.LLM_BASE,planner.urllib.request.urlopen
-    def answer(r, timeout): sent.append((r.full_url,json.loads(r.data))); return io.BytesIO(json.dumps({"message":{"content":"a"},"choices":[{"message":{"content":"b"}}]}).encode())
+    import io, json, threading, time
+    sent=[]; quiet=planner.meanwhile; base,real=planner.LLM_BASE,planner.urllib.request.urlopen
+    say=lambda *lines: io.BytesIO(b"".join(json.dumps(x).encode()+b"\n" for x in lines)); part=lambda t,**more: {"message":{"content":t},"done":False,**more}; first=part("a "); last=part("b",done=True)
+    def answer(r, timeout): sent.append((r.full_url,json.loads(r.data))); return say(first,last) if "11434" in r.full_url else say({"choices":[{"message":{"content":"b"}}]})
     planner.urllib.request.urlopen=answer
     try:
-        assert planner._llm_chat([],as_json=True)=="a"; planner.LLM_BASE="https://example.com/v1"; assert planner._llm_chat([],as_json=True)=="b"
-    finally: planner.LLM_BASE,planner.urllib.request.urlopen=base,real
-    (u,o),(v,s)=sent; assert u.endswith(":11434/api/chat") and o["options"]["num_ctx"]==planner.LLM_CONTEXT and (o["keep_alive"],o["format"],o["think"])==(0,"json",False), o
+        assert planner._llm_chat([],as_json=True)=="a b"; planner.LLM_BASE="https://example.com/v1"; assert planner._llm_chat([],as_json=True)=="b"
+        # what breaks off is no answer
+        for lines,why in (((first,{"error":"out of memory"}),"out of memory"),((first,),"in the middle")):
+            planner.urllib.request.urlopen=lambda r,timeout: say(*lines)
+            try: planner.ollama("x:",{}); assert False
+            except OSError as e: assert why in str(e), e
+        # it can be stopped while the model is still loading, and hears how much is written
+        heard=[]; planner.meanwhile=lambda words=0: heard.append(words); planner.urllib.request.urlopen=lambda r,timeout: say(part("one two "),last); planner.ollama("x:",{}); assert max(heard)==2, heard
+        class Stop(BaseException): pass
+        def stop(words=0): heard.append(words); assert len(heard)<3; raise Stop
+        hold=threading.Event(); planner.urllib.request.urlopen=lambda r,timeout: hold.wait(20) and say(last); heard.clear(); planner.meanwhile=stop; t=time.time()
+        try: planner.ollama("x:",{}); assert False
+        except Stop: assert time.time()-t<5
+        hold.set()
+    finally: planner.LLM_BASE,planner.urllib.request.urlopen,planner.meanwhile=base,real,quiet
+    (u,o),(v,s)=sent; assert u.endswith(":11434/api/chat") and o["options"]["num_ctx"]==planner.LLM_CONTEXT and (o["keep_alive"],o["format"],o["think"])==(0,"json",False) and o["stream"] and o["options"]["num_predict"]>0, o
     assert v=="https://example.com/v1/chat/completions" and s["response_format"] and not {"options","think","format"}&set(s), s
 
 if __name__ == "__main__":

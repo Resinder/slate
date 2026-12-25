@@ -137,6 +137,11 @@ const DRAFT={mode:"film",synopsis:"",exact:false,cta:"",brand:"",cast:[],each:fa
 const EXAMPLES={film:["A small robot in an abandoned city finds a flower and protects it through the winter.","A lighthouse keeper discovers that the light is keeping something asleep.","Two rival street musicians have to share one umbrella."],
   ad:["EcoBrew, a reusable cup that keeps coffee hot for six hours. For commuters.","A neighbourhood bakery that opens at 5 a.m. Warm, honest, a little funny.","Trail shoes made from recycled fishing nets."]};
 let writing=false;  // true, or what the button says meanwhile
+let pen="", penStep="";  // the job that writes a new storyboard, and how far it is
+async function penned(job){ // -> the film, when it is written
+  pen=job.job_id; penStep=""; if(page==="films") paintBrief();
+  try{return await api("/film/"+await jobDone(job,j=>{penStep=j.step; const p=$("#penstep"); if(p&&p.textContent!==penStep) p.textContent=penStep;}));}finally{pen="";}
+}
 function filmsPage(mode){
   page="films"; document.title=madeIn(mode).name+" · Slate Studio"; if(DRAFT.mode!==mode) Object.assign(DRAFT,{mode,scenes:mode==="ad"?3:4}); if(mode==="edit") delete DRAFT.settings.fmt;
   app.innerHTML=`<div class="page"><div class="glow"></div><form class="hero" id="brief"></form><div id="shelf"></div></div>`; paintBrief(); paintShelf(); unpack();
@@ -150,8 +155,8 @@ function paintBrief(){
       ${ad?`<input type="text" aria-label="Call to action" data-d="cta" placeholder="Call to action: Order yours today" value="${esc(DRAFT.cta)}">`:""}
       <div class="setup">${choice("look",lookOf(DRAFT.style)).replace("Automatic",DRAFT.style?"From your preset":"Automatic")}${shapes(s.fmt)}</div>
       <div class="bar">${exact?"":pill("Scenes","scenes",`<input type="number" min="1" max="${O.max_scenes}" ${pics.length?`value="${pics.length}" disabled title="One scene for each file"`:`value="${DRAFT.scenes}" data-d="scenes"`}>`)}${pill("Language","globe",`<select data-d="lang">${opt("","As you write",s.lang)}${langs(s.lang)}</select>`)}${pill("Voice","voice",`<select data-d="voice">${voices(s.voice)}</select>`)}${brandList().length?pill("Brand","look",`<select data-d="brand">${brandOptions(DRAFT.brand)}</select>`):""}${pill("Pictures per second","motion",`<select data-d="fps">${O.fps.map(f=>opt(f.fps,f.fps+" fps",s.fps)).join("")}</select>`)}${exact?"":`<label class="pill toggle" title="The writer gives lines to the people in the film"><input type="checkbox" data-d="dialogue"${s.dialogue?" checked":""}>${icon("lips")}People talk</label>`}
-        <div class="gap">${exact?`<button type="button" class="quiet" data-act="openscript"${off}>Open a file</button>`:pics.length?"":`<button type="button" class="quiet" data-act="blank"${off}>Start blank</button>`}<button class="primary"${off}>${icon("spark")}${writing===true?"Writing the storyboard…":writing||(eachAd()?`Write ${products().length} ads`:"Write storyboard")}</button></div></div></div>
-    ${writing?`<p class="examples dust small">${pics.length?"Slate Studio looks at every file first, then it writes. If something is rendering, it waits for that.":"The writer loads first, so this can take a minute."}</p>`:exact||DRAFT.synopsis||pics.length?"":`<div class="examples">${longNext()}${EXAMPLES[DRAFT.mode].map(e=>`<button type="button" data-act="example">${icon("spark")}<span>${esc(e)}</span></button>`).join("")}</div>`}`;
+        <div class="gap">${exact?`<button type="button" class="quiet" data-act="openscript"${off}>Open a file</button>`:pics.length?"":`<button type="button" class="quiet" data-act="blank"${off}>Start blank</button>`}<button class="primary"${off}>${icon("spark")}${writing===true?"Writing the storyboard…":writing||(eachAd()?`Write ${products().length} ads`:"Write storyboard")}</button>${pen?`<button type="button" class="stop" data-act="penstop">Stop</button>`:""}</div></div></div>
+    ${writing?`<p class="examples dust small">${pen?`<span id="penstep">${esc(penStep)}</span><br>`:""}${pics.length?"Slate Studio looks at every file first, then it writes. If something is rendering, it waits for that.":"The writer loads first, so this can take a minute, and longer without a fast graphics card. You can go on elsewhere meanwhile."}</p>`:exact||DRAFT.synopsis||pics.length?"":`<div class="examples">${longNext()}${EXAMPLES[DRAFT.mode].map(e=>`<button type="button" data-act="example">${icon("spark")}<span>${esc(e)}</span></button>`).join("")}</div>`}`;
   scriptRead();
 }
 async function newFilm(blank){
@@ -159,7 +164,7 @@ async function newFilm(blank){
   if(!blank&&eachAd()) return writeAds();
   if(!blank&&scriptOn()&&SC.text===DRAFT.synopsis&&SC.got?.parts){toast("Choose a part first: each one becomes a film."); return $("#cuts .divided button")?.focus();}
   const sent=JSON.stringify(DRAFT), script=!blank&&scriptOn()&&DRAFT.synopsis; writing=true; paintBrief();
-  try{const v=pics.length?await filmFromPics():await api("/film",{...DRAFT,cast:stars().map(e=>e.id),scenes:+DRAFT.scenes||4,blank}); if(blank) untouched=v; gather(v.fid); unseen(v); writing=false; if(script) longDone(script);
+  try{const v=pics.length?await filmFromPics():blank?await api("/film",{...DRAFT,cast:stars().map(e=>e.id),scenes:+DRAFT.scenes||4,blank}):await penned(await api("/film",{...DRAFT,cast:stars().map(e=>e.id),scenes:+DRAFT.scenes||4,later:true})); if(blank) untouched=v; gather(v.fid); unseen(v); writing=false; if(script) longDone(script);
     const same=JSON.stringify(DRAFT)===sent; if(same) Object.assign(DRAFT,{synopsis:"",cta:"",cast:[],exact:false});  // else another film is being described meanwhile
     if(page==="films"&&same) location.hash="#/film/"+v.fid; else{copied=v.fid; toast(`The storyboard for “${v.title}” is ready.`,"opencopy","Open"); if(page==="films") paintBrief();}}
   catch(e){writing=false; oops(e); if(page==="films") paintBrief();}
@@ -378,7 +383,7 @@ function change(fn){snap(); fn(); ahead=true; paint(); paintFields(); dirty();}
 
 // ---- rendering ----
 let stopping=false, goal="";
-const DONE={image:"The picture is ready.",stills:"The pictures are ready.",cast:"The pictures of the cast are ready.",end:"The last picture is ready.",retouch:"The picture is changed.",change:"The video is changed. The take from before is still there.",voice:"This is how it sounds.",sound:"This is how it sounds.",score:"The new music is ready. Listen to it under Versions.",speed:"The clip has its new speed.",fit:"The clip sits differently in the frame now.",export:"Your files are ready.",alike:"The scenes that look different are marked. Update the film to make them again."};
+const DONE={write:"The storyboard is ready.",image:"The picture is ready.",stills:"The pictures are ready.",cast:"The pictures of the cast are ready.",end:"The last picture is ready.",retouch:"The picture is changed.",change:"The video is changed. The take from before is still there.",voice:"This is how it sounds.",sound:"This is how it sounds.",score:"The new music is ready. Listen to it under Versions.",speed:"The clip has its new speed.",fit:"The clip sits differently in the frame now.",export:"Your files are ready.",alike:"The scenes that look different are marked. Update the film to make them again."};
 const odd=()=>F.scenes.map((s,i)=>differs(s).length?i+1:0).filter(Boolean);  // the numbers of the scenes in which something looks different
 const compared=()=>odd().length?`Something looks different in ${inScenes(odd())}.`:F.same?.things.length?"Everyone and everything looks the same.":"Nobody and nothing is seen clearly in two scenes.";
 async function render(what,id="",text="",who=[]){
@@ -425,7 +430,9 @@ function paintEngines(){
 // ================= events =================
 const together=(...parts)=>parts.reduce((all,p)=>{for(const k in p){if(k in all) throw new Error(`Two buttons are called ${k}`); all[k]=p[k];} return all;},{});
 const acts=together(craftActs,panelActs,homeActs,worksActs,keptActs,quickActs,logoActs,posterActs,brandActs,solidActs,dubActs,flowActs,libraryActs,trimActs,toneActs,timelineActs,writerActs,presetActs,namesActs,pictureActs,castActs,scriptActs,exportActs,reviewActs,postActs,fileActs,parcelActs,stageActs,tellActs,trashActs,{
-  skip:intoPage, tryagain:()=>route(), example:b=>{DRAFT.synopsis=b.textContent.trim(); paintBrief(); $("#synopsis").focus();}, blank:()=>DRAFT.mode==="edit"?startEdit([]):newFilm(true),
+  skip:intoPage, tryagain:()=>route(), example:b=>{DRAFT.synopsis=b.textContent.trim(); paintBrief(); $("#synopsis").focus();}, 
+  penstop:b=>{b.disabled=true; if(pen) api("/cancel/"+pen,{}).catch(oops);},
+  blank:()=>DRAFT.mode==="edit"?startEdit([]):newFilm(true),
   pick:b=>pick(b.dataset.id), film:()=>render("film"), stills:()=>render("stills"),
   rest:()=>render("rest",sel), meet:()=>{const s=F.scenes[F.scenes.indexOf(scene())-1]; pick(s.id); render("animate",s.id);}, repair:()=>{const s=F.scenes.find(s=>s.broken); if(s){pick(s.id); render("rest",s.id);}},
   retake:()=>render("take",sel), animate:()=>render("animate",sel), image:()=>render("image",sel), upload:b=>choose(b.dataset.use,b.dataset.id),

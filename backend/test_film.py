@@ -72,6 +72,20 @@ def run(v, what="film", scene="", text="", who=()): CALLS.clear(); ASKED.clear()
 def states(v): return [s["state"] for s in v["scenes"]]
 def clips(): return [c for c in CALLS if c[0]=="clip"]
 
+def test_later():
+    """A storyboard as a job: a browser does not wait for minutes, and it can be stopped."""
+    def ended(id):
+        while (s:=api("GET",f"/status/{id}"))["status"]=="running": time.sleep(0.02)
+        return s
+    ask=lambda **more: api("POST","/film",{"synopsis":"A robot","later":True,**more})["job_id"]
+    fid=ask(); s=ended(fid); assert s["status"]=="done" and s["result"]==fid and api("GET",f"/film/{fid}")["title"]=="Robot", s
+    api("POST","/film",{"later":True},400); assert api("POST","/film",{"blank":True,"later":True})["scenes"]
+    real,go=planner.plan_film,threading.Event()
+    try:
+        planner.plan_film=lambda *a,**k: go.wait(10) and real(); fid=ask(); api("POST",f"/cancel/{fid}",{}); go.set(); assert ended(fid)["status"]=="cancelled"; api("GET",f"/film/{fid}",fail=404)
+        planner.plan_film=lambda *a,**k: None; s=ended(ask()); assert s["status"]=="error" and "Ollama" in s["error"], s
+    finally: planner.plan_film=real
+
 def test_film():
     fake_engines(); threading.Thread(target=lambda: uvicorn.run(server.app,host="127.0.0.1",port=PORT,log_level="error"),daemon=True).start()
     for _ in range(50):
@@ -688,4 +702,4 @@ def test_talk():
     v=edit(v,cast=[c for c in v["cast"] if c["id"]!=tom]); assert v["scenes"][0]["replies"][0]["speaker"]=="" and not v["scenes"][0]["line"]["fresh"], v
 
 if __name__ == "__main__":
-    test_film(); test_media(); test_photos(); test_between(); test_uploads(); test_back(); test_direction(); test_talk(); test_called(); test_cut_title(); test_trim(); test_match(); test_same(); test_leftovers(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")
+    test_film(); test_later(); test_media(); test_photos(); test_between(); test_uploads(); test_back(); test_direction(); test_talk(); test_called(); test_cut_title(); test_trim(); test_match(); test_same(); test_leftovers(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")

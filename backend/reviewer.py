@@ -1,6 +1,7 @@
 """Scene check: does a frame of the finished clip show what the scene describes, and does what is seen in several scenes look the same in them? A vision model answers.
-Local Ollama by default, changeable with SLATE_VLM_*. Standard library only."""
+Local Ollama by default, changeable with SLATE_VLM_*."""
 import os, re, json, base64, urllib.request
+import planner
 
 VLM_BASE  = os.getenv("SLATE_VLM_BASE", "http://127.0.0.1:11434")  # Ollama native API
 VLM_MODEL = os.getenv("SLATE_VLM_MODEL", "gemma4:12b")
@@ -34,10 +35,9 @@ def describe(pic, kind, more=False):
     """What is in a picture, in the words a picture model needs to draw it again; "" when nothing of this kind is in it. A list of pictures: moments of one video. more: see verify_scene."""
     pics=pic if isinstance(pic,list) else [pic]; what=LOOK[kind]+(". The pictures are moments of ONE video, from its start to its end: say once what stays the same, and then what happens, as one action. Never write about frames, pictures or a video" if len(pics)>1 else "")
     form=kind!="scene" and {"format":_form(there={"type":"boolean"},words=_T)}  # without this question a photo without a person gets an excuse as its description
-    body={"model":VLM_MODEL,"stream":False,"keep_alive":60 if more else 0,"think":False,**(form or {}),"messages":[{"role":"user","images":[base64.b64encode(open(p,"rb").read()).decode() for p in pics],
+    body={"model":VLM_MODEL,"keep_alive":60 if more else 0,"think":False,**(form or {}),"messages":[{"role":"user","images":[base64.b64encode(open(p,"rb").read()).decode() for p in pics],
         "content":f"Describe {what}. It is for a picture model that has to draw it again. At most {70 if kind=="scene" else 35} English words in one phrase, no introduction, nothing about the camera or mood."+(f" there: whether the picture shows a {kind} at all, also a drawn one. words: the description, empty when it does not." if form else "")}]}
-    r=urllib.request.Request(VLM_BASE+"/api/chat",data=json.dumps(body).encode(),headers={"Content-Type":"application/json"})
-    said=json.loads(urllib.request.urlopen(r,timeout=300).read())["message"]["content"]
+    said=planner.ollama(VLM_BASE,body)
     if form: got=json.loads(said); said=got["words"] if got["there"] else ""
     return said.strip().strip('"').rstrip(".")[:1000] or ("" if form else "a picture")
 
@@ -48,8 +48,8 @@ def _list(most, **fields): return {"type":"array","maxItems":most,"items":_form(
 def _ask(content, form, pics=(), more=False, **options):
     """The model's answer in this form (a JSON schema), or None when it cannot be reached or answers nonsense."""
     msg={"role":"user","content":content}|({"images":[base64.b64encode(open(p,"rb").read()).decode() for p in pics]} if pics else {})
-    body={"model":VLM_MODEL,"stream":False,"keep_alive":60 if more else 0,"think":False,"format":form,"options":{"temperature":0,**options},"messages":[msg]}
-    try: return json.loads(json.loads(urllib.request.urlopen(urllib.request.Request(VLM_BASE+"/api/chat",data=json.dumps(body).encode(),headers={"Content-Type":"application/json"}),timeout=300).read())["message"]["content"])
+    body={"model":VLM_MODEL,"keep_alive":60 if more else 0,"think":False,"format":form,"options":{"temperature":0,**options},"messages":[msg]}
+    try: return json.loads(planner.ollama(VLM_BASE,body))
     except Exception as e: print("same:", repr(e)[:200]); return None
 
 def notes(pic, more=False):
@@ -144,10 +144,8 @@ def verify_scene(frame_path, intended_visual, narration="", more=False):
                  'and do not lower the score for camera movement or action over time, which a still cannot show.'
                  '\nDoes the image match the intended scene and its context? Reply ONLY JSON '
                  '{"match":0-100,"depicts":"what you actually see, short","issues":"mismatch vs intended, or none"}')
-        body={"model":VLM_MODEL,"stream":False,"keep_alive":60 if more else 0,
+        body={"model":VLM_MODEL,"keep_alive":60 if more else 0,
               "messages":[{"role":"user","content":prompt,"images":[img]}]}
-        r=json.loads(urllib.request.urlopen(urllib.request.Request(VLM_BASE+"/api/chat",
-            data=json.dumps(body).encode(),headers={"Content-Type":"application/json"}),timeout=300).read())
-        return _parse_verdict(r["message"]["content"])
+        return _parse_verdict(planner.ollama(VLM_BASE,body))
     except Exception:
         return None
