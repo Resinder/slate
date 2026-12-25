@@ -1,13 +1,11 @@
 """A finished script -> its scenes, word for word. No model works here: what is said is copied, never written.
-Reads text, or a Word document, with screenplays (also Fountain), “Name: line”, tables with a column for the picture and one for the sound, and plain text for a narrator."""
-import io, re, zipfile, zlib
-import xml.etree.ElementTree as ET
+Reads screenplays (also Fountain), “Name: line”, tables with a column for the picture and one for the sound, and plain text for a narrator. The text of a file: see scriptfile.py."""
+import re
 from collections import Counter
 from planner import REPLIES_MAX, called as shortened, known_as
 
 SCENES_MAX = 48     # the writer finds the pictures for a dozen at a time, see planner.plan_script
 LETTERS_MAX = 40000
-FILE_MAX = 20*2**20  # a Word document can hold pictures too
 ROOM = 20           # words of one voice in a scene, about 9 seconds; people who answer each other get half of it
 
 class Problem(ValueError): pass
@@ -175,43 +173,6 @@ def cut(found, marked, room):
         else:
             now=now or new(); now[kind]="\n".join(filter(None,(now[kind],bare(e[0])))) if kind=="text" else "; ".join(filter(None,(now[kind],e[0])))
     return [s for s in out if any(s[k] for k in ("seen","text","sound","music","lines"))]
-
-W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
-def _typed(e):
-    """The words of a paragraph or a table cell in Word."""
-    if e.tag in (W+"tab",W+"br",W+"cr"): return " " if e.tag==W+"tab" else "\n"
-    if e.tag==W+"t": return e.text or ""
-    if e.tag.endswith("}Fallback"): return ""  # the same text box again, for old programs
-    return "".join(map(_typed,e))+("\n" if e.tag==W+"p" else "")
-def document(data):
-    """The text of a file somebody has their script in: Word (.docx) or plain text."""
-    if data[:4]!=b"PK\3\4":
-        if data[:4] in (b"%PDF",b"\xd0\xcf\x11\xe0",b"{\\rt"): raise Problem("Slate Studio reads .docx and plain text. Save the script as one of these, or copy its words and paste them here.")
-        for code in ("utf-16",) if data[:2] in (b"\xff\xfe",b"\xfe\xff") else ("utf-8-sig","cp1254","latin-1"):  # cp1254: Turkish, and nearly all of Western Europe
-            try: text=data.decode(code); break
-            except UnicodeDecodeError: pass
-        else: text="\0"
-        if "\0" in text: raise Problem("This is not a text file.")
-        return text
-    try:
-        with zipfile.ZipFile(io.BytesIO(data)) as z:
-            if z.getinfo("word/document.xml").file_size>FILE_MAX: raise Problem("This document is too long for one film.")
-            xml=z.read("word/document.xml")
-        if b"<!DOCTYPE" in xml or b"<!ENTITY" in xml: raise ValueError("Word writes none")  # a stranger's file may hold a trap
-        body=ET.fromstring(xml).find(W+"body")
-        parts=[]
-        for e in body if body is not None else ():
-            if e.tag==W+"tbl":
-                for row in e.iter(W+"tr"):
-                    cells=[re.sub(r"\s*\n\s*","<br>",_typed(c).strip()).replace("|","/") for c in row.iter(W+"tc")]
-                    parts.append("| "+" | ".join(cells)+" |" if len(cells)>1 else "".join(cells).replace("<br>","\n"))
-            else: parts.append(_typed(e).rstrip("\n"))
-    except Problem: raise
-    except (KeyError,ValueError,RuntimeError,NotImplementedError,zipfile.BadZipFile,zlib.error,ET.ParseError): raise Problem("This Word document cannot be read. Copy its words and paste them here.")
-    if sum(not p.strip() for p in parts)*10>=len(parts): return "\n".join(parts)
-    out=""  # Word shows a gap between paragraphs without an empty line: here only a name stays with the words below it
-    for p in parts: name=re.sub(r"\([^)]*\)","",p).strip(); out+=p+("\n" if p.startswith("|") or not name or name.isupper() and len(name.split())<=4 and not PLACE.match(p) else "\n\n")
-    return out
 
 def read(text):
     """-> {title, scenes: [{seen, cut, text, sound, music, seconds, lines: [{speaker, off, how, narration}]}]}. speaker: "" for the narrator; off: heard, but not seen; seconds: 0 when nobody speaks."""

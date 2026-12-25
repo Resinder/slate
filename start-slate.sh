@@ -18,7 +18,7 @@ if ! [ -x $py ]; then
 fi
 trap 'exit 0' INT TERM
 while :; do
-  if ! $py -I -c "import cv2,fastapi,imageio_ffmpeg,multipart,numpy,psutil,uharfbuzz,uvicorn,vtracer" 2>/dev/null && ! $py -I -m pip install -r requirements.txt; then
+  if ! $py -I -c "import cv2,fastapi,imageio_ffmpeg,multipart,numpy,psutil,pypdf,uharfbuzz,uvicorn,vtracer" 2>/dev/null && ! $py -I -m pip install -r requirements.txt; then
     echo "The packages that Slate Studio needs could not be installed. Check your internet connection and start Slate Studio again."
     exit 1
   fi

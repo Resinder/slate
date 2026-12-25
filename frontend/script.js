@@ -2,7 +2,7 @@
 // A new film from a finished script: its words stay as they are, and the brief shows how it is divided into scenes while it is typed.
 let SC={text:"",got:null,error:""}, scriptTimer=0;  // what POST /script said about this text
 const scriptOn=()=>DRAFT.exact&&!pics.length&&DRAFT.mode!=="edit";
-const SCRIPT_HINT="Narrator: Every morning begins the same way.\n[A woman opens the blinds]\nAda (yawning): Not today.\n\nScreenplays, tables with picture and sound, and plain text for a narrator work too.";
+const SCRIPT_HINT="Narrator: Every morning begins the same way.\n[A woman opens the blinds]\nAda (yawning): Not today.\n\nScreenplays, tables with picture and sound, and plain text for a narrator work too, also from a PDF, Word or Final Draft file.";
 const and=list=>new Intl.ListFormat("en").format(list);
 function scriptCuts(){
   const {got,error}=SC, open=$("#cuts details")?.open; if(!DRAFT.synopsis.trim()) return ""; if(error) return `<p class="note warn">${esc(error)}</p>`; if(!got) return "";
@@ -17,8 +17,8 @@ async function scriptTake(file){
   if(!file||writing) return; const fd=new FormData(); fd.set("file",file);
   try{const {text}=await api("/script/file",fd); clearPics(); DRAFT.exact=true; DRAFT.synopsis=text; if(page==="films"){paintBrief(); $("#synopsis").focus();}}catch(e){oops(e);}
 }
-const isScript=f=>/\.(txt|md|fountain|docx?|pdf|rtf)$/i.test(f.name);  // the last ones cannot be read: the server says what to do
+const isScript=f=>/\.(txt|md|fountain|fdx|pdf|docx?|rtf)$/i.test(f.name);  // .doc and .rtf cannot be read: the server says what to do
 const scriptActs={
   exact:()=>{DRAFT.exact=!DRAFT.exact; paintBrief(); $("[data-act=exact]").focus();},
-  openscript:()=>{const f=document.createElement("input"); Object.assign(f,{type:"file",accept:".txt,.md,.fountain,.docx,text/plain",onchange:()=>scriptTake(f.files[0])}); f.click();},
+  openscript:()=>{const f=document.createElement("input"); Object.assign(f,{type:"file",accept:".pdf,.docx,.fdx,.fountain,.txt,.md,text/plain",onchange:()=>scriptTake(f.files[0])}); f.click();},
 };

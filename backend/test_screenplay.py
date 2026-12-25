@@ -1,7 +1,7 @@
 """Self-check of how a finished script is read, and that its words come through the writer unchanged. Needs no model. Run: python test_screenplay.py"""
 import io, json, os, re, sys, zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import planner, screenplay as S
+import planner, scriptfile, screenplay as S
 
 def said(text): return [[(l["speaker"],l["narration"]) for l in s["lines"]] for s in S.read(text)["scenes"]]
 def seen(text): return [s["seen"] for s in S.read(text)["scenes"]]
@@ -89,12 +89,47 @@ def test_document():
         with zipfile.ZipFile(b,"w") as z: z.writestr("word/document.xml",f'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{body}</w:body></w:document>')
         return b.getvalue()
     p=lambda *t: "".join(f'<w:p><w:r><w:t>{x}</w:t></w:r></w:p>' for x in t); row=lambda *c: "<w:tr>"+"".join(f"<w:tc>{x}</w:tc>" for x in c)+"</w:tr>"
-    t=S.document(word(p("Title: Tea")+"<w:tbl>"+row(p("Video"),p("Audio"))+row(p("A cup"),p("SFX: rain","VO: Cold?"))+row(p("Steam"),p(""))+"</w:tbl>")); r=S.read(t)
+    t=scriptfile.document(word(p("Title: Tea")+"<w:tbl>"+row(p("Video"),p("Audio"))+row(p("A cup"),p("SFX: rain","VO: Cold?"))+row(p("Steam"),p(""))+"</w:tbl>")); r=S.read(t)
     assert r["title"]=="Tea" and [(s["seen"],s["sound"],len(s["lines"])) for s in r["scenes"]]==[("A cup","rain",1),("Steam","",0)],(t,r)
-    t=S.document(word(p("INT. KITCHEN - DAY","Rain.","ADA","(tired)","Tea?","BO","Please."))); assert said(t)==[[("Ada","Tea?"),("Bo","Please.")]] and seen(t)==["INT. KITCHEN - DAY. Rain."],t
-    for code in ("utf-8","utf-8-sig","utf-16","cp1254"): assert S.document("Ayşe: Günaydın.".encode(code))=="Ayşe: Günaydın."
+    t=scriptfile.document(word(p("INT. KITCHEN - DAY","Rain.","ADA","(tired)","Tea?","BO","Please."))); assert said(t)==[[("Ada","Tea?"),("Bo","Please.")]] and seen(t)==["INT. KITCHEN - DAY. Rain."],t
+    for code in ("utf-8","utf-8-sig","utf-16","cp1254"): assert scriptfile.document("Ayşe: Günaydın.".encode(code))=="Ayşe: Günaydın."
     for bad in (b"%PDF-1.7 x",b"PK\3\4 broken",b"\0\1\2",word("<w:p>"),word("<!DOCTYPE a>")):
-        try: S.document(bad)
+        try: scriptfile.document(bad)
+        except S.Problem: pass
+        else: raise AssertionError(bad)
+
+def paper(*pages):
+    """A PDF as a program for screenplays prints it: lines of (inches from the left, words) in 12 point Courier."""
+    out=[b"<</Type/Catalog/Pages 2 0 R>>",b"",b"<</Type/Font/Subtype/Type1/BaseFont/Courier/Encoding/WinAnsiEncoding>>"]; kids=[]
+    for p in pages:
+        s="".join(f"BT /F 12 Tf {x*72:.0f} {720-12*n} Td ({t.translate({40:'\\(',41:'\\)'})}) Tj ET\n" for n,l in enumerate(p) for x,t in l).encode("cp1252"); kids.append(f"{len(out)+2} 0 R")
+        out+=[b"<</Length %d>>stream\n%s\nendstream"%(len(s),s),f"<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F 3 0 R>>>>/Contents {len(out)+1} 0 R>>".encode()]
+    out[1]=f"<</Type/Pages/Count {len(kids)}/Kids[{' '.join(kids)}]>>".encode(); b=b"%PDF-1.4\n"; at=[]
+    for n,o in enumerate(out,1): at.append(len(b)); b+=b"%d 0 obj%s endobj\n"%(n,o)
+    return b+b"xref\n0 %d\n0000000000 65535 f \n"%(len(out)+1)+b"".join(b"%010d 00000 n \n"%a for a in at)+b"trailer<</Size %d/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF"%(len(out)+1,len(b))
+def test_pdf():
+    """What stands on paper: page numbers, scene numbers at both edges, wrapped lines, a speech over two pages, two people at once."""
+    A=lambda *t: [[(1.5,x)] for x in t]; D=lambda *t: [[(2.5,x)] for x in t]; N=lambda t: [[(3.7,t)]]; no=lambda n: [[(7.2,f"{n}.")],[],[]]; gap=[[]]
+    t=scriptfile.document(paper([[]]*9+[[(3.3,"THE LAST LAMP")],[],[(3.6,"Written by")],[],[(3.4,"Some Body")]],
+        A("FADE IN:")+gap+[[(.9,"1"),(1.5,"INT. LIGHTHOUSE - NIGHT"),(7.2,"1")]]+gap+A("Rain on the window. ADA (70) lights a lamp and looks at","The Sea for a long time.")+gap+N("ADA")+[[(3.1,"(whispering)")]]+D("Nobody is out there. I have been","waiting for a year.")+gap+N("BO (V.O.)")+D("I am. And I will be there for")+N("(MORE)"),
+        no(2)+N("BO (V.O.) (CONT'D)")+D("as long as the lamp burns.")+gap+[[(.9,"2"),(1.5,"EXT. BEACH - DAWN"),(7.2,"2")]]+gap+A("The sea is calm.")+gap+[[(2,"ADA"),(5,"BO")],[(1.5,"Look at that"),(4.5,"I see it. I")],[(1.5,"light."),(4.5,"really do.")]]))
+    r=S.read(t); a,*b=r["scenes"]; assert r["title"]=="THE LAST LAMP" and a["seen"]=="INT. LIGHTHOUSE - NIGHT. Rain on the window. ADA (70) lights a lamp and looks at The Sea for a long time.",(t,r)
+    assert [x for s in said(t) for x in s]==[("Ada","Nobody is out there. I have been waiting for a year."),("Bo","I am. And I will be there for as long as the lamp burns."),("Ada","Look at that light."),("Bo","I see it. I really do.")],t
+    row=lambda *c: [(x,w) for x,w in zip((1,2,4.6),c) if w]
+    t=scriptfile.document(paper([row("Time","Video","Audio"),[],row("0:00","A cup on a table. Outside","SFX: rain"),row("","It rains.","VO: Cold? Then take"),row("","","Something warm."),row("0:05","Steam","ADA: Not any more."),[],[(1,"All music in this film has to be licensed by the agency.")]]))
+    assert t=="| Time | Video | Audio |\n| 0:00 | A cup on a table. Outside It rains. | SFX: rain<br>VO: Cold? Then take Something warm. |\n| 0:05 | Steam | ADA: Not any more. |\n\nAll music in this film has to be licensed by the agency.\n",t
+    for bad,why in ((paper([]),"pictures"),(b"%PDF-1.7 x","cannot be read")):
+        try: scriptfile.document(bad)
+        except S.Problem as e: assert why in str(e),e
+        else: raise AssertionError(bad)
+
+def test_final_draft():
+    draft=lambda *p, more="": f'<?xml version="1.0" encoding="UTF-8"?><FinalDraft DocumentType="Script"><Content>{"".join(f"<Paragraph Type={chr(34)}{k}{chr(34)}><Text>{t[:3]}</Text><Text Style={chr(34)}Bold{chr(34)}>{t[3:]}</Text></Paragraph>" for k,t in p)}{more}</Content><TitlePage><Content><Paragraph><Text> Tea </Text></Paragraph></Content></TitlePage></FinalDraft>'.encode()
+    both='<Paragraph><DualDialogue><Paragraph Type="Character"><Text>ADA</Text></Paragraph><Paragraph Type="Dialogue"><Text>Yes.</Text></Paragraph><Paragraph Type="Character"><Text>BO</Text></Paragraph><Paragraph Type="Dialogue"><Text>No.</Text></Paragraph></DualDialogue></Paragraph>'
+    t=scriptfile.document(draft(("Scene Heading","ON THE ROOF"),("Action","Radio: static."),("Character","Bo Lee"),("Parenthetical","(tired)"),("Dialogue","It is late."),("Transition","WIPE TO:"),("Scene Heading","INT. HALL - DAY"),more=both)); r=S.read(t)
+    assert r["title"]=="Tea" and seen(t)[0]=="ON THE ROOF. Radio: static." and [x for s in said(t) for x in s]==[("Bo Lee","It is late."),("Ada","Yes."),("Bo","No.")] and "WIPE" not in str(r),(t,r)
+    for bad in (b"<FinalDraft><Content>",b"<!DOCTYPE a><FinalDraft/>",'<?xml version="1.0"?><!DOCTYPE a><FinalDraft/>'.encode("utf-16"),draft()):
+        try: scriptfile.document(bad)
         except S.Problem: pass
         else: raise AssertionError(bad)
 
@@ -135,5 +170,5 @@ def test_writer():
     finally: planner._llm_chat=real
 
 if __name__=="__main__":
-    for t in (test_screenplay,test_names,test_sentences,test_numbered,test_plain,test_table,test_document,test_ad,test_limits,test_writer): t(); print(t.__name__)
+    for t in (test_screenplay,test_names,test_sentences,test_numbered,test_plain,test_table,test_document,test_pdf,test_final_draft,test_ad,test_limits,test_writer): t(); print(t.__name__)
     print("ok: a finished script keeps its words")
