@@ -67,6 +67,14 @@ def test_form():
     del shown["2"]; assert "does not save" in wrong(flow.makes,shown,s3)
     assert "Mystery" in wrong(flow.specs,{"1":node("Mystery")}) and "Cloud Video" in wrong(flow.specs,{"1":node("Paid")})
 
+def test_titles():
+    """Model files under the names people know, unless two would be called the same."""
+    old=flow.models.stored; own=next(p.rsplit("/",1)[-1] for s in flow.models.MODEL_SETS if s["id"]=="picture" for _,p,folder,_ in s["files"] if folder in flow.models.MAIN)
+    flow.models.stored=lambda name: {"checkpoints/a.safetensors":{"name":"Toon"},"loras/sub/b.safetensors":{"name":"Fox"},"loras/c.safetensors":{"name":"Fox"},"set:x":{"name":"No"},"vae/d.safetensors":{}}
+    try: form=flow.titled([{"kind":"choice","options":o} for o in (["a.safetensors",own,"d.safetensors"],["sub"+chr(92)+"b.safetensors","c.safetensors"],["sub"+chr(92)+"b.safetensors"],[1,2])]+[{"kind":"number"}])
+    finally: flow.models.stored=old
+    assert form[0]["names"]=={"a.safetensors":"Toon",own:next(s["name"] for s in flow.models.MODEL_SETS if s["id"]=="picture")} and form[2]["names"]=={"sub"+chr(92)+"b.safetensors":"Fox"} and not any("names" in f for f in (form[1],form[3],form[4]))
+
 def test_errors():
     """What an engine answers becomes a sentence."""
     assert P.told(raw({"error":{"message":"Prompt outputs failed validation"},"node_errors":{"4":{"class_type":"KSampler","errors":[{"message":"Value not in list","details":"sampler_name: 'x'"}]}}}))=="Prompt outputs failed validation. KSampler: Value not in list sampler_name: 'x'"
@@ -136,5 +144,5 @@ def test_run():
 
 if __name__=="__main__":
     test_read(); known=lambda url,*a: {k:NODES[k]} if (k:=url.rsplit("/",1)[1]) in NODES else {}
-    P.jget=known; test_form(); test_errors(); test_run()
+    P.jget=known; test_form(); test_titles(); test_errors(); test_run()
     print("ok: workflows",flush=True); P.STOP.set(); shutil.rmtree(TMP,ignore_errors=True); os._exit(0)

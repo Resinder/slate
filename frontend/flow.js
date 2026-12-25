@@ -49,7 +49,7 @@ function flowField(f,v){
   if(files) return `<div class="field"${hint}><span class="lab">${label}</span>${drop(esc(f.key),files[0]+": drop or paste it, or click",files[1]," required")}</div>`;
   if(f.kind==="switch") return check(name+hint,v,label);
   if(f.kind==="seed") return field(label,`<input type="number" ${name} data-auto="1" min="0" max="${Number.MAX_SAFE_INTEGER}" placeholder="New each time" title="The same number with the same settings gives the same result">`)+(v===f.value?"":`<p class="note small">The last one was ${esc(v)}.</p>`);
-  if(f.kind==="choice"){const gone=!f.options.some(o=>String(o)===String(v)), list=f.options.map(o=>opt(String(o),String(o),gone?"":String(v))).join("");
+  if(f.kind==="choice"){const gone=!f.options.some(o=>String(o)===String(v)), list=f.options.map(o=>opt(String(o),f.names?.[o]||String(o),gone?"":String(v))).join("");
     return field(label,`<select ${name}${hint} required>${gone?opt("","Choose one",""):""}${list}</select>`)+(gone?`<p class="note small warn">“${esc(v)}” is not on this computer. Choose another one, or <a href="#/models">get it on the Models page</a>.</p>`:"");}
   if(f.kind==="words") return field(label,`<textarea ${name}${hint} maxlength="20000">${esc(v)}</textarea>`);
   if(f.kind==="number") return field(label,`<input type="number" ${name}${hint} value="${esc(v)}" min="${f.min??-Number.MAX_SAFE_INTEGER}" max="${f.max??Number.MAX_SAFE_INTEGER}" step="${f.whole?1:"any"}" required>`);
