@@ -66,7 +66,7 @@ const pic=c=>`<div class="pic">${icon(KIND[c.kind]||(c.type==="LORA"?"spark":"pi
 const clipOf=u=>u.includes("/anim=false,")?u.replace("/anim=false,","/transcode=true,"):"";  // the video that a picture from Civitai was taken from
 document.addEventListener("error",e=>{if(e.target.matches?.("#mbody .pic img,.shots img")) e.target.remove();},true);
 document.addEventListener("pointerover",e=>{
-  const b=e.pointerType==="mouse"&&e.target.closest?.("#mbody .open"), p=b&&b.querySelector(".pic"), u=clipOf(p?.querySelector("img")?.src||""); if(!u||p.querySelector("video")) return;
+  const b=e.pointerType==="mouse"&&e.target.closest?.("#mbody .open"), p=b?b.querySelector(".pic"):null, u=clipOf(p?.querySelector("img")?.src||""); if(!u||p.querySelector("video")) return;
   const v=document.createElement("video"); Object.assign(v,{muted:true,loop:true,autoplay:true,playsInline:true,src:u}); p.append(v); b.addEventListener("pointerleave",()=>v.remove(),{once:true});
 });
 const tile=(c,from,n,line,extra="")=>`<article class="tile"><button class="open" data-act="model" data-from="${from}" data-n="${n}">${pic(c)}<h3>${esc(c.name||c.file)}</h3><p class="dust small">${line}</p>${tags(c,from==="mine"?c.fit:"",from!=="mine"&&isHere(c))}</button>${extra}</article>`;
