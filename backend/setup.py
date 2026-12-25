@@ -94,20 +94,27 @@ def set_folders(folders):
     if folders.get("models"): writable(Path(folders["models"]))
     save(**folders); changed()
 
-# ---------------- other computers and the API ----------------
-def api_status():
-    """The keys without their hashes, and the addresses of this computer in its networks."""
-    up={n for n,s in psutil.net_if_stats().items() if s.isup}; ips=[a.address for n,all in psutil.net_if_addrs().items() if n in up for a in all if a.family==socket.AF_INET]
-    return {"on":bool(SETTINGS.get("api_open")),"keys":[{k:x[k] for k in ("id","name","at")} for x in SETTINGS.get("api_keys",[])],"addresses":[i for i in ips if not i.startswith(("127.","169.254."))]}
+# ---------------- other computers: keys for the API, and phones (phones.py) ----------------
+def listens():
+    """The address the server listens on: this computer alone, or its networks as well."""
+    return "0.0.0.0" if SETTINGS.get("api_open") or SETTINGS.get("phones_open") else "127.0.0.1"
+def networks():
+    """The addresses of this computer, each with the name of its network connection."""
+    up={n for n,s in psutil.net_if_stats().items() if s.isup}; all=[(a.address,n) for n,some in psutil.net_if_addrs().items() if n in up for a in some if a.family==socket.AF_INET]
+    return {ip:n for ip,n in all if not ip.startswith(("127.","169.254."))}
+def keys_of(kind):
+    """The keys in this list of the settings, without their hashes."""
+    return [{k:x[k] for k in ("id","name","at")} for x in SETTINGS.get(kind,[])]
+def api_status(): return {"on":bool(SETTINGS.get("api_open")),"keys":keys_of("api_keys"),"addresses":[*networks()]}
 def digest(key): return hashlib.sha256(key.encode()).hexdigest()  # enough without salt: a key is 32 random bytes, not a password
-def new_key(name):
+def new_key(name, kind="api_keys"):
     key="slate_"+secrets.token_urlsafe(32)
-    with M.lock: save(api_keys=[*SETTINGS.get("api_keys",[]),{"id":uuid.uuid4().hex[:12],"name":name.strip()[:60],"hash":digest(key),"at":time.time()}])
+    with M.lock: save(**{kind:[*SETTINGS.get(kind,[]),{"id":uuid.uuid4().hex[:12],"name":name.strip()[:60],"hash":digest(key),"at":time.time()}]})
     return key
-def remove_key(id):
-    with M.lock: save(api_keys=[x for x in SETTINGS.get("api_keys",[]) if x["id"]!=id])
-def key_fits(key):
-    is_it=digest(key); return any([hmac.compare_digest(x["hash"],is_it) for x in SETTINGS.get("api_keys",[])])  # a list: all are compared, whichever fits
+def remove_key(id, kind="api_keys"):
+    with M.lock: save(**{kind:[x for x in SETTINGS.get(kind,[]) if x["id"]!=id]})
+def key_fits(key, kind="api_keys"):
+    is_it=digest(key); return any([hmac.compare_digest(x["hash"],is_it) for x in SETTINGS.get(kind,[])])  # a list: all are compared, whichever fits
 
 # ---------------- getting what is missing ----------------
 def package():

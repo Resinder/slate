@@ -259,9 +259,10 @@ What Slate Studio needs to work: the picture engine (ComfyUI), models, and the w
 2. **Connect your accounts.** Paste the free keys of Civitai and Hugging Face here once. The page says whether they work, and then looks for more models that fit your card. Everything else works without them. <!-- #accounts -->
 3. **Use another disk.** Move your films to it here. Below you can say where programs and models are. <!-- #filmsat -->
 4. **Save a backup.** Your library, brands, presets, names and workflows as one file. Bring it back here, or drop it on any page: it only adds what is missing. <!-- #backup -->
-4. **Connect other tools.** Claude, Cursor, n8n, Make or your own scripts can order videos and films. Other computers have no access until you allow it. <!-- #connect -->
+5. **Use your phone.** Scan the code, and these pages open on it. Off until you switch it on. <!-- #phones -->
+6. **Connect other tools.** Claude, Cursor, n8n, Make or your own scripts can order videos and films. <!-- #connect -->
 
-“Put Slate Studio on the desktop” makes a shortcut there and in the Start menu. Press it again when the icon is an old one, or after you have moved the folder of Slate Studio.
+“Put Slate Studio on the desktop” makes a shortcut there and in the Start menu. Press it again after you have moved the folder of Slate Studio.
 
 If Windows lacks something that the engines need, such as Microsoft’s C++ runtime or a newer driver for the graphics card, Setup says so at the top and leads you to it.
 

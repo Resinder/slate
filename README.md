@@ -39,6 +39,12 @@ Posters, a 3D model, a drawing and a product photo, all from a sentence or two e
 
 The full list is in [docs/features.md](docs/features.md).
 
+## On your phone too
+
+![Slate Studio on a phone: the first page, a film on the timeline, its storyboard, and everything you made](docs/media/phone.webp)
+
+Switch on **On your phone** on the setup page and scan the code. The computer does the work; the phone in the same Wi-Fi writes, orders, trims, watches and downloads.
+
 <details><summary>More pictures of the program</summary>
 
 ![The storyboard: every scene with its picture, its description and its words](docs/media/storyboard.webp)

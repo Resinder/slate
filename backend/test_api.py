@@ -5,7 +5,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config, scratch
 config.DATA=scratch.folder()/"data"; config.SETTINGS.clear()  # before the imports below copy it
 from test_film import *
-import api as A, export, library
+import api as A, export, library, phones, setup
 from web import jobs, quick, store, studio
 A.PAUSES=(.1,.1); HEARD=[]; V="/api/v1"; SMALL={"fmt":"Custom","cw":64,"ch":64}
 
@@ -23,6 +23,7 @@ def ask(method, target, body=None, peer="127.0.0.1", host="127.0.0.1:7860", raw=
     asyncio.run(server.app(scope,receive,send)); text=b"".join(m.get("body",b"") for m in sent)
     try: text=json.loads(text)
     except ValueError: pass
+    ask.cookie=dict(sent[0].get("headers",[])).get(b"set-cookie",b"").decode()
     return sent[0]["status"],text
 def refused(status, code, answer):
     s,d=answer; assert s==status and list(d)==["error"] and set(d["error"])=={"code","message"} and d["error"]["code"]==code and d["error"]["message"],answer
@@ -221,11 +222,57 @@ def test_access():
     two=yes("POST","/setup/api/keys",{"name":"two"})["key"]; first=yes("GET","/setup/api")["keys"][0]["id"]; assert [k["name"] for k in yes("DELETE","/setup/api/keys/"+first)["keys"]]==["two"]
     no("GET",V+"/jobs",**far,**bearer); yes("GET",V+"/jobs",**far,authorization="bearer "+two); print("api access OK")
 
+def test_phones():
+    far={"peer":"192.168.1.7","host":"192.168.1.5:7860"}; stored=lambda: json.loads((config.DATA/"settings.json").read_text()); started=[]; studio.restart=lambda: started.append(1); studio.restart.on=False
+    def is_(status,*a,**k): s,d=ask(*a,**k); assert s==status,(a,k,s,d); return d
+    def scanned():  # what the camera reads: the squares of the page, seen as a picture
+        d=is_(200,"GET","/setup/phones"); n,path=d["codes"][0]["drawn"]; m=np.full((n,n),255,np.uint8)
+        for x,y in re.findall(r"M(\d+) (\d+)h1v1h-1z",path): m[int(y),int(x)]=0
+        said=cv2.QRCodeDetectorAruco().detectAndDecode(cv2.resize(m,None,fx=8,fy=8,interpolation=cv2.INTER_NEAREST))[0]; assert said==d["codes"][0]["link"] and said.startswith(d["codes"][0]["address"]+"/pair#"),(said,d); return said.split("#")[1]
+    real=setup.networks; setup.networks=lambda: {"172.17.0.1":"Docker","192.168.1.5":"WLAN"}
+    is_(200,"POST","/setup/api",{"on":False}); setup.save(phones_open=False,phones=[])
+    # off, as it comes: no code, no page, no pairing
+    assert is_(200,"GET","/setup/phones")=={"on":False,"ready":True,"phones":[],"codes":[]} and phones.pair("","")==""
+    for path in ("/","/pair","/films"): refused(403,"forbidden",ask("GET",path,**far))
+    # on: a device that is not connected sees how to connect, and nothing else
+    d=is_(200,"POST","/setup/phones",{"on":True}); assert d["on"] and [(c["name"],c["address"]) for c in d["codes"]]==[("Docker","http://172.17.0.1:7860"),("WLAN","http://192.168.1.5:7860")] and started
+    assert b"Connect this device" in is_(403,"GET","/",**far) and b"Connect this device" in is_(200,"GET","/pair",**far)
+    for path in ("/films","/health","/setup/phones","/outputs/x.png","/static/app.js","/docs","//pair"): assert "Scan the code" in is_(403,"GET",path,**far)["error"]
+    is_(200,"GET","/"); assert ask("GET","/",host="evil.example")[0]==403   # another name for this computer is another computer
+    # the code: read by a camera, good for one device, on its own page only, not for ever
+    code=scanned(); assert code==scanned() and code not in json.dumps(stored())
+    for wrong in ("",code[:-1],code+"x","ü"): is_(403,"POST","/pair",{"code":wrong},**far)
+    is_(403,"POST","/pair",{"code":code},origin="http://evil.example",**far)
+    is_(200,"POST","/pair",{"code":code},origin="http://192.168.1.5:7860",user_agent="Mozilla/5.0 (iPhone; CPU iPhone OS 19_0)",**far); said=ask.cookie; key=said.split(";")[0]
+    assert all(x in said.lower() for x in ("httponly","samesite=lax","path=/")),said
+    is_(403,"POST","/pair",{"code":code},**far); assert scanned()!=code
+    phones.code["until"]=0; old=phones.code["is"]; is_(403,"POST","/pair",{"code":old},**far); assert scanned()!=old
+    # connected: the pages and what they do, but not what belongs to the computer, and not from another site
+    me={**far,"cookie":key}; assert [p["name"] for p in is_(200,"GET","/setup/phones")["phones"]]==["iPhone"] and key.split("=")[1] not in json.dumps(stored())
+    for path in ("/","/films","/health","/setup","/static/app.js"): is_(200,"GET",path,**me)
+    is_(200,"POST","/pair",{"code":""},**me); assert len(setup.keys_of("phones"))==1
+    is_(200,"POST","/cancel/000000000000",{},**me); is_(403,"POST","/cancel/000000000000",{},origin="http://evil.example",**me)
+    for how,path in (("GET","/setup/phones"),("POST","/setup/phones"),("DELETE","/setup/phones/x"),("GET","/setup/api"),("POST","/setup/api/keys"),("POST","/setup/folders"),("POST","/setup/restart"),("POST","/setup/version"),("POST","/setup/"),("POST","//setup/api"),
+        ("POST","/%73etup/api"),("HEAD","/setup/phones"),("POST","/quit"),("POST","/update"),("POST","/models/keys"),("POST","/models/keys/")): is_(403,how,path,{},**me)
+    refused(403,"forbidden",ask("GET",V+"/jobs",**me)); refused(403,"forbidden",ask("GET","/",kind="websocket",**me))   # the API wants its own key
+    for wrong in (key[:-1],key.replace("slate_phone","x"),"slate_phone=","slate_phone="+setup.keys_of("phones")[0]["id"]): is_(403,"GET","/films",**far,cookie=wrong)
+    # the two switches and their keys stay apart
+    api_key=is_(200,"POST","/setup/api/keys",{"name":"n8n"})["key"]; is_(403,"GET","/films",**far,cookie="slate_phone="+api_key); refused(403,"forbidden",ask("GET",V+"/jobs",**far,authorization="Bearer "+api_key))
+    is_(200,"POST","/setup/api",{"on":True}); refused(403,"forbidden",ask("GET",V+"/jobs",**far,authorization="Bearer "+key.split("=")[1])); is_(200,"GET",V+"/jobs",**far,authorization="Bearer "+api_key); is_(200,"POST","/setup/api",{"on":False})
+    # disconnected or switched off: that counts at once. Switched on again, a phone need not scan again
+    is_(200,"POST","/setup/phones",{"on":False}); refused(403,"forbidden",ask("GET","/films",**me)); is_(200,"POST","/setup/phones",{"on":True}); is_(200,"GET","/films",**me)
+    assert is_(200,"DELETE","/setup/phones/"+setup.keys_of("phones")[0]["id"])["phones"]==[]; is_(403,"GET","/films",**me); is_(200,"POST","/setup/phones",{"on":False}); setup.networks=real
+    # started again only when the server has to listen elsewhere
+    class There: host="127.0.0.1"
+    studio.SERVER=type("",(),{"config":There}); started.clear(); is_(200,"POST","/setup/phones",{"on":True}); assert len(started)==1 and not is_(200,"GET","/setup/phones")["ready"]
+    There.host="0.0.0.0"; is_(200,"POST","/setup/api",{"on":True}); is_(200,"POST","/setup/phones",{"on":False}); assert len(started)==1; is_(200,"POST","/setup/api",{"on":False}); assert len(started)==2; studio.SERVER=None
+    assert [phones.named(a) for a in ("Mozilla/5.0 (Linux; Android 16; Pixel) Chrome Mobile Safari","Mozilla/5.0 (Linux; Android 16; SM-X) Safari","curl")]==["Android phone","Android tablet","A device"]; print("phones OK")
+
 if __name__ == "__main__":
     fake_engines(); planner.LLM_BASE="http://127.0.0.1:9/v1"; P.picture=lambda *a,**k: TMP/"in"/P.first_frame(a[0],*a[1:4],"pic")  # nobody listens on port 9
     threading.Thread(target=lambda: uvicorn.run(server.app,host="127.0.0.1",port=PORT,log_level="critical"),daemon=True).start()
     for _ in range(50):
         try: api("GET","/films"); break
         except OSError: time.sleep(0.2)
-    try: test_jobs(); test_film_in_one(); test_callback(); test_access()
+    try: test_jobs(); test_film_in_one(); test_callback(); test_access(); test_phones()
     finally: shutil.rmtree(TMP,ignore_errors=True); shutil.rmtree(config.DATA.parent,ignore_errors=True)
