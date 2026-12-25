@@ -12,13 +12,24 @@ const MIX=[.2,3];                                           // the shortest and 
 const chained=(s,i)=>i>0&&s.continues&&!!plays(s)&&!current(s).source;  // it starts from the last picture of the clip before
 
 // ---------------- painting ----------------
+function moreTools(b){ // on a phone: the tools that do not stand in front, by name
+  const run=busy(), n=held().length||+!!heldTone(), item=(act,pic,name,off=false,more="")=>actsItem(act,pic,name,"",more+(off?" disabled":""));
+  fillActs(b,item("redo","redo","Redo",run||!future.length)+item("cutto","cutbefore","Cut away what is before",run,` data-v="0"`)+item("cutto","cutafter","Cut away what is after",run,` data-v="1"`)+item("freeze","freeze","Freeze the picture",run)+item("copy","copy","Duplicate",run||!n)+item("addtext","text","Words on the clip",run)
+    +item("zoomby","plus","Zoom in",false,` data-v="1.4"`)+item("zoomby","minus","Zoom out",false,` data-v="0.7"`)+item("fit","frame","Show the whole film")+(document.fullscreenEnabled?item("full","full","Full screen"):"")+item("pick","scenes",`Settings of the ${F.mode==="edit"?"project":F.mode==="ad"?"ad":"film"}`));
+}
 function paintTools(){
-  const run=busy(), t=heldTone(), n=held().length||+!!t, b=(act,pic,name,key="",off=false,more="")=>`<button class="quiet icon" data-act="${act}" data-k="b${act}${more.replace(/\W/g,"")}" title="${name}${key?` (${keysHere(key)})`:""}" aria-label="${name}"${off?" disabled":""}${more}>${icon(pic)}</button>`;
+  const play=`<span class="center"><button class="icon" data-act="roll" data-k="broll" title="Play from the play head (Space)" aria-label="${rolling?"Pause":"Play"}">${icon(rolling?"pause":"play")}</button><span id="now"></span></span>`;
+  const run=busy(), t=heldTone(), n=held().length||+!!t, many=n>1?`<span class="dust small many">${n} selected</span>`:"";
+  if(slim.matches){
+    const front=(act,pic,name,off,more="")=>`<button class="quiet front" data-act="${act}" data-k="b${act}"${off?" disabled":""}${more}>${icon(pic)}<span>${name}</span></button>`;
+    put($("#tools"),play+many+front("undo","undo","Undo",run||!past.length)+front("split","split","Split",run)+front("drop","trash","Delete",run||!n)+front("moretools","more","Tools",false,` popovertarget="deeds" aria-haspopup="menu"`)); return follow();
+  }
+  const b=(act,pic,name,key="",off=false,more="")=>`<button class="quiet icon" data-act="${act}" data-k="b${act}${more.replace(/\W/g,"")}" title="${name}${key?` (${keysHere(key)})`:""}" aria-label="${name}"${off?" disabled":""}${more}>${icon(pic)}</button>`;
   put($("#tools"),`<button class="quiet whole" data-act="pick" data-id="" data-k="whole" aria-pressed="${!sel&&!t}" title="Settings of the whole film">${icon("scenes")}<span>${F.mode==="edit"?"Project":F.mode==="ad"?"Ad":"Film"}</span></button><i></i>
     ${b("undo","undo","Undo","Ctrl+Z",run||!past.length)}${b("redo","redo","Redo","Ctrl+Y",run||!future.length)}<i></i>
     ${b("cutto","cutbefore","Cut away everything before the play head","Q",run,` data-v="0"`)}${b("split","split","Split at the play head","S",run)}${b("cutto","cutafter","Cut away everything after the play head","W",run,` data-v="1"`)}${b("freeze","freeze","Freeze the picture at the play head","H",run)}${b("copy","copy","Duplicate","Ctrl+D",run||!n)}${b("drop","trash","Delete","Del",run||!n)}<i></i>${b("addtext","text","Words on the clip at the play head","T",run)}
-    <span class="center"><button class="icon" data-act="roll" data-k="broll" title="Play from the play head (Space)" aria-label="${rolling?"Pause":"Play"}">${icon(rolling?"pause":"play")}</button><span id="now"></span></span>
-    <span class="end">${n>1?`<span class="dust small many">${n} selected</span>`:""}${b("zoomby","minus","Zoom out","−",false,` data-v="0.7"`)}<button class="quiet fit" data-act="fit" data-k="bfit" title="Show the whole film">Fit</button>${b("zoomby","plus","Zoom in","+",false,` data-v="1.4"`)}${document.fullscreenEnabled?b("full","full","Full screen","F"):""}${b("shortcuts","help","Keys","?")}</span>`);
+    ${play}
+    <span class="end">${many}${b("zoomby","minus","Zoom out","−",false,` data-v="0.7"`)}<button class="quiet fit" data-act="fit" data-k="bfit" title="Show the whole film">Fit</button>${b("zoomby","plus","Zoom in","+",false,` data-v="1.4"`)}${document.fullscreenEnabled?b("full","full","Full screen","F"):""}${b("shortcuts","help","Keys","?")}</span>`);
 }
 const stamp=t=>`${Math.floor(t/60)}:${(t%60<10?"0":"")+(Math.floor(t%60*10+1e-6)/10).toFixed(1)}`;
 function paintRuler(){
@@ -31,14 +42,14 @@ function paintStrip(){
   const box=$("#lanes"); if(!box||grab?.on) return; const written=F.scenes.some(s=>s.text);
   const run=busy(), st=F.settings, all=planned(), edit=F.mode==="edit", wide=$("#time").clientWidth, fits=(wide-(edit?250:170))/all;
   pps=zoom>0?zoom:Math.max(zoom?1:edit&&wide>600?14:26,Math.min(120,fits)); box.style.setProperty("--z",pps); box.style.setProperty("--all",Math.max(all,tonesEnd())); box.style.setProperty("--film",all);
-  const words=(s,i)=>says(s), lane=(cls,act,k,s,text,title,label,on)=>`<button class="say${cls}${on?" on":""}" data-act="${act}" data-id="${s.id}" data-k="${k}${s.id}" title="${title}" aria-label="${label}">${text}</button>`;
+  const words=(s,i)=>says(s), lane=(cls,act,k,s,text,title,label,on)=>`<button class="say${cls}${on?" on":""}" data-act="${act}" data-id="${s.id}" data-k="${k}${s.id}" title="${title}"${text?"":` aria-label="${label}"`}>${text?`<span class="sr">${label}: </span>${text}`:""}</button>`;
   put($("#tracks"),`<div class="lane">`+F.scenes.map((s,i)=>{
     const t=plays(s), p=thumb(s), said=words(s), n=i+1, now=run&&F.job?.scene===s.id, fx=s.enter&&!s.continues;
     const link=i?`<button class="link${s.broken?" broken":""}${fx?" fx":""}" data-act="link" data-id="${s.id}" data-k="l${s.id}"${joint(s)?` aria-haspopup="dialog"`:` aria-pressed="${s.continues}"`}${run?" disabled":""}
       title="${joint(s)?(s.enter?`Starts with: ${s.enter}`:"A cut")+". Click to choose a transition.":s.broken?`${clipName(i-1)} has changed since: this one no longer starts where it ends. Make a new take to repair it.`:s.continues?"One continuous shot with the clip before. Click to cut instead.":s.enter?`Starts with: ${s.enter}. Click to continue the shot before without a cut.`:"A cut. Click to continue the shot before without a cut."}" aria-label="${joint(s)?`Transition to ${clipName(i).toLowerCase()}`:`${clipName(i)} continues the one before`}">${fx||joint(s)?icon(fx?"mix":"cut"):LINK(s.continues)}</button>`:"";
     const wave=t?.sound&&!s.mute?`<img class="wave" src="/wave/${encodeURIComponent(t.sound)}" alt="" draggable="false">`:"";
-    return `<div class="col${s.id===sel||also.has(s.id)?" held":""}" data-id="${s.id}" style="--sec:${span(s,i)};--in:${t?first(t,i):0};--full:${t?t.sec:0};--mix:${mixOf(s,i)}${i&&thumb(F.scenes[i-1])?`;--was:url('${url(thumb(F.scenes[i-1]))}')`:""}">${link}<button class="shot ${s.state}${now?" busy":""}${p?"":" plain"}" data-act="clip" data-id="${s.id}" data-k="${s.id}" aria-current="${s.id===sel}" aria-label="${clipName(i)}: ${esc((s.visual||(s.photo?"photo":t?"video":"empty")).slice(0,80))}, ${secs(span(s,i))}"${p?` style="--pic:url('${url(p)}')"`:""}>
-      ${p?"":`<span class="txt">${esc(s.visual)||(edit?"Empty":"Empty scene")}</span>`}${i?`<i class="blend"></i>`:""}${wave}<span class="no">${n}</span><span class="meta"><span>${lengthOf(span(s,i))}</span>${flag(s)}</span></button>${run?"":`${chained(s,i)&&!ends(t)[0]?"":`<i class="edge" data-edge="0"></i>`}<i class="edge" data-edge="1"></i>${mixOf(s,i)*pps>=26?`<i class="edge" data-edge="2" title="Pull to make the transition longer or shorter"></i>`:""}`}${written?lane(" put","title","i",s,esc(s.text),esc(s.text)||"Put words on this clip",`Words on the picture of ${clipName(i).toLowerCase()}`,!!s.text):""}${st.narrate?lane("","words","w",s,said?s.recording?speaker(s)+esc(said):linesOf(s).map(x=>speaker(x)+esc(x.narration)).join(" "):"",esc(said)||"Add words to this clip",`Words of ${clipName(i).toLowerCase()}`,!!said):""}${st.sfx?lane(" fx","hears","h",s,esc(heard(s)),esc(heard(s)),`Sound effects of ${clipName(i).toLowerCase()}`):""}</div>`;
+    return `<div class="col${s.id===sel||also.has(s.id)?" held":""}" data-id="${s.id}" style="--sec:${span(s,i)};--in:${t?first(t,i):0};--full:${t?t.sec:0};--mix:${mixOf(s,i)}${i&&thumb(F.scenes[i-1])?`;--was:url('${url(thumb(F.scenes[i-1]))}')`:""}">${link}<button class="shot ${s.state}${now?" busy":""}${p?"":" plain"}" data-act="clip" data-id="${s.id}" data-k="${s.id}" aria-current="${s.id===sel}"${p?` style="--pic:url('${url(p)}')"`:""}><span class="sr">${clipName(i)}: ${esc((s.visual||(s.photo?"photo":t?"video":"empty")).slice(0,80))}${["",secs(span(s,i)),flag(s).replace(/<[^>]+>/g,"")].filter((x,n)=>!n||x).join(", ")}</span>
+      ${p?"":`<span class="txt" aria-hidden="true">${esc(s.visual)||(edit?"Empty":"Empty scene")}</span>`}${i?`<i class="blend"></i>`:""}${wave}<span class="no" aria-hidden="true">${n}</span><span class="meta" aria-hidden="true"><span>${lengthOf(span(s,i))}</span>${flag(s)}</span></button>${run?"":`${chained(s,i)&&!ends(t)[0]?"":`<i class="edge" data-edge="0"></i>`}<i class="edge" data-edge="1"></i>${mixOf(s,i)*pps>=26?`<i class="edge" data-edge="2" title="Pull to make the transition longer or shorter"></i>`:""}`}${written?lane(" put","title","i",s,esc(s.text),esc(s.text)||"Put words on this clip",`Words on the picture of ${clipName(i).toLowerCase()}`,!!s.text):""}${st.narrate?lane("","words","w",s,said?s.recording?speaker(s)+esc(said):linesOf(s).map(x=>speaker(x)+esc(x.narration)).join(" "):"",esc(said)||"Add words to this clip",`Words of ${clipName(i).toLowerCase()}`,!!said):""}${st.sfx?lane(" fx","hears","h",s,esc(heard(s)),esc(heard(s)),`Sound effects of ${clipName(i).toLowerCase()}`):""}</div>`;
   }).join("")+`</div>${tonesHtml()}<button class="score${st.music?"":" off"}" data-act="panel" data-v="music" data-k="score"${st.music&&F.music?` style="--pic:url('/wave/${encodeURIComponent(F.music.wav)}');--long:${F.music.sec}"`:""}><span>${icon("music")}${st.music?esc(F.song||st.musicstyle||"Music from the scenes' moods"):edit?noMouse?"Add a song":"Drop a song here":"No music"}</span></button>`);
   put($("#adds"),run?"":edit?`<button class="add" data-act="addfiles" data-k="addfiles">${icon("upload")}Files</button><button class="add" data-act="fromwork" data-k="fromwork">${icon("work")}Your work</button><button class="add" data-act="add" data-k="add">${icon("spark")}AI scene</button>`
     :`<button class="add" data-act="add" data-k="add">${icon("plus")}Scene</button><button class="add" data-act="addfiles" data-k="addfiles">${icon("upload")}Files</button>`);
@@ -215,6 +226,7 @@ document.addEventListener("keydown",e=>{
   if(page!=="film"||!F||$("#dialog").open) return;
   if(grab?.on){if(k==="Escape"){e.preventDefault(); letGo(true);} return;}
   if(el.closest?.("#menu")){const list=[...$("#menu").querySelectorAll("button:enabled")], n=list.indexOf(el); if(k==="ArrowDown"||k==="ArrowUp"){e.preventDefault(); list.at((n+(k==="ArrowDown"?1:-1))%list.length).focus();} return;}
+  if(k==="Escape"&&onSheet()&&!e.defaultPrevented&&!guide.open&&!$(":is(#menu,#deeds):popover-open")){e.preventDefault(); return pick(null);}
   if(typing&&!(el.dataset.trim&&ctrl)) return;
   const go=fn=>{e.preventDefault(); if(!e.repeat||["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","z","y"].includes(low)||/Arrow/.test(k)) fn();};
   if(ctrl){
@@ -239,10 +251,10 @@ document.addEventListener("keydown",e=>{
   if(low==="h") return go(freeze); if(low==="t") return go(addText); if(low==="f") return go(fullScreen); if(k==="?") return go(keyHelp);
 });
 const fullScreen=()=>document.fullscreenElement?document.exitFullscreen():$("#screen").requestFullscreen?.().catch(()=>{});
-function addText(){const s=F.scenes[clipAt(T)], at=T; if(busy()) return; if(rolling) roll(false); side="text"; pick(s.id); if(F.mode==="edit") seek(at); $("#fields [data-f=text]")?.focus();}
+function addText(){const s=F.scenes[clipAt(T)], at=T; if(busy()) return; if(rolling) roll(false); side="text"; sheetMore=true; pick(s.id); if(F.mode==="edit") seek(at); $("#fields [data-f=text]")?.focus();}
 
 const timelineActs={
-  addtext:addText, title:b=>{side="text"; pick(b.dataset.id); if(F.mode==="edit") seekTo(b.dataset.id); $("#fields [data-f=text]")?.focus();},
+  addtext:addText, moretools:moreTools, title:b=>{side="text"; sheetMore=true; pick(b.dataset.id); if(F.mode==="edit") seekTo(b.dataset.id); $("#fields [data-f=text]")?.focus();},
   clip:(b,e)=>{ // with Ctrl or Shift several
     const id=b.dataset.id, i=F.scenes.findIndex(s=>s.id===id);
     if((e?.ctrlKey||e?.metaKey||e?.shiftKey)&&!busy()){
@@ -250,7 +262,7 @@ const timelineActs={
       else if(held().includes(id)&&held().length>1){also.add(sel); also.delete(id); if(sel===id) sel=[...also][0];} else{if(sel) also.add(sel); also.add(id); sel=id;}
       if(F.mode==="edit") watching=true; paint(); return paintFields();
     }
-    const x=e?.detail?(e.clientX-b.getBoundingClientRect().left)/pps:0; pick(id); if(F.mode==="edit") seek(starts()[i]+Math.max(0,Math.min(span(F.scenes[i],i)-.02,x)));
+    if(slim.matches&&!sheetMore) side="picture"; const x=e?.detail?(e.clientX-b.getBoundingClientRect().left)/pps:0; pick(id); if(F.mode==="edit") seek(starts()[i]+Math.max(0,Math.min(span(F.scenes[i],i)-.02,x)));
   },
   roll:()=>roll(), redo:()=>redo(), split, freeze, cutto:b=>cutTo(+b.dataset.v), copy:duplicate, drop:()=>discard(), left:()=>shift(-1), right:()=>shift(1),
   clipcopy:take2, clipcut:()=>{if(take2()) discard();}, clippaste:paste,

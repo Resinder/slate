@@ -52,7 +52,7 @@ function grow(b){
 const actsItem=(act,pic,name,id,more="")=>`<button type="button" class="quiet" role="menuitem" data-act="${act}" data-id="${id}"${more}>${icon(pic)}${name}</button>`;
 const titled=x=>` data-title="${esc(x.title.slice(0,120))}"`;
 function fillActs(b,html){
-  const m=$("#deeds"), r=b.getBoundingClientRect(), low=r.top>innerHeight-r.bottom, wide=r.right>280; m.innerHTML=html; m.firstElementChild.autofocus=true;
+  const m=$("#deeds"), r=b.getBoundingClientRect(), low=r.top>innerHeight-r.bottom, wide=r.right>280; m.innerHTML=html; [...m.children].find(x=>!x.disabled).autofocus=true;
   Object.assign(m.style,{top:low?"auto":r.bottom+4+"px",bottom:low?innerHeight-r.top+4+"px":"auto",left:wide?"auto":"8px",right:wide?document.documentElement.clientWidth-r.right+"px":"auto",maxHeight:(low?r.top:innerHeight-r.bottom)-12+"px"});
   document.querySelector("[data-open]")?.removeAttribute("data-open"); b.dataset.open="";
 }
@@ -60,7 +60,7 @@ const kitOf=x=>x.kind==="logo"||x.kind==="poster"?`/${x.kind}/${x.id}.zip`:x.fil
 document.addEventListener("click",e=>{if(e.target.closest("#deeds")) $("#deeds").hidePopover();},true);   // first, so that the focus is back on the button before a dialog opens
 document.addEventListener("toggle",e=>{if(e.target.id==="deeds"&&e.newState==="closed") document.querySelector("[data-open]")?.removeAttribute("data-open");},true);
 document.addEventListener("keydown",e=>{
-  if(!e.target.closest("#deeds")) return; const list=[...$("#deeds").children], n=list.indexOf(document.activeElement), to={ArrowDown:(n+1)%list.length,ArrowUp:(n||list.length)-1,Home:0,End:list.length-1}[e.key]; if(to!==undefined){e.preventDefault(); list[to].focus();}
+  if(!e.target.closest("#deeds")) return; const list=[...$("#deeds").children].filter(x=>!x.disabled), n=list.indexOf(document.activeElement), to={ArrowDown:(n+1)%list.length,ArrowUp:(n||list.length)-1,Home:0,End:list.length-1}[e.key]; if(to!==undefined){e.preventDefault(); list[to].focus();}
 });
 let work=[];                             // everything, the newest first
 async function loadWork(){

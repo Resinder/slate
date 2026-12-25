@@ -12,8 +12,8 @@ addEventListener("DOMContentLoaded",async()=>{
   }catch{}  // no server or no storage: next time
 });
 
-const postPart=()=>`<h3>For the post</h3><p class="dust">What people read and see before they press play.</p>
-    <div class="btnrow"><button type="button" data-act="${F.post?"showpost":"writepost"}" data-id="${F.fid}">${icon("text")}Title, text and tags</button><button type="button" data-act="cover">${icon("picture")}Cover picture</button>${F.scenes.some(onBill)?`<button type="button" data-act="filmposter">${icon("poster")}Poster</button>`:""}</div>`;
+const postPart=()=>fold("post","For the post","Text, cover, poster",`<p class="dust">What people read and see before they press play.</p>
+    <div class="btnrow"><button type="button" data-act="${F.post?"showpost":"writepost"}" data-id="${F.fid}">${icon("text")}Title, text and tags</button><button type="button" data-act="cover">${icon("picture")}Cover picture</button>${F.scenes.some(onBill)?`<button type="button" data-act="filmposter">${icon("poster")}Poster</button>`:""}</div>`);
 const onBill=s=>current(s)?.thumb||s.image;   // the picture of a scene that can go on a poster
 async function writePost(){
   if(thinking) return toast("The writer is still at work.");

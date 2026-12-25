@@ -1,10 +1,14 @@
 "use strict";
 // ================= export: the finished film as it is, for a platform, or for a video editor =================
-const EX={to:[],look:"fill",cuts:["6","15"],subs:[]};  // the last choice; to: the platforms, in the order they are made; cuts: the lengths of shorter versions; subs: languages for more subtitles
+const EX={to:[],look:"fill",cuts:["6","15"],subs:[],open:""};  // the last choice; to: the platforms, in the order they are made; cuts: the lengths of shorter versions; subs: languages for more subtitles; open: the line that is open
 const fullLength=()=>planned()+(F.settings.card?+F.settings.card_sec:0), cutLengths=()=>F.scenes.length>1?["6","15","30","60"].filter(n=>n<fullLength()*.85):[];
 const alike=p=>Math.abs(p.w/p.h*F.size[1]/F.size[0]-1)<.03;  // the film has this shape already
 const newSubs=()=>EX.subs.filter(k=>!F.subtitles.includes(k));  // chosen, and not there yet
-function exportDialog(){
+// Most people want the film or a version for a platform. The rest is a line each, and one of them is open at a time.
+const fold=(k,name,about,html)=>`<details name="export" data-fold="${k}"${EX.open===k?" open":""}><summary><h3>${name}</h3><span class="dust small">${about}</span></summary>${html}</details>`;
+document.addEventListener("toggle",e=>{const k=e.target.dataset?.fold; if(k) EX.open=e.target.open?k:EX.open===k?"":EX.open;},true);
+function exportDialog(b){
+  if(!b.closest("#toast")) EX.open=b.dataset.v||"";  // "Your files are ready": the line they were ordered from is still open
   if(!EX.to.length) EX.to=[Object.keys(O.platforms).find(k=>alike(O.platforms[k]))||"tiktok"];
   const d=$("#dialog"); d.className="export"; d.onclose=()=>{d.innerHTML="";}; paintExport(); d.showModal();
 }
@@ -22,17 +26,17 @@ function paintExport(){
       <p class="dust small">${EX.look==="fit"?"The picture keeps its shape, on a blurred copy of itself.":can("faces")?"What does not fit is cut off. Faces stay in view.":`What does not fit is cut off, the middle stays. To keep faces in view, get face recognition on the <a href="#/models">Models page</a>.`}</p>`)
     +(over.size?`<p class="note warn">This film is ${clock(sec)} long. ${[...over].map(esc).join(" ")}</p>`:"")
     +`<div class="btnrow"><button type="button" data-act="export" data-v="platform"${picked.length?off:" disabled"}>${picked.length>1?`Make ${picked.length} versions`:"Make this version"}</button><span class="dust small">${picked.length===1?`${picked[0].w}×${picked[0].h}. `:""}Captions, title and logo are drawn for each frame.</span></div>
-    ${cuts.length?`<h3>Shorter versions</h3><p class="dust">The writer chooses the scenes that matter and shortens the words. You see each version before it is made.</p>
+    ${cuts.length?fold("shorter","Shorter versions",`${cuts.join(", ")} seconds`,`<p class="dust">The writer chooses the scenes that matter and shortens the words. You see each version before it is made.</p>
     <div class="shapes" role="group" aria-label="Lengths">${cuts.map(x=>`<button type="button" ${pressed("cuts",x)}><b>${x}</b> seconds</button>`).join("")}</div>
-    <div class="btnrow"><button type="button" data-act="shorter"${n?off:" disabled"}>${icon("cut")}${n>1?`Write ${n} versions`:"Write this version"}</button></div>`:""}
-    ${F.subtitles.length?`<h3>Subtitles</h3><p class="dust">One file for each language. On YouTube and in most players people choose theirs.</p>
+    <div class="btnrow"><button type="button" data-act="shorter"${n?off:" disabled"}>${icon("cut")}${n>1?`Write ${n} versions`:"Write this version"}</button></div>`):""}
+    ${F.subtitles.length?fold("subs","Subtitles","Files, other languages",`<p class="dust">One file for each language. On YouTube and in most players people choose theirs.</p>
     <div class="btnrow">${F.subtitles.map(k=>`<a class="btn" href="/film/${F.fid}/subtitles.srt?lang=${k}" download="${esc(F.title)}.${k}.srt" aria-label="Download the subtitles: ${esc(tongue(k))}">${icon("download")}${esc(tongue(k))}</a>`).join("")}</div>
     ${F.subtitles.length<Object.keys(O.langs).length?`<span class="lab" id="moresubs">More languages</span><div class="chips" role="group" aria-labelledby="moresubs">${Object.keys(O.langs).filter(k=>!F.subtitles.includes(k)).map(k=>`<button type="button" class="chip" ${pressed("subs",k)}>${esc(tongue(k))}</button>`).join("")}</div>
-    <button type="button" data-act="moresubs"${subs.length?off:" disabled"}>${icon("globe")}${subs.length>1?`Translate into ${subs.length} languages`:subs.length?`Translate into ${esc(tongue(subs[0]))}`:"Choose more languages"}</button>`:""}`:""}
-    <h3>For review</h3><p class="dust">One page with the film for whoever has to approve it. They open it in a browser, write notes at the right second, and send you their answer.</p>
-    <button type="button" data-act="export" data-v="review"${off}>Make the page</button>
-    <h3>For a video editor</h3><p class="dust">A zip for DaVinci Resolve or Premiere Pro: every scene as its own clip, voice, music and effects on separate tracks, the subtitles, and a timeline with the same cuts and transitions.</p>
-    <button type="button" data-act="export" data-v="editor"${off}>Make the zip</button>${postPart()}${parcelPart()}`;
+    <button type="button" data-act="moresubs"${subs.length?off:" disabled"}>${icon("globe")}${subs.length>1?`Translate into ${subs.length} languages`:subs.length?`Translate into ${esc(tongue(subs[0]))}`:"Choose more languages"}</button>`:""}`):""}
+    ${fold("review","For review","Your client's notes and yes",`<p class="dust">One page with the film for whoever has to approve it. They open it in a browser, write notes at the right second, and send you their answer.</p>
+    <button type="button" data-act="export" data-v="review"${off}>Make the page</button>`)}
+    ${fold("editor","For a video editor","Resolve, Premiere",`<p class="dust">A zip for DaVinci Resolve or Premiere Pro: every scene as its own clip, voice, music and effects on separate tracks, the subtitles, and a timeline with the same cuts and transitions.</p>
+    <button type="button" data-act="export" data-v="editor"${off}>Make the zip</button>`)}${postPart()}${parcelPart()}`;
 }
 async function startExport(what,body){
   try{await settle(); F=await api(`/film/${F.fid}/${what}`,body); stopping=false; goal="export"; $("#dialog").close(); paint(); paintFields(); poll();}catch(e){oops(e);}

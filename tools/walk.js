@@ -37,7 +37,7 @@ async function walk(name){
     assert(/queue/.test(why[0])&&why[1]&&why[2]&&!why[3],"the reason: "+why);
   });
   await does("changes a scene, and takes it back",async()=>{
-    await press(".shot"); const words=page.locator("#fields textarea:visible").first(), was=await words.inputValue(), kept=async v=>JSON.stringify((await get("film/"+fid)).scenes[0]).includes(v);
+    await press(".shot"); const words=page.locator("#side textarea:visible").first(), was=await words.inputValue(), kept=async v=>JSON.stringify((await get("film/"+fid)).scenes[0]).includes(v);
     await words.fill("Çağrı ışığı görür"); await until("saved",()=>kept("Çağrı ışığı görür")); await press("[data-k=bundo]"); await until("taken back",()=>kept(was)); assert.equal(await words.inputValue(),was);
   });
   await does("makes the film",async()=>{
@@ -47,7 +47,14 @@ async function walk(name){
     await open("film/"+fid); for(let i=0;i<4;i++){
       await page.evaluate(()=>{ahead=true; seek(0);}); await press("[data-k=broll]"); await until("playing",()=>page.evaluate(()=>rolling&&T>.4),8); await press("[data-k=broll]"); await until("paused",()=>page.evaluate(()=>!rolling),3);}
   });
-  await does("exports it",async()=>{await press("[data-act=exports]"); await page.locator("dialog[open]").waitFor(); await page.keyboard.press("Escape"); await page.locator("dialog[open]").waitFor({state:"hidden"});});
+  if(look.hasTouch) await does("opens a scene in a sheet, and the tools by name",async()=>{
+    await open("film/"+fid); await press(".shot"); const sheet=page.locator("#side.ofscene"), more=sheet.locator("[data-act=rewrite]"); await sheet.locator(".shead img").waitFor();
+    const [top,shot]=await page.evaluate(()=>[document.querySelector("#side").getBoundingClientRect().top,document.querySelector(".shot").getBoundingClientRect().bottom]); assert(shot<=top,"the sheet covers the scene on the timeline");
+    assert(!await more.isVisible()); await press("[data-act=scenemore]"); await more.waitFor(); await press("[data-k=sheetshut]"); await sheet.waitFor({state:"detached"});
+    for(const t of ["Undo","Split","Delete"]){const b=await page.locator("#tools button").filter({hasText:t}).boundingBox(); assert(b.width>=44&&b.height>=44,t+" is too small for a finger");}
+    await press("[data-act=moretools]"); await page.locator("#deeds").getByText("Freeze the picture").waitFor(); await page.keyboard.press("Escape");
+  });
+  await does("exports it",async()=>{await press("[data-act=exports]"); await page.locator("dialog[open]").waitFor(); const zip=page.locator("dialog [data-v=editor]"); assert(!await zip.isVisible(),"the rest is not folded"); await press("[data-fold=editor] summary"); await zip.waitFor(); await page.keyboard.press("Escape"); await page.locator("dialog[open]").waitFor({state:"hidden"});});
   await does("edits files of its own",async()=>{
     await open("make/edit"); const [choose]=await Promise.all([page.waitForEvent("filechooser"),press("main [data-act=startedit]")]), clips=path.join(__dirname,"../frontend/examples/cameras/");
     await choose.setFiles([clips+"aerial.mp4",clips+"crane-up.mp4"]); await page.waitForURL(/film\/\w{12}/); await until("two clips",async()=>await page.locator(".shot").count()===2);

@@ -1,7 +1,7 @@
 "use strict";
 // ================= everything of a finished film in one zip: its versions, subtitles, texts, covers and posters (GET /film/{fid}/package) =================
-const parcelPart=()=>`<h3>Everything in one zip</h3><p class="dust">For a client or your archive: the film and its versions, subtitles, the text, cover and posters, in folders.</p>
-    <button type="button" data-act="parcel">${icon("download")}Choose what goes in</button>`;
+const parcelPart=()=>fold("parcel","Everything in one zip","For a client, to keep",`<p class="dust">For a client or your archive: the film and its versions, subtitles, the text, cover and posters, in folders.</p>
+    <button type="button" data-act="parcel">${icon("download")}Choose what goes in</button>`);
 async function parcelDialog(b){
   const {fid,title}=F, d=$("#dialog"); let got; b.disabled=true;
   try{await settle(); got=await api(`/film/${fid}/package`);}catch(e){b.disabled=false; return oops(e);}
