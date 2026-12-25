@@ -7,6 +7,7 @@ TMP=scratch.folder(); config.DATA=TMP/"data"; config.OUTDIR=TMP/"out"; config.CO
 import cv2, numpy as np, engines, faces, film, models, pipeline as P, planner, posed, projects, reviewer, server, trash, uvicorn
 with socket.socket() as free: free.bind(("127.0.0.1",0)); PORT=free.getsockname()[1]  # several copies may be tested at once
 OUT=config.OUTDIR; CALLS=[]; SCORES=[]; LIKE=[]; MUSIC=[]; ASKED=[]; HAVE=set(); HOLD=threading.Event(); HOLD.set()
+REAL=P.comfy_i2v,P.g_music  # what fake_engines() takes the place of
 
 def fake_engines():
     n=iter(range(10**6)); hue=lambda: f"hue=h={next(n)*47%360}"
@@ -702,5 +703,26 @@ def test_talk():
     x,_,y=film.load(v["fid"])["scenes"]; files=lambda s: {n["wav"] for n in film.recorded(s)}; assert len(files(x))==len(files(y))==3 and not files(x)&files(y) and all((OUT/f).is_file() for f in files(y)), (x,y)
     v=edit(v,cast=[c for c in v["cast"] if c["id"]!=tom]); assert v["scenes"][0]["replies"][0]["speaker"]=="" and not v["scenes"][0]["line"]["fresh"], v
 
+def test_small():
+    """A film with a voice and music is made with nothing but what "For my first film" on the Setup page gets."""
+    real=models.hardware; made=[]
+    def stop(graph,**k): made.append(graph); raise InterruptedError
+    for gb in (6,16):
+        models.hardware=lambda: {"gpu":"card","vram":gb*models.GB,"ram":32*models.GB}; sets={s["id"]:s for s in models.installed()["sets"] if s["first"]}
+        assert {"video","speech","picture" if gb==16 else "references"}<=set(sets) and ("music" in sets)==(gb==16) and len(sets)==(4 if gb==16 else 3), (gb,set(sets))
+    models.hardware=real; has,run_,at=models.has,P.comfy_run,P.MODELS; models.has=lambda sid: sid in sets; files={f["file"] for s in sets.values() for f in s["files"]}
+    try:
+        v=api("POST","/film",{"synopsis":"a robot","settings":{"fmt":"Custom","cw":64,"ch":64}}); s=v["scenes"]; s[0]["ending"]="It waves"
+        v=run(edit(v,scenes=s,cast=[{"name":"Rob","kind":"person","look":"a robot"}])); s=v["scenes"]
+        v=run(edit(v,scenes=[{**s[0],"cast":[v["cast"][0]["id"]],"speaker":v["cast"][0]["id"],"lips":True,"visual":"a robot, near"},*s[1:]]))
+        assert v["status"]=="done" and v["file"] and {c if isinstance(c,str) else c[0] for c in CALLS}<={"image","clip","voice","music"}, CALLS
+        P.comfy_run=stop; P.MODELS=TMP/"small"; (P.MODELS/"frame_interpolation").mkdir(parents=True); (P.MODELS/"frame_interpolation"/config.SMOOTH).write_bytes(b"x")
+        for make in (lambda: REAL[0]("a.png","it walks",17,64,64,24),lambda: REAL[1]("calm",10)):
+            try: make()
+            except InterruptedError: pass
+        used={x for g in made for n in g.values() for x in n["inputs"].values() if isinstance(x,str) and x.endswith(".safetensors")}
+        assert len(made)==2 and len(used)>6 and used<=files, used-files
+    finally: models.has,P.comfy_run,P.MODELS=has,run_,at
+
 if __name__ == "__main__":
-    test_film(); test_later(); test_media(); test_photos(); test_between(); test_uploads(); test_back(); test_direction(); test_talk(); test_called(); test_cut_title(); test_trim(); test_match(); test_same(); test_leftovers(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")
+    test_film(); test_small(); test_later(); test_media(); test_photos(); test_between(); test_uploads(); test_back(); test_direction(); test_talk(); test_called(); test_cut_title(); test_trim(); test_match(); test_same(); test_leftovers(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")

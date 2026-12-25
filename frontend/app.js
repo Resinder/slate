@@ -76,7 +76,7 @@ async function health(){
   if(runs&&h&&!again&&page==="setup") return location.reload();  // elsewhere the banner asks: there may be typed words
   const lamp=(e,name)=>`<span>${light(e)}${name}</span>`, now=h&&!h.restarting?`${h.engine.state} ${h.voice.state==="missing"}`:"";
   document.querySelectorAll(".lights").forEach(l=>put(l,lamp(h?.engine,"Picture")+lamp(h?.voice,"Voice")+lamp(h?.writer,"Writer"))); if(enginesOpen()) paintEngines(); paintJobs();
-  const msg=banner();
+  const msg=banner(); paintPenless();
   if(h&&(now!==seen||!O)) reconnect();
   seen=now;
   healthTimer=setTimeout(health,again?1500:jobsOpen()?2000:h?.jobs.length||msg||enginesOpen()?5000:20000);
@@ -94,7 +94,7 @@ function banner(){
     :trouble("engine","picture engine","You can write and edit in the meantime.")||trouble("voice","voice engine","")
     ||(h.free<3e9?`<b>The disk with your films is almost full.</b> ${gb(h.free)} are free. <button class="quiet" data-act="settings">Make room</button>`:"")
     ||(brokenNew().length?`<b>Slate Studio cannot read ${brokenNew().length===1?"one of its files":`${brokenNew().length} of its files`}.</b> The rest works. <button class="quiet" data-act="broken">What is missing?</button>`:"")
-    ||(here?"":h.writer.state!=="ready"?"<b>The writer (Ollama) is not running.</b> Open it when you want storyboards, translations or checked pictures. Everything else works without it.":h.writer.error?`<b>The writer has no model yet.</b> ${esc(h.writer.error)} ${set}`:"");
+    ||(here||page==="films"&&DRAFT.mode!=="edit"?"":h.writer.state!=="ready"?"<b>The writer (Ollama) is not running.</b> Open it when you want storyboards, translations or checked pictures. Everything else works without it.":h.writer.error?`<b>The writer has no model yet.</b> ${esc(h.writer.error)} ${set}`:"");
   put($("#banner"),msg); $("#banner").hidden=!msg; return msg;
 }
 async function reconnect(){
@@ -156,9 +156,14 @@ function paintBrief(){
       ${ad?`<input type="text" aria-label="Call to action" data-d="cta" placeholder="Call to action: Order yours today" value="${esc(DRAFT.cta)}">`:""}
       <div class="setup">${choice("look",lookOf(DRAFT.style)).replace("Automatic",DRAFT.style?"From your preset":"Automatic")}${shapes(s.fmt)}</div>
       <div class="bar">${exact?"":pill("Scenes","scenes",`<input type="number" min="1" max="${O.max_scenes}" ${pics.length?`value="${pics.length}" disabled title="One scene for each file"`:`value="${DRAFT.scenes}" data-d="scenes"`}>`)}${pill("Language","globe",`<select data-d="lang">${opt("","As you write",s.lang)}${langs(s.lang)}</select>`)}${pill("Voice","voice",`<select data-d="voice">${voices(s.voice)}</select>`)}${brandList().length?pill("Brand","look",`<select data-d="brand">${brandOptions(DRAFT.brand)}</select>`):""}${pill("Pictures per second","motion",`<select data-d="fps">${O.fps.map(f=>opt(f.fps,f.fps+" fps",s.fps)).join("")}</select>`)}${exact?"":`<label class="pill toggle" title="The writer gives lines to the people in the film"><input type="checkbox" data-d="dialogue"${s.dialogue?" checked":""}>${icon("lips")}People talk</label>`}
-        <div class="gap">${exact?`<button type="button" class="quiet" data-act="openscript"${off}>Open a file</button>`:pics.length?"":`<button type="button" class="quiet" data-act="blank"${off}>Start blank</button>`}<button class="primary"${off}>${icon("spark")}${writing===true?"Writing the storyboard…":writing||(eachAd()?`Write ${products().length} ads`:"Write storyboard")}</button>${pen?`<button type="button" class="stop" data-act="penstop">Stop</button>`:""}</div></div></div>
+        <div class="gap">${exact?`<button type="button" class="quiet" data-act="openscript"${off}>Open a file</button>`:pics.length?"":`<button type="button" class="quiet" data-act="blank"${off}>Start blank</button>`}<button class="primary"${off}>${icon("spark")}${writing===true?"Writing the storyboard…":writing||(eachAd()?`Write ${products().length} ads`:"Write storyboard")}</button>${pen?`<button type="button" class="stop" data-act="penstop">Stop</button>`:""}</div></div><div id="penless" role="status"></div></div>
     ${writing?`<p class="examples dust small">${pen?`<span id="penstep">${esc(penStep)}</span><br>`:""}${pics.length?"Slate Studio looks at every file first, then it writes. If something is rendering, it waits for that.":"The writer loads first, so this can take a minute, and longer without a fast graphics card. You can go on elsewhere meanwhile."}</p>`:exact||DRAFT.synopsis||pics.length?"":`<div class="examples">${longNext()}${EXAMPLES[DRAFT.mode].map(e=>`<button type="button" data-act="example">${icon("spark")}<span>${esc(e)}</span></button>`).join("")}</div>`}`;
-  scriptRead();
+  paintPenless(); scriptRead();
+}
+// beside the button, before it is pressed: words need the writer. The banner leaves it to this line on these pages
+function paintPenless(){
+  const w=H?.writer, blank=!scriptOn()&&!pics.length; if(!w) return;
+  put($("#penless"),writing||w.state==="ready"&&!w.error?"":`<p><b>${w.state==="ready"?"The writer has no model yet.":"The writer (Ollama) is not running."}</b> It turns your words into a storyboard.${blank?" Without it you can start blank.":""}</p><div class="btnrow">${FAR?"":`<a class="btn" href="#/setup">Set up</a>`}${blank?`<button type="button" data-act="blank" data-k="penblank">Start blank</button>`:""}</div>`);
 }
 async function newFilm(blank){
   if(writing) return; if(!blank&&!pics.length&&!DRAFT.synopsis.trim()&&!knownEnough()){$("#synopsis").focus();return toast(scriptOn()?"Paste your script first.":"Describe your film first.");}

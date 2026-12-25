@@ -76,17 +76,17 @@ python backend/server.py --open
 ### What you need
 
 - A graphics card from NVIDIA. Slate Studio is tested with 16 GB; the Models page says what fits yours.
-- About 80 GB of disk space for the models that every film needs, about 215 GB for all of them.
+- About 80 GB of disk space for a first film with a voice and music, about 215 GB for all the models.
 - Windows 10 or 11 for the easy way above. Elsewhere you install Python 3.11 or newer yourself.
 
-At the first start Slate Studio opens its **setup page**. It shows what is missing and gets it with one button:
+At the first start Slate Studio opens its **setup page**. It shows what is missing and gets it with one button, either what a first film takes or everything:
 
 | | What for | Who installs it |
 |---|---|---|
 | [ComfyUI](https://github.com/Comfy-Org/ComfyUI) and the models | pictures, video, music, effects | Slate Studio |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) and its models | speech | Slate Studio |
 | [whisper.cpp](https://github.com/ggml-org/whisper.cpp), [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and their models | dubbing, only if you want it | Slate Studio, on the Models page |
-| [Ollama](https://ollama.com/download) | storyboards and picture checks | you; Slate Studio gets its model |
+| [Ollama](https://ollama.com/download) | storyboards from your sentences, and picture checks | you; Slate Studio gets its model |
 
 Programs that are there already are found and used. If Slate Studio does not find one, or the models should go to another disk,
 enter the folder at the bottom of the setup page.

@@ -255,18 +255,17 @@ A download goes on after a restart.
 <!-- setup #/setup -->
 What Slate Studio needs to work: the picture engine (ComfyUI), models, and the writer (Ollama).
 
-1. **Go from top to bottom.** Each line says whether it is ready. Slate Studio downloads what is missing. Only Ollama you install yourself, from ollama.com; then Slate Studio gets its model. <!-- #sheet -->
-2. **Connect your accounts.** Paste the free keys of Civitai and Hugging Face here once. The page says whether they work, and then looks for more models that fit your card. Everything else works without them. <!-- #accounts -->
-3. **Use another disk.** Move your films to it here. Below you can say where programs and models are. <!-- #filmsat -->
-4. **Save a backup.** Your library, brands, presets, names and workflows as one file. Bring it back here, or drop it on any page: it only adds what is missing. <!-- #backup -->
-5. **Use your phone.** Scan the code, and these pages open on it. Off until you switch it on. <!-- #phones -->
-6. **Connect other tools.** Claude, Cursor, n8n, Make or your own scripts can order videos and films. <!-- #connect -->
+1. **Choose what to download.** “For my first film” is about 72 GB, “Everything” that suits your card up to 215 GB. <!-- #start -->
+2. **Go from top to bottom.** Each line says whether it is ready. Only Ollama you install yourself, from ollama.com; then Slate Studio gets its model. A film from sentences needs it. <!-- #sheet -->
+3. **Connect your accounts.** Paste the free keys of Civitai and Hugging Face here once. The page says whether they work, and then looks for more models that fit your card. Everything else works without them. <!-- #accounts -->
+4. **Use another disk.** Move your films to it here. Below you can say where programs and models are. <!-- #filmsat -->
+5. **Save a backup.** Your library, brands, presets, names and workflows as one file. Bring it back here, or drop it on any page: it only adds what is missing. <!-- #backup -->
+6. **Use your phone.** Scan the code, and these pages open on it. Off until you switch it on. <!-- #phones -->
+7. **Connect other tools.** Claude, Cursor, n8n, Make or your own scripts can order videos and films. <!-- #connect -->
 
 “Put Slate Studio on the desktop” makes a shortcut there and in the Start menu. Press it again after you have moved the folder of Slate Studio.
 
 If Windows lacks something that the engines need, such as Microsoft’s C++ runtime or a newer driver for the graphics card, Setup says so at the top and leads you to it.
-
-The models that every film needs take about 80 GB, all of them about 215 GB.
 
 ## Updating Slate Studio
 <!-- renew #/setup -->

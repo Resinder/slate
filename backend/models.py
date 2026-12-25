@@ -275,7 +275,7 @@ def hardware():
 hardware.known,hardware.at=None,0
 
 def advise(sets, hw):
-    """Mark which of Slate's model sets suit this computer: advised (get it), needed (no film without it), and why not.
+    """Mark which of Slate's model sets suit this computer: advised (get it), needed (no film without it), first (what a first film with a voice and music takes), and why not.
     shortcut: by size alone; measure on smaller cards when somebody has one."""
     need=lambda s: s["heavy"]+2*GB; by={s["id"]:s for s in sets}; card=hw["vram"]
     small=bool(card) and need(by["picture"])>1.25*card  # then klein draws everything: a third of the size
@@ -285,7 +285,7 @@ def advise(sets, hw):
         elif s["id"]=="picture" and small: s["why"]="FLUX.2 klein draws the pictures on your card: it is much smaller."
         elif card and need(s)>1.75*card and not s["needed"]: s["why"]="Most of it would run from system memory here, which takes very long."
         elif s["ads"] is False: s["why"]="Its licence does not allow ads."
-        s["advised"]=not s["why"]
+        s["advised"]=not s["why"]; s["first"]=s["needed"] or s["id"]=="speech" or s["id"]=="music" and s["advised"]  # without a voice a film that speaks stops
 
 # ---------------- what is installed ----------------
 MAIN = ("checkpoints","diffusion_models","unet")  # folders of complete models; the others hold parts of them
