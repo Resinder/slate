@@ -544,8 +544,8 @@ def one_look(j, ctx, name, sid):
         if s["id"] in there and c["id"] not in s["cast"]: s["cast"].append(c["id"])
         if there.get(s["id"])=="other": outdate(s)
 
-def view(ctx, job=None):
-    """What the UI shows. The status is derived, never stored, so it cannot be wrong after a crash."""
+def view(ctx, job=None, brief=False):
+    """What the UI shows. The status is derived, never stored, so it cannot be wrong after a crash. brief: without the times, which take longest to find out."""
     scenes=[]
     for i,s in enumerate(ctx["scenes"]):
         t=take(ctx,s); n=s.get("narr")
@@ -559,7 +559,7 @@ def view(ctx, job=None):
     status=("running" if job else "done" if built else "changed" if f else "partial" if set(states)-{"new"} else "draft")
     return {**{k:ctx.get(k) for k in ("fid","title","synopsis","mode","cta","style","settings","error","failed","brand")},"sounds":ctx.get("sounds",[]),**{k:(ctx.get(k) or {}).get("name") for k in ("song","narrator")},"narrator_file":(ctx.get("narrator") or {}).get("wav"),"logo":ctx.get("logo"),"music":(m if (m:=ctx.get("score")) and m["tags"]==music_key(ctx) else None) or ctx.get("song"),"subtitles":list(subtitles(ctx)) if f else [],**{k:kept.get(k) for k in ("post","cover","review")},"file":f,"built":built,"exports":[x for x in ctx.get("exports",[]) if x["film"]==f],"status":status,
             "cast":ctx["cast"],"tunes":[{"wav":t["wav"],"sec":t["sec"],"used":t["wav"]==(ctx.get("score") or {}).get("wav")} for t in ctx["tunes"]],"references":with_klein(ctx),"same":compared(ctx),
-            "size":frame_size(ctx),"change_time":round(change_time(ctx)),"estimate":round(estimate(ctx)),"scenes":scenes,
+            "size":frame_size(ctx),**({} if brief else {"change_time":round(change_time(ctx)),"estimate":round(estimate(ctx))}),"scenes":scenes,
             "job":job and {"what":job.get("what"),"part":job.get("part"),"step":job["step"],"scene":job.get("scene"),"eta":left(ctx,job)}}
 def left(ctx, job):
     """Seconds until the job is done. A film is saved after every step, so what is missing and the time of the last save tell it."""
@@ -567,7 +567,7 @@ def left(ctx, job):
     return max(0,round(estimate(ctx)-(time.time()-manifest(ctx["fid"]).stat().st_mtime)))
 
 def card(ctx, job=None):
-    v=view(ctx,job); pics=[(s["takes"][s["take"]]["thumb"] if s["take"] is not None else s["image"]) for s in v["scenes"]]
+    v=view(ctx,job,brief=True); pics=[(s["takes"][s["take"]]["thumb"] if s["take"] is not None else s["image"]) for s in v["scenes"]]
     return {"fid":v["fid"],"title":v["title"],"status":v["status"],"mode":v["mode"],"file":v["file"],"size":v["size"],"brand":(v["brand"] or {}).get("id",""),"about":(v["synopsis"] or "")[:300],
             "thumb":next(filter(None,pics),None),"scenes":len(pics),"done":sum(s["state"]=="ok" for s in v["scenes"]),
             "seconds":round(sum(length(s["takes"][s["take"]]) if s["take"] is not None else s["seconds"] for s in v["scenes"])),

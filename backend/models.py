@@ -1,6 +1,6 @@
 """Slate Studio — models: what is installed, what each file is (asked from Civitai and Hugging Face), what fits this
 computer, and downloads. Knows nothing about films; web/store.py exposes it, pipeline.py asks it how to draw with a model."""
-import ctypes, hashlib, html, json, os, re, shutil, struct, subprocess, sys, threading, time, urllib.error, urllib.request
+import contextlib, ctypes, hashlib, html, json, os, re, shutil, struct, subprocess, sys, threading, time, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
@@ -314,8 +314,20 @@ def kind(rel, info):
     return "video" if re.search(r"Wan|LTX|Video|SVD|MiniMax",base) or base not in BASES and re.search(r"wan2|wan_|ltx|hunyuan.?video|svd",n) else "picture"
 WITH = {}  # model set that needs a program of its own -> (is that here, get it); setup.py fills it in
 def program(sid): return sid not in WITH or WITH[sid][0]()
+_looked=threading.local()
+@contextlib.contextmanager
+def once():
+    """Within it each model set is looked for one time only: for a list of many films."""
+    _looked.sets={}
+    try: yield
+    finally: _looked.sets=None
 def has(sid):
     """Is a whole model set of Slate's installed, with the program that runs it?"""
+    sets=getattr(_looked,"sets",None)
+    if sets is None: return _has(sid)
+    if sid not in sets: sets[sid]=_has(sid)
+    return sets[sid]
+def _has(sid):
     return program(sid) and all(there(MODELS/folder/Path(p).name) for s in MODEL_SETS if s["id"]==sid for _,p,folder,_ in s["files"])
 def unknown(have, mine, info):
     again=lambda i: i.get("site")=="civitai" and not i["images"] and not i.get("seen")  # from before pictures were taken from videos

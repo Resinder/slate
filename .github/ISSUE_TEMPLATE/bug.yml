@@ -1,0 +1,25 @@
+name: Something does not work
+description: An error, a result that is wrong, or a page that does not do what it says
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what came instead. Pictures of the screen help; drop them here.
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Problem report
+      description: |
+        In Slate Studio, click the engine lights (Picture, Voice, Writer), choose “Make a report” and copy it here. It names the version, the graphics card, the engines and the last lines of their logs.
+        Your keys and your user name are left out, but words from your films can stand in it, and everybody can read this page. Read it first and remove what is nobody's business.
+      render: text
+  - type: input
+    id: system
+    attributes:
+      label: If Slate Studio does not start
+      description: Then there is no report. Name your system and graphics card, and add the last lines of the window or of `data/slate.log` above.
+      placeholder: Windows 11, RTX 4070 12 GB

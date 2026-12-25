@@ -25,15 +25,16 @@ def wave(name:str):
     return Response(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 100" preserveAspectRatio="none"><path d="{lines}" fill="none" stroke="#ffcb3d" stroke-width="3" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>',
                     media_type="image/svg+xml",headers={"Cache-Control":"max-age=31536000, immutable"})  # a result never changes under its name
 
-@router.get("/gallery")
-def gallery():
+def results():
     """Everything made outside a film (id.ext), newest first. Films have their own list."""
-    items=[]; fav=stars.all_(); of=projects.all_()
-    for f in sorted(OUTDIR.glob("*.*"), key=mtime, reverse=True):
-        t=KINDS.get(f.suffix.lower()[1:])
-        if t and re.fullmatch("[0-9a-f]{12}",f.stem) and not film.manifest(f.stem).exists() and (at:=mtime(f)):
-            items.append({"id":f.stem,"file":f.name,"type":t,"at":at,"starred":f.stem in fav,"project":of.get(f.stem,""),**about(f)})
-    return {"items":items}
+    items=[]; fav=stars.all_(); of=projects.all_(); names=set(os.listdir(OUTDIR)); made=[]
+    for name in sorted(names):  # most files are parts of films: only the results are looked at any closer
+        m=re.fullmatch(r"([0-9a-f]{12})\.(\w+)",name); t=m and KINDS.get(m[2].lower())
+        if t and film.manifest(m[1]).name not in names and (at:=mtime(OUTDIR/name)): made.append((at,name,m[1],t))
+    for at,name,id,t in sorted(made,key=lambda x:x[0],reverse=True): items.append({"id":id,"file":name,"type":t,"at":at,"starred":id in fav,"project":of.get(id,""),**about(OUTDIR/name)})
+    return items
+@router.get("/gallery")
+def gallery(): return JSONResponse({"items":results()})  # it is plain already: FastAPI would go through all of it once more
 
 @router.post("/item/{id}/name")
 def name_item(id:str, title:str=Body(...,embed=True)):

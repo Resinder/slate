@@ -118,7 +118,7 @@ frontend/   HTML, CSS and plain JavaScript, no build step
 docs/       architecture, API, roadmap, and help.md, which is also the help inside the program
 ```
 
-What comes next is in [docs/ROADMAP.md](docs/ROADMAP.md), the reasons behind it in [docs/needs-analysis.md](docs/needs-analysis.md), and what is expected of every page in [docs/usability.md](docs/usability.md).
+What comes next is in [docs/ROADMAP.md](docs/ROADMAP.md), the reasons behind it in [docs/needs-analysis.md](docs/needs-analysis.md), and what is expected of every page in [docs/usability.md](docs/usability.md). How to set it up and check a change: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

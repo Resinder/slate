@@ -1,0 +1,16 @@
+name: Something is missing
+description: An idea, a model that should be supported, or a step that takes too long
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you want to make, and where do you get stuck?
+      description: The work behind the wish helps more than a finished solution. The plan is in docs/ROADMAP.md.
+    validations:
+      required: true
+  - type: textarea
+    id: seen
+    attributes:
+      label: Have you seen it done well somewhere?
+      description: A program, a model or a video. For a model also its licence, because Slate Studio recommends only what people may use in paid work, or says so.

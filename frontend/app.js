@@ -26,13 +26,13 @@ async function api(path,body,method){
   return d;
 }
 // A page of many videos loads the first picture of a video only when it comes near the window.
-const near=new IntersectionObserver(all=>all.forEach(e=>{if(e.isIntersecting){e.target.preload="metadata"; near.unobserve(e.target);}}),{rootMargin:"300px"});
+const near=new IntersectionObserver(all=>all.forEach(e=>{if(e.isIntersecting){e.target.preload="metadata"; near.unobserve(e.target);}}),{rootMargin:"300px",scrollMargin:"300px"});  // the window scrolls, or a part of the page
 // Replace an element's content only when it changed: a playing video, scrolling and keyboard focus survive a refresh.
 function put(el,html){
   if(!el||el._html===html) return;
   const a=document.activeElement, k=el.contains(a)&&a.dataset.k;
   el.innerHTML=el._html=html;
-  el.querySelectorAll("video[data-near]").forEach(v=>near.observe(v));
+  el.querySelectorAll("video[data-near]").forEach(v=>near.observe(v)); el.querySelectorAll("[data-act=showmore]").forEach(b=>farther.observe(b));
   if(k) el.querySelector(`[data-k="${k}"]`)?.focus();
 }
 // What could not be read says so in its place, and how to go on. back: [address, name] of the page it belongs to. reconnect() tries again by itself.
@@ -166,7 +166,7 @@ async function paintShelf(){
   clearTimeout(pollTimer); let items; try{items=(await api("/films")).items;}catch{if(page==="films") pollTimer=setTimeout(paintShelf,4000); return;}
   if(page!=="films") return; items=items.map(filmWork).filter(x=>x.room===DRAFT.mode);
   glow($(".glow"),items.find(x=>x.thumb)?.thumb);
-  put($("#shelf"),items.length?`<div class="shelf"><h2>Your ${DRAFT.mode+"s"}</h2><span class="dust small">${items.length}</span></div><div class="grid">`+items.map(x=>workTile(x)).join("")+`</div>`:"");
+  put($("#shelf"),items.length?`<div class="shelf"><h2>Your ${DRAFT.mode+"s"}</h2><span class="dust small">${items.length}</span></div>${tilesOf(items)}`:"");
   clearTimeout(pollTimer); if(items.some(x=>x.running)) pollTimer=setTimeout(paintShelf,4000);
 }
 
@@ -518,8 +518,10 @@ window.addEventListener("beforeunload",e=>{if(pending||saving){settle().catch(()
 // A page starts at its top; Back returns to where one was. On a phone the whole window scrolls, otherwise <main>.
 const scrolledTo=y=>{const all=[app,document.scrollingElement]; if(y!==undefined) all.forEach(el=>{el.scrollTop=y;}); return Math.max(...all.map(el=>el.scrollTop));};
 let scrollTimer=0; document.addEventListener("scroll",e=>{if(e.target===app||e.target===document){clearTimeout(scrollTimer); scrollTimer=setTimeout(()=>history.replaceState({y:scrolledTo()},""),150);}},true);
-async function scrollBack(y){  // a list can arrive after its page
-  const at=location.hash; for(let n=0;n<20&&location.hash===at&&scrolledTo(y)<y;n++) await new Promise(r=>setTimeout(r,50));
+async function scrollBack(y){  // a list can arrive after its page, and not all of it stands there at first
+  const at=location.hash, hand=new AbortController(); for(const k of ["wheel","touchstart","pointerdown","keydown"]) window.addEventListener(k,()=>hand.abort(),{capture:true,passive:true,signal:hand.signal});
+  for(let n=0;n<100&&!hand.signal.aborted&&location.hash===at&&scrolledTo(y)<y;){const b=$("[data-act=showmore]"); if(b) grow(b); else{n++; await new Promise(r=>setTimeout(r,50));}}
+  hand.abort();
 }
 async function route(){
   const y=history.state?.y||0; clearTimeout(scrollTimer);
@@ -531,7 +533,7 @@ async function route(){
   if(!O){page=""; app.innerHTML=`<p class="page dust">Starting…</p>`; return;}  // health() calls again when Slate answers
   const h=location.hash, m=h.match(/^#\/film\/([0-9a-f]{12})$/), [,make,id]=h.match(/^#\/make\/(\w+)(?:\/([0-9a-f]{12}))?$/)||[], room=ROOMS.find(r=>r.id===make);
   if(h==="#/quick") return location.replace("#/make/video");  // its old address
-  scrolledTo(0);
+  scrolledTo(0); tilesUpTo=STRETCH;
   if(m) await filmPage(m[1]); else if(room) room.page?await room.page(id):room.mode?filmsPage(room.mode):roomPage(room,id); else if(h==="#/work") workPage(); else if(h==="#/library") libraryPage(); else if(h.startsWith("#/brands")) await brandsPage(h.slice(9)); else if(h==="#/models") modelsPage(); else if(h==="#/setup") setupPage(); else homePage();
   banner(); paintGather(); guideArrive(); if(y) scrollBack(y);
 }
