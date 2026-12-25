@@ -53,7 +53,7 @@ Feature design docs live beside this file in `docs/`.
 - Self-checks on every pull request (#50)
 - Slate runs ComfyUI itself, SwarmUI is not needed any more; programs and models are found instead of having fixed paths (#60, #1)
 - One launcher, `start-slate.bat` (#7), which also brings Python
-- A setup page that shows what is missing and gets it: ComfyUI, the models and the writer's model (#2)
+- A setup page that shows what is missing and gets it: ComfyUI, the models and the writer's model (#2), a first film first or everything
 - Voices that may be used in ads: VoxCPM2 in a small engine Slate downloads and runs itself, VoiceStudio is not needed any more (#42, first part; #60)
 - Voices in your own words and your own language, three to choose from, and how each line is said: whispering, afraid, tired but relieved
 - Voices that follow the story: ill, eating, out of breath, crying; a steady narrator with a clearer model, ZONOS3-Mini; lines that are really acted, with sobs, gasps and shouts: Drama 3 (#95)
