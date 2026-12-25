@@ -68,6 +68,16 @@ function letterFace(name){ // the height of a line in this lettering, beside its
   return f.high;
 }
 const mute=()=>[...Object.values(deck),...laid.values()].forEach(a=>a.pause());
+function noise(i){ // what is heard in clip i besides the voices: its file, where in it the clip begins, what is left of it after the clip, how loud
+  const s=F.scenes[i], st=F.settings, t=s&&plays(s), own=t?.sound&&!s.mute, e=st.sfx&&s?.effect;
+  return own?{wav:t.sound,at:ends(t)[0],left:ends(t)[1],vol:s.vol/100*(s.speech?st.vol_voice:.7*st.vol_sfx)/100,talk:s.speech}:e?.fresh?{wav:e.wav,at:e.at,left:e.sec-e.at-span(s,i),vol:s.vol/100*.7*st.vol_sfx/100}:null;
+}
+function around(i,o){ // the sound o seconds into clip i, and that of the clip before while it still goes on; as in tracks() of film.py
+  const s=F.scenes[i], now=noise(i), b=noise(i-1); if(!b) return [now&&{...now,at:now.at+o},null];
+  const long=span(F.scenes[i-1],i-1), came=mixOf(s,i), on=now&&b.wav===now.wav&&Math.abs(b.at+long-now.at)<.06?0:came?Math.min(came,b.left):s.on&&!b.talk?Math.min(.8,long/2,span(s,i)/2,b.left):0, q=o/on;
+  if(!(o<on)) return [now&&{...now,at:now.at+o},null];
+  return [now&&{...now,at:now.at+o,vol:now.vol*(came?1:Math.sin(q*Math.PI/2))},{...b,at:b.at+long+o,vol:b.vol*(came?1-q:Math.cos(q*Math.PI/2))}];
+}
 function sounds(){ // what is heard at the play head
   const i=clipAt(T), s=F.scenes[i], st=F.settings, o=T-starts()[i], t=plays(s), l=spoken(s), part=x=>x/100;
   const hold=(a,file,at,vol)=>{
@@ -79,10 +89,9 @@ function sounds(){ // what is heard at the play head
   };
   const at=l&&lineAt(s,i,o);
   let talk=hold(deck.line,l&&at>=0&&at<l.sec&&l.wav,at,part(st.vol_voice));
-  const own=t?.sound&&!s.mute, from=(t?ends(t)[0]:0)+o; if(own&&s.speech) talk=true;
-  hold(deck.own,own?t.sound:st.sfx&&s.effect?.fresh&&s.effect.wav,from,part(s.vol)*(own&&s.speech?part(st.vol_voice):.7*part(st.vol_sfx)));
-  const b=F.scenes[i-1], bt=b&&plays(b), left=bt?Math.min(mixOf(s,i),ends(bt)[1]):0, dying=o<left&&(bt.sound?!b.mute&&bt.sound:st.sfx&&b.effect?.fresh&&b.effect.wav);  // the clip before dies away under a transition
-  hold(deck.tail,dying,bt?.sec-(bt?ends(bt)[1]:0)+o,part(b?.vol)*(1-o/left)*(bt?.sound&&b.speech?part(st.vol_voice):.7*part(st.vol_sfx)));
+  if(t?.sound&&!s.mute&&s.speech) talk=true;
+  const [now,old]=around(i,o); if(old&&deck.own.dataset.f===old.wav&&deck.tail.dataset.f!==old.wav) [deck.own,deck.tail]=[deck.tail,deck.own];  // it plays on where it is
+  hold(deck.own,now?.wav,now?.at,now?.vol); hold(deck.tail,old?.wav,old?.at,old?.vol);
   for(const [id,a] of laid) if(!F.sounds.some(x=>x.id===id)){a.pause(); laid.delete(id);}
   for(const x of F.sounds){
     const p=T-x.at, on=p>=0&&p<x.len, soft=x.fade?Math.min(1,x.len/2):0; if(on&&x.talk) talk=true; if(!on&&!laid.has(x.id)) continue; if(!laid.has(x.id)) laid.set(x.id,new Audio());

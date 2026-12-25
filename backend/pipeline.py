@@ -785,14 +785,15 @@ def photo(src, out, w, h, sec, fps, move="", whole=False):
     return handheld(out) if move=="handheld" else out
 
 def build_track(items, total_dur, out):
-    """items: [(wav|None, scene_seconds[, seconds of the wav to skip[, how loud (1: as it is)[, fade in and out; "out": only out, all the way]]])] for all scenes in order; negative seconds go back. Place each scene's audio (narration or SFX) at its scene offset; fit to total_dur. None if no audio."""
+    """items: [(wav|None, scene_seconds[, seconds of the wav to skip[, how loud (1: as it is)[, fade in and out; ((seconds, curve), (seconds, curve)): in and out like this]]])] for all scenes in order; negative seconds go back. Place each scene's audio (narration or SFX) at its scene offset; fit to total_dur. None if no audio."""
     cmd=[]; fc=[]; labels=[]; off=0.0; k=0
     for wav,dur,*more in items:
         if wav:
-            cmd+=["-i",str(wav)]; ms=int(off*1000); at,loud,fade=(*more,*(0,1,False)[len(more):]); soft=min(1,dur/2)
-            how=(f",volume={loud}" if loud!=1 else "")+(f",afade=t=out:d={dur:.3f}" if fade=="out" else f",afade=t=in:d={soft:.3f},afade=t=out:st={dur-soft:.3f}:d={soft:.3f}" if fade else "")
+            cmd+=["-i",str(wav)]; ms=f"{off*1000:.3f}"; at,loud,fade=(*more,*(0,1,False)[len(more):])
+            how=f",volume={loud}" if loud!=1 else ""
+            if fade: (a,come),(b,go)=fade if isinstance(fade,tuple) else ((min(1,dur/2),"tri"),)*2; how+=f",afade=t=in:d={a:.3f}:curve={come},afade=t=out:st={dur-b:.6f}:d={b:.3f}:curve={go}"
             # trim to the scene length (no bleed into the next), then delay to the scene start
-            fc.append(f"[{k}:a]atrim={at:.3f}:{at+dur:.3f},asetpts=PTS-STARTPTS{how},adelay={ms}|{ms}[a{k}]"); labels.append(f"[a{k}]"); k+=1
+            fc.append(f"[{k}:a]atrim={at:.6f}:{at+dur:.6f},asetpts=PTS-STARTPTS{how},adelay={ms}|{ms}[a{k}]"); labels.append(f"[a{k}]"); k+=1
         off+=float(dur)
     if k==0: return None
     # a silent base of the full length sets the duration. Not apad+atrim: that makes ffmpeg 7 hang now and then (5 of 60 runs)
