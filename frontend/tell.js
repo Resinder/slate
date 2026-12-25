@@ -30,7 +30,7 @@ function paintJobs(){
   const all=H?.jobs||[], some=all.filter(j=>!(page==="film"&&F?.fid===j.id)), first=some[0], more=some.length-1;  // an open film shows its own work itself
   document.querySelectorAll(".atjobs").forEach(b=>{b.hidden=!first; if(!first) return;
     const say=[first.active?more?"":first.step:"Waiting",more?`${more} more ${more>1?"wait":"waits"}`:""].filter(Boolean).join(", "); b.title=`${jobName(first)}: ${first.step}`;
-    b.setAttribute("aria-label",`Being made: ${jobName(first)}. ${say}`); put(b,`<i${first.active?` class="run"`:""}></i><span><b>${esc(jobName(first))}</b><small>${esc(say)}</small></span><em>${some.length}</em>`);});
+    b.setAttribute("aria-label",`${some.length} being made: ${jobName(first)}. ${say}`); put(b,`<i${first.active?` class="run"`:""}></i><span><b>${esc(jobName(first))}</b><small>${esc(say)}</small></span><em>${some.length}</em>`);});
   if(!jobsOpen()) return;
   const row=j=>{const room=jobRoom(j), name=esc(jobName(j)), ends=j.step==="Stopping", say=ends?"Stopping":j.active?j.step+(j.left>30?`, ${about(j.left)} left`:""):"Waits for its turn";
     return `<li${j.active?` class="run"`:""}>${icon(room?.pic||"spark")}<div>${room?`<a href="${jobPlace(j)}" data-act="tojob" data-k="to${j.id}">${name}</a>`:`<b>${name}</b>`}<small class="dust">${esc(say)}</small></div>${room||j.title?`<button type="button" class="stop" data-act="dropjob" data-id="${j.id}" data-k="stop${j.id}" aria-label="Stop ${name}"${ends?" disabled":""}>Stop</button>`:""}</li>`;};
