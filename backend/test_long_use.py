@@ -1,5 +1,5 @@
 """What only days of real use bring: the port is taken, an engine hangs, the disk is full, a file is open elsewhere, Stop during a long step. Run: python test_long_use.py"""
-import errno, http.server, os, socket, subprocess, sys, threading, time
+import builtins, dis, errno, http.server, os, socket, subprocess, sys, threading, time
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config, scratch
@@ -13,6 +13,19 @@ def ended(id, sec=30):
     t=time.time()
     while jobs.JOBS[id]["status"]=="running": assert time.time()-t<sec,jobs.JOBS[id]; time.sleep(.02)
     return jobs.JOBS[id]
+
+def test_names():
+    """A name that a module uses and does not have shows only when that line runs, perhaps after an hour of rendering."""
+    here=str(Path(__file__).parent); code=type(test_names.__code__); lost=[]
+    def look(c, m, own):
+        for i in dis.get_instructions(c):
+            if i.opname=="LOAD_GLOBAL" and i.argval not in own and not hasattr(m,i.argval) and not hasattr(builtins,i.argval): lost.append((m.__name__,c.co_name,i.argval))
+        for x in c.co_consts:
+            if isinstance(x,code): look(x,m,own)
+    for m in list(sys.modules.values()):
+        f=getattr(m,"__file__",None) or ""
+        if f.startswith(here) and f.endswith(".py") and m.__name__!="__main__": c=compile(Path(f).read_text(encoding="utf-8"),f,"exec"); look(c,m,{i.argval for i in dis.get_instructions(c) if i.opname=="STORE_NAME"})  # also what only a module run by itself sets
+    assert not lost,lost
 
 def test_port():
     """Another program has the port: Slate says which one, starts no engine, and goes on when the port is free. Slate has it: there is nothing to start."""
@@ -121,4 +134,4 @@ def test_leaving():
     finally: jobs.M.leaving=jobs.M.hold=studio.restart.on=False; studio.SERVER=real
 
 if __name__=="__main__":
-    for t in (test_leaving,test_port,test_words,test_stop,test_hangs,test_open_elsewhere): t(); print(t.__name__,"OK",flush=True)
+    for t in (test_names,test_leaving,test_port,test_words,test_stop,test_hangs,test_open_elsewhere): t(); print(t.__name__,"OK",flush=True)

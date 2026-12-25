@@ -3,6 +3,7 @@ in the last pass, after enlarging, so that letters are sharp in every size. film
 import re, uuid
 from pathlib import Path
 import pipeline as P
+from config import rid
 
 FONTS = Path(__file__).parent/"fonts"  # scripts they lack (Cyrillic, Arabic, Japanese, ...) are drawn with the fonts of the system
 LETTERING = {  # the font as libass names it, its size beside the others, its file: also the lettering of logo.py
