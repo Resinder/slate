@@ -36,7 +36,7 @@ def restart():
     if restart.on: return
     restart.on=M.hold=True
     def work():
-        while M.busy() or any(d["status"]=="running" for d in list(M.DOWNLOADS.values())): time.sleep(.5)  # this process stays until the new one ends: a download that went on in it would write into the same file
+        while M.busy() or any(d["status"]=="running" for d in list(M.DOWNLOADS.values())): time.sleep(.5)  # the new process goes on with the downloads
         time.sleep(2)  # open pages hear of it, and do not say that Slate has stopped
         if SERVER: SERVER.should_exit=True
     threading.Thread(target=work,daemon=True).start()

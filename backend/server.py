@@ -1,6 +1,18 @@
 """Slate Studio — the program: the app with its pages, who may ask it, and the start.
 The endpoints are in web/, one module per kind of work; the public API in api.py and mcp.py; config in config.py."""
-import mimetypes, os, subprocess, sys, threading, time, webbrowser
+import mimetypes, os, signal, subprocess, sys, threading, time, webbrowser
+AGAIN=75  # the exit code that asks for a new start
+def serve(args):
+    """Run the program with these arguments, and again each time it asks for that. Here and not in the start scripts: an old one runs on after an update."""
+    stop=lambda s,_: s==signal.SIGTERM and p.terminate()  # Ctrl+C reaches the program itself, which then ends in its own time
+    for s in (signal.SIGINT,signal.SIGTERM): signal.signal(s,stop)
+    while True:
+        p=subprocess.Popen([sys.executable,*args,"--served"]); code=p.wait()
+        if code!=AGAIN: return code
+        args=[a for a in args if a!="--open"]
+# before anything big is loaded: this process stays as long as Slate runs
+if __name__=="__main__" and "--served" not in sys.argv: sys.exit(serve(sys.orig_argv[1:]))
+os.environ.setdefault("OPENBLAS_NUM_THREADS","1")  # numpy reserves about 25 MB for each thread, 800 MB on a big processor; ComfyUI gets this too
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I/embedded python: script dir not on sys.path
 import api, engines, mcp, place, report, setup, trash
 import models as M
@@ -52,5 +64,4 @@ if __name__=="__main__":
     threading.Thread(target=sweeping,daemon=True).start()
     try: studio.SERVER.run()
     finally: engines.end(); place.finish()
-    # shortcut: this process waits for the new one and keeps its memory (about 100 MB); it only happens during the setup
-    if studio.restart.on: sys.exit(subprocess.call([sys.executable,*(a for a in sys.orig_argv[1:] if a!="--open")]))
+    if studio.restart.on: sys.exit(AGAIN)
