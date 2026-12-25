@@ -285,7 +285,7 @@ async function startEdit(files=[]){ // the film takes the format nearest to the 
   if(writing) return; writing=true; if(page==="films") paintBrief(); let v;
   try{
     const r=await proportion(files.find(f=>!isSound(f))), fmt=DRAFT.settings.fmt||r&&nearest(O.formats,r).name;
-    v=await api("/film",{blank:true,mode:"edit",settings:fmt?{fmt}:{}}); gather(v.fid);
+    v=await api("/film",{blank:true,mode:"edit",settings:fmt?{fmt}:{}}); if(!files.length) untouched=v; gather(v.fid);
   }catch(e){oops(e);}
   writing=false; if(!v){if(page==="films") paintBrief(); return;} waiting={fid:v.fid,files}; location.hash="#/film/"+v.fid;
 }
