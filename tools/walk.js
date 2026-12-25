@@ -26,6 +26,16 @@ async function walk(name){
     await open("make/film"); await page.locator("textarea:visible").first().fill("A robot finds a flower."); await page.getByText("Write storyboard").first().click();
     await page.waitForURL(/film\/\w{12}/); fid=page.url().split("/").pop(); await until("three scenes",async()=>await page.locator(".shot").count()===3);
   });
+  await does("says how long a new film gets, and keeps the rarer shapes under More",async()=>{
+    await open("make/film"); const n=page.locator("[data-d=scenes]"), says=()=>page.locator("#roughly").innerText(), more=page.locator("[data-k='Feed 4:5 (560×704)']"), was=await n.inputValue();
+    assert.equal(await says(),"about 20 s"); await n.fill("18"); assert.equal(await says(),"about 1:30 min"); await n.fill(was);
+    assert(!await more.isVisible()); await press("[data-act=briefmore]"); await more.click(); assert.equal(await page.locator(".setup .shapes [aria-pressed=true]").innerText(),"4:5"); await press(".setup [data-v^='YouTube 16:9']"); await press("[data-act=briefmore]");
+    const b=await page.locator("#brief .go .primary").boundingBox(); assert(b.y+b.height<=page.viewportSize().height,"the button is below the first screen");
+  });
+  await does("says why a film that is being made cannot be changed",async()=>{
+    await open("film/"+fid); const why=await page.evaluate(()=>{const was=[F.status,F.job]; F.status="running"; F.job={what:"film",step:"Waiting for the current job to finish"}; paint(); paintFields(); const e=document.querySelector("#whylocked"), t=[e.innerText,document.querySelector("#fields").disabled,!!e.querySelector("[data-act=stop]")]; [F.status,F.job]=was; paint(); paintFields(); return [...t,e.innerText];});
+    assert(/queue/.test(why[0])&&why[1]&&why[2]&&!why[3],"the reason: "+why);
+  });
   await does("changes a scene, and takes it back",async()=>{
     await press(".shot"); const words=page.locator("#fields textarea:visible").first(), was=await words.inputValue(), kept=async v=>JSON.stringify((await get("film/"+fid)).scenes[0]).includes(v);
     await words.fill("Çağrı ışığı görür"); await until("saved",()=>kept("Çağrı ışığı görür")); await press("[data-k=bundo]"); await until("taken back",()=>kept(was)); assert.equal(await words.inputValue(),was);
