@@ -68,7 +68,7 @@ async function loadWork(){
   work=[...films.items.map(filmWork),...clips.items.filter(x=>x.kind!=="dub").map(clipWork),...dubs.items.map(dubWork)].sort((a,b)=>b.at-a.at);
 }
 async function paintWork(){
-  const here=page; try{await loadWork();}catch(e){if(page===here&&!work.length) failed($(here==="home"?"#latest":"#all"),e); else if(page===here) pollTimer=setTimeout(paintWork,4000); return;} if(page!==here) return;
+  const here=page; try{await loadWork();}catch(e){if(page==="home") paintHome(); if(page===here&&!work.length) failed($(here==="home"?"#latest":"#all"),e); else if(page===here) pollTimer=setTimeout(paintWork,4000); return;} if(page!==here) return;
   if(page==="home") paintHome(); else paintAll();
   clearTimeout(pollTimer); if(work.some(x=>x.running)) pollTimer=setTimeout(paintWork,4000);
 }
@@ -78,15 +78,15 @@ async function paintWork(){
 const humming=n=>`<svg class="wave" viewBox="0 0 90 100" preserveAspectRatio="none" aria-hidden="true"><path d="${Array.from({length:90},(_,i)=>{const h=48*Math.max(.04,Math.abs(Math.sin(i*.9+n)*Math.cos(i*.23+n*2))*(.35+.65*Math.sin(Math.PI*i/90))); return `M${i+.5} ${(50-h).toFixed(1)}V${(50+h).toFixed(1)}`;}).join("")}"/></svg>`;
 function homePage(){
   page="home"; document.title="Slate Studio";
-  app.innerHTML=`<div class="page home"><div class="glow"></div><div class="mhead"><h1>What do you want to make?</h1><button type="button" data-act="start">${icon("upload")}Start from a file</button></div><div id="doors"></div><div id="latest"></div></div>`;
-  paintHome(); paintWork();
+  app.innerHTML=`<div class="page home"><div class="glow"></div><div class="mhead"><h1>What do you want to make?</h1><button type="button" data-act="start">${icon("upload")}Start from a file</button></div><div id="latest"></div><div id="doors"></div></div>`;
+  if(work.length) paintHome(); paintWork();  // else the doors wait for the answer: the latest work stands above them and would push them away
 }
 function paintHome(){
   const door=(r,i)=>{const last=work.find(x=>x.room===r.id&&x.seen);
     return `<a class="door to${r.id}" href="#/make/${r.id}" data-k="d${r.id}">${last?last.media:r.door?`<img src="/static/examples/${r.door}.webp" alt="">`:r.draw?r.draw():humming(i)}<span><b>${r.name}</b>${r.line}</span></a>`;};
   put($("#doors"),ROOMS.map(door).join(""));
   glow($(".glow"),work.find(x=>x.thumb)?.thumb);
-  put($("#latest"),work.length?`<div class="shelf"><h2>Pick up where you left off</h2><a href="#/work" class="dust small">See all ${work.length}</a></div><div class="grid">${work.slice(0,8).map(x=>workTile(x)).join("")}</div>`:"");
+  put($("#latest"),work.length?`<div class="shelf"><h2>Pick up where you left off</h2><a href="#/work" class="dust small">See all ${work.length}</a></div><div class="grid">${work.slice(0,4).map(x=>workTile(x)).join("")}</div>`:"");
 }
 
 // ================= what a file can be used for =================

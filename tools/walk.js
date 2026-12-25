@@ -47,6 +47,14 @@ async function walk(name){
     await until("the result",()=>page.evaluate(([w,t])=>{const m=document.querySelector(".made"); return m?.innerText.includes(w)&&!!(m.querySelector(t)||document.querySelector(t));},[words,made]),40);
   });
   await does("searches",async()=>{await open(""); if(look.hasTouch) await press("[aria-label^=Search],.lookup"); else await page.keyboard.press("Control+k"); await page.locator("dialog[open] input").waitFor(); await page.keyboard.type("robot"); await page.locator("dialog[open]").getByText("Robot").first().waitFor();});
+  await does("finds the latest work first",async()=>{
+    await open(""); await page.locator("#latest .tile").first().waitFor(); const [last,doors]=await page.evaluate(()=>["#latest .tile","#doors"].map(s=>document.querySelector(s).getBoundingClientRect()));
+    assert(last.top<doors.top&&last.bottom<page.viewportSize().height,"the latest work is not on the first screen");
+  });
+  await does("reads the name of what is being made",async()=>{
+    const name="Lighthouse night, open on Saturday"; await open("make/poster"); await page.evaluate(t=>{going=[{id:"x",kind:"poster",title:t,step:"Waiting for the current job to finish"}]; paintOrders();},name);
+    const cut=await page.locator("#orders .what").evaluate(e=>e.scrollWidth-e.clientWidth); await page.evaluate(()=>{going=[]; paintOrders();}); assert(cut<=0,`the name is cut by ${cut} pixels`);
+  });
   for(const to of ["",...ROOMS,"work","library","brands","models","setup","film/"+fid]) await does("opens "+(to||"home"),async()=>{
     await open(to); await pause(700); const out=await page.evaluate(wide); assert(!out.length,"wider than the screen: "+out);
   });
