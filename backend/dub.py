@@ -28,7 +28,7 @@ def load(did):
         try: return json.loads(manifest(did).read_text(encoding="utf-8"))
         except (OSError,ValueError): return None
 def save(d):
-    with lock: put(manifest(d["id"]),json.dumps(d,ensure_ascii=False).encode())
+    with lock: put(manifest(d["id"]),json.dumps(d,ensure_ascii=False).encode("utf-8","replace"))
 def change(did, fn):
     """Change what is on the disk now. The dub may have been deleted meanwhile."""
     with lock:

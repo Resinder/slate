@@ -13,7 +13,7 @@ async function dropKept(what,id,title){
 const keptActs={
   keptmenu:b=>{const {what,id,title}=b.dataset, item=(act,pic,name)=>actsItem(act,pic,name,id,` data-what="${what}" data-title="${esc(title)}"`);
     fillActs(b,item("keptname","pen","Rename")+(what==="flows"?"":item("keptcopy","copy","Make a copy"))+(what==="library"?item("pickthis","check","Choose several"):"")+item("keptdrop","trash","Delete"));},
-  keptname:async b=>{const {what,id,title}=b.dataset, name=(await askText("Rename","","Rename",false,title))?.slice(0,60); if(!name||name===title) return;
+  keptname:async b=>{const {what,id,title}=b.dataset, name=(await askText("Rename","","Rename",false,title)); if(!name||name===title) return;
     try{if(what==="library") await sendEntry({...kept.find(e=>e.id===id),name,without:[]}); else await api(`/${what}/${id}`,{name}); toast("Renamed."); await repaint();}catch(e){oops(e);}},
   keptcopy:async b=>{const {what,id}=b.dataset; try{const x=await api(`/${what}/${id}/copy`,{}); toast(`“${x.name}” is ready.`); await repaint();}catch(e){oops(e);}},
   keptdrop:async b=>{const {what,id,title}=b.dataset; try{await dropKept(what,id,title);}catch(e){oops(e);} await repaint(); intoPage();},

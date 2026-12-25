@@ -18,7 +18,8 @@ const FAR=!["127.0.0.1","localhost"].includes(location.hostname);  // a phone or
 async function api(path,body,method){
   if(body instanceof FormData) body=await withoutSvg(body);
   let r; const json=body!==undefined&&!(body instanceof FormData);
-  try{r=await fetch(path,{method:method||(body===undefined?"GET":"POST"),body:json?JSON.stringify(body):body,headers:json?{"Content-Type":"application/json"}:{}});}
+  // a cut emoji is half a character, which no file can hold
+  try{r=await fetch(path,{method:method||(body===undefined?"GET":"POST"),body:json?JSON.stringify(body,(k,v)=>typeof v==="string"&&v.toWellFormed?v.toWellFormed():v):body,headers:json?{"Content-Type":"application/json"}:{}});}
   catch{health();throw new Error("Slate Studio is not running. Start Slate Studio from your desktop, then try again.");}
   const d=await r.json().catch(()=>({}));
   if(!r.ok) throw Object.assign(new Error(typeof d.detail==="string"?d.detail:d.error||`The request failed (${r.status}).`),{status:r.status});

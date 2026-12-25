@@ -2,7 +2,7 @@
 import sys, os, re, http.client, socket, subprocess, threading, time
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import config, engines, scratch, server, stage, trash, uvicorn
+import api, config, engines, scratch, server, stage, trash, uvicorn
 from fastapi import HTTPException
 from web import common, files, jobs, studio
 
@@ -11,8 +11,8 @@ def test_hardening():
     files.OUTDIR=scratch.folder()/"out"; files.OUTDIR.mkdir()
     (files.OUTDIR/"ok.txt").write_text("x"); (files.OUTDIR.parent/"secret.txt").write_text("x")
     threading.Thread(target=lambda: uvicorn.run(server.app, host="127.0.0.1", port=port, log_level="error"), daemon=True).start()
-    def req(method, path, **headers):
-        c=http.client.HTTPConnection("127.0.0.1", port, timeout=10); c.request(method, path, headers=headers); return c.getresponse().status
+    def req(method, path, body=None, **headers):
+        c=http.client.HTTPConnection("127.0.0.1", port, timeout=10); c.request(method, path, body, headers); return c.getresponse().status
     for _ in range(50):
         try: req("GET", "/"); break
         except OSError: time.sleep(0.2)
@@ -21,6 +21,8 @@ def test_hardening():
     assert req("POST", "/generate", Origin="https://evil.example")==403
     assert req("POST", "/generate", Origin=f"http://127.0.0.1:{port}")==422  # own page gets through (missing form field)
     assert req("GET", "/", Host="evil.example")==400            # DNS rebinding
+    for text,answer in (("NaN",422),("Infinity",422),(r'"half \ud83d"',200),(r'"whole \ud83e\udd8a"',200)): assert req("POST","/script",'{"text":%s}'%text,**{"Content-Type":"application/json"})==answer,text
+    assert api.Answer({"title":"half \ud83d, whole \U0001f98a"}).body=='{"title":"half ?, whole \U0001f98a"}'.encode()
     print("server self-check OK")
 
 def test_odd_answers():

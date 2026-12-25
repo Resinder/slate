@@ -5,6 +5,11 @@ import models as M
 import pipeline as P
 from config import OUTDIR
 from fastapi import HTTPException
+from fastapi.responses import JSONResponse
+
+class Answer(JSONResponse):
+    """All that the app says in JSON. Half a character (an emoji that was cut) becomes "?": one in a title would else keep the whole list from being shown."""
+    def render(self, content): return json.dumps(content,ensure_ascii=False,allow_nan=False,separators=(",",":")).encode("utf-8","replace")
 
 def receive(file, tag):
     raw=OUTDIR/f"{tag}_{uuid.uuid4().hex[:6]}_upload"

@@ -109,7 +109,7 @@ const worksActs={
   gatherin:()=>{gatherFor(inProject); go("#/");},
   gatherend:()=>{gatherFor(""); if(page==="work") paintAll(); intoPage();},
   nameproject:async()=>{
-    const was=inProject, name=(await askText("Rename the project","","Rename",false,was))?.slice(0,60).trim(); if(!name||name===was) return;
+    const was=inProject, name=await askText("Rename the project","","Rename",false,was); if(!name||name===was) return;
     const other=projectNames().find(p=>p!==was&&folded(p)===folded(name)); if(other&&!await ask("Put both projects together?",`There is already a project “${other}”. All that is in “${was}” goes there.`,"Put together","Cancel","primary")) return;
     try{inProject=(await api("/projects/name",{was,name:other||name})).name; if(gathering===was) gatherFor(inProject); await loadWork(); toast("Renamed."); paintAll();}catch(e){inProject=was; oops(e);}
   },

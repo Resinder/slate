@@ -80,6 +80,7 @@ def test_film():
     small={"fmt":"Custom","cw":64,"ch":64,"sfx":True}
     v=api("POST","/film",{"synopsis":"a robot","settings":small}); fid=v["fid"]
     assert (v["title"],v["status"],v["size"],states(v))==("Robot","draft",[64,64],["new"]*3) and v["estimate"]>0, v
+    assert api("POST",f"/film/{v['fid']}",{"title":"half \ud83d"})["title"]=="half ?" and "half ?" in [f["title"] for f in api("GET","/films")["items"]]; api("POST",f"/film/{v['fid']}",{"title":"Robot"})
 
     v=run(v,"stills"); assert [bool(s["image"]) for s in v["scenes"]]==[True,False,True] and v["status"]=="draft", v
     v=run(v); assert v["status"]=="done" and v["estimate"]==0, v

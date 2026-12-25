@@ -27,7 +27,7 @@ def manifest(fid):
     return OUTDIR/f"{fid}.job.json"
 
 def save(ctx):
-    with lock: put(manifest(ctx["fid"]),json.dumps(ctx).encode())
+    with lock: put(manifest(ctx["fid"]),json.dumps(ctx,ensure_ascii=False).encode("utf-8","replace"))  # see Answer in web/common.py
 
 def beside(fid, **new):
     """What goes with a film where it is put online: post {title, words, tags} and cover, a file name; and review, what review.py keeps. new: what to change. It has a file of its own, because a running job saves the manifest as it was when it began."""
