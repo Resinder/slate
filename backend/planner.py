@@ -1,7 +1,7 @@
 """Writes the storyboard: synopsis -> scenes.
 Any OpenAI-compatible chat API works (local Ollama by default, others through SLATE_LLM_*)."""
 import os, re, json, uuid, urllib.request
-import stage
+import draw, stage
 from config import VOICE_HOW, MOTION_EN, SHOTS, ANGLES, LENSES, LIGHTS, TRANSITIONS, LANG_NAMES
 
 SAME = "the language of the text above"  # instead of the name of a language
@@ -249,8 +249,8 @@ def in_english(words):
     except Exception as e: print("in_english:", repr(e)[:200])
 
 def pick_model(hint, candidates):
-    """Pick the best image model for the given style/brief from candidates. Trivial if 0-1; LLM chooses otherwise."""
-    cands=[c for c in (candidates or []) if c]
+    """Pick the best image model for the given style/brief from candidates. The writer chooses only when several are equally good (draw.best)."""
+    cands=draw.best([c for c in (candidates or []) if c])
     if not cands: raise RuntimeError("No picture model is installed yet. Download one on the Models page.")
     if len(cands)==1: return cands[0]
     try:

@@ -42,6 +42,7 @@ if __name__=="__main__":
     except RuntimeError as e: assert "qwen_3_4b.safetensors, ae.safetensors" in str(e),e
     put("text_encoders/qwen_3_4b_fp8.safetensors"); put("vae/ae.safetensors"); put("vae/flux2-vae.safetensors")  # any precision will do
     assert {"z","sub/klein"}<=set(draw.usable()) and "klein9" not in draw.usable() and draw.usable("zstyle")==["z"] and draw.usable("wanstyle")==[]
+    own="x/z_image_turbo_bf16"; assert draw.best(["xl",own,"z","sub/klein"])==[own] and draw.best(["old","xl","sub/klein","z"])==["sub/klein","z"] and draw.best(["old","xl"])==["old","xl"]
     for name in draw.usable():
         for src in (None,"a.png"): check(draw.graph(name,"a dog",832,480,src=src,change=0.4))
     g=check(draw.graph("z","a dog",832,480,"zstyle",0.6)); assert g["lo"]["inputs"]["strength_model"]==0.6 and g["a"]["inputs"]["steps"]==8 and (g["l"]["inputs"]["width"],g["l"]["inputs"]["height"])==(832,480) and "fit" not in g

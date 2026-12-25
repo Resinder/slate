@@ -90,6 +90,15 @@ def usable(lora=""):
     family=lora and all_loras().get(plain(lora),{}).get("family")
     return [n for n,m in all_models().items() if not missing(m) and (not lora or m["family"]==family)]
 
+def best(names):
+    """Those of names that Auto may take: Slate's own model, else the ones that understand whole sentences, else all.
+    The older families (SDXL, SD 1.5) leave out half of what was asked and invent lettering, so nobody gets them without choosing them."""
+    all_=all_models(); family=lambda n: all_.get(n,{}).get("family")
+    for own in ("picture","references"):
+        stems={Path(p).stem for s in models.MODEL_SETS if s["id"]==own for _,p,folder,_ in s["files"] if folder in models.MAIN}
+        if hit:=[n for n in names if n.rsplit("/",1)[-1] in stems]: return hit[:1]
+    return [n for n in names if family(n) and "mp" not in FAMILIES[family(n)]] or list(names)
+
 def titles():
     """{name: how people know that model}; its file name when two models would be called the same."""
     own={Path(p).stem:s["name"] for s in models.MODEL_SETS for _,p,folder,_ in s["files"] if folder in models.MAIN}
