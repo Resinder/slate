@@ -31,7 +31,7 @@ function fillForm(v){
     if(el.type==="checkbox") el.checked=!!v[el.name]; else if(el.tagName!=="SELECT"||[...el.options].some(o=>o.value===x)) el.value=x;
     if(el.type==="range") el.previousElementSibling.textContent=x+el.dataset.unit;
   }
-  formManners(form);
+  formManners(form); paintBrushes();
   form.querySelectorAll("details").forEach(d=>{d.open=[...d.querySelectorAll("[name]")].some(el=>el.type!=="file"&&(el.type==="checkbox"?el.checked:el.value)!==usual(el));});
 }
 function refreshForm(){ // the models are known now, and some choices need one
@@ -63,7 +63,7 @@ const voiceArrived=e=>{const el=$("#quick [name=voice]"); if(el&&e.sample) el.in
 function paintQuick(){
   const k=Q.kind, d=O.defaults, [ask,hint]=QUICK[k], r=roomOf(k);
   const crafts=list=>`<div class="choices4">${list.map(c=>choice(c,Q[c]||(c==="motion"?"static":""))).join("")}</div>`, change=field("How much AI may change it",`<select name="change">${REMIX.slice(1).map(([v,n])=>opt(v,n,.5)).join("")}</select>`);
-  const pictures=`<div class="pair">${field("Picture model",`<select name="imgmodel">${models("auto")}</select>`)}${field("Style add-on (LoRA)",`<select name="lora">${loras("")}</select>`)}</div>`;
+  const pictures=`<div class="choices4">${brush("imgmodel",`name="imgmodel"`,"auto")}${brush("lora",`name="lora"`,"")}</div>`;
   $("#quick").innerHTML=`<h1>${r.name}</h1>`
     +(k==="logo"?field("Name",`<input type="text" name="name" maxlength="60" placeholder="As it is written">`)+field("Second line (optional)",`<input type="text" name="tagline" maxlength="90" placeholder="What you do, or since when">`):"")
     +field(ask,`<textarea name="topic"${["logo","image","poster","object"].includes(k)?"":" required"} data-q="topic" placeholder="${hint}">${esc(Q.topic)}</textarea>`)

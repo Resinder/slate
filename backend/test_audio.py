@@ -118,7 +118,13 @@ def test_graphs():
             server.comfy_i2v("a.png","p",33,64,64,24,None,"mine"); g=seen[-1]
             assert (g["mhi"]["inputs"]["unet_name"],g["mlo"]["inputs"]["unet_name"])==(os.path.join("sub","h.safetensors"),"l.safetensors") and ("lhi" in g)==("k0" in g)==(not fast)
             assert not fast or g["khi"]["inputs"]["start_at_step"]==0 and g["khi"]["inputs"]["add_noise"]=="enable" and g["khi"]["inputs"]["end_at_step"]==g["klo"]["inputs"]["start_at_step"]
-        server.animate.pick=real_pick
+        server.animate.pick=lambda model: server.animate.QUICK; seen.clear()
+        for fps,(up,nth) in server.FPS.items():  # LTX-2 gives as many frames as Wan would
+            clip=server.comfy_i2v("a.png","p",33,96,64,fps,"b.png" if fps==60 else None); g=seen[-1]; rate=g["cv"]["inputs"]["fps"]/(g["fi"]["inputs"]["multiplier"] if "fi" in g else 1); n=g["cut"]["inputs"]["length"]
+            assert (n-1)*fps/rate==32*up/nth and rate<=32 and n<=g["l1"]["inputs"]["length"]<n+8 and g["l1"]["inputs"]["length"]%8==1,(fps,n)
+            assert ("e1" in g)==("e2" in g)==(fps==60) and (fps!=60 or g["e2"]["inputs"]["frame_idx"]==n-1) and g["ims2"]["inputs"]["width"]%64==0 and server.ff_size(clip)==(96,64)
+        assert seen[0]=="comfy" and "comfy" not in seen[1:]  # Wan left the memory once
+        server.only("wan"); server.animate.pick=real_pick
         out=server.talk("a.png",wav,"p",2,64,64,OUT/"_t_talk.mp4",24); g=seen[-1]
         assert g["cam"]["inputs"]["lora_name"].endswith("-static.safetensors")
         assert "comfy" in seen and g["lv"]["inputs"]["length"]%8==1 and abs(server.ff_dur(out)-(3-17/24))<0.1 and not list(OUT.glob("*_said.wav"))  # Wan left the memory before LTX came
