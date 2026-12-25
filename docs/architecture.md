@@ -105,7 +105,7 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   (`/object_info`): inputs that come from another node are left out, and words, files, models and sizes stand first (`main`). `fill()` puts the values in, checked
   against that description, with a new seed and output names of our own (`slate_flow…`, so `engines.tidy` finds them). Each file of a run becomes a work of its own;
   its note has `asked: {flow, values}`. shortcut: it reads the API format only; the editor's own format would need ComfyUI's page to convert it.
-- **library.py**: people, places, things and voices for every film, one folder each in `data/library/`, shaped like cast
+- **library.py** (what it grows into: [library.md](library.md)): people, places, things and voices for every film, one folder each in `data/library/`, shaped like cast
   members. A film gets copies (`to_film`), so the library can change without changing a film. `lib:<id>` is a voice id
   wherever a voice can be chosen, except in a film's manifest.
   `image`, `look` and `sample` are the base. `looks`, `pictures`, `samples` (with files in `more/`, which older versions leave alone), `facts` and `tags`
