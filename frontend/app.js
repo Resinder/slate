@@ -231,7 +231,7 @@ const speaker=s=>{const c=F.cast.find(c=>c.id===s.speaker); return c?`<b>${esc(n
 const quote=s=>s.recording?speaker(s)+"Your recording: "+esc(s.recording):linesOf(s).map(x=>speaker(x)+"“"+esc(x.narration)+"”").join(" ");
 const boardHtml=()=>`<div class="board">${F.scenes.map((s,i)=>{const p=thumb(s), t=current(s), words=says(s);
   return `<button class="card${busy()&&F.job?.scene===s.id?" busy":""}" data-act="pick" data-id="${s.id}" data-k="b${s.id}"><span class="frame">${p?`<img src="${url(p)}" alt="">`:icon("picture")}<span class="no">${i+1}</span><span class="meta"><span>${clock(s.state!=="new"&&t?lasts(t):s.seconds)}</span>${flag(s)}</span></span>
-    <span class="words">${esc(s.visual)||"Empty scene. Click to describe it."}${words?`<span class="says">${quote(s)}</span>`:""}</span></button>`;}).join("")}</div>`;
+    <span class="words"><span class="sees">${esc(s.visual)||"Empty scene. Click to describe it."}</span>${words?`<span class="says">${quote(s)}</span>`:""}</span></button>`;}).join("")}</div>`;
 function paintView(){
   const s=scene(), t=s&&current(s), film=onFilm(), quick=film&&rough(), edit=F.mode==="edit"; let media, note="";
   const blank=html=>`<div class="blank">${html}</div>`;

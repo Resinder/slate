@@ -216,7 +216,7 @@ What you delete can be brought back for 30 days: press Undo at once, or open “
 People, places, things and voices that you want to use again, in any film.
 
 1. **Add someone or something.** A photo and a description; for a voice, a recording. Up to 29 seconds can be recorded here. <!-- [data-act=entry] -->
-2. **Use it again.** Open an entry to change it. Choose “From your library” when you start a film or an ad. In an open film, choose “Add from the library” under Cast. The three dots on it rename it, copy it or delete it; the round marks choose several to delete. <!-- #kept -->
+2. **Use it again.** Open an entry to change it. Choose “From your library” when you start a film or an ad. In an open film, choose “Add from the library” under Cast. The three dots on it rename it, copy it, delete it or choose several. <!-- #kept -->
 
 One large, clear face works best. For a recorded voice you confirm that you have permission. Films get a copy, so a change here does not change films you already made.
 

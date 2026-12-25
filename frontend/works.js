@@ -97,6 +97,7 @@ async function star(ids,on){
 const worksActs={
   show:b=>{showing=b.dataset.v; paintAll();},
   pickit:(b,e)=>pickAt(b.dataset.id,e.shiftKey),
+  pickthis:b=>{if(!handful.has(b.dataset.id)) pickAt(b.dataset.id);},
   pickall:()=>{listed.forEach(x=>handful.add(x.id)); paintPicked();},
   pickno:()=>{const back=pickedLast; handful.clear(); paintPicked(); $(`.pickit[data-k="p${back}"]`)?.focus({preventScroll:true});},
   starone:b=>star([b.dataset.id],!!b.dataset.v),
