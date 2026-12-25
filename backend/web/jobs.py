@@ -4,6 +4,7 @@ import engines
 import models as M
 import pipeline as P
 import report
+from awake import awake
 from config import MIN_FREE_RAM
 import psutil
 from fastapi import APIRouter, HTTPException
@@ -44,7 +45,7 @@ def start_job(jid, fn, failed=lambda msg:None, done=lambda:None, **extra):
     name=(j.get("kind") or "").capitalize()  # only what takes long has one
     def work():
         end="error"
-        with GPU:
+        with GPU, awake("Making something"):
             P.STOP.clear(); j["active"]=True; began=time.time(); threading.Thread(target=watch_memory,args=(j,),daemon=True).start()
             try:
                 if j["cancel"]: raise P.Cancelled()

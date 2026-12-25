@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote, unquote, urlencode
+from awake import awake
 from config import *
 
 CIVITAI, HUGGING = "https://civitai.com", "https://huggingface.co"
@@ -545,6 +546,7 @@ def again(did):
         d=DOWNLOADS.get(did)
         if d and d["status"] in ("stopped","error"): add(*(d[k] for k in ("name","url","size","sha","folder","info","file","how")))
 
+@awake("Downloading")
 def work():
     while True:
         with lock:
