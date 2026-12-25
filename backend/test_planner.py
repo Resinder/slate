@@ -89,6 +89,10 @@ def test_ask():
             planner.urllib.request.urlopen=lambda r,timeout: say(*lines)
             try: planner.ollama("x:",{}); assert False
             except OSError as e: assert why in str(e), e
+        def reset(r, timeout): raise ConnectionResetError(10054,"closed by the remote host")
+        planner.urllib.request.urlopen=reset
+        try: planner.ollama("x:",{}); assert False
+        except OSError as e: assert "writer" in str(e) and "10054" not in str(e), e
         # it can be stopped while the model is still loading, and hears how much is written
         heard=[]; planner.meanwhile=lambda words=0: heard.append(words); planner.urllib.request.urlopen=lambda r,timeout: say(part("one two "),last); planner.ollama("x:",{}); assert max(heard)==2, heard
         class Stop(BaseException): pass

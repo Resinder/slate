@@ -59,6 +59,6 @@ def text(version, failed):
     out.append(f"Writer: {w['model']}, "+("not running" if not w["running"] else "ready" if w["has"] else "its model is missing"))
     if missing:=setup.needs()+[what for what,_ in setup.windows()]: out.append("Missing: "+", ".join(missing))
     for j in failed: out.append(f"Failed: {' '.join(filter(None,(j.get('kind') or 'job',j.get('what'))))} at “{j['step']}”: {j['error']}")
-    for name,f,n in (("slate.log",LOG,60),*((e.log.name,e.log,25) for e in engines.ALL.values())):
-        if lines:=tail(f,n): out+=["",f"--- {name}",*lines]
+    for name,f,n in (("slate.log",LOG,60),*((f.name,f,25) for e in engines.ALL.values() for f in (e.log,e.old))):  # old: of the last run that fell
+        if lines:=tail(f,n): out+=["",f"--- {name}, until {time.strftime('%m-%d %H:%M',time.localtime(f.stat().st_mtime))}",*lines]
     return clean("\n".join(out))

@@ -1,7 +1,7 @@
 """Slate Studio — engines: finds, starts, watches and stops the programs that do the work: ComfyUI (pictures, video, music,
 effects) and llama.cpp's server (speech), which only runs while it is needed. server.py calls start(); until then, as in the
 tests, nothing here starts or stops anything."""
-import http.client, os, re, subprocess, sys, threading, time, urllib.request
+import contextlib, http.client, os, re, shutil, subprocess, sys, threading, time, urllib.request
 from pathlib import Path
 from config import *
 import models, psutil
@@ -52,31 +52,39 @@ class Engine:
         """files: what it cannot start without. idle: seconds after its last job until it is stopped; such an engine starts with a job, not with Slate."""
         self.name,self.app,self.url,self.command,self.home,self.files,self.idle=name,app,url,command,home,files,idle; self.used=0
         self.proc=None; self.want=False; self.state="stopped"; self.error=""; self.began=self.seen=0; self.falls=0; self.lock=threading.RLock(); self.log=ENGINE/f"{name}.log"
+        self.worked=False; self.old=self.log.with_suffix(".old.log"); self.fell=(None,"")  # fell: the last run that ended by itself, and its last words
     def there(self): return bool(self.app) and all(f.exists() for f in (self.app,*self.files))
     def alive(self): return bool(self.proc) and self.proc.poll() is None
     def launch(self):
         # it shares the server's console window: closing that ends both. A window of its own opens minimized (7)
         ENGINE.mkdir(parents=True,exist_ok=True); extra={}
         if os.name=="nt": extra["startupinfo"]=subprocess.STARTUPINFO(dwFlags=subprocess.STARTF_USESHOWWINDOW,wShowWindow=7)
-        self.began=time.time(); self.state="starting"
+        self.began=time.time(); self.state="starting"; self.worked=False
         with self.log.open("wb") as out: self.proc=subprocess.Popen([*map(str,self.command())],cwd=self.home,stdin=subprocess.DEVNULL,stdout=out,stderr=subprocess.STDOUT,env={**os.environ,"PYTHONUTF8":"1"},**extra)
     def look(self):
         """What is it doing now, and does it have to be started (again)?"""
         up=answers(self.url); now=time.time()
         with self.lock:
             if up:
-                self.state,self.error,self.seen="ready","",now
+                self.state,self.error,self.seen="ready","",now; self.worked=True
                 if now-self.began>120: self.falls=0
-                if self.idle and now-self.used>self.idle: self.stop()
+                if self.idle and self.alive() and now-self.used>self.idle: self.stop()  # only its own: another Slate may be using the one it started
             elif not self.want: self.state="stopped"
             elif not self.there(): self.state="missing"
             elif self.state=="failed" or self.alive() or not self.proc and now-self.seen<30: pass  # it is starting, or too busy to answer
             elif self.proc and now-self.began<20*self.falls: self.state="starting"  # it ended soon after its start: not at once again
             else:
-                self.falls+=bool(self.proc)
+                self.falls+=bool(self.proc); self.keep()
                 if self.falls>=3: self.state="failed"; self.error=self.last_words(); return
                 try: self.launch()
                 except OSError as e: self.state="failed"; self.error=str(e)[:300]
+    def keep(self):
+        """Its program ended by itself: the next start begins a new log, so the one of a run that had worked stays beside it. One that did not even start pushes nothing out."""
+        with self.lock:
+            if self.proc in (None,self.fell[0]): return
+            self.fell=(self.proc,self.last_words())
+            try: self.worked and shutil.copyfile(self.log,self.old)
+            except OSError as e: print("engines:",self.name,repr(e)[:200])
     def last_words(self):
         try: return "\n".join(re.sub(r"\x1b\[[\d;]*m","",self.log.read_text(encoding="utf-8",errors="replace")).strip().splitlines()[-6:])[-600:]
         except OSError: return ""
@@ -145,6 +153,27 @@ def ready(id, check=lambda: None):
         if e.state=="failed": raise RuntimeError(f"{e.name} does not start. Its last words: {e.error or 'none'}")
         time.sleep(0.5)
     raise RuntimeError(f"{e.name} did not answer within {WAIT//60} minutes. Click the engine lights (Picture, Voice, Writer), stop the engines and start them again. If that does not help, look in {e.log}.")
+
+class Fell(RuntimeError):
+    """An engine ended while it was working. Whoever asked has already tried once more."""
+def fell(id, p):
+    """The Fell to raise. p: the program that was asked; None when this Slate did not start it, then nobody knows its last words."""
+    e=ALL[id]; code=None; said=""
+    if p:
+        try: code=p.wait(3)  # the connection breaks a moment before the program has ended
+        except subprocess.TimeoutExpired: pass
+        with e.lock:
+            if code is not None and e.proc is p: e.keep()
+            said=e.fell[1] if e.fell[0] is p else ""
+    return Fell(f"{e.name} stopped while it was working{'' if code is None else f' (exit code {code})'}. Close other programs that use the graphics card, then try again. If it happens again, click the engine lights, then “Make a report”: it holds the engine's log."+(f" Its last words: {said[-250:]}" if said else ""))
+@contextlib.contextmanager
+def asked(id):
+    """Around a request to an engine: Fell when it breaks off."""
+    p=ALL[id].proc
+    try: yield
+    except (OSError,http.client.HTTPException) as x:
+        if not isinstance(getattr(x,"reason",x),(ConnectionError,http.client.HTTPException)): raise  # too slow, for example
+        print("engines:",ALL[id].name,repr(x)[:200]); raise fell(id,p) from x
 
 def states():
     """{engine: {name, state, error}}. state: ready, starting, stopped, resting (it starts with the next job), missing or failed."""
