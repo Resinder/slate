@@ -9,6 +9,7 @@ const until=async(what,fn,sec=20)=>{for(const end=Date.now()+sec*1000;;await pau
 
 function wide(){ // runs in the page: what stands out on the right, unless something around it scrolls or cuts it off
   const w=document.documentElement.clientWidth, held=e=>e&&e!==document.body&&(getComputedStyle(e).overflowX!=="visible"&&e.getBoundingClientRect().right<=w+2||held(e.parentElement));
+  if(document.querySelector("#tools")?.checkVisibility()&&document.querySelector("#tools").scrollWidth>document.querySelector("#tools").clientWidth+2) return ["the timeline's tools, under the panel beside them"];
   return [...document.querySelectorAll("main *,header *,nav *")].filter(e=>e.checkVisibility()&&!e.closest("svg")&&e.getBoundingClientRect().right>w+2&&!held(e.parentElement)).slice(0,3).map(e=>`<${e.tagName.toLowerCase()} class="${e.className}">`);
 }
 async function walk(name){
@@ -48,6 +49,10 @@ async function walk(name){
   await does("searches",async()=>{await open(""); if(look.hasTouch) await press("[aria-label^=Search],.lookup"); else await page.keyboard.press("Control+k"); await page.locator("dialog[open] input").waitFor(); await page.keyboard.type("robot"); await page.locator("dialog[open]").getByText("Robot").first().waitFor();});
   for(const to of ["",...ROOMS,"work","library","brands","models","setup","film/"+fid]) await does("opens "+(to||"home"),async()=>{
     await open(to); await pause(700); const out=await page.evaluate(wide); assert(!out.length,"wider than the screen: "+out);
+  });
+  if(!look.hasTouch) for(const [width,height] of [[960,480],[1024,768]]) await does(`shows the film in a window of ${width}×${height}`,async()=>{
+    await page.setViewportSize({width,height}); await page.locator("#view").waitFor(); await pause(300); const out=await page.evaluate(wide); assert(!out.length,"wider than the screen: "+out);
+    assert(await page.evaluate(()=>document.querySelector("#view").offsetHeight>=240),"nothing is left of the picture");
   });
   await browser.close();
 }

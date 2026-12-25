@@ -160,7 +160,8 @@ img.clear{background:repeating-conic-gradient(#d9d9dc 0 25%,#fff 0 50%) 0 0/22px
 @keyframes blink{50%{opacity:.25}}
 
 /* ---- film workspace: fills the window; the viewer takes what is left ---- */
-.film{flex:1;min-height:0;display:grid;gap:10px;padding:0 10px 10px;grid-template:"prog prog" auto "view side" minmax(0,1fr) "strip side" auto/minmax(0,1fr) 400px}
+.film{flex:1;min-height:0;display:grid;gap:10px;padding:0 10px 10px;grid-template:"prog prog" auto "view side" minmax(240px,1fr) "strip side" auto/minmax(0,1fr) 400px}
+main:has(.film){overflow:hidden auto}  /* a low window scrolls, instead of leaving nothing of the picture */
 #prog{grid-area:prog} #prog:empty{display:none}
 .now{display:flex;gap:8px 18px;align-items:center;flex-wrap:wrap;background:var(--s1);border-radius:var(--R);padding:10px 16px;position:relative;overflow:hidden}
 .now::before{content:"";position:absolute;inset:0 0 auto;height:3px;background:repeating-linear-gradient(-60deg,var(--tally) 0 14px,transparent 14px 28px) 0 0/32.33px 100%;animation:run 1s linear infinite}
@@ -175,8 +176,8 @@ img.clear{background:repeating-conic-gradient(#d9d9dc 0 25%,#fff 0 50%) 0 0/22px
 .screen{flex:1;min-height:0;width:100%;display:grid;place-items:center;border-radius:12px}
 .screen>video,.screen>img{max-width:100%;max-height:100%;width:100%;height:100%;object-fit:contain;min-height:0;min-width:0;display:block}
 .screen.drop{outline:2px dashed var(--yellow);outline-offset:-4px}
-.blank{aspect-ratio:var(--ar);width:min(100%,calc(46vh*var(--ar)));border:1px dashed var(--line2);border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;text-align:center;color:var(--dust)}
-.blank p{max-width:46ch;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.blank{aspect-ratio:var(--ar);width:min(100%,max(300px,100cqh*var(--ar)));max-height:100cqh;border:1px dashed var(--line2);border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:10px 20px;text-align:center;color:var(--dust)}
+.blank p{flex:none;max-width:46ch;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
 .cap{max-width:64ch;text-align:center;font-size:17px;line-height:1.4;text-wrap:balance;color:var(--chalk);flex:none;padding-bottom:2px}
 
 /* trimming: two handles on one strip; the strip itself lets the pointer through to the handle below */
@@ -212,6 +213,7 @@ img.clear{background:repeating-conic-gradient(#d9d9dc 0 25%,#fff 0 50%) 0 0/22px
 #tools{display:flex;align-items:center;gap:2px;margin:0 -6px 4px} #tools .quiet{min-height:36px} #tools .quiet.icon{width:36px} #tools>i{width:1px;height:18px;background:var(--line2);margin:0 6px} #tools .fit{padding:0 8px;font-size:13px}
 #tools .whole{padding:0 10px;font-size:14px} #tools .whole[aria-pressed=true]{color:var(--chalk)} #tools .whole[aria-pressed=true] .i{color:var(--yellow)}
 #tools .center{display:flex;align-items:center;gap:12px;margin:0 auto;padding:0 8px} #tools .center button{border-radius:50%;background:var(--chalk);color:var(--ink);border:0} #now{font-variant-numeric:tabular-nums;font-size:13px;color:var(--dust);min-width:98px} #tools .end{display:flex;align-items:center;gap:2px} .many{margin-right:8px;white-space:nowrap}
+@media (min-width:901px) and (max-width:1240px){#tools{flex-wrap:wrap} #tools .center{order:-2} #tools .end{order:-1} #tools::after{content:"";order:-1;flex-basis:100%}}  /* play and zoom above the tools */
 #time{overflow-x:auto;overflow-y:hidden;display:flex;gap:12px;overscroll-behavior-x:contain;padding-left:2px} #lanes{position:relative;flex:none;width:calc(var(--all)*var(--z)*1px)}
 #ruler{position:relative;height:26px;margin-bottom:12px;cursor:col-resize;touch-action:none;border-bottom:1px solid var(--line)} #ruler:focus-visible{outline-offset:-2px}
 #ruler span{position:absolute;bottom:3px;padding-left:5px;font-size:11px;line-height:14px;color:#85827c;font-variant-numeric:tabular-nums;pointer-events:none;white-space:nowrap} #ruler span::before{content:"";position:absolute;left:0;bottom:-3px;height:9px;width:1px;background:var(--line2)}
@@ -251,7 +253,7 @@ img.clear{background:repeating-conic-gradient(#d9d9dc 0 25%,#fff 0 50%) 0 0/22px
 #deeds{width:min(270px,100vw - 16px);overflow:auto} #deeds>*{justify-content:flex-start;align-items:center;gap:12px;text-align:left;border-radius:8px;text-decoration:none} @media (hover:none){#deeds>*{min-height:44px}}
 kbd{font:inherit;font-size:12px;color:var(--dust)} dialog.keylist{width:min(92vw,720px)} .keylist dl{columns:2;column-gap:32px;margin:18px 0 0;font-size:14px} .keylist dl div{display:grid;grid-template-columns:116px 1fr;gap:12px;padding:7px 0;break-inside:avoid;border-top:1px solid var(--line)} .keylist dd{margin:0} .keylist kbd{display:inline-block;min-width:22px;padding:1px 6px;border-radius:5px;background:var(--s3);color:var(--chalk);text-align:center}
 /* the film before it is rendered */
-.rough{container-type:size;position:relative;aspect-ratio:var(--ar);width:min(100%,100cqh*var(--ar));background:#000;overflow:hidden;cursor:pointer} .screen:has(>.rough){container-type:size}
+.rough{container-type:size;position:relative;aspect-ratio:var(--ar);width:min(100%,100cqh*var(--ar));background:#000;overflow:hidden;cursor:pointer} .screen:has(>:is(.rough,.blank)){container-type:size}
 .rough :is(video,img,.photo){position:absolute;inset:0;width:100%;height:100%;object-fit:cover} .rough :is(video,.photo):not(.on,.was){visibility:hidden} .rough .on{z-index:1} .rough p{z-index:2} .photo>div{position:absolute;inset:0;transform-origin:0 0} .rough img[hidden]{display:none} .rough img:first-child{filter:blur(2cqw) brightness(.85);scale:1.06} .rough img:first-child:not([hidden])+img{object-fit:contain} .rough .txt{position:absolute;inset:0;display:grid;place-items:center;padding:12%;text-align:center;color:var(--dust)}
 .rough .said{position:absolute;inset:auto 8% 6%;text-align:center;font-size:clamp(13px,1.5vw,20px);line-height:1.35;text-shadow:0 1px 3px #000,0 0 12px #000;text-wrap:balance}
 .rough .said.up{inset:6% 8% auto}
@@ -471,8 +473,8 @@ dialog li{margin:8px 0} dialog ul{list-style:none;padding:0;margin:0 0 16px}
 @media (max-width:900px){
   .film{display:block} main:has(.film){display:block;overflow:auto} .film>*{margin-bottom:10px}
   .infilm .top{flex-wrap:wrap;padding-bottom:8px;gap:8px 12px} .infilm .brand{display:none} .infilm #slot{display:contents} .infilm .lights{order:1} #acts{order:2;flex:1 0 calc(100% - 52px)} #acts>*{flex:1;min-height:48px} #acts>:has(.small){flex-direction:column;gap:0;line-height:1.25;padding-block:6px} #slot>[data-act=filmmenu]{order:3}
-  .screen{display:block} .screen>video,.screen>img{height:auto;max-height:56vh} .board{height:auto} .blank{margin:0 auto}
-  .screen:has(>.rough){container-type:normal} .rough{width:min(100%,56vh*var(--ar));margin:0 auto} #tools{flex-wrap:wrap} #tools .center{order:-1;flex-basis:100%;justify-content:center;margin-bottom:4px} #tools .end{margin-left:auto} .keylist dl{columns:1}
+  .screen{display:block} .screen>video,.screen>img{height:auto;max-height:56vh} .board{height:auto} .blank{margin:0 auto;width:min(100%,46vh*var(--ar))}
+  .screen:has(>:is(.rough,.blank)){container-type:normal} .rough{width:min(100%,56vh*var(--ar));margin:0 auto} #tools{flex-wrap:wrap} #tools .center{order:-1;flex-basis:100%;justify-content:center;margin-bottom:4px} #tools .end{margin-left:auto} .keylist dl{columns:1}
   .quick{grid-template-columns:minmax(0,1fr)}
   .set{grid-template-columns:minmax(0,1fr);padding:4px 16px 16px} .onstage .shead,.onstage>.end{padding-inline:16px} .onstage .shead{flex-wrap:wrap;gap:8px} .onstage .shead .seg{order:1;flex-basis:100%;margin:0} .onstage .shead .seg button{flex:1} .lenses{grid-template-columns:1fr 1fr} .lookin{width:min(100%,calc(34vh*var(--shape)))}
 }
