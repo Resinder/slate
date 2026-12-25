@@ -46,7 +46,7 @@ Your own videos, photos and music on a timeline. No model is needed.
 The storyboard and the timeline of a film or an ad. What you change is saved by itself, and undo takes it back (Ctrl+Z).
 
 1. **Watch and read.** Switch between the film and its storyboard. <!-- #vtabs -->
-2. **Choose a scene.** Click it on the timeline. Drag it to move it, pull its edges to trim it. <!-- #strip -->
+2. **Choose a scene.** Click it on the timeline. Drag it to move it, pull its edges to trim it. On a phone it opens in a sheet, with the rest under More. <!-- #strip -->
 3. **Change it.** With a scene chosen, its picture, movement, sound and text are here. Without one, these are the settings of the whole film: look, cast, voice, music, text, finish and story. <!-- #side -->
 4. **Look first, then render.** “Preview pictures” draws only the first picture of every scene, which is quick. “Render film” makes the whole film. When it is finished, “Export” is here. <!-- #acts -->
 
@@ -69,7 +69,7 @@ The cast holds people, places and things that come back. Slate Studio draws each
 The timeline of the Edit room.
 
 1. **Arrange your clips.** Drag to move, pull the edges to trim. Slide a clip a little over the one beside it, and the two blend. <!-- #time -->
-2. **Cut at the play head.** Split, freeze the picture for a moment, duplicate, delete, and put words on a clip. The keys are shown when you rest on a button; “?” lists all of them. <!-- #tools -->
+2. **Cut at the play head.** Split, freeze the picture for a moment, duplicate, delete, and put words on a clip. “?” lists the keys. On a phone, the rest is under Tools. <!-- #tools -->
 3. **Set each clip.** With a clip chosen: speed, loudness, text, and how it fits the frame. Without one: format, music, voice, captions and title. <!-- #side -->
 4. **Finish the film.** This makes one video file. After that you can export it. <!-- #acts -->
 
@@ -335,15 +335,15 @@ Under Music, Slate Studio composes music that fits the scenes, or you upload you
 
 ## Exporting and downloading
 <!-- export #/work -->
-Open a finished film and press Export. You can download the film as it is, make versions for TikTok, Reels, Shorts, Instagram, a square or YouTube, several at once, or get a zip for DaVinci Resolve and Premiere Pro with clips, sound tracks and subtitles. A film with changes must be updated first.
+Open a finished film and press Export. Download the film as it is, or make versions for TikTok, Reels, Shorts, Instagram, a square or YouTube, several at once. Everything else is a line below that opens, such as the zip for DaVinci Resolve and Premiere Pro. A film with changes must be updated first.
 
-“Shorter versions” in the same window makes the film fit into 6, 15, 30 or 60 seconds. The writer chooses the scenes that matter and shortens the words; you see each version before it is made. Each one you choose becomes a film of its own beside this one, with the takes it already has. A scene in which lips move, or which you spoke yourself, keeps its words.
+“Shorter versions” makes the film fit into 6, 15, 30 or 60 seconds. The writer chooses the scenes that matter and shortens the words; you see each version before it is made. Each one you choose becomes a film of its own beside this one, with the takes it already has. A scene in which lips move, or which you spoke yourself, keeps its words.
 
-Under Subtitles in the same window you get what is said as a file (SRT) for YouTube or a player. Choose more languages and the writer translates it; the film itself stays as it is.
+Under Subtitles you get what is said as a file (SRT) for YouTube or a player. Choose more languages and the writer translates it; the film itself stays as it is.
 
-“Title, text and tags” in the same window has the writer write what stands beside the film on YouTube, TikTok or Instagram, in the language of the film; change it and copy it. “Cover picture” takes a picture out of the film: stop where it looks best, then save it, or make a poster with words of it. The text and the cover stay with the film. “Poster” makes one for you: choose a scene, and it gets the words from your script and the logo, lettering and brand of the film; the poster opens in the Poster room, where you can change it. Slate Studio does not upload anything for you.
+“Title, text and tags”, under For the post, has the writer write what stands beside the film on YouTube, TikTok or Instagram, in the language of the film; change it and copy it. “Cover picture” takes a picture out of the film: stop where it looks best, then save it, or make a poster with words of it. The text and the cover stay with the film. “Poster” makes one for you: choose a scene, and it gets the words from your script and the logo, lettering and brand of the film; the poster opens in the Poster room, where you can change it. Slate Studio does not upload anything for you.
 
-“Everything in one zip” in the same window is for a client or your archive: the film, its versions for the platforms, the subtitles, the text for the post, the cover and the posters, in folders. Shorter versions, other openings and languages of the film can go in too, each in its own folder. A version with changes must be updated first.
+“Everything in one zip” is for a client or your archive: the film, its versions for the platforms, the subtitles, the text for the post, the cover and the posters, in folders. Shorter versions, other openings and languages of the film can go in too, each in its own folder. A version with changes must be updated first.
 
 Everything else has a download button under its result, and it is also under Your work.
 

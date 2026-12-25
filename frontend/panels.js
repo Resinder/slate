@@ -86,7 +86,7 @@ function textPanel(){
     chips("caption","Style of the captions",[["","None"],...Object.entries(O.captions).map(([k,about])=>[k,k,about])],c)
     +(c?`<p class="dust small">${O.captions[c]}</p>${shown("caption")}<div class="pair">${field("Where",`<select data-s="captions_at">${O.places.map(p=>opt(p,cap(p),st.captions_at)).join("")}</select>`)}${field("Language",`<select data-s="captions_lang">${opt("","As spoken",st.captions_lang)}${langs(st.captions_lang)}</select>`)}</div>`
       +slide(`data-s="captions_size"`,"Size",st.captions_size,60,160,5,"%")+(c==="Pop"||c==="Sing-along"?tint("Colour of the spoken word","accent"):""):""))
-    +(F.subtitles.length?`<button type="button" class="full" data-act="exports">${icon("download")}Subtitles as files</button>`:"")
+    +(F.subtitles.length?`<button type="button" class="full" data-act="exports" data-v="subs">${icon("download")}Subtitles as files</button>`:"")
     +`<h3>Opening title</h3>`+field("First line large, the others small",`<textarea data-s="title_text" placeholder="${esc(F.title)||"The name of the film"}&#10;A film by …">${esc(st.title_text)}</textarea>`)+shown("title")
     +`<span class="lab">Lettering of title and end card</span>`+chips("lettering","Lettering",O.lettering.map(l=>[l,l]),st.lettering)
     +`<h3>Logo</h3>`+(F.logo?`<div class="mine"><img src="${url(F.logo.image)}" alt=""><span title="${esc(F.logo.name)}">${esc(F.logo.name)}</span><button type="button" class="quiet" data-act="unuse" data-use="logo">Remove</button></div>`
@@ -161,8 +161,9 @@ const ownMove=s=>(s.photo?asPhoto(s)+field("Seconds",`<input type="number" data-
 const leadCard=s=>!s.follow&&!can("follow")?needs("Taking the movement from a video","SCAIL-2"):`<span class="lab">Movement from a video</span><div class="ending">${s.follow?`<video src="${url(s.follow.clip)}" poster="${url(s.follow.thumb)}" muted loop playsinline controls preload="none" aria-label="The video that shows the movement"></video>`:`<span class="ex">${icon("motion")}</span>`}<div class="tools"><button type="button" data-act="upload" data-use="follow">${icon("upload")}${s.follow?"Another video":"Choose a video"}</button>${s.follow?`<button type="button" data-act="unlead">${icon("x")}Remove</button>`:""}</div></div>
   <p class="note small">${s.follow?"Slate Studio takes only the movement. Who we see, and where, stays as in the first picture."+(s.speaker&&s.narration?" The lips do not follow the voice in this scene.":"")+(s.continues?" At the start of this scene the people jump into the first pose of the video.":"")+(s.still?" The camera cannot make this move here. It can move closer, back, sideways, up or down.":""):"Film yourself, or anybody, doing it. The people in this scene move the same way, up to 30 seconds."}</p>`;
 const mini=c=>`<span class="face">${face(c)}</span>`;
+const weSee=s=>field("What we see",`<textarea data-f="visual" placeholder="Who does what, and where. English works best.">${esc(s.visual)}</textarea>`);
 const sides={
-  picture:s=>field("What we see",`<textarea data-f="visual" placeholder="Who does what, and where. English works best.">${esc(s.visual)}</textarea>`)
+  picture:s=>(onSheet()?"":weSee(s))
     +`<span class="lab">In this scene</span><div class="chips" role="group" aria-label="In this scene">${F.cast.map(c=>chip("inscene",c.id,s.cast.includes(c.id),mini(c),nameless(c))).join("")}<button type="button" class="chip" data-act="panel" data-v="cast">${icon("plus")}${F.cast.length?"Edit cast":"Add a person, place or thing"}</button></div>`
     +(can("references")||onStage(s)?goesOn(s)?"":stageCard(s):needs("Placing people exactly","FLUX.2 klein"))
     +(!goesOn(s)&&s.stage.length?"":field(can("references")?"Or in words":"Where everyone is",`<input type="text" data-f="blocking" value="${esc(s.blocking)}" placeholder="for example: Ada left, the door behind her">`))
@@ -205,7 +206,7 @@ const noises=s=>(s.state!=="new"&&current(s)?.sound?`<h3>The sound of your video
     +(F.scenes.some(x=>!x.sound&&!brings(x))?`<p class="note small">Described sounds fit better than those guessed from the picture.</p><button type="button" class="wide" data-act="describesounds">${icon("spark")}Let the writer describe all scenes</button>`:"")));
 const mood=s=>F.settings.music&&!F.song?field("Mood of the music here",`<input type="text" data-f="music_mood" value="${esc(s.music_mood)}" placeholder="for example: hopeful piano">`):"";
 function paintFields(){
-  if(page!=="film"||!F) return; const s=scene(), el=$("#fields"); el.disabled=busy();
+  if(page!=="film"||!F) return; const s=scene(), el=$("#fields"), sheet=onSheet(); el.disabled=$("#first").disabled=busy(); el.hidden=sheet&&!sheetMore; $("#first").innerHTML=sheet&&!joint(s)?weSee(s):"";
   const x=heldTone(); el.innerHTML=x?toneFields(x):s?sides[sideOf(s)](s):filmPanels[panel](); samples(); stageThumbs();
 }
 const someone=b=>F.cast.find(c=>c.id===b.dataset.id);
