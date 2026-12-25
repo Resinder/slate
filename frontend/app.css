@@ -469,7 +469,7 @@ dialog li{margin:8px 0} dialog ul{list-style:none;padding:0;margin:0 0 16px}
 @media (max-width:1000px){.rig{grid-template-columns:auto minmax(0,1fr)} .rig .want{grid-column:1/-1;max-width:none;text-align:left} .chain{grid-template-columns:1fr 1fr} #find{grid-template-columns:1fr 1fr} #find .field:first-child{grid-column:1/-1}}
 @media (max-width:900px){
   .film{display:block} main:has(.film){display:block;overflow:auto} .film>*{margin-bottom:10px}
-  .infilm .top{flex-wrap:wrap;padding-bottom:8px;gap:8px 12px} .infilm .brand{display:none} .infilm #slot{display:contents} .infilm .lights{order:1} #acts{order:2;flex:1 0 calc(100% - 52px)} #acts>*{flex:1} #slot>[data-act=filmmenu]{order:3}
+  .infilm .top{flex-wrap:wrap;padding-bottom:8px;gap:8px 12px} .infilm .brand{display:none} .infilm #slot{display:contents} .infilm .lights{order:1} #acts{order:2;flex:1 0 calc(100% - 52px)} #acts>*{flex:1;min-height:48px} #acts>:has(.small){flex-direction:column;gap:0;line-height:1.25;padding-block:6px} #slot>[data-act=filmmenu]{order:3}
   .screen{display:block} .screen>video,.screen>img{height:auto;max-height:56vh} .board{height:auto} .blank{margin:0 auto}
   .screen:has(>.rough){container-type:normal} .rough{width:min(100%,56vh*var(--ar));margin:0 auto} #tools{flex-wrap:wrap} #tools .center{order:-1;flex-basis:100%;justify-content:center;margin-bottom:4px} #tools .end{margin-left:auto} .keylist dl{columns:1}
   .quick{grid-template-columns:minmax(0,1fr)}

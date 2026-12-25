@@ -143,6 +143,9 @@ memory.
   back. When the words of a rendered scene, the look and the format come back too, its take and picture are valid again
   (`taken_back`). What the server changes itself (a file, a voice, a brand, a render) answers with `was`, a name for the film before it;
   `POST /film/{id}/back` goes there and keeps what was rendered since. The page has both kinds in one undo list. These names are gone after a restart.
+- **Two windows on one film**: every view of a film has a `rev` (`film.mark`), and an edit says from which one it started. When the film
+  was changed since then the answer is 409, and the page shows the newest and offers its own as an undo step (`catchUp` in app.js, also called when
+  the window comes to the front). An edit without `rev` is taken as it is. Lists, logos and posters are read again then too (`repaint` in trash.js).
 - **Writer** (`POST /film/{id}/rewrite`): a job that answers what would be different. The UI puts that into the film as one edit,
   so undo, saving and *stale* need nothing extra, and what the user changed while the writer worked stays.
 - **Cast**: people, places and things that come back. Each has one picture, drawn or uploaded, and a person can have a

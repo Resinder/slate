@@ -24,7 +24,7 @@ function usePreset(id){
 // An edit like one by hand, so undo takes all of it back. Only the voice is a file, which the server has to copy.
 async function wear(p){
   const f=F; change(()=>{f.style=p.style||f.style; Object.assign(f.settings,p.settings);});
-  if(p.voice) try{await settle(); const v=await api(`/film/${f.fid}/bring`,{entry:p.voice.slice(4),voice:true}); f.settings.voice=""; f.narrator=v.narrator; f.narrator_file=v.narrator_file; if(F===f) dirty();}catch(e){return oops(e);}
+  if(p.voice) try{await settle(); const v=await api(`/film/${f.fid}/bring`,{entry:p.voice.slice(4),voice:true}); f.settings.voice=""; f.rev=v.rev; f.narrator=v.narrator; f.narrator_file=v.narrator_file; if(F===f) dirty();}catch(e){return oops(e);}
   if(F===f) toast(`This film uses “${p.name}” now.`,"undo","Undo");
 }
 const presetActs={
