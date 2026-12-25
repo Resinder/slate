@@ -47,6 +47,10 @@ def titles():
     all_=all_models(); out={n:about(all_[n]).get("name") or n for n in usable()}; names=list(out.values())
     return {n:t if names.count(t)==1 else n for n,t in out.items()}
 
+def told():
+    """{name: {base, image}} for titles(): what people see of them, like draw.told."""
+    all_=all_models(); return {n:{"base":(i:=about(all_[n])).get("base"),"image":(i.get("images") or [""])[0]} for n in usable()}
+
 def pick(model="auto"):
     """The files to animate with: {high, low, fast}, or None for Slate's own. auto: Slate's own, or without it a model of the user."""
     if model in ("","auto"):

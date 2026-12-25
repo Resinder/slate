@@ -48,6 +48,7 @@ if __name__=="__main__":
     seen={i["pair"]:i for i in store.models_installed()["items"] if i.get("pair")}
     assert set(seen)==set(all_) and seen[fine]["name"]=="Fine motion" and seen[fine]["size"]==2*len(WHOLE) and len(seen[fine]["halves"])==2 and not seen[fine]["other"] and not seen[fine]["needs"]
     assert seen[alone]["other"].lower()=="wan2.2_i2v_l_nvfp4.safetensors" and animate.titles()[fine]=="Fine motion"
+    assert set(animate.told())==set(animate.titles()) and set(animate.told()[fine])=={"base","image"}
     assert not any(i["path"]=="diffusion_models/wan2.2_fine_low_noise.safetensors" for i in store.models_installed()["items"])
     store.models_fast(fine,True); assert animate.pick(fine)["fast"]; store.models_fast(fine,False); assert not animate.pick(fine)["fast"]; refused("not installed",store.models_fast,"nobody",True)
     # one that lost its other half and came from nowhere we know: say what to look for

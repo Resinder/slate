@@ -21,7 +21,7 @@ def options():
 @router.get("/models")
 def models():
     names=draw.usable(); own=draw.best(names)
-    return {"image_models":names,"image_titles":draw.titles(),"image_about":draw.told({n:m for n,m in draw.all_models().items() if n in names}),"image_auto":own[0] if len(own)==1 else "","video_models":animate.usable(),"video_titles":animate.titles(),"loras":P.loras(),"voices":library.voices(),"brands":brands.listed(),"can":{k:M.has(k) for k in ("references","faces","lips","speech","music","effects","detail","dub","cutout","acting","pose","follow","solid")}}
+    return {"image_models":names,"image_titles":draw.titles(),"image_about":draw.told({n:m for n,m in draw.all_models().items() if n in names}),"image_auto":own[0] if len(own)==1 else "","video_models":animate.usable(),"video_titles":animate.titles(),"video_about":animate.told(),"loras":P.loras(),"voices":library.voices(),"brands":brands.listed(),"can":{k:M.has(k) for k in ("references","faces","lips","speech","music","effects","detail","dub","cutout","acting","pose","follow","solid")}}
 
 def more_parts(path, half=False):
     """Download the text encoders, VAE and so on that a model (its path in MODELS) still needs; half: also the other half of a video model."""
