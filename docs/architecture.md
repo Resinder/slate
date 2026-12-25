@@ -100,7 +100,8 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   page's scripts, so a shop that builds its pages in the browser gives nothing.
 - **screenplay.py**: a finished script divided into scenes and lines: a screenplay, names with colons, a table with picture and sound, or plain
   text for a narrator. No model takes part, so every word stays as it was written. `planner.plan_script` asks the writer
-  only for what is seen, the people and the mood, and puts the lines back itself.
+  only for what is seen, the people and the mood, and puts the lines back itself. `parts` divides a script that is too long for one film; the
+  page keeps the parts in localStorage (`LONG` in script.js) until each is written.
 - **scriptfile.py**: the text of a script in a file, in the form screenplay.py reads: PDF, Word, Final Draft. pypdf gives a PDF page as lines with spaces, so that things stand
   where they stood; from these come the columns of a table, two people who speak at once, and which lines were only wrapped, and page and scene numbers and (MORE) go away.
   shortcut: a scanned PDF has no words and is refused, a table without a head is read as running text, and .doc and .rtf have to be saved as something else.

@@ -137,6 +137,22 @@ def test_ad():
     s,=S.read("Visual: A shoe on a rock\nMusic: fast drums\nSuper: “50% OFF”\nVoice over: Run.")["scenes"]
     assert (s["seen"],s["music"],s["text"],s["lines"][0]["narration"],s["seconds"])==("A shoe on a rock","fast drums","50% OFF","Run.",2),s
 
+def test_parts():
+    """A script that is too long for one film: every word is in one of the parts, in its order, and every part can be a film."""
+    def tried(text, title=""):
+        try: S.read(text); raise AssertionError("not too long")
+        except S.TooLong: pass
+        got=S.parts(text); films=[S.read(p["text"]) for p in got]; assert len(got)>1 and all(len(f["scenes"])==p["scenes"]<=S.SCENES_MAX for f,p in zip(films,got))
+        assert [f["title"] for f in films]==[f"{title}, part {n}" if title else f"Part {n}" for n in range(1,len(got)+1)],films
+        return got,films
+    whole="Title: Rain\n\n"+"\n\n".join(f"INT. ROOM {i} - DAY\n\nThe door {i} opens.\n\nADA\nWhat is behind door {i}?\n\nBO (V.O.)\nNothing at all, number {i}." for i in range(70)); got,films=tried(whole,"Rain")
+    said=[l["narration"] for f in films for s in f["scenes"] for l in s["lines"]]; assert said==[x for i in range(70) for x in (f"What is behind door {i}?",f"Nothing at all, number {i}.")] and all(re.match(r"INT\. ROOM \d+ - DAY",p["seen"]) for p in got),got
+    got,films=tried("| Time | Audio | Video |\n|---|---|---|\n"+"\n".join(f"| 0:{i} | ADA: Word {i}. | Picture {i} |" for i in range(110)))
+    assert [(s["seen"],s["lines"][0]["narration"]) for f in films for s in f["scenes"]]==[(f"Picture {i}",f"Word {i}.") for i in range(110)] and got[1]["seen"]=="Picture 48",got  # the columns are known in every part
+    got,films=tried("\n".join(f"{i}. Ada: Shot {i}, please." for i in range(1,100))); assert [l["narration"] for f in films for s in f["scenes"] for l in s["lines"]]==[f"Shot {i}, please." for i in range(1,100)]
+    talk="\n\n".join(f"This is paragraph {i} of a very long text, and it says a little more than it has to say." for i in range(900)); got,films=tried(talk); same(talk,[[("",l["narration"]) for l in s["lines"]] for f in films for s in f["scenes"]])
+    assert S.parts("a"*(S.LETTERS_MAX+1))==[]
+
 def test_limits():
     for bad in (""," \n ","FADE IN:","a"*(S.LETTERS_MAX+1),"\n".join(f"Scene {i}: a place" for i in range(1,S.SCENES_MAX+2))):
         try: S.read(bad)
@@ -170,5 +186,5 @@ def test_writer():
     finally: planner._llm_chat=real
 
 if __name__=="__main__":
-    for t in (test_screenplay,test_names,test_sentences,test_numbered,test_plain,test_table,test_document,test_pdf,test_final_draft,test_ad,test_limits,test_writer): t(); print(t.__name__)
+    for t in (test_screenplay,test_names,test_sentences,test_numbered,test_plain,test_table,test_document,test_pdf,test_final_draft,test_ad,test_parts,test_limits,test_writer): t(); print(t.__name__)
     print("ok: a finished script keeps its words")

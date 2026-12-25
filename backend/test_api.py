@@ -154,6 +154,7 @@ def test_film_in_one():
     v=end(make(kind="film",prompt="a robot",cast=[e["id"]],settings=SMALL)); assert v["status"]=="done" and "Ada" in [c["name"] for c in api("GET","/film/"+v["id"])["cast"]],v; refused(404,"not_found",ask("POST",V+"/jobs",{"kind":"film","prompt":"x","cast":["0"*12]}))
     # a finished script: what cannot be read is refused at once, and its words are the film's
     says="Ada: Tea?\nBo: Please.\n\n[An empty cup]"; assert [len(s["lines"]) for s in api("POST","/script",{"text":says})["scenes"]]==[2,0]; api("POST","/script",{"text":"FADE IN:"},fail=400)
+    long=api("POST","/script",{"text":"Title: Tea\n"+"".join(f"\nINT. ROOM {i}\n" for i in range(60))}); assert long["title"]=="Tea" and long["scenes"]==[] and [p["scenes"] for p in long["parts"]]==[48,12],long
     assert send("/script/file",says.encode())=={"text":says}; send("/script/file",b"%PDF-1.7",fail=400)
     refused(400,"bad_request",ask("POST",V+"/jobs",{"kind":"film","prompt":"FADE IN:","exact":True}))
     chat=planner._llm_chat; planner._llm_chat=lambda *a,**k: json.dumps({"lang":"English","title":"Tea","style":"warm","cast":[],"scenes":[{"scene":1,"visual":"Ada and Bo at a table","narration":"invented"}]})

@@ -20,7 +20,7 @@ An idea becomes a storyboard: scenes with pictures, words and sounds that you ca
 1. **Say what it is about.** A few sentences are enough, in any language. The writer turns them into scenes. <!-- #synopsis -->
 2. **Choose look and shape.** A look gives all scenes the same style. The shape decides where the film fits, for example 9:16 for phones. <!-- .setup -->
 3. **Set scenes and language.** Say how many scenes there are, which language is spoken, and whether the people in the film talk. <!-- .bar -->
-4. **Begin with what you have.** “From your files”: up to 8 pictures or videos, and every file becomes one scene. “From your library”: people, places and things that the film is about. “Finished script”: paste it, or open a PDF, Word, Final Draft or text file. Every word stays as you wrote it, and you see at once how it is divided into scenes. A preset brings the settings of an earlier film. <!-- .kind -->
+4. **Begin with what you have.** “From your files”: up to 8 pictures or videos, and every file becomes one scene. “From your library”: people, places and things that the film is about. “Finished script”: paste it, or open a PDF, Word, Final Draft or text file. Every word stays as you wrote it, you see at once which scenes it makes, and a long one becomes more films. A preset brings the settings of an earlier film. <!-- .kind -->
 5. **Write the storyboard.** The writer loads first, so this can take a minute. “Start blank” gives you an empty storyboard without the writer. <!-- .bar .primary -->
 
 ## Ad
