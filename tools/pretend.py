@@ -1,0 +1,22 @@
+"""Slate Studio with pretend engines, to try the pages without a graphics card or a model: pictures are test cards, voices are tones, and all of it is thrown away at the end.
+Your own films, models, engines and settings are left alone. Run: python -X utf8 tools/pretend.py [port, else 7898]"""
+import logging, os, sys
+from pathlib import Path
+port=int(sys.argv[1]) if len(sys.argv)>1 else 7898
+os.environ["SLATE_LLM_BASE"]="http://127.0.0.1:9/v1"  # no real writer: a film always gets the same three scenes
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"backend"))
+import config, scratch
+# before the other modules copy them. The ports are nobody's: an engine is found, and ended, by its port
+home=scratch.folder(); config.MODELS=home/"models"; config.COMFY_APP=home/"none"; config.ENGINE=home/"engine"; config.DUB=home/"dub"; config.SPEECH=home/"speech"/"llama-server"
+config.COMFY_PORT=17890; config.COMFY,config.VOICE,config.STEADY,config.ACTED=(f"http://127.0.0.1:{p}" for p in (17890,17891,17892,17893))
+import test_film as t  # its engines and its own folders
+import engines, fresh, models, setup, uvicorn
+from web import studio
+
+t.fake_engines(); t.P.picture=lambda prompt,model,w,h,*a,**k: config.COMFY_IN/t.P.first_frame(prompt,model,w,h,"picture"); models.has=lambda sid: True; models.start_scan=lambda *a: None
+engines.states=lambda: {id:{"name":e.name,"state":"ready","error":""} for id,e in engines.ALL.items()}; engines.ready=lambda *a: None
+def no(*a, **k): raise models.Problem("This is the pretend studio: it changes nothing on your computer.")
+setup.get=setup.shortcut=fresh.get=no
+logging.getLogger("asyncio").setLevel(logging.CRITICAL)  # Windows reports every connection that a browser drops
+studio.SERVER=uvicorn.Server(uvicorn.Config(t.server.app,host="127.0.0.1",port=port,proxy_headers=False,timeout_graceful_shutdown=5,log_level="warning"))
+print(f"The pretend studio: http://127.0.0.1:{port}",flush=True); studio.SERVER.run()

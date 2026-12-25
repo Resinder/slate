@@ -1,0 +1,62 @@
+// Opens every page in the engines of Chrome, Firefox and Safari, on a computer and on a phone, and does the daily work in them. Fails on an error in a page, on something wider than the screen, and on work that does not get done.
+// It runs against the pretend studio (pretend.py). Once: npm install --no-save playwright && npx playwright install. Then: node tools/walk.js [chromium] [firefox] [webkit] [phone]
+const {spawn}=require("child_process"), path=require("path"), assert=require("assert"), {chromium,firefox,webkit,devices}=require("playwright");
+const PORT=7897, U=`http://127.0.0.1:${PORT}/`, DESK={viewport:{width:1440,height:830}}, FOUND=[];
+const KINDS={chromium:[chromium,DESK],firefox:[firefox,DESK],webkit:[webkit,DESK],phone:[webkit,devices["iPhone 13"]]};
+const ROOMS=["film","ad","edit","video","picture","logo","poster","object","music","voice","dub","flow"].map(r=>"make/"+r);
+const get=async at=>(await fetch(U+at)).json(), pause=ms=>new Promise(r=>setTimeout(r,ms));
+const until=async(what,fn,sec=20)=>{for(const end=Date.now()+sec*1000;;await pause(150)){const v=await fn(); if(v) return v; assert(Date.now()<end,"did not happen: "+what);}};
+
+function wide(){ // runs in the page: what stands out on the right, unless something around it scrolls or cuts it off
+  const w=document.documentElement.clientWidth, held=e=>e&&e!==document.body&&(getComputedStyle(e).overflowX!=="visible"&&e.getBoundingClientRect().right<=w+2||held(e.parentElement));
+  return [...document.querySelectorAll("main *,header *,nav *")].filter(e=>e.checkVisibility()&&!e.closest("svg")&&e.getBoundingClientRect().right>w+2&&!held(e.parentElement)).slice(0,3).map(e=>`<${e.tagName.toLowerCase()} class="${e.className}">`);
+}
+async function walk(name){
+  const [engine,look]=KINDS[name], browser=await engine.launch(), page=await (await browser.newContext(look)).newPage(); let at="";
+  const found=text=>{FOUND.push(`${name}, #/${at}: ${text}`); console.log("  "+FOUND.at(-1));};
+  page.setDefaultTimeout(15000); page.on("pageerror",e=>found(e.message)); page.on("dialog",d=>d.accept());
+  await page.addInitScript(()=>{try{localStorage.setItem("slate.guide.off","1");}catch{}});  // about:blank has none
+  const press=s=>{const b=page.locator(s).filter({visible:true}).first(); return look.hasTouch?b.tap():b.click();};
+  const open=async to=>{at=to; await page.goto("about:blank"); await page.goto(U+"#/"+to); await page.locator("h1:visible,h2:visible,#title:visible").first().waitFor();};
+  const does=async(what,fn)=>{try{await fn(); console.log(" ",name,what);}catch(e){found(`${what}: ${e.message.split("\n")[0]}`);}};
+
+  let fid="";
+  await does("writes a storyboard",async()=>{
+    await open("make/film"); await page.locator("textarea:visible").first().fill("A robot finds a flower."); await page.getByText("Write storyboard").first().click();
+    await page.waitForURL(/film\/\w{12}/); fid=page.url().split("/").pop(); await until("three scenes",async()=>await page.locator(".shot").count()===3);
+  });
+  await does("changes a scene, and takes it back",async()=>{
+    await press(".shot"); const words=page.locator("#fields textarea:visible").first(), was=await words.inputValue(), kept=async v=>JSON.stringify((await get("film/"+fid)).scenes[0]).includes(v);
+    await words.fill("Çağrı ışığı görür"); await until("saved",()=>kept("Çağrı ışığı görür")); await press("[data-k=bundo]"); await until("taken back",()=>kept(was)); assert.equal(await words.inputValue(),was);
+  });
+  await does("makes the film",async()=>{
+    await fetch(U+`film/${fid}/render`,{method:"POST",headers:{"Content-Type":"application/json"},body:'{"what":"film"}'}); await until("the film",async()=>(await get("film/"+fid)).file,90);
+  });
+  await does("plays it before it is put together",async()=>{ // the clips, voices and music one after another
+    await open("film/"+fid); for(let i=0;i<4;i++){
+      await page.evaluate(()=>{ahead=true; seek(0);}); await press("[data-k=broll]"); await until("playing",()=>page.evaluate(()=>rolling&&T>.4),8); await press("[data-k=broll]"); await until("paused",()=>page.evaluate(()=>!rolling),3);}
+  });
+  await does("exports it",async()=>{await press("[data-act=exports]"); await page.locator("dialog[open]").waitFor(); await page.keyboard.press("Escape"); await page.locator("dialog[open]").waitFor({state:"hidden"});});
+  await does("edits files of its own",async()=>{
+    await open("make/edit"); const [choose]=await Promise.all([page.waitForEvent("filechooser"),press("main [data-act=startedit]")]), clips=path.join(__dirname,"../frontend/examples/cameras/");
+    await choose.setFiles([clips+"aerial.mp4",clips+"crane-up.mp4"]); await page.waitForURL(/film\/\w{12}/); await until("two clips",async()=>await page.locator(".shot").count()===2);
+  });
+  for(const [room,made] of [["picture","img"],["video","video"],["music","audio"],["voice","audio"]]) await does(`makes one: ${room}`,async()=>{
+    const words=`Something for ${name}`; await open("make/"+room); await page.locator("#quick textarea:visible").first().fill(words); await page.evaluate(()=>document.querySelector("#quick").requestSubmit());
+    await until("the result",()=>page.evaluate(([w,t])=>{const m=document.querySelector(".made"); return m?.innerText.includes(w)&&!!(m.querySelector(t)||document.querySelector(t));},[words,made]),40);
+  });
+  await does("searches",async()=>{await open(""); if(look.hasTouch) await press("[aria-label^=Search],.lookup"); else await page.keyboard.press("Control+k"); await page.locator("dialog[open] input").waitFor(); await page.keyboard.type("robot"); await page.locator("dialog[open]").getByText("Robot").first().waitFor();});
+  for(const to of ["",...ROOMS,"work","library","brands","models","setup","film/"+fid]) await does("opens "+(to||"home"),async()=>{
+    await open(to); await pause(700); const out=await page.evaluate(wide); assert(!out.length,"wider than the screen: "+out);
+  });
+  await browser.close();
+}
+(async()=>{
+  const names=process.argv.slice(2), studio=spawn(process.env.PYTHON||"python",["-X","utf8",path.join(__dirname,"pretend.py"),PORT],{stdio:["ignore","inherit","inherit"]});
+  try{
+    let ended=false; studio.on("error",e=>{console.log(e.message); ended=true;}); studio.on("exit",()=>{ended=true;});
+    await until("the pretend studio starts",async()=>{assert(!ended,"the pretend studio ended"); try{return (await fetch(U+"health")).ok;}catch{return false;}},60);
+    for(const n of names.length?names:Object.keys(KINDS)){console.log(n); await walk(n);}
+  }finally{await fetch(U+"quit",{method:"POST"}).catch(()=>{}); setTimeout(()=>studio.kill(),8000).unref();}
+  console.log(FOUND.length?`${FOUND.length} found:\n${FOUND.join("\n")}`:"ok"); process.exitCode=FOUND.length?1:0;
+})().catch(e=>{console.log(e); process.exitCode=1;});

@@ -30,6 +30,20 @@ jobs:
           bad=0
           for t in backend/test_*.py; do echo "::group::$t"; python -X utf8 "$t" || { bad=1; echo "::error::$t failed"; }; echo "::endgroup::"; done
           exit $bad
+  # the pages at work, with pretend engines, in the engines of Chrome, Firefox and Safari
+  pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: npm install --no-save playwright@1.66.1
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: node tools/walk.js
   # what somebody does who has just downloaded Slate Studio: start it, look at Setup, shut it down
   install:
     strategy:
