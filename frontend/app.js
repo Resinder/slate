@@ -455,6 +455,7 @@ document.addEventListener("input",e=>{
 });
 document.addEventListener("change",e=>{ // a number outside its limits goes to the nearest limit
   const el=e.target; if(el.type==="file"&&el.dataset.b) return el.files.length&&posterTook(el.dataset.b,el.files[0]); if(el.type==="file"&&el.dataset.r) return el.files.length&&brandTook(el.files[0]); if(el.id==="posephoto") return el.files.length&&poseTook(el); if(el.closest(".dropzone")) return showFile(el);
+  if(el.name==="restyle"&&el.form.dataset.fits===el.form.elements.fmt.value) return fitShape(el.form);  // still the size that was found for the video
   if(el.dataset.dub) return dubLeft(el);
   if(el.type!=="number"||el.checkValidity()&&(el.value||el.dataset.auto)) return;
   el.value=el.value?Math.max(+el.min,Math.min(+el.max,el.step==="any"?+(+el.value).toFixed(2):Math.round(+el.value))):el.defaultValue; if(!el.checkValidity()) el.value=el.defaultValue;

@@ -39,10 +39,18 @@ function refreshForm(){ // the models are known now, and some choices need one
   const v=typedIn(); paintQuick(); fillForm(v); if(name){const el=form.elements[name]; el?.focus(); if(el?.tagName==="TEXTAREA") el.setSelectionRange(at,at);}
 }
 const drop=(name,text,accept,more="")=>`<div class="dropzone">${icon("upload")}<span>${text}</span><input type="file" name="${name}" aria-label="${text}" accept="${accept}"${more}><button type="button" class="quiet icon" data-act="nofile" title="Remove" aria-label="Remove the file">${icon("x")}</button></div>`;
+async function fitShape(form){ // what is made takes the shape of the picture or video it starts from; else its edges would be cut away
+  const own=form.elements.file, file=own?.files[0], to=form.elements.fmt||form.elements.size; if(!file||!to) return;
+  const r=await proportion(file); if(!r||own.files[0]!==file) return;
+  const still=!isVideo(file), sizes=to.name==="size"?PICTURES.map(([v,n])=>{const [w,h]=v.split("x"); return {name:v,said:n.match(/\S+$/)[0],w,h};}):O.formats.filter(f=>!/ HD /.test(f.name)||!still&&!form.elements.restyle?.checked);  // drawing takes much longer in HD, keeping a video does not
+  const f=nearest(sizes,r); if(to.value===f.name) return;
+  if(to.name==="size") to.value=f.name; else pickShape(form,f.name); form.dataset.fits=f.name; toast(`Format ${f.said||f.name.match(/\d+:\d+/)[0]}, like your ${still?"picture":"video"}.`);
+}
 function showFile(el){ // what a drop zone holds
   const box=el.closest(".dropzone"), files=[...el.files]; box.classList.toggle("full",!!files.length);
   box.querySelector("span").textContent=files.map(f=>f.name).join(", ")||el.getAttribute("aria-label");
   box.firstElementChild.outerHTML=/^image\//.test(files[0]?.type)?`<img src="${URL.createObjectURL(files[0])}" alt="">`:icon(files.length?"check":"upload");
+  if(el.name==="file"&&el.form.id==="quick") fitShape(el.form);
 }
 const songFields=d=>`<div class="pair">${field("Tempo (BPM)",`<input type="number" name="tempo" data-auto="1" min="40" max="220" placeholder="Automatic">`)}${field("Time",`<select name="beat">${beats("4")}</select>`)}</div>${field("Key: major sounds bright, minor sad",`<select name="key">${keys("")}</select>`)}`
   +field("Lyrics",`<textarea name="lyrics" placeholder="Leave empty for music without singing."></textarea>`)+field("They sing in",`<select name="lyrics_lang">${langs(d.lang)}</select>`);

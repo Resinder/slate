@@ -48,7 +48,8 @@ The short version is in the [README](../README.md). How to do each of these is i
 - **What is being made** — on every page the menu shows what runs and what waits, with the time left for a film. A sound or a message tells you when it is ready.
 - **Undo and a bin** — changes to a film can be taken back, and what you delete stays for 30 days.
 - **Your own files** — upload pictures, videos, music, a recorded narration or a voice sample. Pictures are animated,
-  videos become scenes, music can be reworked by AI, and the narrator can speak with the sampled voice.
+  videos become scenes, music can be reworked by AI, and the narrator can speak with the sampled voice. The format
+  follows the picture or video you start from, so that nothing is cut off at its edges.
 - **Sound effects** — made from words: what is heard in each scene, written by the writer or by you, and tried before you render (Stable Audio 3).
 - **Voices** — describe a voice in your own words or copy one from a recording, and give every character their own. Voices follow
   the story: who is ill, eats, runs or cries sounds like it, and the narrator stays steady. Every line can be set by hand (VoxCPM2, ZONOS3-Mini).
