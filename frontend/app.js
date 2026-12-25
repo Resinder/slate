@@ -14,6 +14,7 @@ let F=null, sel=null;                // the open film, and the selected scene id
 let page="", pollTimer=0;
 
 // ================= server =================
+const FAR=!["127.0.0.1","localhost"].includes(location.hostname);  // a phone or another computer (phones.py): programs, folders and keys are not its business
 async function api(path,body,method){
   if(body instanceof FormData) body=await withoutSvg(body);
   let r; const json=body!==undefined&&!(body instanceof FormData);
@@ -68,8 +69,8 @@ let H, met=false, seen="", again=false, runs="", healthTimer=0;  // H is null wh
 const light=e=>`<i class="lamp ${{ready:"on",starting:"wait",stopped:"",resting:"rest"}[e?.state]??"off"}"></i>`;
 async function health(){
   clearTimeout(healthTimer);
-  let h=null; try{h=await (await fetch("/health",{signal:AbortSignal.timeout(12000)})).json();}catch{}
-  if(h&&!met){met=true; if(h.needs.length&&!location.hash) location.hash="#/setup";}  // the first thing a new user needs
+  let h=null; try{const r=await fetch("/health",{signal:AbortSignal.timeout(12000)}); if(r.status===403) return location.reload(); h=await r.json();}catch{}  // 403: this phone was disconnected
+  if(h&&!met){met=true; if(h.needs.length&&!location.hash&&!FAR) location.hash="#/setup";}  // the first thing a new user needs
   if(h&&H?.runs&&h.runs!==H.runs) runs=h.runs; H=h; if(h){again=h.restarting; endedJobs(h.ended);}
   if(runs&&h&&!again&&page==="setup") return location.reload();  // elsewhere the banner asks: there may be typed words
   const lamp=(e,name)=>`<span>${light(e)}${name}</span>`, now=h&&!h.restarting?`${h.engine.state} ${h.voice.state==="missing"}`:"";
@@ -86,8 +87,8 @@ function banner(){
   const msg=again?"<b>Slate Studio starts again</b> to use what is new. If a render is running, it finishes first."
     :!h?"<b>Slate Studio has stopped.</b> Start Slate Studio from your desktop. This page reconnects by itself and then saves what you typed."
     :runs?`<b>Slate Studio was updated.</b> This page still belongs to the version before. <button class="quiet" data-act="reload">Load the new one</button>`
-    :h.outdated?`<b>Slate Studio was updated.</b> It has to start again to use what is new. <button class="quiet" data-act="anew">Start again</button>`
-    :h.away?here?"":`<b>The disk with your films is not connected.</b> They are in ${esc(h.away)}. Connect it, and Slate Studio goes on by itself. <button class="quiet" data-act="seefilmsat">Use another folder</button>`
+    :h.outdated&&!FAR?`<b>Slate Studio was updated.</b> It has to start again to use what is new. <button class="quiet" data-act="anew">Start again</button>`
+    :h.away?here?"":`<b>The disk with your films is not connected.</b> They are in ${esc(h.away)}. Connect it, and Slate Studio goes on by itself. ${FAR?"":`<button class="quiet" data-act="seefilmsat">Use another folder</button>`}`
     :h.needs.length?here?"":`<b>Slate Studio is not ready to make films yet.</b> Something it needs is missing. ${set}`
     :trouble("engine","picture engine","You can write and edit in the meantime.")||trouble("voice","voice engine","")
     ||(h.free<3e9?`<b>The disk with your films is almost full.</b> ${gb(h.free)} are free. <button class="quiet" data-act="settings">Make room</button>`:"")
@@ -389,9 +390,9 @@ function paintEngines(){
   put($("#dialog"),`<div class="shead"><h2>Engines</h2><form method="dialog"><button class="icon quiet" data-k="close" aria-label="Close" autofocus>${icon("x")}</button></form></div><p class="dust">The programs that do the work. Slate Studio starts them itself, the voice only while somebody speaks. Stop them when you need the memory for something else; the next render starts what it needs.</p>
     <ul>${row(H?.engine,"ComfyUI","pictures, video, music and effects")}${row(H?.voice,"Speech","narration and dialogue")}${row(H?.writer,"Ollama","storyboards and picture checks")}</ul>
     ${H&&H.writer.state!=="ready"?`<p class="note small">Slate Studio does not start Ollama. Open it from your Start menu, or install it from <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer">ollama.com</a>.</p>`:""}
-    <div class="btnrow">${up(H?.engine)||up(H?.voice)?`<button type="button" data-act="engines" data-v="stop" data-k="engines">Stop engines</button>`:`<button type="button" data-act="engines" data-v="start" data-k="engines"${H?"":" disabled"}>Start engines</button>`}<button type="button" data-act="update" data-k="update"${H?"":" disabled"}>Update ComfyUI</button><a class="btn quiet" href="#/setup" data-k="setup">Setup and folders</a></div>
-    <div class="matters">${disk?matter("On your disk",`${disk.count?`${disk.count===1?"Your film takes":`Your ${disk.count} films take`} <b>${gb(disk.films)}</b>, everything else you made`:"What you made takes"} <b>${gb(disk.other)}</b>. ${gb(disk.free)} are free.${disk.deleted?` What you deleted takes <b>${gb(disk.deleted)}</b> until it is gone for good.`:""}`,`<div class="btnrow">${disk.deleted?`<button type="button" data-act="trash" data-k="trash">${icon("trash")}Recently deleted</button>`:""}<button type="button" data-act="freeup" data-k="freeup">Free up space</button><button type="button" data-act="seefilmsat" data-k="seefilmsat">Put them on another disk</button></div>`):""}${tellMatter(matter)}${H?matter("Something does not work?","A report says what Slate Studio knows about it, for you or for somebody who helps you.",`<button type="button" data-act="report" data-k="report">${icon("help")}Make a report</button>`)
-      +matter("Done for now?","This ends Slate Studio and its engines, and closes the window they run in. Downloads go on the next time.",`<button type="button" data-act="quit" data-k="quit">Shut down Slate Studio</button>`):""}</div>`);
+    <div class="btnrow">${up(H?.engine)||up(H?.voice)?`<button type="button" data-act="engines" data-v="stop" data-k="engines">Stop engines</button>`:`<button type="button" data-act="engines" data-v="start" data-k="engines"${H?"":" disabled"}>Start engines</button>`}${FAR?"":`<button type="button" data-act="update" data-k="update"${H?"":" disabled"}>Update ComfyUI</button><a class="btn quiet" href="#/setup" data-k="setup">Setup and folders</a>`}</div>
+    <div class="matters">${disk?matter("On your disk",`${disk.count?`${disk.count===1?"Your film takes":`Your ${disk.count} films take`} <b>${gb(disk.films)}</b>, everything else you made`:"What you made takes"} <b>${gb(disk.other)}</b>. ${gb(disk.free)} are free.${disk.deleted?` What you deleted takes <b>${gb(disk.deleted)}</b> until it is gone for good.`:""}`,`<div class="btnrow">${disk.deleted?`<button type="button" data-act="trash" data-k="trash">${icon("trash")}Recently deleted</button>`:""}<button type="button" data-act="freeup" data-k="freeup">Free up space</button>${FAR?"":`<button type="button" data-act="seefilmsat" data-k="seefilmsat">Put them on another disk</button>`}</div>`):""}${tellMatter(matter)}${H?matter("Something does not work?","A report says what Slate Studio knows about it, for you or for somebody who helps you.",`<button type="button" data-act="report" data-k="report">${icon("help")}Make a report</button>`)
+      +(FAR?"":matter("Done for now?","This ends Slate Studio and its engines, and closes the window they run in. Downloads go on the next time.",`<button type="button" data-act="quit" data-k="quit">Shut down Slate Studio</button>`)):""}</div>`);
 }
 
 // ================= events =================

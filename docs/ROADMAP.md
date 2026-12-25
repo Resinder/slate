@@ -71,6 +71,7 @@ Feature design docs live beside this file in `docs/`.
 - What was deleted can be brought back for 30 days; a notification when a long job is done; a log that stays, and a problem report to copy
 - 3D: an object from words or a photo, to turn around and to download as GLB; the side on the screen goes on into pictures, videos and posters (#79).
   The photo itself is on the front, so that print stays readable, and it can turn round in a video (#107)
+- The pages on a phone, a tablet or another computer in the same network, connected with a QR code
 - An API for n8n, Make, scripts and other apps, also from other computers with a key — see [api.md](api.md) (#77)
 - Dubbing: a video in another language, in the voices of its people, with the sounds behind the voices kept; every line can be corrected (#78).
   Also recordings without a picture, lines to split, join, add and take out, and subtitles in both languages.

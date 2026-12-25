@@ -81,6 +81,7 @@ const saveEntry=()=>working("save",async mine=>{const fresh=!mine.id, heard=mine
 // ---- recording a voice ----
 async function take(){
   if(taking||E.working) return; if(E.sample||E.recording){E.read=E.read||READ[E.lang]||"";}
+  if(!navigator.mediaDevices) return toast("This browser records only on the computer that Slate Studio runs on. Record it with another app, and add the file here.");  // plain http
   let stream; try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false}});}catch(e){return toast(e.name==="NotFoundError"?"No microphone was found.":"Slate Studio may not use the microphone. Allow it in the address bar of your browser.");}
   if(!E||taking) return stream.getTracks().forEach(t=>t.stop());  // closed while the browser asked
   if(playing) hear(playing);

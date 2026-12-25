@@ -1,10 +1,11 @@
 """Slate Studio — HTTP: Slate Studio itself: setup, updates, engines, health, help."""
 import os, uuid, threading, time
-import api, dub, engines, film, fresh, help, place, report, setup, trash
+import api, dub, engines, film, fresh, help, phones, place, report, setup, trash
 import models as M
 import pipeline as P
-from config import HERE, OUTDIR
-from fastapi import APIRouter, Body, HTTPException
+from config import FRONTEND, HERE, OUTDIR
+from fastapi import APIRouter, Body, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
 from web.common import about, ask_site
 from web.jobs import JOBS, no_job, running, start_job
 
@@ -40,6 +41,9 @@ def restart():
         if SERVER: SERVER.should_exit=True
     threading.Thread(target=work,daemon=True).start()
 restart.on=False; setup.changed=restart
+def listen():
+    """What is switched on decides who can reach the server. Its address is given to it once, at the start."""
+    if not SERVER or SERVER.config.host!=setup.listens(): restart()
 
 @router.get("/setup")
 def setup_show(): return setup.status()
@@ -81,7 +85,7 @@ def setup_update():
 @router.get("/setup/api")
 def setup_api(): return setup.api_status()
 @router.post("/setup/api")
-def setup_api_open(on:bool=Body(...,embed=True)): setup.save(api_open=on); restart(); return setup.api_status()  # the gate follows at once, the address with the restart
+def setup_api_open(on:bool=Body(...,embed=True)): setup.save(api_open=on); listen(); return setup.api_status()  # the gate follows at once, the address with the restart
 @router.post("/setup/api/keys")
 def setup_api_key(name:str=Body(...,embed=True)):
     """Make a key. This is the only time it is shown."""
@@ -89,6 +93,23 @@ def setup_api_key(name:str=Body(...,embed=True)):
     return {"key":setup.new_key(name),**setup.api_status()}
 @router.delete("/setup/api/keys/{id}")
 def setup_api_key_remove(id:str): setup.remove_key(id); return setup.api_status()
+def linked(request): return phones.status(request.url.port or 80,not SERVER or SERVER.config.host!="127.0.0.1")
+@router.get("/setup/phones")
+def setup_phones(request:Request): return linked(request)
+@router.post("/setup/phones")
+def setup_phones_open(request:Request, on:bool=Body(...,embed=True)): setup.save(phones_open=on); listen(); return linked(request)
+@router.delete("/setup/phones/{id}")
+def setup_phones_drop(id:str, request:Request): setup.remove_key(id,"phones"); return linked(request)
+@router.get("/pair")
+def pair_page(): return FileResponse(FRONTEND/"pair.html",headers={"Cache-Control":"no-store"})
+@router.post("/pair")
+def pair(request:Request, code:str=Body(...,embed=True)):
+    """A phone that has scanned the code gets its key, in a cookie that no script can read."""
+    r=JSONResponse({"ok":True})
+    if phones.knows(request.cookies.get(phones.COOKIE,"")): return r  # it was connected already
+    key=phones.pair(code,request.headers.get("user-agent",""))
+    if not key: raise HTTPException(403,"This code was used already, or is too old. Scan the one that is on the Setup page now.")
+    r.set_cookie(phones.COOKIE,key,max_age=phones.KEEP,httponly=True,samesite="lax"); return r
 @router.post("/update")
 def update():
     """Update ComfyUI. A job like any other, so nothing renders in the meantime."""

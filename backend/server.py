@@ -2,9 +2,9 @@
 The endpoints are in web/, one module per kind of work; the public API in api.py and mcp.py; config in config.py."""
 import mimetypes, os, subprocess, sys, threading, time, webbrowser
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I/embedded python: script dir not on sys.path
-import api, engines, mcp, place, report, trash
+import api, engines, mcp, place, report, setup, trash
 import models as M
-from config import FRONTEND, INDEX_HTML, SETTINGS
+from config import FRONTEND, INDEX_HTML
 from web import dubs, files, films, flows, jobs, kept, logos, objects, packages, posters, quick, stages, store, studio
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
@@ -16,7 +16,7 @@ app = FastAPI()
 mimetypes.add_type("model/gltf-binary",".glb")
 
 # what can be done while the disk with the films is not connected: everything else could write films
-ALWAYS={"setup","models","finds","accounts","engines","update","cancel","quit","help"}
+ALWAYS={"setup","models","finds","accounts","engines","update","cancel","quit","help","pair"}
 @app.middleware("http")
 async def films_are_there(request, call_next):
     path=request.scope["path"]; say="The disk with your films is not connected. Connect it, or choose another folder under Setup."
@@ -46,7 +46,7 @@ if __name__=="__main__":
     import uvicorn; report.keep(); engines.start(); M.resume()
     if "--open" in sys.argv: threading.Timer(2,webbrowser.open,("http://127.0.0.1:7860",)).start()
     # proxy_headers: uvicorn would believe a local program that says for whom it asks
-    studio.SERVER=uvicorn.Server(uvicorn.Config(app,host="0.0.0.0" if SETTINGS.get("api_open") else "127.0.0.1",port=7860,proxy_headers=False,timeout_graceful_shutdown=5,use_colors=False))
+    studio.SERVER=uvicorn.Server(uvicorn.Config(app,host=setup.listens(),port=7860,proxy_headers=False,timeout_graceful_shutdown=5,use_colors=False))
     def sweeping():
         while True: api.sweep(); trash.empty(trash.KEEP); time.sleep(3600)
     threading.Thread(target=sweeping,daemon=True).start()

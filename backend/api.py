@@ -3,7 +3,7 @@ decides who gets in. The work is done by the functions of web/, the same that th
 import asyncio, ipaddress, json, os, re, shutil, socket, threading, time, urllib.request, uuid
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
-import animate, brands, draw, dub, export, film, library, logo, poster, reviewer, setup, titles
+import animate, brands, draw, dub, export, film, library, logo, phones, poster, reviewer, setup, titles
 import models as M
 import pipeline as P
 from config import *
@@ -14,7 +14,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.openapi.utils import get_openapi
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 from starlette.datastructures import Headers
 from web import store
@@ -57,14 +57,22 @@ def is_far(scope):
     h=Headers(scope=scope); hosts=h.getlist("host")
     return not here(scope) or len(hosts)!=1 or hosts[0].split(":")[0] not in ("127.0.0.1","localhost") or any(k in h for k in ("forwarded","x-forwarded-for","x-real-ip"))
 
+PAIR=FRONTEND/"pair.html"  # what a device sees that is not connected
 class Gate:
-    """In front of everything else. This computer gets in as it always did. Others get in only when that is switched on, only
-    to the API, and only with a key. SETTINGS is read each time: switching it off counts at once, also before the restart."""
+    """In front of everything else. This computer gets in as it always did. Others get in only when that is switched on: to the
+    API with a key, to the pages with the cookie of a connected phone. A page of another name (DNS rebinding) never has that
+    cookie. SETTINGS is read each time: switching it off counts at once, also before the restart."""
     def __init__(self, app): self.app=app; self.near=TrustedHostMiddleware(app,allowed_hosts=["127.0.0.1","localhost"])  # blocks DNS rebinding
     async def __call__(self, scope, receive, send):
         if scope["type"]=="lifespan": return await self.app(scope,receive,send)
         path=scope["path"]; app=self.near
-        if not here(scope) or SETTINGS.get("api_open") and is_far(scope):
+        far=not here(scope) or (SETTINGS.get("api_open") or phones.on()) and is_far(scope)
+        if far and phones.on() and scope["type"]=="http" and not path.startswith(ROOT+"/"):
+            if path!="/pair" and not phones.knows(Request(scope).cookies.get(phones.COOKIE,"")):
+                return await (HTMLResponse(PAIR.read_text(encoding="utf-8"),403) if path=="/" else JSONResponse({"error":"This device is not connected to Slate Studio. Scan the code on its Setup page."},403))(scope,receive,send)
+            if phones.home_only(scope["method"],path): return await JSONResponse({"error":"This can only be done on the computer that Slate Studio runs on."},403)(scope,receive,send)
+            app=self.app
+        elif far:
             # letters as they are: nothing encoded and no "..", so no path can mean something else further on
             clean=re.fullmatch(ROOT+r"(/[\w-][\w.-]*)+",path,re.A) and scope.get("raw_path",path.encode())==path.encode()
             kind,_,key=Headers(scope=scope).get("authorization","").partition(" ")
