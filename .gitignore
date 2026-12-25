@@ -23,4 +23,5 @@ Thumbs.db
 
 # The ComfyUI that the setup page installs
 /ComfyUI_windows_portable/
+/ComfyUI/
 /ComfyUI.new/

@@ -1175,9 +1175,10 @@ def mix(j, ctx):
     # shortcut: the captions of a line that a trim cuts off show all its words in the time that is left; cut them too when lines get word times
     said=[]; spoke=[]
     for (i,a,sec,text),own in zip(lines,aloud):  # a: when the line begins in the scene's recording
+        b,e=P.voiced(voices[i][0],a,sec); a,sec=b,e-b  # the words come with the voice, not with the silence before it
         at,skip=starts[i]; at+=max(0,a-skip); sec-=max(0,skip-a)
         if ends(takes[i])!=[0,0]: sec=min(sec,secs[i]-at)
-        if text and sec>0: said.append((round(sum(secs[:i])+at,3),sec,text)); spoke.append(own)
+        if text and sec>0: said.append((round(sum(secs[:i])+at,3),round(sec,3),text)); spoke.append(own)
     words=[(round(sum(secs[:i]),3),secs[i],*w) for i,w in enumerate(written(ctx)) if w[0]]
     if st["sfx"]: effects(j,ctx,[s for s in ctx["scenes"] if sounds(ctx,s) and not effect(ctx,s)])
     voice,sfx=tracks(ctx,takes,secs,voices,starts,dur,out)

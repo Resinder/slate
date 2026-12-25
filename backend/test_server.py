@@ -1,6 +1,7 @@
 """Self-check for request hardening (no engines needed). Run: python test_server.py"""
 import sys, os, re, http.client, socket, subprocess, threading, time
 from pathlib import Path
+from urllib.error import HTTPError
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import api, config, engines, scratch, server, stage, trash, uvicorn
 from fastapi import HTTPException
@@ -39,8 +40,11 @@ def test_odd_answers():
     def answers(e):
         def fn(): raise e
         try: common.ask_site(fn)
-        except HTTPException as x: return x.status_code
+        except HTTPException as x: return x.detail if isinstance(e,HTTPError) else x.status_code
     assert [answers(e) for e in (ValueError("no JSON"),KeyError("items"),TypeError("None"),http.client.IncompleteRead(b""),OSError("down"))]==[502]*5
+    stored,common.M.stored=common.M.stored,lambda name: {"civitai":"k"}  # only a site that got a key can refuse it
+    try: assert [re.search("API key|github.com takes no more|error [(]500",answers(HTTPError(u,c,"",{},None)))[0] for u,c in (("https://civitai.com/api/x",401),("https://api.github.com/x",403),("https://api.github.com/x",500))]==["API key","github.com takes no more","error (500"]
+    finally: common.M.stored=stored
     gone=scratch.folder()/"gone"; assert config.mtime(gone)==0 and trash.sized(gone) is None
     was,engines.COMFY_APP=engines.COMFY_APP,None; assert engines.comfy_python() is None; engines.COMFY_APP=was
     print("odd answers OK")

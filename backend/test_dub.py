@@ -112,7 +112,7 @@ def test_dub():
     api("POST",f"/dub/{did}/make",{"what":"translate","line":s[-1]["id"]},400); w=e(**one(-1,said="Merhaba.",who="new")); assert [x["name"] for x in w["speakers"]][-1]=="Speaker 3" and w["lines"][-1]["who"]=="s3",w["speakers"]
     v=make(w); assert LIKE==[None] and v["speakers"][-1]["sample"]; v=make(v,what="say",line=s[-1]["id"]); assert LIKE==[v["speakers"][-1]["sample"]]; v=make(v); voice,old,new=MIXES[-1]; a,b=int(10.5*RATE),int(10.8*RATE); assert v["ready"] and dub.rms(voice[a:b])<.003 and .05<dub.rms((new-old)[a:b])<.3,dub.rms((new-old)[a:b])
     v=e(**one(-1,who="s1")); assert len(v["speakers"])==2      # nobody says anything as Speaker 3
-    get=lambda q="": urllib.request.urlopen(f"http://127.0.0.1:{PORT}/dub/{did}/subtitles.srt{q}").read().decode(); assert "00:00:10,400 --> 00:00:12,000\nMerhaba." in get().replace("\r","") and "Is it late?" in get("?of=text") and "Merhaba" not in get("?of=text"),get()
+    get=lambda q="": urllib.request.urlopen(f"http://127.0.0.1:{PORT}/dub/{did}/subtitles.srt{q}").read().decode(); assert "00:00:10,400 --> 00:00:12,300\nMerhaba." in get().replace("\r","") and "Is it late?" in get("?of=text") and "Merhaba" not in get("?of=text"),get()
     w=cut("drop",-1); s=w["lines"]; cut("split",0,at=2); cut("undo"); v=make(v,what="listen"); v=make(v); s=v["lines"]
 
     # the writer does not answer: what was heard is kept

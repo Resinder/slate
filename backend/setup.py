@@ -1,7 +1,7 @@
 """Slate Studio — setup: what this computer still needs to make films, and getting it. ComfyUI, the speech
 engine and the writer's model go through the download list of models.py, like the models. Also where programs and models are kept,
 and who may use the API from another computer."""
-import functools, hashlib, hmac, json, os, platform, re, secrets, shutil, socket, subprocess, tarfile, time, urllib.error, urllib.request, uuid, zipfile
+import functools, hashlib, hmac, json, os, platform, re, secrets, shutil, socket, subprocess, sys, tarfile, time, urllib.error, urllib.request, uuid, zipfile
 from pathlib import Path
 import animate, config, draw, dub, engines, planner
 import models as M
@@ -33,7 +33,10 @@ DUB_PARTS = {  # the same on every computer
     "segmentation":(_SHERPA+"speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2",6958444,"24615ee884c897d9d2ba09bb4d30da6bb1b15e685065962db5b02e76e4996488"),
     "embedding":(_SHERPA+"speaker-recongition-models/wespeaker_en_voxceleb_resnet34_LM.onnx",26530589,"ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b")}
 OLLAMA = planner.LLM_BASE.removesuffix("/v1")
-UNPACKED = 9*M.GB  # what the portable ComfyUI takes, and some room
+NEWEST = "https://github.com/Comfy-Org/ComfyUI/releases/latest"  # leads to the page of the newest version. Not the API: it takes only a few questions an hour from one address
+SOURCE = "https://github.com/Comfy-Org/ComfyUI/archive/refs/tags/{}.tar.gz"
+TORCH = "https://download.pytorch.org/whl/"
+UNPACKED = (9 if os.name=="nt" else 13)*M.GB  # what ComfyUI with its Python takes (7.3 GB on Linux), what pip keeps of it meanwhile, and some room
 changed = lambda: None  # web/studio.py: start Slate again, so that it finds what is new
 
 # ---------------- what is there ----------------
@@ -77,7 +80,7 @@ def shortcut(*to):
     except (OSError,subprocess.TimeoutExpired) as e: raise M.Problem(f"The shortcut could not be made: {e}")
     if r.returncode: raise M.Problem("Windows did not let Slate Studio make the shortcut: "+r.stderr.strip()[:200])
 def status():
-    return {"lacks":[{"what":w,"get":g} for w,g in windows()],"windows":os.name=="nt","home":str(HOME),"comfyui":str(COMFY_APP or ""),"models":str(MODELS),"writer":{**writer(),"ollama":OLLAMA.endswith(":11434")},
+    return {"lacks":[{"what":w,"get":g} for w,g in windows()],"windows":os.name=="nt","cannot":"" if COMFY_APP else cannot(),"home":str(HOME),"comfyui":str(COMFY_APP or ""),"models":str(MODELS),"writer":{**writer(),"ollama":OLLAMA.endswith(":11434")},
         "found":bool(not COMFY_APP and config.find_comfy()),  # installed since Slate started
         "own":{k:SETTINGS.get(k,"") for k in ("comfyui","models")},"free":disk(MODELS),"disks":disks()}
 
@@ -127,6 +130,21 @@ def package():
     except (OSError,subprocess.TimeoutExpired): cards=""
     return "amd" if "Radeon" in cards else "intel" if "Arc" in cards else "nvidia"
 
+def wheels():
+    """Where pip finds the PyTorch for this computer, when it is not Windows. Problem: ComfyUI would not run on it."""
+    if platform.system()=="Darwin":
+        if platform.machine()!="arm64": raise M.Problem("ComfyUI needs a Mac with an Apple chip, M1 or newer.")
+        return "https://pypi.org/simple"
+    if card(): return TORCH+("cu126" if card()[1]<7.5 or 0<card()[0]<13 else "cu130")  # an old card or an old driver
+    makers={f.read_text().strip() for f in Path("/sys/class/drm").glob("card*/device/vendor")}
+    if "0x10de" in makers: raise M.Problem("The driver of your NVIDIA card is missing. Install it with your system's own tools, restart the computer, then come back here.")
+    if "0x1002" in makers: return TORCH+"rocm7.2"
+    raise M.Problem("Slate Studio found no NVIDIA or AMD graphics card, and can only install ComfyUI for these. For another one, install it as its site describes.")
+def cannot():
+    """Why Slate cannot install ComfyUI here, or nothing."""
+    try: os.name=="nt" or wheels(); return ""
+    except M.Problem as e: return str(e)
+
 @functools.cache
 def fast():
     """The speech engine's files for this computer's NVIDIA card, or () when there is none that they run on."""
@@ -138,8 +156,9 @@ def get(what):
     """Put it on the download list."""
     if what=="comfyui":
         if COMFY_APP: raise M.Problem("ComfyUI is already here.")
-        if os.name!="nt": raise M.Problem("Slate Studio can only install ComfyUI on Windows. Install it as its site describes, then tell Slate Studio the folder.")
+        if cannot(): raise M.Problem(cannot())
         if disk(HOME)<UNPACKED: raise M.Problem(f"ComfyUI needs {UNPACKED//M.GB} GB on the disk that Slate Studio is on. Make room, or install it elsewhere and tell Slate Studio the folder.")
+        if os.name!="nt": tag=newest(); return M.add("ComfyUI",SOURCE.format(tag),0,"","",None,tag,"comfyui")
         r,_=M.fetch_json(RELEASE); name=f"ComfyUI_windows_portable_{package()}.7z"; a=next((a for a in r["assets"] if a["name"]==name),None)
         if not a or not a["browser_download_url"].startswith("https://github.com/"): raise M.Problem("The newest ComfyUI has no download for this computer. Try again in a few hours.")
         M.add("ComfyUI",a["browser_download_url"],a["size"],(a.get("digest") or "").removeprefix("sha256:"),"",None,f"{r['tag_name']} for {name[25:-3].replace('_',' ')}","comfyui")
@@ -168,6 +187,7 @@ def move(folder, to):
             time.sleep(2)
 
 def unpack_comfy(part, d):
+    if os.name!="nt": return build_comfy(part,d)
     d["step"]="Unpacking. This takes a few minutes"; to=HOME/"ComfyUI_windows_portable"; new=HOME/"ComfyUI.new"; shutil.rmtree(new,ignore_errors=True)
     if to.exists(): raise M.Problem(f"There is already a folder {to}, but no working ComfyUI in it. Rename or delete it, then try again.")
     new.mkdir()
@@ -176,7 +196,58 @@ def unpack_comfy(part, d):
     if r.returncode or not app:
         print("unpack:",r.stderr[-600:]); shutil.rmtree(new,ignore_errors=True)
         raise M.Problem(f"This Windows cannot unpack ComfyUI. Unpack {part} into {HOME} with 7-Zip (7-zip.org); Slate Studio finds it there.")
-    move(app.parent,to); shutil.rmtree(new,ignore_errors=True)
+    comfy_is(app.parent,to,part)
+def build_comfy(part, d):
+    """Linux and macOS have no package that is ready to run: ComfyUI's source, with a Python of its own beside it. False: stopped."""
+    to=HOME/"ComfyUI"; new=HOME/"ComfyUI.new"
+    if to.exists(): raise M.Problem(f"There is already a folder {to}, but no working ComfyUI in it. Rename or delete it, then try again.")
+    app=source(part,new,d)
+    # everything beside it, and moved when it is complete: half an installation would be taken for a ComfyUI. The Python can be moved, only programs like bin/pip know their old place
+    pip=pip_of(app)
+    try:
+        for step,command in (*(("Preparing its Python",c) for c in python_of(app,new/"tmp"/"uv")),("PyTorch",[*pip,"--index-url",wheels(),"torch","torchvision"]),("What else it needs",[*pip,"-r",app/"requirements.txt"])):
+            if not worked(command,step,d,new/"tmp"): return False
+        comfy_is(app,to,part)
+    finally: shutil.rmtree(new,ignore_errors=True)
+def newest():
+    with M.ask(NEWEST) as r: tag=r.url.rsplit("/",1)[1]
+    if not re.fullmatch("v[0-9.]+",tag): raise M.Problem("GitHub did not say which ComfyUI is the newest. Try again in an hour.")
+    return tag
+def source(part, new, d):
+    d["step"]="Unpacking"; unpack(part,new); app=next((f.parent for f in new.glob("*/main.py")),None)
+    return app or damaged(part,new)
+def python_of(app, uv, version=sys.version_info):
+    """The commands that make its Python: like Slate's own, or, when ComfyUI's packages do not support that one (3.12 to 3.14 as its README says), a 3.13 that uv gets."""
+    if (3,12)<=version[:2]<=(3,14): return [[sys.executable,"-I","-m","venv",app/".venv"]]
+    return [[sys.executable,"-I","-m","pip","install","--no-input","--disable-pip-version-check","--progress-bar","off","--target",uv,"uv"],
+        [uv/"bin/uv","venv","--no-config","--managed-python","--python","3.13","--seed",app/".venv"]]
+def pip_of(app): return [app/".venv/bin/python","-I","-m","pip","install","--no-input","--disable-pip-version-check","--progress-bar","off"]
+def built():
+    """Is the ComfyUI here one that build_comfy made?"""
+    return COMFY_APP==HOME/"ComfyUI" and (COMFY_APP/".venv/bin/python").exists() and not (COMFY_APP/".git").exists()
+def renew_comfy(j):
+    """The newest ComfyUI over the one that build_comfy made; models and add-ons in its folder stay. Its packages come first: without them the old one goes on working."""
+    e=engines.ALL["comfy"]; new=HOME/"ComfyUI.new"; part=ENGINE/"source.tar.gz"; tag=newest(); ENGINE.mkdir(parents=True,exist_ok=True)
+    e.stop()
+    try:
+        with M.ask(SOURCE.format(tag)) as r, part.open("wb") as f: shutil.copyfileobj(r,f)
+        app=source(part,new,j); worked([*pip_of(COMFY_APP),"-r",app/"requirements.txt"],f"ComfyUI {tag}",j,new/"tmp") and shutil.copytree(app,COMFY_APP,dirs_exist_ok=True)
+    finally: shutil.rmtree(new,ignore_errors=True); part.unlink(missing_ok=True); e.wake()
+def worked(command, step, d, tmp):
+    """Run one step of the installation and say how far it is. tmp: for what pip unpacks, as the system's own may be small. False when the user stops it."""
+    tmp.mkdir(exist_ok=True); ENGINE.mkdir(parents=True,exist_ok=True); log=ENGINE/"install.log"; d["step"]=step
+    with log.open("wb") as out: p=subprocess.Popen([*map(str,command)],cwd=tmp,stdin=subprocess.DEVNULL,stdout=out,stderr=subprocess.STDOUT,env={**os.environ,"TMPDIR":str(tmp),"UV_CACHE_DIR":str(tmp/"uvcache"),"UV_PYTHON_INSTALL_DIR":str(ENGINE/"python")})
+    while p.poll() is None:
+        if d.get("stop"): p.kill(); p.wait(); return False
+        time.sleep(0.5); said=log.read_text(encoding="utf-8",errors="replace"); now=re.findall(r"Downloading (?:\S*/)?([\w.]+)-\d\S* \((.+?)\)",said)
+        d["step"]=f"{step}: putting it in its place" if "\nInstalling collected" in said else f"{step}: getting {now[-1][0]}, {now[-1][1]}" if now else step
+    if p.returncode:
+        said=log.read_text(encoding="utf-8",errors="replace").strip().splitlines(); why=next((x for x in said if x.startswith("ERROR:")),said[-1] if said else "")
+        raise M.Problem(f"ComfyUI could not be installed. {why[:300]} Try again: what has arrived is not fetched twice. {log} has the details.")
+    return True
+def comfy_is(app, to, part):
+    """The new ComfyUI goes to its place, and Slate starts again to find it."""
+    move(app,to); shutil.rmtree(HOME/"ComfyUI.new",ignore_errors=True)
     ours=DATA/"models"  # what was downloaded before there was a ComfyUI: stay with that folder
     save(comfyui="",models=SETTINGS.get("models") or (str(ours) if ours.is_dir() and any(f!=part for f in ours.rglob("*") if f.is_file()) else ""))
     changed()

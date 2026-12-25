@@ -19,11 +19,13 @@ def packed(kind, files):
     return b.getvalue()
 COMFY=packed("tar",{"ComfyUI_windows_portable/ComfyUI/main.py":b"","ComfyUI_windows_portable/ComfyUI/comfy/x.py":b"","ComfyUI_windows_portable/ComfyUI/nodes.py":b"","ComfyUI_windows_portable/python_embeded/python.exe":b""})
 TALKS=[packed("zip",{"llama-server.exe":"","ggml.dll":""}),packed("tar",{"build/llama-server.exe":b"2","build/ggml.so":b""})]
-FILES={"/comfy":COMFY,"/speech":TALKS[0]}
+SOURCE=packed("tar",{"ComfyUI-9/main.py":b"","ComfyUI-9/comfy/x.py":b"","ComfyUI-9/requirements.txt":b""})  # ComfyUI for Linux and macOS
+FILES={"/comfy":COMFY,"/speech":TALKS[0],"/Comfy-Org/ComfyUI/archive/refs/tags/v9.tar.gz":SOURCE}
 have=[]; pulls=[]  # Ollama's models, and what was asked of it
 class Site(BaseHTTPRequestHandler):
     def log_message(self,*a): pass
     def do_GET(self):
+        if self.path.endswith("/releases/latest"): self.send_response(302); self.send_header("Location",URL+"/Comfy-Org/ComfyUI/releases/tag/v9"); self.send_header("Content-Length","0"); return self.end_headers()
         b=FILES.get(self.path) or json.dumps({"tag_name":"v9","assets":[{"name":"ComfyUI_windows_portable_nvidia.7z","size":len(COMFY),"digest":"sha256:"+hashlib.sha256(COMFY).hexdigest(),"browser_download_url":"https://github.com/comfy"}]} if self.path=="/release" else {"data":[{"id":m} for m in have]}).encode()
         self.send_response(200); self.send_header("Content-Length",str(len(b))); self.end_headers(); self.wfile.write(b)
     def do_POST(self):
@@ -58,13 +60,49 @@ def main():
     M.DOWNLOADS.clear()
 
     # ComfyUI, on Windows: unpacked next to backend/, where config finds it; the models that were here before stay in use
+    (config.MODELS/"vae").mkdir(parents=True); (config.MODELS/"vae/x.safetensors").write_bytes(b"x")
     if os.name=="nt":
-        (config.MODELS/"vae").mkdir(parents=True); (config.MODELS/"vae/x.safetensors").write_bytes(b"x")
         setup.get("comfyui"); d=finished(); assert d["status"]=="done",d
         assert config.comfy_in(HOME)==HOME/"ComfyUI_windows_portable/ComfyUI" and not (HOME/"ComfyUI.new").exists() and starts==[1] and not list(config.MODELS.glob("*.part"))
         assert M.stored("settings.json")=={"models":str(config.MODELS)}
         M.DOWNLOADS.clear(); setup.get("comfyui"); assert "already a folder" in finished()["error"]; M.DOWNLOADS.clear()  # never over something that is there
-    else: assert "only install ComfyUI on Windows" in refused(setup.get,"comfyui")
+    # elsewhere: its source and a Python of its own, only in place when all of it is there
+    worked,wheels=setup.worked,setup.wheels; ran=[]; setup.wheels=lambda: "https://wheels"; stop=[1]
+    def fake(command,step,d,tmp): ran.append([*map(str,command)]); assert not (HOME/"ComfyUI").exists(); d["stop"]=bool(stop) and len(ran)==2; return not d["stop"]  # stopped in its second step
+    setup.worked=fake
+    if os.name=="nt": part=TMP/"source.tar"; part.write_bytes(SOURCE); go=lambda: setup.build_comfy(part,{"stop":False,"step":""})
+    else:
+        def go(): setup.get("comfyui"); d=finished(); M.DOWNLOADS.clear(); return {"done":None,"stopped":False}.get(d["status"],d)
+        assert setup.status()["cannot"]==""
+    assert go() is False and len(ran)==2 and not (HOME/"ComfyUI").exists() and not (HOME/"ComfyUI.new").exists()  # stopped
+    ran.clear(); stop.clear(); starts.clear(); assert go() is None and config.comfy_in(HOME)==HOME/"ComfyUI" and starts==[1] and not (HOME/"ComfyUI.new").exists() and M.stored("settings.json")=={"models":str(config.MODELS)}
+    assert [r[2:4] for r in ran]==[["-m","venv"],["-m","pip"],["-m","pip"]] and ran[1][-4:]==["--index-url","https://wheels","torch","torchvision"] and ran[2][-1].endswith("requirements.txt"),ran
+    if os.name=="nt": assert "already a folder" in refused(go)
+    else: assert "already a folder" in go()["error"]
+    # updating it: its packages first, then the files; what else is in the folder stays. The engine is a stand-in: the real one may belong to a Slate that runs here
+    class Engine: stop=lambda self: did.append("stop"); wake=lambda self: did.append("wake")
+    app=HOME/"ComfyUI"; did=[]; engine,engines.ALL["comfy"]=engines.ALL["comfy"],Engine(); setup.COMFY_APP=app; assert not setup.built()
+    (app/".venv/bin").mkdir(parents=True); (app/".venv/bin/python").write_bytes(b""); (app/"models").mkdir(); (app/"models/mine").write_bytes(b"x"); assert setup.built()
+    FILES["/Comfy-Org/ComfyUI/archive/refs/tags/v9.tar.gz"]=packed("tar",{"ComfyUI-9/main.py":b"new","ComfyUI-9/comfy/x.py":b"","ComfyUI-9/requirements.txt":b""})
+    def no(*a): raise M.Problem("no internet")
+    setup.worked=no; assert "no internet" in refused(setup.renew_comfy,{}) and (app/"main.py").read_bytes()==b"" and did==["stop","wake"]
+    ran.clear(); setup.worked=lambda command,*a: ran.append([*map(str,command)]) or True; setup.renew_comfy({}); assert (app/"main.py").read_bytes()==b"new" and (app/"models/mine").is_file() and ran[0][0]==str(app/".venv/bin/python") and did==["stop","wake"]*2
+    assert not (HOME/"ComfyUI.new").exists() and not [*config.ENGINE.glob("source*")]; engines.ALL["comfy"]=engine; setup.COMFY_APP=None
+    shutil.rmtree(app); setup.worked,setup.wheels=worked,wheels
+    # one step of it for real: how far it is, why it went wrong, and stopping it
+    d={"stop":False,"step":""}; seen=set(); say=lambda code: worked([sys.executable,"-I","-c",code],"PyTorch",d,TMP/"tmp")
+    watch=threading.Thread(target=lambda: [(seen.add(d["step"]),time.sleep(0.05)) for _ in range(60)]); watch.start()
+    assert say("import time; print('Collecting x\\n  Downloading https://a.b/whl/torch-2.14.1%2Bcu130-cp313-linux.whl (900.5 MB)',flush=True); time.sleep(2)"); watch.join(); assert "PyTorch: getting torch, 900.5 MB" in seen,seen
+    assert "ERROR: no room" in (e:=refused(say,"print('x\\nERROR: no room\\ny'); raise SystemExit(1)")) and "install.log" in e
+    d["stop"]=True; t=time.time(); assert say("import time; time.sleep(30)") is False and time.time()-t<10
+    # a Python that ComfyUI's packages do not support is not used for it
+    own=lambda *v: [str(c[-1]) for c in setup.python_of(TMP/"app",TMP/"uv",v)]; assert own(3,12,1)==own(3,14,0)==[str(TMP/"app/.venv")] and own(3,11,9)==own(3,15,0)==["uv",str(TMP/"app/.venv")]
+    # which PyTorch
+    system,machine,card=platform.system,platform.machine,setup.card
+    def of(s,m,c): platform.system,platform.machine,setup.card=lambda: s,lambda: m,lambda: c; return setup.wheels().rsplit("/",1)[1]
+    try:
+        assert [of("Linux","x86_64",c) for c in ((13,8.9),(0,8.9),(12,8.9),(13,6.1))]==["cu130","cu130","cu126","cu126"] and of("Darwin","arm64",None)=="simple" and "Apple chip" in refused(of,"Darwin","x86_64",None)
+    finally: platform.system,platform.machine,setup.card=system,machine,card
 
     # the voice: its model brings the program along; a newer one takes the place of the old one
     pc=(platform.system(),platform.machine()); setup.SPEECH_BUILDS={}; assert "no speech engine" in refused(setup.get,"speech")
