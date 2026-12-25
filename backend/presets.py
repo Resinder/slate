@@ -8,9 +8,7 @@ MINE = ("voice","lang","dialogue","title_text","lyrics","lyrics_lang","remix","c
 lock = threading.RLock()  # taken after film.lock and before library.lock
 
 def read():
-    try: return json.loads((config.DATA/"presets.json").read_text(encoding="utf-8"))
-    except FileNotFoundError: return []
-    except ValueError: raise ValueError(f"Slate Studio cannot read your presets. Repair or delete {config.DATA/'presets.json'}.")
+    with lock: return config.read_own(config.DATA/"presets.json",[])
 def write(all):
     config.DATA.mkdir(parents=True,exist_ok=True); config.put(config.DATA/"presets.json",json.dumps(all).encode())
 

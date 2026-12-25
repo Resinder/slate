@@ -259,7 +259,7 @@ def test_names():
         old=spoken.names(); refused([{"write":"x"}],"sounds"); refused([{"say":"x"}],"Which"); refused([{"write":"x","say":"y","lang":"xx"}],"language"); refused([{"write":"x","say":"y"}]*2,"twice"); refused([{"write":str(i),"say":"y"} for i in range(201)],"200"); assert spoken.names()==old
         spoken.keep([]); assert say("Slate")=="Slate"
         f=config.DATA/"names.json"; at=f.stat().st_mtime_ns; f.write_text("{ ",encoding="utf-8"); os.utime(f,ns=(at,at))  # as long and as old as the good one
-        assert say("Slate")=="Slate"; refused([{"write":"x","say":"y"}],"Repair"); assert f.read_text()=="{ "
+        assert say("Slate")=="Slate"; spoken.keep([{"write":"x","say":"y"}]); assert say("x")=="y" and [x.read_text() for x in config.DATA.glob("names.damaged-*.json")]==["{ "]  # put aside, never written over
     finally: config.DATA=was
 
 def test_spoken():

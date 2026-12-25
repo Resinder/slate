@@ -25,7 +25,7 @@ lock = threading.RLock()  # hold it around load -> change -> save
 def manifest(did): return OUTDIR/f"{did}_dub.json"
 def load(did):
     with lock:  # Windows cannot replace a file while somebody reads it
-        try: return json.loads(manifest(did).read_text(encoding="utf-8"))
+        try: return config.read_note(manifest(did),"id","title","src","to","lines","speakers")
         except (OSError,ValueError): return None
 def save(d):
     with lock: put(manifest(d["id"]),json.dumps(d,ensure_ascii=False).encode("utf-8","replace"))

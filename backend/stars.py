@@ -5,8 +5,7 @@ import config
 lock=threading.RLock()
 
 def all_():
-    try: return set(json.loads((config.DATA/"favourites.json").read_text(encoding="utf-8")))
-    except (OSError,ValueError): return set()
+    with lock: return set(config.read_own(config.DATA/"favourites.json",[]))
 def put(ids, on):
     with lock:
         new=all_()|{*ids} if on else all_()-{*ids}

@@ -14,8 +14,8 @@ def folder(bid):
     return config.DATA/"brands"/bid
 
 def get(bid):
-    try: return {**START,**json.loads((folder(bid)/"brand.json").read_text(encoding="utf-8"))}  # an older one knows less
-    except (OSError,ValueError,TypeError): raise KeyError(bid)
+    try: return {**START,**config.read_note(folder(bid)/"brand.json","id","name","at")}  # an older one knows less
+    except (OSError,ValueError): raise KeyError(bid)
 
 def entries():
     """All of them, the last changed first."""

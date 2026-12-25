@@ -3,7 +3,7 @@ import os, uuid, threading, time
 import api, dub, engines, film, fresh, help, phones, place, report, setup, trash
 import models as M
 import pipeline as P
-from config import FRONTEND, HERE, OUTDIR
+from config import FRONTEND, HERE, OUTDIR, broken
 from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from web.common import about, ask_site
@@ -156,7 +156,7 @@ def health():
     w=setup.writer()
     voice=next((s[v] for v in engines.VOICES if s[v]["state"] in ("ready","starting","failed")),s["voice"])
     return {"engine":s["comfy"],"voice":voice,"writer":{"name":"Ollama","state":"ready" if w["running"] else "stopped","error":"" if w["has"] or not w["running"] else f"Its model {w['model']} is not on this computer yet."},
-            "needs":setup.needs(),"restarting":restart.on,"runs":RUNS,"outdated":outdated(),"jobs":at_work(),"ended":lately(),"away":place.gone(),"free":setup.disk(OUTDIR)}
+            "needs":setup.needs(),"restarting":restart.on,"runs":RUNS,"outdated":outdated(),"jobs":at_work(),"ended":lately(),"away":place.gone(),"broken":broken(),"free":setup.disk(OUTDIR)}
 
 @router.get("/disk")
 def disk():

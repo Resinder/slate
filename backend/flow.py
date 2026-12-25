@@ -161,17 +161,18 @@ def fill(graph, said, given, files):
 def home(id):
     if not re.fullmatch("[0-9a-f]{12}",id): raise KeyError(id)
     return config.DATA/"flows"/f"{id}.json"
+KNOWN=("id","name","at","makes","graph")
 def write(d):
     f=home(d["id"]); f.parent.mkdir(parents=True,exist_ok=True); config.put(f,json.dumps(d).encode())
 def get(id):
-    try: return json.loads(home(id).read_text(encoding="utf-8"))
-    except FileNotFoundError: raise KeyError(id)
+    try: return config.read_note(home(id),*KNOWN)
+    except (OSError,ValueError): raise KeyError(id)
 def entries():
     """All of them by name, without their graphs."""
     out=[]
     for f in (config.DATA/"flows").glob("*.json"):
-        try: d=json.loads(f.read_text(encoding="utf-8")); out.append({k:d[k] for k in ("id","name","at","makes")})
-        except (OSError,ValueError,KeyError,TypeError) as e: print("flow:",f.name,repr(e)[:200])
+        try: d=get(f.stem); out.append({k:d[k] for k in ("id","name","at","makes")})
+        except KeyError: print("flows: cannot read",f)
     return sorted(out,key=lambda d:d["name"].casefold())
 def called(name):
     if not (name:=" ".join(name.split())[:60]): raise ValueError("Give it a name.")

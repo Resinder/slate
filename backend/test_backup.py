@@ -62,10 +62,12 @@ def test_backup():
     assert got["library"]==[2,0] and all(e["image"] is None and e["speed"]==1 and "evil" not in e for e in library.entries()) and all(b["logo"] is None for b in brands.entries())
     assert not list(TMP.rglob("evil*")) and not list(TMP.rglob("*.html")) and not list(config.DATA.glob("restore_*"))
 
-    # a list that cannot be read is neither written over nor missing without a word
-    (config.DATA/"presets.json").write_text("{"); refused(raw,"cannot read your presets")
-    try: kept.backup_file(); assert False
-    except HTTPException as e: assert e.status_code==400 and "presets" in e.detail
+    # what a power cut damaged comes back, and the damaged ones stay beside it
+    config.DATA=TMP/"hurt"; first=backup.unpack(io.BytesIO(raw)); assert first["library"]==[2,0] and first["flows"][0]
+    hurt=[config.DATA/"library"/ada["id"]/"entry.json",next(config.DATA.glob("brands/*/brand.json")),next(config.DATA.glob("flows/*.json")),config.DATA/"presets.json",config.DATA/"names.json"]
+    for f,bad in zip(hurt,(b"",b"\0"*200,b'{"id":',b"null",b"[")): f.write_bytes(bad)
+    again=backup.unpack(io.BytesIO(raw)); assert again=={"library":[1,1],"brands":[1,first["brands"][0]-1],"flows":[1,first["flows"][0]-1],"presets":first["presets"],"names":first["names"]},(first,again)
+    assert len(library.entries())==2 and all(config.read_note(f) for f in hurt[:3]) and len(list(config.DATA.glob("**/*.damaged-*")))==4 and backup.unpack(io.BytesIO(raw))["library"]==[0,2]
     config.DATA=TMP/"fourth"; assert kept.backup_open(UploadFile(io.BytesIO(raw)))["library"]==[2,0]
 
 if __name__=="__main__":

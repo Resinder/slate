@@ -82,6 +82,7 @@ Feature design docs live beside this file in `docs/`.
 - The same in the API and for AI assistants: a film, its versions for platforms and its copy in another language, in one order if you like
 - Copy a film, save it as one `.slate` file, and open such a file on another computer
 - A backup of the library, brands, presets, names and workflows as one file, and bringing it back
+- A file that a power cut damaged is put aside and named; everything else still opens
 - People who answer each other in one scene, each in their own voice, with a caption per line (#114, first part)
 - Edit: own videos, photos and music on a timeline, without any model; the same timeline for films and ads (#87)
 - Tools for Claude, Cursor and other AI assistants (MCP): order, wait, look at the result and go on from it

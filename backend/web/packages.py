@@ -3,7 +3,7 @@ import json, re, zipfile
 from pathlib import Path
 from urllib.parse import quote
 import dub, film, filmfile, logo, poster, titles
-from config import LANG_NAMES, OUTDIR, PLATFORMS, mtime
+from config import LANG_NAMES, OUTDIR, PLATFORMS, mtime, read_note
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 from web.common import KINDS, about
@@ -27,7 +27,7 @@ def posters_of(fids):
     """[(id, note)] of the posters made of these films, the newest first."""
     out=[]
     for f in sorted(OUTDIR.glob("[0-9a-f]"*12+".json"),key=mtime,reverse=True):
-        try: note=json.loads(f.read_text(encoding="utf-8"))
+        try: note=read_note(f)
         except (OSError,ValueError): continue
         if note.get("kind")=="poster" and (note.get("asked") or {}).get("film") in fids: out.append((f.stem,note))
     return out

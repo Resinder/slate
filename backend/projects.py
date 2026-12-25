@@ -6,8 +6,7 @@ import config
 lock=threading.RLock()
 
 def all_():
-    try: return dict(json.loads((config.DATA/"projects.json").read_text(encoding="utf-8")))
-    except (OSError,ValueError,TypeError): return {}
+    with lock: return config.read_own(config.DATA/"projects.json",{})
 def save(new):
     config.DATA.mkdir(parents=True,exist_ok=True); config.put(config.DATA/"projects.json",json.dumps(new,ensure_ascii=False).encode())
 def put(ids, name):

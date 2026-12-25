@@ -10,8 +10,31 @@ HERE       = Path(__file__).resolve().parent    # backend/
 FRONTEND   = HERE.parent / "frontend"           # frontend/ (UI)
 INDEX_HTML = FRONTEND / "index.html"
 DATA = HERE.parent / "data"                     # settings, what is known about models, API keys; never inside OUTDIR, which is served
-try: SETTINGS = json.loads((DATA/"settings.json").read_text(encoding="utf-8"))
-except (OSError,ValueError): SETTINGS = {}
+BROKEN = {}  # the files of ours that could not be read, for the page to tell of
+def read_note(p, *need):
+    """One thing that Slate keeps: a dict in which none of need is missing. ValueError when the file is damaged: a power cut can leave it empty, half or full of zeros."""
+    try:
+        d=json.loads(p.read_text(encoding="utf-8"))
+        if not isinstance(d,dict) or any(d.get(k) is None for k in need): raise ValueError(f"{p} is damaged")
+    except ValueError: BROKEN[p]=1; raise
+    BROKEN.pop(p,None); return d
+def read_own(p, new):
+    """A file with one list or one dict of everything; new, an empty one, when there is none yet. A damaged one is put aside: what is saved next would else be written over all that may still be in it."""
+    for n in range(5):
+        try: d=json.loads(p.read_text(encoding="utf-8")); break
+        except FileNotFoundError: return new
+        except ValueError: d=None; break
+        except PermissionError:  # Windows: it is being written
+            if n==4: raise
+            time.sleep(0.05)
+    if type(d) is type(new): return d
+    aside=p.with_name(f"{p.stem}.damaged-{time.time_ns()}{p.suffix}")
+    try: os.replace(p,aside); BROKEN[aside]=1; print("cannot read",p,"- kept as",aside.name)
+    except FileNotFoundError: pass  # another request was faster
+    return new
+def broken(): return sorted(str(p) for p in {*list(BROKEN),*DATA.glob("*.damaged-*.json")} if p.is_file() and not p.name.startswith("found."))  # found.json is only looked up again
+try: SETTINGS = read_own(DATA/"settings.json",{})
+except OSError: SETTINGS = {}
 OUTDIR = Path(SETTINGS.get("films") or HERE)/"outputs"; AWAY = None  # AWAY: the user's folder for films, when its disk is not connected (place.py)
 if SETTINGS.get("films") and not OUTDIR.is_dir(): AWAY,OUTDIR = OUTDIR.parent,DATA/"away"
 OUTDIR.mkdir(parents=True,exist_ok=True)
@@ -19,7 +42,8 @@ FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
 
 def put(p, data):
     """Write a file whole or not at all."""
-    tmp=p.with_name(p.name+".tmp"); tmp.write_bytes(data)
+    tmp=p.with_name(p.name+".tmp")
+    with tmp.open("wb") as f: f.write(data); f.flush(); os.fsync(f.fileno())  # on the disk before it gets its name: a power cut would leave an empty file
     for n in range(5):  # Windows: an antivirus, an indexer or a page may hold the file for a moment
         try: os.replace(tmp,p); return
         except PermissionError:

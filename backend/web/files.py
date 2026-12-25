@@ -2,7 +2,7 @@
 import json, os, re, shutil, uuid
 import brands, dub, film, flow, library, presets, projects, stars, trash
 import pipeline as P
-from config import OUTDIR, mtime
+from config import OUTDIR, mtime, read_note
 from fastapi import APIRouter, Body, HTTPException
 from fastapi.responses import FileResponse, Response
 from web.common import KINDS, Answer, about, from_library, inside, let_go
@@ -51,7 +51,7 @@ def name_item(id:str, title:str=Body(...,embed=True)):
     made=next((f for f in OUTDIR.glob(f"{id}.*") if f.stem==id and f.suffix.lower()[1:] in KINDS),None)
     if made:
         with logo_lock, poster_lock:  # both write the same note when a design changes
-            try: d=json.loads((note:=made.with_suffix(".json")).read_text(encoding="utf-8"))
+            try: d=read_note(note:=made.with_suffix(".json"))
             except (OSError,ValueError): d={}  # made before notes were kept
             if d.get("title") and not d.get("named"): d.setdefault("asked",{"topic":d["title"]})
             film.put(note,json.dumps({"kind":about(made)["kind"],**d,"title":title,"named":True}).encode())
@@ -64,7 +64,7 @@ def copy_item(id:str):
     if running(id): raise HTTPException(409,"It is being worked on. Copy it when that is done.")
     new=uuid.uuid4().hex[:12]
     with logo_lock, poster_lock:
-        try: d=json.loads((OUTDIR/f"{id}.json").read_text(encoding="utf-8"))
+        try: d=read_note(OUTDIR/f"{id}.json")
         except (OSError,ValueError): raise HTTPException(404,"This is not there any more.")
         if d.get("kind") not in ("logo","poster"): raise HTTPException(400,"Only films, logos and posters can be copied.")
         title=d["title"][:115]+" copy"
