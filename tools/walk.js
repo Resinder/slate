@@ -50,7 +50,9 @@ async function walk(name){
   if(look.hasTouch) await does("opens a scene in a sheet, and the tools by name",async()=>{
     await open("film/"+fid); await press(".shot"); const sheet=page.locator("#side.ofscene"), more=sheet.locator("[data-act=rewrite]"); await sheet.locator(".shead img").waitFor();
     const [top,shot]=await page.evaluate(()=>[document.querySelector("#side").getBoundingClientRect().top,document.querySelector(".shot").getBoundingClientRect().bottom]); assert(shot<=top,"the sheet covers the scene on the timeline");
-    assert(!await more.isVisible()); await press("[data-act=scenemore]"); await more.waitFor(); await press("[data-k=sheetshut]"); await sheet.waitFor({state:"detached"});
+    assert(!await more.isVisible()); await press("[data-act=scenemore]"); await more.waitFor();
+    const [last,edge]=await page.evaluate(()=>{const m=document.querySelector("main"); m.scrollTop=m.scrollHeight; return [Math.max(...[...document.querySelectorAll(".film>:not(#side)")].filter(e=>e.checkVisibility()).map(e=>e.getBoundingClientRect().bottom)),document.querySelector("#side").getBoundingClientRect().top];}); assert(last<=edge+1,`the sheet covers the last ${Math.round(last-edge)} pixels of the page`);
+    await press("[data-k=sheetshut]"); await sheet.waitFor({state:"detached"});
     for(const t of ["Undo","Split","Delete"]){const b=await page.locator("#tools button").filter({hasText:t}).boundingBox(); assert(b.width>=44&&b.height>=44,t+" is too small for a finger");}
     await press("[data-act=moretools]"); await page.locator("#deeds").getByText("Freeze the picture").waitFor(); await page.keyboard.press("Escape");
   });
