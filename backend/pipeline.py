@@ -60,10 +60,10 @@ def resolve_fmt(fmt, cw=0, ch=0):
 
 # ---- picture models ----
 def loras():
-    """Style add-ons for the user to choose from: [{id, name, words}]."""
-    fits={m["family"] for m in draw.all_models().values()}
-    known={n:models.known(n,("loras",)) for n,l in draw.all_loras().items() if l["family"] in fits}
-    return [{"id":n,"name":i.get("name") or n,"words":i.get("words") or []} for n,i in known.items()]
+    """Style add-ons for the user to choose from: [{id, name, words, family, base, image}]."""
+    fits={m["family"] for m in draw.all_models().values()}; told=draw.told({n:l for n,l in draw.all_loras().items() if l["family"] in fits},("loras",))
+    known={n:models.known(n,("loras",)) for n in told}
+    return [{"id":n,"name":i.get("name") or n,"words":i.get("words") or [],**told[n]} for n,i in known.items()]
 def image_models(lora=""):
     """The installed models that can draw a picture; with lora only those it works with. Never empty: raises instead."""
     if found:=draw.usable(lora): return found

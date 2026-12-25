@@ -103,9 +103,9 @@ const filmPanels={
     +field("The look in words, used in every scene",`<textarea data-g="style" placeholder="Medium, light, colours. English works best.">${esc(F.style)}</textarea>`)
     +(F.mode==="edit"?"":format)
     +(F.scenes.some(s=>s.takes.length)?`<p class="note small">Another format or look means rendering the scenes again. Your takes are kept if you switch back.</p>`:"")
-    +field("Picture model",`<select data-s="imgmodel">${models(st.imgmodel)}</select>`)
+    +`<h3>What draws the pictures</h3>`+brush("imgmodel",`data-s="imgmodel"`,st.imgmodel)
     +animator(`data-s="vidmodel"`,st.vidmodel)+(st.vidmodel!=="auto"&&F.scenes.some(s=>s.takes.length)?`<p class="note small">Used for scenes animated from now on. The takes you have stay as they are.</p>`:"")
-    +`<div class="pair">${field("Style add-on (LoRA)",`<select data-s="lora">${loras(st.lora||"")}</select>`)}${st.lora?field("Its strength",`<select data-s="lora_weight">${STRENGTH.map(([v,n])=>opt(v,n,st.lora_weight??.8)).join("")}</select>`):`<p class="dust small hint">Gives every picture a style. <a href="#/models">Find add-ons</a></p>`}</div>`
+    +brush("lora",`data-s="lora"`,st.lora||"",st.imgmodel)+`${st.lora?field("Its strength",`<select data-s="lora_weight">${STRENGTH.map(([v,n])=>opt(v,n,st.lora_weight??.8)).join("")}</select>`):`<p class="dust small">An add-on gives every picture one style.</p>`}`
     +(st.lora&&F.scenes.some(s=>s.image)?`<p class="note small">Used for pictures drawn from now on.</p>`:"")+`<h3>Preset</h3><p class="dust small">Keep these settings under a name for your other films.</p><div class="tools"><button type="button" data-act="savepreset">${icon("plus")}Save as preset</button><button type="button" data-act="presets">${icon("copy")}Use a preset</button></div>`
     +(F.mode==="edit"?"":`<h3>Your own material</h3><button type="button" class="mine" data-act="upload" data-use="picture">${icon("upload")}Add pictures or videos as scenes</button>`);},
   cast:castPanel,

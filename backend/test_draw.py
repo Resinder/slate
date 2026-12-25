@@ -38,6 +38,10 @@ if __name__=="__main__":
     assert sorted(draw.usable())==["fluxwhole","old","xl","xl-lightning"] and draw.missing(draw.all_models()["z"])==["qwen_3_4b","ae"]
     known=draw.models.known; draw.models.known=lambda n: {"name":"Twin"} if n.startswith("xl") else {"name":"Old one"} if n=="old" else {}
     assert draw.titles()=={"fluxwhole":"fluxwhole","xl":"xl","xl-lightning":"xl-lightning","old":"Old one"}; draw.models.known=known
+    # what the page shows of each: its base model when that fits what is in the file, and its first picture
+    draw.models.known=lambda n,folders=(): {"xl":{"base":"Pony","images":["https://x/1.jpeg","https://x/2.jpeg"]},"old":{"base":"Pony"},"xlstyle":{"base":"Illustrious"}}.get(n,{})
+    t=draw.told(draw.all_models()); assert t["xl"]=={"family":"sdxl","base":"Pony","image":"https://x/1.jpeg"} and t["old"]=={"family":"sd15","base":"SD 1.5","image":""} and t["z"]["base"]=="ZImageTurbo", t
+    assert {n:(l["family"],l["base"]) for n,l in draw.told(draw.all_loras(),("loras",)).items()}=={"zstyle":("zimage","ZImageTurbo"),"xlstyle":("sdxl","Illustrious"),"kstyle":("klein4","Flux.2 Klein 4B")}; draw.models.known=known
     try: draw.graph("z","a dog",832,480); assert False
     except RuntimeError as e: assert "qwen_3_4b.safetensors, ae.safetensors" in str(e),e
     put("text_encoders/qwen_3_4b_fp8.safetensors"); put("vae/ae.safetensors"); put("vae/flux2-vae.safetensors")  # any precision will do

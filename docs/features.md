@@ -42,6 +42,7 @@ The short version is in the [README](../README.md). How to do each of these is i
   Everything together goes to a client as one zip.
 - **Review** — send the film as one page that opens in a browser, without an account or an upload. Your client writes notes at the
   right second and approves it or asks for changes; the answer comes back as text, and every note lands on its scene.
+- **What draws** — picture models and style add-ons are chosen by their example pictures, with a word on what each is good at. Only add-ons that work with the chosen model are offered, and Automatic does it for you.
 - **Models** — get what suits your graphics card with one button. Find picture models and style add-ons from Civitai and Hugging Face, see what each one is for and whether it
   fits your graphics card, and download them in the app; the address of a model page leads straight to it. A model often comes in many versions and files: Slate Studio picks the one that suits your card, says why, and says before a download when the maker sells it. It suggests what is popular and fits, marks what you already have, and says when a newer version of a model is out.
   “Free up space” lists everything in the model folder by size and deletes what you choose.

@@ -68,7 +68,7 @@ function paintTab(){
 const KIND={picture:"picture",lora:"spark",video:"motion",music:"music",speech:"voice",steady:"voice",acting:"voice",effects:"sound",dub:"globe",references:"person",faces:"person",lips:"lips",detail:"spark",change:"look",pose:"person",follow:"motion",cutout:"cut",solid:"object"};
 const pic=c=>`<div class="pic">${icon(KIND[c.kind]||(c.type==="LORA"?"spark":"picture"))}${c.images?.length?`<img src="${esc(c.images[0])}" alt="" loading="lazy" referrerpolicy="no-referrer">`:""}</div>`;  // the icon stays behind the picture, in case that does not load
 const clipOf=u=>u.includes("/anim=false,")?u.replace("/anim=false,","/transcode=true,"):"";  // the video that a picture from Civitai was taken from
-document.addEventListener("error",e=>{if(e.target.matches?.("#mbody .pic img,.shots img")) e.target.remove();},true);
+document.addEventListener("error",e=>{if(e.target.matches?.("#mbody .pic img,.shots img,.brush img,.racks img")) e.target.remove();},true);
 document.addEventListener("pointerover",e=>{
   const b=e.pointerType==="mouse"&&e.target.closest?.("#mbody .open"), p=b?b.querySelector(".pic"):null, u=clipOf(p?.querySelector("img")?.src||""); if(!u||p.querySelector("video")) return;
   const v=document.createElement("video"); Object.assign(v,{muted:true,loop:true,autoplay:true,playsInline:true,src:u}); p.append(v); b.addEventListener("pointerleave",()=>v.remove(),{once:true});
