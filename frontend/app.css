@@ -492,7 +492,7 @@ dialog li{margin:8px 0} dialog ul{list-style:none;padding:0;margin:0 0 16px}
   .shelf{flex-wrap:wrap;gap:2px 12px} .ofproject{align-items:flex-start;gap:8px} .ofproject h2{min-width:0}
   .mhead .btnrow>button{width:auto;flex:1 1 auto} .mhead .btnrow>[data-act=trash]{flex:none} .mhead .btnrow:has(>:nth-child(3))>[data-act=trash]{font-size:0;gap:0;padding-inline:12px} .mhead .btnrow:has(>:nth-child(3)){flex-wrap:wrap} .mhead .btnrow>input[type=search]{flex:9 1 0;min-width:0} /* three do not fit beside each other: of "Recently deleted" only its picture */
   .page{padding:16px 14px 60px} .top{gap:10px;padding:0 12px} .lights span{font-size:0;gap:0} .lights{gap:6px;padding:0 4px}
-  .infilm #title{min-width:0} .infilm #state{order:2;flex:1 0 100%;margin-top:-8px;padding-left:63px} .infilm #state:empty{display:none} #rooms a{white-space:nowrap;font-size:11px}
+  .infilm #title{min-width:0} .infilm #state{order:2;flex:1 0 100%;margin-top:-8px;padding-left:63px} .infilm #slot:has(#acts:empty) #state{flex-basis:calc(100% - 52px);margin:0;align-self:center} #acts:empty,.infilm #state:empty{display:none} #rooms a{white-space:nowrap;font-size:11px}
   .bar .gap{flex:1 0 100%} .bar .gap>button{flex:1} .pill{flex:1 1 40%;max-width:none} .pill select{flex:1} .bar>button{flex:1} .stages{display:none} .grid{grid-template-columns:1fr 1fr;gap:20px 12px}
 }
 
