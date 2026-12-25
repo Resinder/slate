@@ -15,7 +15,7 @@ function guideArrive(){ // route() calls it: a page is open
   Object.assign(guide,{key,at:""}); if(guide.open) guide.mine?paintGuide(true):guideClose(); guideTimer=setTimeout(guideOffer,900,key,12);
 }
 async function guideOffer(key,tries){ // by itself once on every page, but never over a dialog and never while somebody types
-  if(guide.off||guide.open||guide.seen.includes(key)||guideKey()!==key) return;
+  if(guide.off||guide.open||guide.seen.includes(key)||guideKey()!==key||page==="quick"&&/[0-9a-f]{12}$/.test(location.hash)) return;  // nor over a finished result that was opened
   try{await guideLoad();}catch{return;}
   if(!guidePart(key)) return;
   if(!guideSteps().length||$("#dialog").open||document.activeElement?.matches("input,textarea,select")){if(tries) guideTimer=setTimeout(guideOffer,1500,key,tries-1); return;}
