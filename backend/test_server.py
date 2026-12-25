@@ -1,5 +1,5 @@
 """Self-check for request hardening (no engines needed). Run: python test_server.py"""
-import sys, os, re, http.client, socket, threading, time
+import sys, os, re, http.client, socket, subprocess, threading, time
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config, engines, scratch, server, stage, trash, uvicorn
@@ -113,7 +113,15 @@ def test_report():
     assert [(x["title"],x["kind"],x["active"]) for x in studio.at_work()]==[("Kahve","logo",True),("",None,False),("A fox","image",False)], studio.at_work()
     JOBS.clear(); JOBS.update(real); print("report OK")
 
+def test_restart():
+    """The program is started again when it asks for it, without a second browser page, and its last exit code goes on to the start script."""
+    d=scratch.folder(); (d/"p.py").write_text("import sys,pathlib; f=pathlib.Path(sys.argv[1]); f.write_text((f.read_text() if f.exists() else '')+' '.join(sys.argv[2:])+';'); sys.exit(75 if f.read_text().count(';')<3 else 4)")
+    # a process of its own: serve() takes over the signals
+    code=subprocess.run([sys.executable,"-c",f"import sys; sys.path.insert(0,{str(Path(server.__file__).parent)!r}); import server; sys.exit(server.serve(sys.argv[1:]))",d/"p.py",d/"log","--open"],stdin=subprocess.DEVNULL).returncode
+    assert code==4 and (d/"log").read_text()=="--open --served;--served;--served;", (code,(d/"log").read_text())
+
 if __name__ == "__main__":
+    test_restart()
     test_report()
     test_hardening()
     test_memory_guard()

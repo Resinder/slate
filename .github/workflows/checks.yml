@@ -52,5 +52,9 @@ jobs:
           for i in $(seq 120); do curl -sf -o /dev/null $here/health && break; kill -0 $slate || exit 1; sleep 5; done
           curl -sf $here/setup; echo
           curl -sf -o /dev/null $here/static/mark.svg
+          # as after an update: it ends and comes back by itself
+          curl -sf -o /dev/null -X POST $here/setup/restart
+          for i in $(seq 60); do sleep 1; curl -sf $here/health | grep -q '"restarting":false' && break; done
+          curl -sf $here/health | grep '"restarting":false'
           curl -sf -X POST -H "Content-Type: application/json" -d "{}" $here/quit
           wait $slate
