@@ -10,7 +10,7 @@ from config import LANG_NAMES, OUTDIR
 import cv2, numpy as np
 from fastapi import APIRouter, Form, Body, File, UploadFile, HTTPException
 from fastapi.responses import Response
-from web.common import from_library, inside, picture_in, swept
+from web.common import from_library, note_of, picture_in, swept
 from web.films import get_film, idle
 from web.jobs import running, start_job
 
@@ -29,7 +29,7 @@ def keep_poster(id, d, note):
     d=poster.bound(d); full,pic,cut=poster_of(id,d); film.put(OUTDIR/f"{id}.png",logo.coded(poster.draw(full,"portrait",pic,cut)))
     film.put(OUTDIR/f"{id}.json",json.dumps({**note,"title":note["title"] if note.get("named") else (" ".join(d["head"].split()) or note["asked"].get("topic") or "Poster")[:200],"kind":"poster","poster":d}).encode()); return d
 def read_poster(id):
-    f=inside(OUTDIR,f"{id}.json") if re.fullmatch("[0-9a-f]{12}",id) else None; note=json.loads(f.read_text(encoding="utf-8")) if f else {}
+    note=note_of(id)
     if not note.get("poster"): raise HTTPException(404,"There is no such poster.")
     note["poster"]={**poster.DEFAULTS,**note["poster"]}; return note
 def show_poster(id):

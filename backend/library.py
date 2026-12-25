@@ -13,7 +13,7 @@ def folder(eid):
     return config.DATA/"library"/eid
 
 def get(eid):
-    try: return {"about":"",**json.loads((folder(eid)/"entry.json").read_text(encoding="utf-8"))}
+    try: return {"about":"",**config.read_note(folder(eid)/"entry.json","id","name","kind","at")}
     except (OSError,ValueError): raise KeyError(eid)
 
 def entries():

@@ -65,9 +65,12 @@ def read(z):
     new["names"]=[{k:words(n[k],120) for k in ("write","say","lang")} for n in d["names"]]
     json.dumps(new,ensure_ascii=False,allow_nan=False).encode(); return new  # what could not be written or sent later
 
+def lost(m, id):
+    """Is it not here, or damaged?"""
+    try: m.get(id); return False
+    except KeyError: return True
 def unpack(src):
     """Bring back what is not here yet -> {what: [how many came, how many were here]}. A ValueError says in words what is wrong; then nothing has changed."""
-    presets.read(); spoken.names()  # a list that cannot be read is never written over
     config.DATA.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="restore_",dir=config.DATA,ignore_cleanup_errors=True) as tmp:
         tmp=Path(tmp)
@@ -75,7 +78,7 @@ def unpack(src):
             with zipfile.ZipFile(src) as z:
                 new=read(z)
                 for m in WITH_FILES.values(): m.entries()  # sweeps what was deleted while it was open
-                stage=[(k,m,e) for k,m in WITH_FILES.items() for e in new[k] if not m.folder(e["id"]).exists()]
+                stage=[(k,m,e) for k,m in WITH_FILES.items() for e in new[k] if lost(m,e["id"])]
                 filmfile.room(sum(z.getinfo(f"{k}/{e['id']}/{n}").file_size for k,_,e in stage for n in files(e)),"backup",config.DATA)
                 for k,_,e in stage:
                     at=tmp/k/e["id"]; at.mkdir(parents=True)
@@ -93,10 +96,10 @@ def unpack(src):
                 try: spoken.keep(said+came["names"])
                 except ValueError as e: print("backup:",e); raise Problem("This is not a backup of Slate Studio, or it is damaged.")
             for k,m in WITH_FILES.items():
-                came[k]=[e for w,_,e in stage if w==k and not m.folder(e["id"]).exists()]
-                for e in came[k]: to=m.folder(e["id"]); to.parent.mkdir(exist_ok=True); os.replace(tmp/k/e["id"],to)
+                came[k]=[e for w,_,e in stage if w==k and lost(m,e["id"])]
+                for e in came[k]: to=m.folder(e["id"]); to.parent.mkdir(exist_ok=True); to.exists() and os.replace(to,to.with_name(f"{to.name}.damaged-{time.time_ns()}")); os.replace(tmp/k/e["id"],to)
             mine=presets.read(); ids,called={p["id"] for p in mine},{p["name"].casefold() for p in mine}
             if fresh:=[p for p in new["presets"] if p["id"] not in ids and p["name"].casefold() not in called]: presets.write(mine+fresh)
-            came["presets"]=fresh; came["flows"]=[f for f in new["flows"] if not flow.home(f["id"]).exists()]
+            came["presets"]=fresh; came["flows"]=[f for f in new["flows"] if lost(flow,f["id"])]
             for f in came["flows"]: flow.write(f)
     return {k:[len(came[k]),len(new[k])-len(came[k])] for k in new}

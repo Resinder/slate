@@ -10,7 +10,9 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
 
 ## Modules
 - **config.py**: service URLs, paths, limits and the vocabulary: formats, frame rates, camera moves, shots, angles, lenses,
-  light, looks, transitions, voices. Each word has the text the model gets.
+  light, looks, transitions, voices. Each word has the text the model gets. Also how our own files are kept: `put` writes beside the old one, waits
+  for the disk and swaps the names; `read_own` (one list of everything) puts a damaged file aside as `<name>.damaged-<time>.json` and starts an empty
+  one; `read_note` (one film, brand, person…) refuses a damaged one, so that only that one is missing. `/health` names them all in `broken`.
 - **engines.py**: finds, starts, watches and stops ComfyUI and the speech engine. ComfyUI runs on Slate's own port with its own
   folders in `data/engine/`, without the user's add-ons. Speech is llama.cpp's `llama-server`, with VoxCPM2 (`voice`),
   ZONOS3-Mini (`steady`) or Drama 3 (`acting`); the last two are a choice on the Models page. Each starts with the first line it has to say, and is stopped when ComfyUI needs
@@ -79,7 +81,7 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
     answer is plain text, and `read` also understands an e-mail with times in it. `<id>_post.json` keeps the notes, the answer and
     what was sent (the spans of the scenes as they were then), so a note finds its scene after the film has changed.
 - **backup.py**: what is kept for every film (library, brands, presets, names, workflows) as one `.slatebackup` file, a zip with `kept.json` and the
-  pictures and voices. Ids stay the same, because films, posters and presets refer to them. Bringing it back only adds; every field is read anew, and all
+  pictures and voices. Ids stay the same, because films, posters and presets refer to them. Bringing it back only adds what is missing or damaged; every field is read anew, and all
   files are written beside the data first, so that a damaged backup changes nothing. Keys, folders and models stay out.
 - **filmfile.py**: a film as a copy, or as one `.slate` file: a zip with the manifest (`film.json`) and the film's files. Every file name begins with
   the film's id, so with a new id in the names and the manifest the film stays finished. A `.slate` file may come from a stranger: only flat names with known

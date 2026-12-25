@@ -1,9 +1,9 @@
 """Slate Studio — HTTP: what several pages need: files that come in, files that are there, and errors in words."""
-import http.client, json, shutil, time, uuid, urllib.error
+import http.client, json, re, shutil, time, uuid, urllib.error
 import film
 import models as M
 import pipeline as P
-from config import OUTDIR
+from config import OUTDIR, read_note
 from fastapi import HTTPException
 from fastapi.responses import JSONResponse
 
@@ -35,11 +35,15 @@ def inside(folder, name):
     """The file, when it is right in this folder (on Windows a backslash in the name escapes it), or None."""
     f=(folder/name).resolve(); return f if f.parent==folder.resolve() and f.is_file() else None
 
+def note_of(id):
+    """The note of a logo or a poster; {} when there is none, or none that can be read."""
+    try: return read_note(OUTDIR/f"{id}.json") if re.fullmatch("[0-9a-f]{12}",id) else {}
+    except (OSError,ValueError): return {}
 def about(f):
     """What was asked for, from the note beside a result: title, kind, the brand it wears now and, for newer ones, the fields of the form. The title is the name the user gave (named), or the first words of the request."""
-    try: d=json.loads(f.with_suffix(".json").read_text(encoding="utf-8"))
+    try: d=read_note(f.with_suffix(".json"))
     except (OSError,ValueError): d={}  # made before notes were kept
-    title=d.get("title",""); named=bool(d.get("named")); asked=d.get("asked") or ({"topic":title} if title and not named else None)
+    title=d.get("title") or ""; named=bool(d.get("named")); asked=d.get("asked") or ({"topic":title} if title and not named else None)
     return {"title":title if named else film.called(title)+(f" ({d['take']})" if title and d.get("take") else ""),"named":named,"kind":d.get("kind") or {"audio":"voice" if f.suffix==".wav" else "music"}.get(t:=KINDS[f.suffix[1:].lower()],t),"asked":asked,"brand":d.get("brand") or (asked or {}).get("brand",""),**{k:d[k] for k in ("yaw","made") if k in d}}
 
 def from_library(fn, *args, **more):

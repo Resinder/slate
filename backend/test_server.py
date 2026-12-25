@@ -23,6 +23,15 @@ def test_hardening():
     assert req("GET", "/", Host="evil.example")==400            # DNS rebinding
     for text,answer in (("NaN",422),("Infinity",422),(r'"half \ud83d"',200),(r'"whole \ud83e\udd8a"',200)): assert req("POST","/script",'{"text":%s}'%text,**{"Content-Type":"application/json"})==answer,text
     assert api.Answer({"title":"half \ud83d, whole \U0001f98a"}).body=='{"title":"half ?, whole \U0001f98a"}'.encode()
+    # what a power cut leaves of a file: said and put aside, and never in the way of the rest
+    d=scratch.folder(); f=d/"own.json"; assert config.read_own(f,{})=={} and config.read_own(f,[])==[]
+    config.put(f,b'{"a":1}'); assert config.read_own(f,{})=={"a":1} and not list(d.glob("*.damaged-*"))
+    for n,bad in enumerate((b"",b"\0\0\0",b'{"a":',b"null",b"[1]",b"\xff"),1):
+        f.write_bytes(bad); assert config.read_own(f,{})=={} and not f.exists() and len(asides:=list(d.glob("own.damaged-*.json")))==n and bad in [x.read_bytes() for x in asides] and {str(x) for x in asides}<={*config.broken()},bad
+        f.write_bytes(bad)
+        try: config.read_note(f,"a"); assert False,bad
+        except ValueError: assert str(f) in config.broken() and f.read_bytes()==bad
+    config.put(f,b'{"a":1}'); assert config.read_note(f,"a")=={"a":1} and str(f) not in config.broken()
     print("server self-check OK")
 
 def test_odd_answers():

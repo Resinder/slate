@@ -51,7 +51,7 @@ def test_presets():
     b=next(x for x in api("GET","/deleted")["items"] if x["id"]==p["id"]); assert (b["kind"],b["title"])==("preset","MINE"),b
     api("POST","/presets",{"id":q["id"],"name":"mine"}); api("POST",f"/deleted/{p['id']}/restore",{}); assert sorted(x["name"] for x in get())==["MINE 2","mine"] and p["id"] in [x["id"] for x in get()]  # its name was taken since
     api("POST",f"/deleted/{p['id']}/restore",{},fail=404)
-    (config.DATA/"presets.json").write_text("{",encoding="utf-8"); api("GET","/presets",fail=400); save(v,"x",400); assert (config.DATA/"presets.json").read_text()=="{"  # never written over
+    (config.DATA/"presets.json").write_text("{",encoding="utf-8"); assert get()==[]; save(v,"x"); aside,=config.DATA.glob("presets.damaged-*.json"); assert aside.read_text()=="{" and len(get())==1 and str(aside) in api("GET","/health")["broken"]  # never written over, and told
 
 if __name__ == "__main__":
     test_presets(); shutil.rmtree(TMP,ignore_errors=True); print("presets self-check OK")

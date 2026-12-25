@@ -14,8 +14,7 @@ def names():
         try: s=f.stat(); at=(str(f),s.st_mtime_ns,s.st_size)
         except OSError: return []
         if _read.get("at")!=at:
-            try: _read.update(names=json.loads(f.read_text(encoding="utf-8")),at=at)
-            except ValueError: raise ValueError(f"Slate Studio cannot read how names are said. Repair or delete {f}.")
+            _read.update(names=config.read_own(f,[]),at=at)
         return _read["names"]
 
 def keep(items):
@@ -31,15 +30,14 @@ def keep(items):
         new.append({"write":write,"say":say,"lang":lang})
     if len(new)>MOST: raise ValueError(f"The list holds {MOST} names.")
     with lock:
-        _read.clear(); names()  # a list that cannot be read is never written over; two changes within one tick of the clock have the same time
+        _read.clear(); names()  # a damaged list is put aside, never written over; two changes within one tick of the clock have the same time
         config.DATA.mkdir(parents=True,exist_ok=True); config.put(config.DATA/"names.json",json.dumps(new,ensure_ascii=False).encode()); _read.clear()
 
 LETTER = r"[^\W\u3040-\u9fff]"  # Chinese and Japanese write no spaces between words
 def as_said(text, lang=""):
     """The text with the names as they sound. lang: its language; "" is unknown, and then every row counts. A name in small letters
     is found however it is written, one with a capital only so or all in capitals: Ada is a name, ada an island."""
-    try: own=sorted((n for n in names() if not (lang and n["lang"]) or n["lang"]==lang),key=lambda n:(-len(n["write"]),bool(n["lang"])!=bool(lang)))
-    except ValueError as e: print("names:",e); return text
+    own=sorted((n for n in names() if not (lang and n["lang"]) or n["lang"]==lang),key=lambda n:(-len(n["write"]),bool(n["lang"])!=bool(lang)))
     if not own: return text
     def ways(w): return "|".join(re.escape(x).replace("\\ ",r"\s+") for x in dict.fromkeys((w,w.upper(),w.replace("i","İ").upper())))
     each="|".join(f"((?i:{ways(w)}))" if w==w.lower() else f"({ways(w)})" for w in (n["write"] for n in own))

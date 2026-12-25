@@ -19,9 +19,7 @@ class Problem(Exception):
     """Something the user can act on; the message is shown as it is."""
 
 # ---------------- files in DATA ----------------
-def stored(name):
-    try: return json.loads((DATA/name).read_text(encoding="utf-8"))
-    except (OSError,ValueError): return {}
+def stored(name): return read_own(DATA/name,[] if name=="downloads.json" else {})
 def store(name, value):
     DATA.mkdir(exist_ok=True); put(DATA/name,json.dumps(value).encode())
 def remember(key, info):

@@ -33,8 +33,7 @@ def beside(fid, **new):
     """What goes with a film where it is put online: post {title, words, tags} and cover, a file name; and review, what review.py keeps. new: what to change. It has a file of its own, because a running job saves the manifest as it was when it began."""
     p=manifest(fid).with_name(f"{fid}_post.json")
     with lock:
-        try: got=json.loads(p.read_text(encoding="utf-8"))
-        except (OSError,ValueError): got={}
+        got=read_own(p,{})
         if new and manifest(fid).is_file(): got.update(new); put(p,json.dumps(got).encode())
     return {"review":{"notes":[],"answer":None,"sent":[]},**got}
 
@@ -43,7 +42,7 @@ def load(fid):
     with lock:
         p=manifest(fid)
         if not p.is_file(): return None
-        ctx=json.loads(p.read_text(encoding="utf-8"))
+        ctx=read_note(p,"fid","scenes")
         if "settings" not in ctx: ctx=migrate(ctx); save(ctx)
         return complete(ctx)
 
