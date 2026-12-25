@@ -38,7 +38,7 @@ function refreshForm(){ // the models are known now, and some choices need one
   const form=$("#quick"), a=document.activeElement, name=form.contains(a)&&a.name, at=a.selectionStart; if([...form.querySelectorAll("[type=file]")].some(f=>f.files.length)) return;
   const v=typedIn(); paintQuick(); fillForm(v); if(name){const el=form.elements[name]; el?.focus(); if(el?.tagName==="TEXTAREA") el.setSelectionRange(at,at);}
 }
-const drop=(name,text,accept,more="")=>`<div class="dropzone">${icon("upload")}<span>${text}</span><input type="file" name="${name}" aria-label="${text}" accept="${accept}"${more}><button type="button" class="quiet icon" data-act="nofile" title="Remove" aria-label="Remove the file">${icon("x")}</button></div>`;
+const drop=(name,said,accept,more="",text=noMouse?said.replace(/: drop or paste .*/,""):said)=>`<div class="dropzone">${icon("upload")}<span>${text}</span><input type="file" name="${name}" aria-label="${text}" accept="${accept}"${more}><button type="button" class="quiet icon" data-act="nofile" title="Remove" aria-label="Remove the file">${icon("x")}</button></div>`;
 async function fitShape(form){ // what is made takes the shape of the picture or video it starts from; else its edges would be cut away
   const own=form.elements.file, file=own?.files[0], to=form.elements.fmt||form.elements.size; if(!file||!to) return;
   const r=await proportion(file); if(!r||own.files[0]!==file) return;

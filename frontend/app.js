@@ -150,7 +150,7 @@ function paintBrief(){
       ${ad?`<input type="text" aria-label="Call to action" data-d="cta" placeholder="Call to action: Order yours today" value="${esc(DRAFT.cta)}">`:""}
       <div class="setup">${choice("look",lookOf(DRAFT.style)).replace("Automatic",DRAFT.style?"From your preset":"Automatic")}${shapes(s.fmt)}</div>
       <div class="bar">${exact?"":pill("Scenes","scenes",`<input type="number" min="1" max="${O.max_scenes}" ${pics.length?`value="${pics.length}" disabled title="One scene for each file"`:`value="${DRAFT.scenes}" data-d="scenes"`}>`)}${pill("Language","globe",`<select data-d="lang">${opt("","As you write",s.lang)}${langs(s.lang)}</select>`)}${pill("Voice","voice",`<select data-d="voice">${voices(s.voice)}</select>`)}${brandList().length?pill("Brand","look",`<select data-d="brand">${brandOptions(DRAFT.brand)}</select>`):""}${pill("Pictures per second","motion",`<select data-d="fps">${O.fps.map(f=>opt(f.fps,f.fps+" fps",s.fps)).join("")}</select>`)}${exact?"":`<label class="pill toggle" title="The writer gives lines to the people in the film"><input type="checkbox" data-d="dialogue"${s.dialogue?" checked":""}>${icon("lips")}People talk</label>`}
-        <span class="gap"></span>${exact?`<button type="button" class="quiet" data-act="openscript"${off}>Open a file</button>`:pics.length?"":`<button type="button" class="quiet" data-act="blank"${off}>Start blank</button>`}<button class="primary"${off}>${icon("spark")}${writing===true?"Writing the storyboard…":writing||(eachAd()?`Write ${products().length} ads`:"Write storyboard")}</button></div></div>
+        <div class="gap">${exact?`<button type="button" class="quiet" data-act="openscript"${off}>Open a file</button>`:pics.length?"":`<button type="button" class="quiet" data-act="blank"${off}>Start blank</button>`}<button class="primary"${off}>${icon("spark")}${writing===true?"Writing the storyboard…":writing||(eachAd()?`Write ${products().length} ads`:"Write storyboard")}</button></div></div></div>
     ${writing?`<p class="examples dust small">${pics.length?"Slate Studio looks at every file first, then it writes. If something is rendering, it waits for that.":"The writer loads first, so this can take a minute."}</p>`:exact||DRAFT.synopsis||pics.length?"":`<div class="examples">${longNext()}${EXAMPLES[DRAFT.mode].map(e=>`<button type="button" data-act="example">${icon("spark")}<span>${esc(e)}</span></button>`).join("")}</div>`}`;
   scriptRead();
 }
@@ -159,7 +159,7 @@ async function newFilm(blank){
   if(!blank&&eachAd()) return writeAds();
   if(!blank&&scriptOn()&&SC.text===DRAFT.synopsis&&SC.got?.parts){toast("Choose a part first: each one becomes a film."); return $("#cuts .divided button")?.focus();}
   const sent=JSON.stringify(DRAFT), script=!blank&&scriptOn()&&DRAFT.synopsis; writing=true; paintBrief();
-  try{const v=pics.length?await filmFromPics():await api("/film",{...DRAFT,cast:stars().map(e=>e.id),scenes:+DRAFT.scenes||4,blank}); gather(v.fid); unseen(v); writing=false; if(script) longDone(script);
+  try{const v=pics.length?await filmFromPics():await api("/film",{...DRAFT,cast:stars().map(e=>e.id),scenes:+DRAFT.scenes||4,blank}); if(blank) untouched=v; gather(v.fid); unseen(v); writing=false; if(script) longDone(script);
     const same=JSON.stringify(DRAFT)===sent; if(same) Object.assign(DRAFT,{synopsis:"",cta:"",cast:[],exact:false});  // else another film is being described meanwhile
     if(page==="films"&&same) location.hash="#/film/"+v.fid; else{copied=v.fid; toast(`The storyboard for “${v.title}” is ready.`,"opencopy","Open"); if(page==="films") paintBrief();}}
   catch(e){writing=false; oops(e); if(page==="films") paintBrief();}
@@ -183,6 +183,12 @@ let board=false;                     // show the storyboard although there is a 
 let panel="look";                    // which settings of the film are open
 let old=false;                       // look at the take although a picture for the next one is waiting
 const next=s=>s.state==="stale"&&s.image&&s.image!==current(s).image?s.image:null;
+let untouched=null;                          // the blank film that was just started
+// Nobody did anything with it: it does not stay behind as one more "Untitled".
+async function leaveBlank(){
+  const {fid,rev}=untouched; untouched=null;
+  try{const v=await api("/film/"+fid); if(v.rev!==rev||v.status!=="draft"||v.tunes.length||v.review?.notes.length) return; await api("/item/"+fid,undefined,"DELETE"); await api("/deleted/"+fid,undefined,"DELETE");}catch{}
+}
 async function filmPage(id){
   page="film"; clearTimeout(pollTimer); app.innerHTML=`<p class="page dust">Opening…</p>`;
   let v; try{v=await api("/film/"+id);}catch(e){if(location.hash!=="#/film/"+id) return; page="lost"; app.innerHTML=`<div class="page"></div>`; return failed(app.firstChild,e,["#/work","Your work"]);}
@@ -191,7 +197,8 @@ async function filmPage(id){
   $("#slot").innerHTML=`<a class="btn quiet icon" href="#/make/${madeIn(F.mode).id}" title="Back" aria-label="Back">${icon("left")}</a><input type="text" id="title" aria-label="Title" data-g="title" value="${esc(F.title)}" maxlength="120"><span id="state" class="dust small"></span><button type="button" class="quiet icon" popovertarget="deeds" data-act="filmmenu" title="Copy, save, project, delete" aria-label="More for this film" aria-haspopup="menu">${icon("more")}</button><div id="acts"></div>`;
   app.innerHTML=`<div class="film"><h1 class="sr">${madeIn(F.mode).name}</h1><div id="prog" aria-live="polite"></div><section id="view" aria-label="Viewer"><div id="vtabs"></div><div class="screen" id="screen"></div><div id="trim"></div><div id="cap"></div></section><div id="strip" role="group" aria-label="Timeline">${TIMELINE}</div>
     <aside id="side" aria-label="Settings"><div id="info"></div><fieldset id="fields"></fieldset></aside></div>`;
-  paint(); paintFields(); poll(); if(waiting?.fid===id){const {files}=waiting; waiting=null; addClips(files,0).then(()=>{if(page==="film"&&F.fid===id) seek(0);});}
+  paint(); paintFields(); poll(); if(untouched?.fid===id&&F.mode!=="edit"){pick(F.scenes[0].id); if(matchMedia("(pointer:fine)").matches) $("#fields textarea").focus();}
+  if(waiting?.fid===id){const {files}=waiting; waiting=null; addClips(files,0).then(()=>{if(page==="film"&&F.fid===id) seek(0);});}
 }
 function paint(){ // everything that comes from the server; the form fields are painted apart so that typing is never disturbed
   if(page!=="film") return;
@@ -235,16 +242,16 @@ const speaker=s=>{const c=F.cast.find(c=>c.id===s.speaker); return c?`<b>${esc(n
 const quote=s=>s.recording?speaker(s)+"Your recording: "+esc(s.recording):linesOf(s).map(x=>speaker(x)+"“"+esc(x.narration)+"”").join(" ");
 const boardHtml=()=>`<div class="board">${F.scenes.map((s,i)=>{const p=thumb(s), t=current(s), words=says(s);
   return `<button class="card${busy()&&F.job?.scene===s.id?" busy":""}" data-act="pick" data-id="${s.id}" data-k="b${s.id}"><span class="frame">${p?`<img src="${url(p)}" alt="">`:icon("picture")}<span class="no">${i+1}</span><span class="meta"><span>${clock(s.state!=="new"&&t?lasts(t):s.seconds)}</span>${flag(s)}</span></span>
-    <span class="words"><span class="sees">${esc(s.visual)||"Empty scene. Click to describe it."}</span>${words?`<span class="says">${quote(s)}</span>`:""}</span></button>`;}).join("")}</div>`;
+    <span class="words"><span class="sees">${esc(s.visual)||`Empty scene. ${noMouse?"Tap":"Click"} to describe it.`}</span>${words?`<span class="says">${quote(s)}</span>`:""}</span></button>`;}).join("")}${busy()?"":`<button class="add" data-act="add" data-k="badd">${icon("plus")}Scene</button>`}</div>`;
 function paintView(){
   const s=scene(), t=s&&current(s), film=onFilm(), quick=film&&rough(), edit=F.mode==="edit"; let media, note="";
   const blank=html=>`<div class="blank">${html}</div>`;
-  if(film) media=!quick?`<video src="${url(F.file)}" controls playsinline aria-label="The whole film"></video>`:edit&&F.scenes.every(bare)?blank(`<p>Drop your videos, photos and music here.</p><p class="small">Or straight on the timeline, where they should go.</p>${busy()?"":`<button data-act="addfiles" data-k="firstfiles">${icon("upload")}Choose files</button>`}`):ROUGH;
+  if(film) media=!quick?`<video src="${url(F.file)}" controls playsinline aria-label="The whole film"></video>`:edit&&F.scenes.every(bare)?blank(`${noMouse?"<p>Your videos, photos and music</p>":`<p>Drop your videos, photos and music here.</p><p class="small">Or straight on the timeline, where they should go.</p>`}${busy()?"":`<button data-act="addfiles" data-k="firstfiles">${icon("upload")}Choose files</button>`}`):ROUGH;
   else if(!s) media=boardHtml();
   else if(next(s)&&!old) media=`<img src="${url(s.image)}" alt="Picture for the next take">`;
   else if(t&&s.state!=="new") media=`<video src="${url(t.clip)}" poster="${url(t.thumb)}" controls autoplay muted loop playsinline aria-label="This clip"></video>`;
   else if(s.image) media=`<img src="${url(s.image)}" alt="First picture of this scene">`;
-  else media=blank(`<p>${esc(s.visual)||"Describe this scene on the right."}</p>`+(s.continues&&F.scenes[0]!==s?`<p class="small">Starts where the previous scene ends.</p>`:busy()?"":`<p class="small">Drop your own picture or video here to start from it.</p>`));
+  else media=blank(`<p>${esc(s.visual)||"This scene has no description yet."}</p>`+(s.continues&&F.scenes[0]!==s?`<p class="small">Starts where the previous scene ends.</p>`:busy()||noMouse?"":`<p class="small">Drop your own picture or video here to start from it.</p>`));
   if(s&&!film&&says(s)) note=`<p class="cap">${quote(s)}</p>`;
   else if(quick&&media===ROUGH) note=`<p class="dust small">A quick preview. Titles and captions are drawn when the film is ${edit?"finished":"rendered"}.</p>`;
   const view=$("#view"), y=$(".board")?.scrollTop; view.style.setProperty("--ar",F.size[0]/F.size[1]); glow(view,s?thumb(s):F.scenes.map(thumb).find(Boolean)); if(rolling&&(!film||viewer!==media)) still(); viewer=media;
@@ -409,7 +416,7 @@ function paintEngines(){
   const matter=(title,text,button="")=>`<section><h3>${title}</h3><p class="dust">${text}</p>${button}</section>`;
   put($("#dialog"),`<div class="shead"><h2>Engines</h2><form method="dialog"><button class="icon quiet" data-k="close" aria-label="Close" autofocus>${icon("x")}</button></form></div><p class="dust">The programs that do the work. Slate Studio starts them itself, the voice only while somebody speaks. Stop them when you need the memory for something else; the next render starts what it needs.</p>
     <ul>${row(H?.engine,"ComfyUI","pictures, video, music and effects")}${row(H?.voice,"Speech","narration and dialogue")}${row(H?.writer,"Ollama","storyboards and picture checks")}</ul>
-    ${H&&H.writer.state!=="ready"?`<p class="note small">Slate Studio does not start Ollama. Open it from your Start menu, or install it from <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer">ollama.com</a>.</p>`:""}
+    ${H&&H.writer.state!=="ready"?`<p class="note small">Slate Studio does not start Ollama. Open it, or install it from <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer">ollama.com</a>.</p>`:""}
     <div class="btnrow">${up(H?.engine)||up(H?.voice)?`<button type="button" data-act="engines" data-v="stop" data-k="engines">Stop engines</button>`:`<button type="button" data-act="engines" data-v="start" data-k="engines"${H?"":" disabled"}>Start engines</button>`}${FAR?"":`<button type="button" data-act="update" data-k="update"${H?"":" disabled"}>Update ComfyUI</button><a class="btn quiet" href="#/setup" data-k="setup">Setup and folders</a>`}</div>
     <div class="matters">${disk?matter("On your disk",`${disk.count?`${disk.count===1?"Your film takes":`Your ${disk.count} films take`} <b>${gb(disk.films)}</b>, everything else you made`:"What you made takes"} <b>${gb(disk.other)}</b>. ${gb(disk.free)} are free.${disk.deleted?` What you deleted takes <b>${gb(disk.deleted)}</b> until it is gone for good.`:""}`,`<div class="btnrow">${disk.deleted?`<button type="button" data-act="trash" data-k="trash">${icon("trash")}Recently deleted</button>`:""}<button type="button" data-act="freeup" data-k="freeup">Free up space</button>${FAR?"":`<button type="button" data-act="seefilmsat" data-k="seefilmsat">Put them on another disk</button>`}</div>`):""}${tellMatter(matter)}${H?matter("Something does not work?","A report says what Slate Studio knows about it, for you or for somebody who helps you.",`<button type="button" data-act="report" data-k="report">${icon("help")}Make a report</button>`)
       +(FAR?"":matter("Done for now?","This ends Slate Studio and its engines, and closes the window they run in. Downloads go on the next time.",`<button type="button" data-act="quit" data-k="quit">Shut down Slate Studio</button>`)):""}</div>`);
@@ -555,6 +562,7 @@ async function scrollBack(y){  // a list can arrive after its page, and not all 
 async function route(){
   const y=history.state?.y||0; clearTimeout(scrollTimer);
   if(page==="film"&&(pending||saving)) try{await settle();}catch(e){oops(e); if(pending){location.hash="#/film/"+F.fid; return;}}  // stay: leaving would lose the edit
+  if(untouched&&page==="film"&&!location.hash.endsWith(untouched.fid)) await leaveBlank();
   if(page==="dub"&&dubOpen()) try{await dubSave();}catch(e){oops(e); location.hash="#/make/dub/"+dub.id; return;}
   if(page==="quick") LEFT[Q.kind]=typedIn(); if(page==="flow") flowLeave();
   if(page==="brands"&&kit&&!await brandLeave()) return;

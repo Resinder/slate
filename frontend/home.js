@@ -19,7 +19,7 @@ const MENU=[["Make",ROOMS.map(r=>["#/make/"+r.id,r.name,r.pic])],["Keep",[["#/wo
 const roomOf=kind=>ROOMS.find(r=>r.kind===kind), madeIn=mode=>ROOMS.find(r=>r.mode===mode)||ROOMS[0];
 function paintMenu(){
   const at=location.hash.split("/").slice(0,3).join("/")||"#/", link=([to,name,pic])=>`<a href="${to}" data-k="${to}"${to===at||at.startsWith(to+"/")?` aria-current="page"`:""}>${icon(pic)}<span>${name}</span></a>`;
-  put($("#lookup"),icon("search")); put($("#rooms"),`<button type="button" class="lookup" data-act="lookup" data-k="lookup" aria-keyshortcuts="Control+K Meta+K">${icon("search")}<span>Search</span><kbd aria-hidden="true">${macKeys?"⌘":"Ctrl "}K</kbd></button>`+link(["#/","Home","home"])+MENU.map(([name,list])=>`<div class="${name.toLowerCase()}" role="group" aria-label="${name}"><b aria-hidden="true">${name}</b>${list.map(link).join("")}</div>`).join(""));
+  put($("#lookup"),icon("search")); $("#lookup").title=keysHere("Search (Ctrl+K)"); put($("#rooms"),`<button type="button" class="lookup" data-act="lookup" data-k="lookup" aria-keyshortcuts="Control+K Meta+K">${icon("search")}<span>Search</span><kbd aria-hidden="true">${keysHere("Ctrl K").replace("⌘ ","⌘")}</kbd></button>`+link(["#/","Home","home"])+MENU.map(([name,list])=>`<div class="${name.toLowerCase()}" role="group" aria-label="${name}"><b aria-hidden="true">${name}</b>${list.map(link).join("")}</div>`).join(""));
   const menu=$(".menu"); if(menu.scrollHeight>menu.clientHeight) $("#rooms [aria-current]")?.scrollIntoView({block:"nearest"});
 }
 const go=to=>{if(location.hash===to) route(); else location.hash=to;};
