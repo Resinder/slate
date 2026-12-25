@@ -41,9 +41,12 @@ The short version is in the [README](../README.md). How to do each of these is i
 - **Review** — send the film as one page that opens in a browser, without an account or an upload. Your client writes notes at the
   right second and approves it or asks for changes; the answer comes back as text, and every note lands on its scene.
 - **Models** — get what suits your graphics card with one button. Find picture models and style add-ons from Civitai and Hugging Face, see what each one is for and whether it
-  fits your graphics card, and download them in the app. Slate Studio suggests what is popular and fits, marks what you already have, and says when a newer version of a model is out.
+  fits your graphics card, and download them in the app; the address of a model page leads straight to it. Slate Studio suggests what is popular and fits, marks what you already have, and says when a newer version of a model is out.
+  “Free up space” lists everything in the model folder by size and deletes what you choose.
 - **Help on every page** — a short guide shows what is where the first time you open a page, and the "?" brings it back. Ask a question
   there in your language: the local writer answers from Slate Studio's own help and links to the page.
+- **What is being made** — on every page the menu shows what runs and what waits, with the time left for a film. A sound or a message tells you when it is ready.
+- **Undo and a bin** — changes to a film can be taken back, and what you delete stays for 30 days.
 - **Your own files** — upload pictures, videos, music, a recorded narration or a voice sample. Pictures are animated,
   videos become scenes, music can be reworked by AI, and the narrator can speak with the sampled voice.
 - **Sound effects** — made from words: what is heard in each scene, written by the writer or by you, and tried before you render (Stable Audio 3).

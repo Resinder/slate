@@ -1,14 +1,14 @@
 <p align="center"><a href="docs/media/the-light.mp4"><img src="docs/media/the-light.webp" width="832" alt="A lighthouse in a storm, a keeper in a yellow raincoat on a cliff path, a film clapperboard on black sand: scenes of the ad The light"></a></p>
 
-<p align="center"><img src="docs/media/logo.png" width="300" alt="Slate Studio"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/logo-dark.svg"><img src="docs/media/logo.svg" width="300" alt="Slate Studio"></picture></p>
 
 <p align="center"><b>Films from a few sentences, made on your own computer.</b><br>
 Story, storyboard, scenes, voices, music and the final cut. Free and open source, no cloud, no account.</p>
 
 <p align="center"><a href="#get-it">Get it</a> · <a href="docs/media/the-light.mp4">Watch the ad with sound</a> · <a href="docs/features.md">Everything it does</a> · <a href="docs/api.md">API</a></p>
 
-The film above is the ad for Slate Studio, and Slate Studio made it: the lighthouse, the keeper, the narrator, the waves, the music, the logo and the end card.
-None of them exists outside of it. It took FACTS on one graphics card (RTX 5070 Ti, 16 GB).
+The film above is the ad for Slate Studio, and Slate Studio made it: the lighthouse and its keeper, the narrator, the waves, the music, the logo and the end card.
+The lighthouse does not exist, and neither does she. Once the story was settled, the 33 seconds took 17 minutes to render on one graphics card (RTX 5070 Ti, 16 GB).
 
 ## How it works
 
@@ -22,7 +22,9 @@ None of them exists outside of it. It took FACTS on one graphics card (RTX 5070 
 
 ## A whole studio, not one trick
 
-GALLERY
+![Two posters, a brass lantern as a 3D model, a coffee cart in Istanbul drawn like an anime, and a product photo of a black and yellow can](docs/media/gallery.webp)
+
+Posters, a 3D model, a drawing and a product photo, all from a sentence or two each. Nothing was touched up afterwards.
 
 | | |
 |---|---|
@@ -37,9 +39,13 @@ GALLERY
 
 The full list is in [docs/features.md](docs/features.md).
 
-## On your phone too
+<details><summary>More pictures of the program</summary>
 
-![Slate Studio on a phone: PHONEALT](docs/media/phone.webp)
+![The storyboard: every scene with its picture, its description and its words](docs/media/storyboard.webp)
+
+![A poster in six sizes at once](docs/media/poster.webp)
+
+</details>
 
 ## Get it
 
@@ -100,17 +106,11 @@ Slate Studio starts ComfyUI and the speech engine itself, watches them and start
 port and folders, so one that you use yourself is not disturbed. See [docs/architecture.md](docs/architecture.md) for the
 whole picture.
 
-<details><summary>Project layout</summary>
-
 ```
-backend/    Python: server.py and web/ (API), film.py (film projects), stage.py (positions and poses), logo.py (logos), poster.py (posters), brands.py (brands), solid.py (3D models), pipeline.py (media
-            engine), draw.py (pictures), engines.py (starts ComfyUI and the speech engine), planner.py, writer.py (changes a storyboard), dub.py and split.py (dubbing), flow.py (your ComfyUI workflows), reviewer.py (QC), models.py and finds.py (Models page), setup.py (setup page), place.py (the folder of the films), help.py (help), api.py (public API), mcp.py (the same for AI assistants), library.py, webpage.py (a product or a brand from its web page), screenplay.py (a finished script), presets.py, titles.py
-            (captions, title, logo, end card), grade.py (matching colours), export.py (platforms, video editors), config.py, tests
-frontend/   index.html, app.js, home.js, works.js, kept.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, vector.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, library.js, writer.js, presets.js, pictures.js, cast.js, script.js, export.js, review.js, post.js, parcel.js, print.js, stage.js, models.js, finds.js, accounts.js, setup.js, place.js, connect.js, help.js, search.js, icons.js, app.css, examples/, viewer/ (no build step)
-docs/       design docs & roadmap, help.md (the help inside the program)
+backend/    Python: the engines, the films, the writer, the exports and their tests; web/ holds the HTTP routes
+frontend/   HTML, CSS and plain JavaScript, no build step
+docs/       architecture, API, roadmap, and help.md, which is also the help inside the program
 ```
-
-</details>
 
 What comes next is in [docs/ROADMAP.md](docs/ROADMAP.md), the reasons behind it in [docs/needs-analysis.md](docs/needs-analysis.md), and what is expected of every page in [docs/usability.md](docs/usability.md).
 
