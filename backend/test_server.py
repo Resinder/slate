@@ -100,6 +100,28 @@ def test_memory_guard():
         assert seen==["running"] and jobs.JOBS["m"]["status"]=="done", seen
     print("memory guard OK")
 
+def test_awake():
+    """The computer stays awake during a job and a download, and not longer."""
+    import ctypes, subprocess, awake, models as M
+    now=[]; P=subprocess.Popen
+    if sys.platform=="darwin":  # the system itself says who keeps it awake
+        with awake.awake("x"): time.sleep(1); said=subprocess.run(["pmset","-g","assertions"],capture_output=True,text=True).stdout; assert "caffeinate" in said, said
+    if os.name=="nt": see=lambda: now.append(ctypes.windll.kernel32.SetThreadExecutionState(ctypes.c_uint32(0x80000001))&1)  # it answers with what was wished before
+    else:
+        runs=[]; awake.keeper=lambda why: ["sleep","60"]; awake.subprocess.Popen=lambda *a,**k: (runs.append(P(*a,**k)),runs[-1])[1]; see=lambda: now.append(int(runs[-1].poll() is None))
+    try:
+        jobs.start_job("m",lambda j: see())
+        while jobs.JOBS["m"]["status"]=="running": time.sleep(0.01)
+        assert now==[1], now
+        keep,M.keep=M.keep,lambda: None; M.GET["see"]=lambda d: (see(),True)[1]; M.DOWNLOADS["x"]={"id":"x","status":"waiting","how":"see","stop":False,"error":"","step":""}; M.begin()
+        while M.begin.working: time.sleep(0.01)
+        assert now==[1,1] and M.DOWNLOADS["x"]["status"]=="done", (now,M.DOWNLOADS); M.keep=keep; del M.GET["see"],M.DOWNLOADS["x"]
+        with awake.awake("x"): see()
+        if os.name=="nt": see(); assert now==[1,1,1,0], now
+        else: assert len(runs)==3 and runs[-1].poll() is not None; awake.keeper=lambda why: ["no such program"]; awake.awake("x").__enter__()
+    finally: subprocess.Popen=P
+    print("staying awake OK")
+
 def test_report():
     """The log keeps what matters, not every request; the window shows less; and the report holds neither keys nor the user's name."""
     import io, report; tmp=scratch.folder(); report.LOG=tmp/"slate.log"; out=io.StringIO(); w=report.Both(out)
@@ -157,6 +179,7 @@ def test_beside():
 if __name__ == "__main__":
     test_beside()
     test_restart()
+    test_awake()
     test_report()
     test_hardening()
     test_memory_guard()

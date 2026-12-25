@@ -5,6 +5,7 @@ import models as M
 import pipeline as P
 import planner
 import report
+from awake import awake
 from config import MIN_FREE_RAM
 import psutil
 from fastapi import APIRouter, HTTPException
@@ -54,7 +55,7 @@ def start_job(jid, fn, failed=lambda msg:None, done=lambda:None, beside=False, *
     name=(j.get("kind") or "").capitalize()  # only what takes long has one
     def work():
         end="error"
-        with contextlib.nullcontext() if beside else GPU:
+        with contextlib.nullcontext() if beside else GPU, awake("Making something"):
             mine.j=j; began=time.time(); beside or P.STOP.clear(); j["active"]=True
             if not beside: threading.Thread(target=watch_memory,args=(j,),daemon=True).start()
             try:
