@@ -177,6 +177,19 @@ def test_comfy_run():
             low,runs=False,[]
             try: server.comfy_run(graph); assert False
             except server.Cancelled: assert len(runs)==1
+            # it may take hours as long as something moves, also hours asleep; without a sign it is stopped, and says so
+            low=False; server.STOP.clear(); clock,sleep,engine=server.time.monotonic,server.time.sleep,server.engines.ALL["comfy"]; was,engine.log=engine.log,OUT/"_t_comfy.log"; engine.log.write_text(""); now=[0]; steps=[]
+            server.time.monotonic=lambda: now[0]; server.jget=lambda *a: {} if len(steps)<want else {"p":{"status":{"completed":True},"outputs":{"1":{"images":[{"filename":"a.png","type":"output"}]}}}}
+            def wait(s):
+                steps.append(s); now[0]+=pace
+                if moves: engine.log.write_text("x"*len(steps))
+            server.time.sleep=wait
+            try:
+                for pace,moves,want in ((9,True,900),(30000,False,50)): runs,steps[:]=[1],[]; assert server.comfy_run(graph).name=="a.png" and len(steps)==want
+                pace,moves,want=9,False,9999; runs,steps[:],asked[:]=[1],[],[]
+                try: server.comfy_run(graph); assert False
+                except TimeoutError as e: assert "20 minutes" in str(e) and asked[-2:]==["queue","interrupt"] and 130<len(steps)<140,(asked,len(steps))
+            finally: server.time.monotonic,server.time.sleep,engine.log=clock,sleep,was
         finally: server.STOP.clear(); server.MIN_FREE_RAM,server.release=room,free
     finally: server.jpost,server.jget=real
 
