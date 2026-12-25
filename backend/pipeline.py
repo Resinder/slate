@@ -45,7 +45,8 @@ def release(engine):
     try:
         jpost(COMFY+"/free", {"unload_models":True,"free_memory":True}, timeout=30)
         for _ in range(20):  # ComfyUI only notes the wish and frees a moment later
-            if jget(COMFY+"/system_stats", 10)["devices"][0]["torch_vram_total"]<1e9: break
+            d=jget(COMFY+"/system_stats", 10)["devices"][0]
+            if d.get("type")=="mps" or d["torch_vram_total"]<1e9: break  # on a Mac it always tells the whole memory
             time.sleep(0.5)
     except Exception as e: print("release:", engine, repr(e)[:200])  # slower without it, not broken
 

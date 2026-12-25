@@ -98,7 +98,11 @@ class Engine:
         port=int(self.url.split(":")[2].split("/")[0])
         if self.app and self.app.suffix==".exe": return [p for p in psutil.process_iter(["exe","cmdline"]) if p.info["exe"] and Path(p.info["exe"])==self.app and str(port) in (p.info["cmdline"] or [])]  # both voices run in the same program
         if not answers(self.url): return []  # another program may have this port
-        return [psutil.Process(c.pid) for c in psutil.net_connections("tcp") if c.pid and c.status==psutil.CONN_LISTEN and c.laddr.port==port]
+        def listens(p):
+            try: return any(c.status==psutil.CONN_LISTEN and c.laddr.port==port for c in p.net_connections("tcp"))
+            except psutil.Error: return False
+        try: return [psutil.Process(c.pid) for c in psutil.net_connections("tcp") if c.pid and c.status==psutil.CONN_LISTEN and c.laddr.port==port]
+        except psutil.AccessDenied: return [p for p in psutil.process_iter() if listens(p)]  # macOS tells only about our own programs, one by one
 
 ALL = {"comfy":Engine("ComfyUI",COMFY_APP,COMFY+"/system_stats",comfy_command,COMFY_APP),
        "voice":speech("Speech",VOICE,"speech"), "steady":speech("Steady speech",STEADY,"steady"),

@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -38,6 +38,7 @@ jobs:
         include:
           - {os: windows-latest, start: cmd //c "start-slate.bat quiet"}
           - {os: ubuntu-latest, start: ./start-slate.sh quiet}
+          - {os: macos-latest, start: ./start-slate.sh quiet}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     defaults:

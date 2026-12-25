@@ -63,6 +63,7 @@ def main():
 
     # what fits: nothing is hidden, only labelled
     hw=M.hardware(); assert [M.fit(n*M.GB,hw) for n in (6,14,20,60)]==["fits","fits","slow","large"] and M.fit(1,{"vram":0,"ram":0})=="unknown"
+    assert M.fit(20*M.GB,{**hw,"shared":True})=="large"  # a Mac has no second memory to put the rest in
 
     # search: adult models, early access and explicit pictures are left out; descriptions become text
     r=M.search("civitai","grain","lora"); c,=r["items"]

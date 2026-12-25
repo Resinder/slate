@@ -5,7 +5,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config, scratch; TMP=scratch.folder(); config.ENGINE=TMP/"engine"; config.COMFY_IN,config.COMFY_OUT=TMP/"in",TMP/"out"
 import engines
 with socket.socket() as s: s.bind(("127.0.0.1",0)); PORT=s.getsockname()[1]
-GOOD=f"import http.server as h; h.HTTPServer(('127.0.0.1',{PORT}),h.SimpleHTTPRequestHandler).serve_forever()"; BAD="print('no room left'); raise SystemExit(1)"
+# not HTTPServer: it asks for its own name first, which takes a Mac longer than the test waits
+GOOD=f"import http.server as h, socketserver as s; s.TCPServer.allow_reuse_address=True; s.TCPServer(('127.0.0.1',{PORT}),h.SimpleHTTPRequestHandler).serve_forever()"; BAD="print('no room left'); raise SystemExit(1)"
 
 def until(e, state, sec=20):
     t=time.time()
