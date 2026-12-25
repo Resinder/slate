@@ -23,7 +23,7 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   so tests and scripts can import everything.
 - **draw.py**: ComfyUI graphs for pictures from words. Knows which family a model file belongs to, which text encoders and
   VAE it still needs, and which style add-ons go with it.
-- **animate.py**: the user's own Wan 2.2 image-to-video models. Finds the two files of each (high and low; `models.half`
+- **animate.py**: which model animates: Slate's Wan 2.2, LTX-2 (`QUICK`; its graph is `pipeline.quick_i2v`), or the user's own Wan 2.2 image-to-video models. Finds the two files of each (high and low; `models.half`
   reads that from their names), what they still need, and whether the speed-up is built in. `pick` gives `comfy_i2v` its files.
 - **pipeline.py**: the media engine. Runs graphs (`comfy_run`), pictures (`picture`), clips (`comfy_i2v`), generators
   (`g_music`, `g_sfx`, `g_voice`), pictures drawn from reference pictures, lip sync, ffmpeg helpers (`concat_clips`, `upscale_video`, `detail`, `build_track`, `master_mix`), and

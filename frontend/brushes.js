@@ -24,9 +24,9 @@ function brushDialog(k){
   const b=BRUSHES[k], cur=brushIn(k).value, model=brushNow("imgmodel",brushIn("imgmodel").value), lora=brushNow("lora",brushIn("lora").value), d=$("#dialog"), auto=M.image_titles[M.image_auto];
   const all=b.list(), here=k==="lora"?all.filter(x=>matches(x,model)):all, away=all.length-here.length, first=(k==="lora"?model:brushNow(k,cur))?.base, order=[first,...Object.keys(GOODAT)], at=x=>(order.indexOf(x)+1||99);
   const groups=Object.entries(Object.groupBy(here.sort((x,y)=>at(x)-at(y)||byName(x.base||"",y.base||"")||byName(x.name,y.name)),x=>k==="lora"&&x.base||""));
-  const kind=x=>[baseName(x.base),goodAt(x.base)].filter(Boolean).join(": ");
-  const tile=x=>`<div class="tile"><button class="open" data-act="chosen" data-v="${esc(x.id)}" aria-pressed="${x.id===cur}"><span class="pic">${sample(x,b.icon)}</span><h3>${esc(x.name)}</h3>${k==="lora"?"":`<p class="dust small">${esc(kind(x))}</p>`}</button></div>`;
-  const none=k==="lora"?"The model draws in its own way":k==="vidmodel"?"Slate Studio chooses":lora?`One that works with ${esc(lora.name)}`:auto?`Slate Studio chooses. Now: ${esc(auto)}`:"Slate Studio chooses by your words";
+  const kind=x=>[baseName(x.base)!==x.name&&baseName(x.base),goodAt(x.base)].filter(Boolean).join(": ");
+  const tile=x=>`<div class="tile"><button class="open" data-act="chosen" data-v="${esc(x.id)}" aria-pressed="${x.id===cur}"><span class="pic">${sample(x,b.icon)}</span><h3>${esc(x.name)}</h3>${k==="lora"?"":`<p class="dust small">${esc(cap(kind(x)))}</p>`}</button></div>`;
+  const none=k==="lora"?"The model draws in its own way":k==="vidmodel"?`Slate Studio chooses. Now: ${esc(M.video_auto)}${GOODAT[M.video_auto]?`, ${GOODAT[M.video_auto]}`:""}`:lora?`One that works with ${esc(lora.name)}`:auto?`Slate Studio chooses. Now: ${esc(auto)}`:"Slate Studio chooses by your words";
   sifts.brush=""; d.className="choices"; d.onclose=()=>{d.innerHTML=""; d.className="";};
   d.innerHTML=`<div class="shead"><h2>${b.ask}</h2>${siftBox("brush",all.length,{lora:"style add-ons",vidmodel:"video models"}[k]||"picture models","#dialog .rack .tile")}<form method="dialog"><button class="icon quiet" aria-label="Close">${icon("x")}</button></form></div>
     <div class="racks"><p class="dust sifted" role="status"></p><button type="button" class="choice" data-act="chosen" data-v="${b.none}" aria-pressed="${cur===b.none}"><span class="ex">${icon(k==="lora"?"x":"spark")}</span><span class="txt">${b.plain}<small>${none}</small></span></button>

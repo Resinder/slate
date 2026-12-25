@@ -122,7 +122,7 @@ const opts=(list,cur,names={})=>(cur&&!list.includes(cur)?[cur,...list]:list).ma
 const langs=cur=>Object.entries(O.langs).map(([k,v])=>opt(k,v,cur)).join("");
 const models=cur=>opt("auto","Auto",cur)+opts(M.image_models,cur==="auto"?"":cur,M.image_titles);
 const animators=cur=>opt("auto","Auto",cur)+opts(M.video_models||[],cur==="auto"?"":cur,M.video_titles);
-const animator=(attrs,cur)=>M.video_models?.length||cur!=="auto"?brush("vidmodel",attrs,cur):"";  // only a question for people who brought one
+const animator=(attrs,cur)=>M.video_models?.length||cur!=="auto"?brush("vidmodel",attrs,cur):"";  // only a question when there is more than one
 const loras=cur=>opt("","None",cur)+(cur&&!M.loras.some(l=>l.id===cur)?opt(cur,cur,cur):"")+M.loras.map(l=>opt(l.id,l.name,cur)).join("");
 const voices=cur=>opt("",page==="quick"?"As described below":page==="films"&&brandList().find(b=>b.id===DRAFT.brand)?.voice?"Voice of the brand":"Automatic voice",cur)+M.voices.map(v=>opt(v.id,v.name,cur)).join("")+(cur&&!M.voices.some(v=>v.id===cur)?opt(cur,"Saved voice",cur):"");
 const formats=cur=>opts([...O.formats.map(f=>f.name),"Custom"],cur);

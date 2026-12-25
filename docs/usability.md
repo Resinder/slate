@@ -12,6 +12,7 @@ What a person expects to be able to do with anything they made or keep, whatever
 6. **The same place for all of this**: the three dots on its tile.
 7. **Doing it with many at once**, where there can be many.
 8. **Keeping together what belongs together**: what is made goes into a project (`projects.py`), and a copy goes where the first one is.
+9. **A choice that needs no knowledge**: a model or a style is chosen by an example and a few words on what it is good at. Only what works with the rest is offered, and Automatic stands first and says what it takes (`brushes.js`).
 
 ## Where it stands
 

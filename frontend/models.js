@@ -20,7 +20,7 @@ const isHere=c=>!!I?.own?.includes(`${c.site}:${c.id}`);
 const compact=n=>new Intl.NumberFormat("en",{notation:"compact",maximumFractionDigits:1}).format(n), monthOf=at=>new Date(at).toLocaleDateString("en",{month:"short",year:"numeric"});
 // the terms of the sites, for somebody who does not know them
 const BASENAME={ZImageTurbo:"Z-Image Turbo",ZImageBase:"Z-Image Base"}, baseName=b=>BASENAME[b]||(/, /.test(b)?"":(b||"").split("/").pop());  // on Hugging Face a base is an address, or several
-const GOODAT={ZImageTurbo:"lifelike and quick","Flux.2 Klein 4B":"quick, for smaller cards","Flux.2 Klein 9B":"lifelike","Flux.1 D":"lifelike, slower","SDXL 1.0":"all styles",Illustrious:"anime",NoobAI:"anime",Pony:"cartoon and anime","SD 1.5":"older, for small cards"};
+const GOODAT={ZImageTurbo:"lifelike and quick","Flux.2 Klein 4B":"quick, for smaller cards","Flux.2 Klein 9B":"lifelike","Flux.1 D":"lifelike, slower","SDXL 1.0":"all styles",Illustrious:"anime",NoobAI:"anime",Pony:"cartoon and anime","SD 1.5":"older, for small cards","Wan 2.2":"closest to your picture","LTX-2":"less than half the time and sharp in HD, strays more from your picture"};
 const SMALLER="Compressed, looks almost the same", TINY="Strongly compressed, loses some detail", GRADE={full:"Full quality",fp32:"Full quality, but twice as large as needed",fp8:SMALLER,mxfp8:SMALLER,int8:SMALLER,nvfp4:TINY,int4:TINY};
 const freeFrom=p=>new Date(p).toLocaleDateString("en",{day:"numeric",month:"long"});
 const liked=c=>[c.downloads&&`${compact(c.downloads)} downloads${c.site==="huggingface"?" a month":""}`,c.likes&&`${compact(c.likes)} like${c.likes===1?"":"s"}`,c.at&&monthOf(c.at)].filter(Boolean).join(", ");
@@ -65,7 +65,7 @@ function paintTab(){
   $("#mbody")._html=null; if(Z.tab==="mine") return paintMine();
   $("#mbody").innerHTML=`<form id="find" role="search"></form><div id="found"></div>`; paintFind(); paintRig(); if(Z.items||!Z.on) paintFound(); else find();
 }
-const KIND={picture:"picture",lora:"spark",video:"motion",music:"music",speech:"voice",steady:"voice",acting:"voice",effects:"sound",dub:"globe",references:"person",faces:"person",lips:"lips",detail:"spark",change:"look",pose:"person",follow:"motion",cutout:"cut",solid:"object"};
+const KIND={picture:"picture",lora:"spark",video:"motion",quick:"motion",music:"music",speech:"voice",steady:"voice",acting:"voice",effects:"sound",dub:"globe",references:"person",faces:"person",lips:"lips",detail:"spark",change:"look",pose:"person",follow:"motion",cutout:"cut",solid:"object"};
 const pic=c=>`<div class="pic">${icon(KIND[c.kind]||(c.type==="LORA"?"spark":"picture"))}${c.images?.length?`<img src="${esc(c.images[0])}" alt="" loading="lazy" referrerpolicy="no-referrer">`:""}</div>`;  // the icon stays behind the picture, in case that does not load
 const clipOf=u=>u.includes("/anim=false,")?u.replace("/anim=false,","/transcode=true,"):"";  // the video that a picture from Civitai was taken from
 document.addEventListener("error",e=>{if(e.target.matches?.("#mbody .pic img,.shots img,.brush img,.racks img")) e.target.remove();},true);

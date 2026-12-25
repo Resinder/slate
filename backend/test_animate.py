@@ -42,6 +42,12 @@ if __name__=="__main__":
     # Auto is Slate's own model while it is there
     assert animate.pick() is None and models.has("video"); (config.MODELS/"diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors").unlink(); assert animate.pick()["high"]; put("diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors")
 
+    # LTX-2 is one of them once its files are here, and the last that Auto takes
+    assert animate.auto()=="Wan 2.2" and animate.QUICK not in animate.usable(); refused("LTX-2 video is not installed",animate.pick,animate.QUICK); real=models.has
+    models.has=lambda sid: sid=="quick" or real(sid)
+    assert animate.usable()[-1]==animate.QUICK==animate.pick(animate.QUICK) and animate.pick() is None and animate.titles()[animate.QUICK]==animate.told()[animate.QUICK]["base"]=="LTX-2"
+    models.has=lambda sid: sid=="quick"; own=animate.usable; animate.usable=lambda: [animate.QUICK]; assert animate.pick()==animate.QUICK and animate.auto()=="LTX-2"; models.has,animate.usable=real,own
+
     # on the Models page both files are one model
     models.start_scan=lambda *a: None; models.has_keys=lambda: {}; asked=[]
     models.remember("diffusion_models/wan2.2_fine_low_noise.safetensors",{"name":"Fine motion","words":[],"images":[],"base":models.ANIMATES,"site":"civitai","url":"u"})

@@ -484,6 +484,14 @@ def only(family):
     only.last=family
 only.last=None
 
+def ltx(prompt, rate):
+    """What every graph with LTX-2 has: the model with its speed-up (lo), the words (c), eight steps (s, k)."""
+    ck="ltx-2-19b-dev-fp8.safetensors"
+    return {"ck":N("CheckpointLoaderSimple",ckpt_name=ck),"av":N("LTXVAudioVAELoader",ckpt_name=ck),"lo":N("LoraLoaderModelOnly",model=["ck",0],lora_name="ltx-2-19b-distilled-lora-384.safetensors",strength_model=1.0),
+            "te":N("LTXAVTextEncoderLoader",text_encoder="gemma_3_12B_it_fp4_mixed.safetensors",ckpt_name=ck,device="default"),"p":N("CLIPTextEncode",clip=["te",0],text=prompt),"z":N("ConditioningZeroOut",conditioning=["p",0]),
+            "c":N("LTXVConditioning",positive=["p",0],negative=["z",0],frame_rate=float(rate)),
+            "s":N("ManualSigmas",sigmas="1.0, 0.99375, 0.9875, 0.98125, 0.975, 0.909375, 0.725, 0.421875, 0.0"),"k":N("KSamplerSelect",sampler_name="euler")}
+
 LEAD = 0.3      # seconds before a character starts to speak
 TALK_MAX = 12   # seconds of one speaking clip. shortcut: a longer line would have to be cut between words and chained; do that when people ask for speeches
 class Wandered(RuntimeError): """The model left the picture and showed the speaker somewhere else."""
@@ -496,21 +504,18 @@ def talk(start, wav, prompt, sec, w, h, out, fps=32):
     only("ltx"); tag=uuid.uuid4().hex[:6]; level,voice=(OUTDIR/f"{Path(out).stem}_{tag}{x}.wav" for x in ("_level","_said"))
     rate=30 if fps==60 else fps; k=min(1,(832*480/(w*h))**0.5); gw,gh=(max(256,round(x*k/32)*32) for x in (w,h))
     skip=round(rate*0.7); frames=-(-round(sec*rate+skip)//8)*8+1  # skip: the compressed start picture shows for this long
-    ck="ltx-2-19b-dev-fp8.safetensors"
     try:
         ff("-i",wav,"-af","loudnorm=I=-16:TP=-1.5","-ar","48000","-ac","2",level)
         heard=to_input(build_track([(None,LEAD+skip/rate),(level,sec)],frames/rate,voice),"talk")
         for seed in (random.randint(1,2**31),random.randint(1,2**31)):
-            g={"ck":N("CheckpointLoaderSimple",ckpt_name=ck),"av":N("LTXVAudioVAELoader",ckpt_name=ck),"lo":N("LoraLoaderModelOnly",model=["ck",0],lora_name="ltx-2-19b-distilled-lora-384.safetensors",strength_model=1.0),
+            g=ltx(prompt,rate)|{
                "cam":N("LoraLoaderModelOnly",model=["lo",0],lora_name="ltx-2-19b-lora-camera-control-static.safetensors",strength_model=1.0),
-               "te":N("LTXAVTextEncoderLoader",text_encoder="gemma_3_12B_it_fp4_mixed.safetensors",ckpt_name=ck,device="default"),"p":N("CLIPTextEncode",clip=["te",0],text=prompt),"z":N("ConditioningZeroOut",conditioning=["p",0]),
-               "c":N("LTXVConditioning",positive=["p",0],negative=["z",0],frame_rate=float(rate)),
                # img_compression: from a clean picture the model likes to make a clip that does not move at all
                "im":N("LoadImage",image=start),"sc":N("ImageScale",image=["im",0],upscale_method="lanczos",width=gw,height=gh,crop="center"),"pp":N("LTXVPreprocess",image=["sc",0],img_compression=60),
                "lv":N("EmptyLTXVLatentVideo",width=gw,height=gh,length=frames,batch_size=1),"iv":N("LTXVImgToVideoInplace",vae=["ck",2],image=["pp",0],latent=["lv",0],strength=1.0,bypass=False),
                "la":N("LoadAudio",audio=heard),"ae":N("LTXVAudioVAEEncode",audio=["la",0],audio_vae=["av",0]),"mk":N("SolidMask",value=0.0,width=1024,height=1024),"am":N("SetLatentNoiseMask",samples=["ae",0],mask=["mk",0]),
                "al":N("LTXVConcatAVLatent",video_latent=["iv",0],audio_latent=["am",0]),"g":N("CFGGuider",model=["cam",0],positive=["c",0],negative=["c",1],cfg=1.0),
-               "s":N("ManualSigmas",sigmas="1.0, 0.99375, 0.9875, 0.98125, 0.975, 0.909375, 0.725, 0.421875, 0.0"),"k":N("KSamplerSelect",sampler_name="euler"),"r":N("RandomNoise",noise_seed=seed),
+               "r":N("RandomNoise",noise_seed=seed),
                "sa":N("SamplerCustomAdvanced",noise=["r",0],guider=["g",0],sampler=["k",0],sigmas=["s",0],latent_image=["al",0]),"sp":N("LTXVSeparateAVLatent",av_latent=["sa",0]),
                "d":N("VAEDecodeTiled",samples=["sp",0],vae=["ck",2],tile_size=512,overlap=64,temporal_size=64,temporal_overlap=8)}
             g|={"cv":N("CreateVideo",images=smooth(g,["d",0],fps//rate),fps=float(fps)),"o":N("SaveVideo",video=["cv",0],filename_prefix="slate_talk",format="auto",codec="auto")}
@@ -530,11 +535,33 @@ def smooth(g, images, times):
     g|={"fm":N("FrameInterpolationModelLoader",model_name=SMOOTH),"fi":N("FrameInterpolate",interp_model=["fm",0],images=images,multiplier=times)}
     return ["fi",0]
 
+QUICK_AREA = 1280*704  # pixels of a frame that quick_i2v draws, whatever the film's frame: at half of it LTX-2 made things up
+def quick_i2v(start, prompt, frames, w, h, fps, end=None):
+    """What comfy_i2v does, with LTX-2: first at half the size, then doubled and gone over again. As many frames as comfy_i2v gives for the same number. Its own sound is not taken."""
+    only("ltx"); up,nth=FPS[fps]; rate=30 if fps==60 else fps; want=(frames-1)*up*rate//(nth*fps)+1; made=-(-(want-1)//8)*8+1
+    k=(QUICK_AREA/(w*h))**0.5; gw,gh=(max(256,round(x*k/64)*32) for x in (w,h)); g=ltx(prompt,rate)
+    size=lambda n: {"width":gw*n,"height":gh*n}
+    g|={"l1":N("EmptyLTXVLatentVideo",**size(1),length=made,batch_size=1),"um":N("LatentUpscaleModelLoader",model_name="ltx-2-spatial-upscaler-x2-1.0.safetensors"),"l2":N("LTXVLatentUpsampler",samples=["v1",2],upscale_model=["um",0],vae=["ck",2]),
+        "la":N("LTXVEmptyLatentAudio",frames_number=made,frame_rate=rate,batch_size=1,audio_vae=["av",0]),"s2":N("ManualSigmas",sigmas="0.909375, 0.725, 0.421875, 0.0"),"im":N("LoadImage",image=start),**({"last":N("LoadImage",image=end)} if end else {})}
+    for n,steps,sound in ((1,"s",["la",0]),(2,"s2",["sp1",1])):
+        # the first pass gets its pictures compressed, as LTX-2 expects of a video; the second gets them clean, so the clip starts exactly with its picture
+        def pic(of): g.update({f"{of}s{n}":N("ImageScale",image=[of,0],upscale_method="lanczos",**size(n),crop="center"),f"{of}{n}":N("LTXVPreprocess",image=[f"{of}s{n}",0],img_compression=33 if n==1 else 0)}); return [f"{of}{n}",0]
+        g[f"i{n}"]=N("LTXVImgToVideoInplace",vae=["ck",2],image=pic("im"),latent=[f"l{n}",0],strength=1.0,bypass=False); pos,neg,video=["c",0],["c",1],[f"i{n}",0]
+        if end: g[f"e{n}"]=N("LTXVAddGuide",positive=pos,negative=neg,vae=["ck",2],latent=video,image=pic("last"),frame_idx=want-1,strength=1.0); pos,neg,video=([f"e{n}",i] for i in range(3))
+        g|={f"g{n}":N("CFGGuider",model=["lo",0],positive=pos,negative=neg,cfg=1.0),f"r{n}":N("RandomNoise",noise_seed=random.randint(1,2**31)),f"al{n}":N("LTXVConcatAVLatent",video_latent=video,audio_latent=sound),
+            f"sa{n}":N("SamplerCustomAdvanced",noise=[f"r{n}",0],guider=[f"g{n}",0],sampler=["k",0],sigmas=[steps,0],latent_image=[f"al{n}",0]),f"sp{n}":N("LTXVSeparateAVLatent",av_latent=[f"sa{n}",0]),
+            f"v{n}":N("LTXVCropGuides",positive=pos,negative=neg,latent=[f"sp{n}",0])}
+    g|={"d":N("VAEDecodeTiled",samples=["v2",2],vae=["ck",2],tile_size=512,overlap=64,temporal_size=64,temporal_overlap=8),"cut":N("ImageFromBatch",image=["d",0],batch_index=0,length=want)}
+    g|={"cv":N("CreateVideo",images=smooth(g,["cut",0],fps//rate),fps=float(fps)),"o":N("SaveVideo",video=["cv",0],filename_prefix="film_clip",format="auto",codec="auto")}
+    raw=comfy_run(g,timeout=1800); out=raw.with_name(raw.stem+"_n.mp4"); ff("-i",raw,"-an","-vf",fill(w,h),"-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","15",out); return out
+
 def comfy_i2v(start_name, prompt, frames, w=640, h=640, fps=32, end=None, model="auto"):
     """Wan 2.2 i2v, brought to the frame rate by drawing frames in between. start_name: a png in ComfyUI input; end: one to arrive at. The speed-up LoRA
     keeps the camera nearly still, so the first quarter, where the movement is decided, is made without it (k0). cfg 3.5 there burned the colours in 2 of 4 clips.
-    model: one of animate.usable(). One with the speed-up built in cannot do that first quarter without it."""
-    own=animate.pick(model); seed=random.randint(1,2**31); only("wan")
+    model: one of animate.usable(). LTX-2 has a graph of its own. A Wan model with the speed-up built in cannot do that first quarter without it."""
+    own=animate.pick(model); seed=random.randint(1,2**31)
+    if own==animate.QUICK: return quick_i2v(start_name,prompt,frames,w,h,fps,end)
+    only("wan")
     g={"clip":{"class_type":"CLIPLoader","inputs":{"clip_name":"umt5_xxl_fp8_e4m3fn_scaled.safetensors","type":"wan","device":"default"}},
        "vae":{"class_type":"VAELoader","inputs":{"vae_name":"wan_2.1_vae.safetensors"}},
        "pos":{"class_type":"CLIPTextEncode","inputs":{"clip":["clip",0],"text":prompt}},

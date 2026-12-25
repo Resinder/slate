@@ -73,7 +73,7 @@ the material to someone else. From that follows what matters most, in this order
 | Stable Audio 3 medium | sound effects | Stability AI community licence | yes, below 1 million US dollars of revenue a year; read it first |
 | SeedVR2 3B | fine detail when a film is enlarged | Apache-2.0 | yes |
 | Bernini-R | changing a video with words | Apache-2.0 | yes |
-| LTX-2 | moving lips | LTX-2 community licence | yes, below 10 million US dollars of revenue a year; read it first |
+| LTX-2 | moving lips, and quick videos for those who choose it | LTX-2 community licence | yes, below 10 million US dollars of revenue a year; read it first |
 | Mel-Band RoFormer (Kimberley Jensen) | dubbing: takes the voices out of a sound | MIT | yes |
 | Whisper large-v3-turbo (OpenAI), run by whisper.cpp | dubbing: writes down what is said | MIT, both | yes |
 | pyannote segmentation 3.0, run by sherpa-onnx | dubbing: when somebody speaks | MIT; sherpa-onnx Apache-2.0 | yes |
@@ -117,9 +117,17 @@ animate only one that passes.
 every cut. Now each cast member has one picture, and FLUX.2 klein draws the scenes from it, in 7 to 8 seconds per
 picture on an RTX 5070 Ti. The video step did not change.
 
-**4. Newer video models deserve a test, not a switch.** LTX-2 is already used for moving lips, and
-it makes sound together with the picture. MiniMax H3 accepts reference pictures and sound, but according to Video Producer's README its
-licence excludes the EU, the UK, the US and South Korea. Compare one fixed storyboard on time, memory and check score.
+**4. A newer video model was tested: a choice, not the new standard (December 2026, #46).** Six scenes of 5 seconds from the same first pictures, one try each, on an RTX 5070 Ti:
+
+| | Frame | Time | Memory | What was seen |
+|---|---|---|---|---|
+| Wan 2.2 | 832×480 | 125 to 167 s | 13.5 to 15.8 GB | Closest to the picture and the words. Weak when somebody walks towards the camera |
+| LTX-2, one pass | 832×480 | 38 to 50 s | | Makes things up: water runs out of the side of the kettle, a forest changes |
+| LTX-2, two passes | 1280×704 | 60 to 62 s | 15.5 to 15.7 GB | Sharper, and makes up less. Still strays more: somebody turns away first, the camera jumps closer |
+
+Slate's own check cannot tell them apart (98.6 to 99.2 of 100): it looks at one picture, and these faults are in the movement. So Wan 2.2 stays what
+Automatic takes, and LTX-2 in two passes can be chosen. MiniMax H3 accepts reference pictures and sound, but according to Video Producer's README its
+licence excludes the EU, the UK, the US and South Korea.
 
 **5. Two of the three engines could go, and are gone (December 2026).** SwarmUI only passed work on to ComfyUI, and of
 VoiceStudio only the speech model was used. ComfyUI is worth keeping. The reasons and the steps are in #60 and in [architecture.md](architecture.md).

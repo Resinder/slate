@@ -166,7 +166,7 @@ A video or a recording in another language, in the voices of the people who spea
 3. **Confirm the voices.** Dub only voices you may use. <!-- [name=sure] -->
 4. **Listen and translate.** Slate Studio writes down who says what and translates it. Then you can correct every line. <!-- #dubform .submit -->
 
-The example on this page is a short sketch in four languages: change the language while it plays. Singing counts as a voice and is lost under the new lines. The lips do not follow the new language. Dubbing needs the model sets Dubbing and VoxCPM2 from the Models page.
+Singing counts as a voice and is lost under the new lines. The lips do not follow the new language. Dubbing needs the model sets Dubbing and VoxCPM2 from the Models page.
 
 ## An open dub
 <!-- lines #/make/dub -->
@@ -243,7 +243,7 @@ Models are the files that draw, film, speak and compose. They stay on your disk 
 3. **Files that need an account.** Civitai gives most files only to people with a free account. Make a key there and paste it here once: everything that waits for it starts. Your accounts are under Setup. <!-- #unlock -->
 4. **Free up space.** Choose what you do not need and delete it. Files that another model needs stay. <!-- [data-act=freeup] -->
 
-Slate Studio picks the version and file of a model that suit your card. “Paid on Civitai” means that its maker sells it there. “Not for ads”: its licence does not allow paid work. A video model you add must be a Wan 2.2 model that starts from a picture (I2V-A14B). It is two files, one called high and one called low; Slate Studio downloads both. Then choose it in a film under Look, or in the video room.
+Slate Studio picks the version and file of a model that suit your card. “Paid on Civitai” means that its maker sells it there. “Not for ads”: its licence does not allow paid work. A video model you add must be a Wan 2.2 model that starts from a picture (I2V-A14B): two files, high and low, and Slate Studio downloads both. Choose it in a film under Look, or in the video room. LTX-2 video stands there too once installed: less than half the time, less true to the picture.
 
 Newer versions are looked for once a day, or when you press “Look for newer versions now”. They come beside the old ones. The recommended sets get theirs with an update of Slate Studio.
 
@@ -358,4 +358,4 @@ Open a finished film, choose no scene, and open Notes. “Make the page” gives
 <!-- private #/models -->
 Slate Studio works on your computer. Your films, pictures, voices and questions are not sent to a server, unless you set up a writer that runs somewhere else. The internet is used to download models and programs, and to search for models.
 
-Slate Studio is free (MIT licence). The models have licences of their own. LTX-2 (moving lips) is free below 10 million US dollars of yearly revenue, and Stable Audio 3 (sound effects) below 1 million. The Models page shows the licence of each model.
+Slate Studio is free (MIT licence). The models have licences of their own. LTX-2 is free below 10 million US dollars of yearly revenue, and Stable Audio 3 (sound effects) below 1 million. The Models page shows the licence of each model.

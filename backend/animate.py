@@ -1,4 +1,4 @@
-"""Slate Studio — animate: the user's own Wan 2.2 image-to-video models. Such a model is two files, one for the strong noise (high) and one
+"""Slate Studio — animate: what brings a picture to life. Slate's own Wan 2.2, LTX-2, or a Wan 2.2 image-to-video model of the user. Such a model is two files, one for the strong noise (high) and one
 for the rest (low). Tells from the files which belong together and what they still need; the graph itself is in pipeline.py."""
 import re
 from functools import lru_cache
@@ -7,6 +7,7 @@ from config import *
 import draw, models
 
 SET = next(s for s in MODEL_SETS if s["id"]=="video")
+QUICK = "ltx-2"  # what a film calls LTX-2 when it animates, and not only moves lips
 OWN = {Path(p).name for s in MODEL_SETS for _,p,folder,_ in s["files"] if folder in models.MAIN}  # Slate's own; they have their place in the sets
 FAST = re.compile(r"distill|lightx2v|light(ning|speed)|(?<!\d)[48][ _-]?steps?|rapid|turbo",re.I)
 
@@ -41,21 +42,27 @@ def missing(name, m):
     """What it still needs besides its two halves, as MODEL_SETS lists files."""
     return [f for f in SET["files"] if f[2] not in models.MAIN and not (f[2]=="loras" and fast(name,m)) and not models.there(MODELS/f[2]/Path(f[1]).name)]
 
-def usable(): return [n for n,m in all_models().items() if m["high"] and m["low"] and not missing(n,m)]
+def usable(): return [n for n,m in all_models().items() if m["high"] and m["low"] and not missing(n,m)]+[QUICK]*models.has("quick")
 def titles():
     """{name: how people know that model}; its file name when two models would be called the same."""
-    all_=all_models(); out={n:about(all_[n]).get("name") or n for n in usable()}; names=list(out.values())
+    all_=all_models(); out={n:"LTX-2" if n==QUICK else about(all_[n]).get("name") or n for n in usable()}; names=list(out.values())
     return {n:t if names.count(t)==1 else n for n,t in out.items()}
 
 def told():
     """{name: {base, image}} for titles(): what people see of them, like draw.told."""
-    all_=all_models(); return {n:{"base":(i:=about(all_[n])).get("base"),"image":(i.get("images") or [""])[0]} for n in usable()}
+    all_=all_models(); return {n:{"base":"LTX-2" if n==QUICK else i.get("base"),"image":(i.get("images") or [""])[0]} for n in usable() for i in [models.stored("models.json").get("set:quick",{}) if n==QUICK else about(all_[n])]}
+def auto():
+    """The name of what pick() takes when nobody chose."""
+    return "Wan 2.2" if models.has("video") or not (own:=usable()) else titles()[own[0]]
 
 def pick(model="auto"):
-    """The files to animate with: {high, low, fast}, or None for Slate's own. auto: Slate's own, or without it a model of the user."""
+    """The files to animate with: {high, low, fast}, QUICK, or None for Slate's own Wan. auto: that one, or without it a model of the user, or LTX-2."""
     if model in ("","auto"):
         if models.has("video") or not (own:=usable()): return None
         model=own[0]
+    if model==QUICK:
+        if not models.has("quick"): raise RuntimeError("LTX-2 video is not installed. Choose another video model, or download it on the Models page.")
+        return QUICK
     m=all_models().get(model)
     if not m: raise RuntimeError(f"The video model “{model}” is not installed. Choose another one, or download it on the Models page.")
     if lack:=([m["other"]] if m["other"] else [])+[Path(f[1]).name for f in missing(model,m)]:
