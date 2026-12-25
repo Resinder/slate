@@ -434,6 +434,7 @@ DOWNLOADS = {}  # id -> what the UI shows and what the download needs; what is n
 arrived = lambda path: None  # web/store.py: there is a new model (its path in MODELS); it may need more files
 GET = {}      # how to get something that is not a model: "how" of the download -> function; setup.py adds its own
 hold = False  # Slate is about to start again: the rest of the list waits for that
+leaving = False  # it ends now: a job that began in these seconds would be lost
 def downloads():
     """needs: the site that gives the file only with an API key, while there is none. shut: the maker sells it, so trying again does not help. page: where the site shows the model."""
     has=has_keys(); needs=lambda d,s: s if d["status"]=="error" and "API key" in d["error"] and s and not has[s] else ""

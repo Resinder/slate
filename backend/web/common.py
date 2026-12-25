@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 import film
 import models as M
 import pipeline as P
-from config import OUTDIR, read_note
+from config import OUTDIR, read_note, rid
 from fastapi import HTTPException
 from fastapi.responses import JSONResponse
 
@@ -28,7 +28,7 @@ def picture_in(file, jid, tag):
     finally: raw.unlink(missing_ok=True)
     raise HTTPException(400,"This file is not a picture Slate Studio can read.")
 def swept(id):
-    for f in OUTDIR.glob(f"{id}_*"): f.unlink(missing_ok=True)
+    for f in OUTDIR.glob(f"{id}_*"): rid(f)
 
 KINDS = {"mp4":"video","webm":"video","wav":"audio","flac":"audio","mp3":"audio","png":"image","jpg":"image","jpeg":"image","webp":"image","glb":"model"}
 

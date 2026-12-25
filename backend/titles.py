@@ -3,6 +3,7 @@ in the last pass, after enlarging, so that letters are sharp in every size. film
 import re, uuid
 from pathlib import Path
 import pipeline as P
+from config import rid
 
 FONTS = Path(__file__).parent/"fonts"  # scripts they lack (Cyrillic, Arabic, Japanese, ...) are drawn with the fonts of the system
 LETTERING = {  # the font as libass names it, its size beside the others, its file: also the lettering of logo.py
@@ -136,7 +137,7 @@ def draw(source, out, before, encode, w, h, dur, st, lang, said, logo, fps=25, f
         parts.append(f"[1:v]scale={round(w*.5)}:{round(h*(.26 if mid<.5 else .4))}:force_original_aspect_ratio=decrease,format=rgba,loop=loop=-1:size=1,setpts=N/{fps}/TB,fade=t=in:st={end+.15:.3f}:d=0.45:alpha=1[c];{now}[c]overlay=x=(W-w)/2:y=H*{mid}-h/2:shortest=1:enable='gte(t,{end:.3f})'[b]"); now="[b]"
     if fade and st["card"]: parts.append(f"{now}fade=t=out:st={max(0,dur-1):.3f}:d=1[z]"); now="[z]"
     try: P.ff(*source,*(["-i",logo] if logo else []),"-filter_complex",";".join(parts),"-map",now,*encode,out)
-    finally: f.unlink(missing_ok=True)
+    finally: rid(f)
     return out
 
 def finish(video, out, short, st, lang, said, logo, fps, fade, words=()):
