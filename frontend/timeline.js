@@ -18,7 +18,7 @@ function paintTools(){
     ${b("undo","undo","Undo","Ctrl+Z",run||!past.length)}${b("redo","redo","Redo","Ctrl+Y",run||!future.length)}<i></i>
     ${b("cutto","cutbefore","Cut away everything before the play head","Q",run,` data-v="0"`)}${b("split","split","Split at the play head","S",run)}${b("cutto","cutafter","Cut away everything after the play head","W",run,` data-v="1"`)}${b("freeze","freeze","Freeze the picture at the play head","H",run)}${b("copy","copy","Duplicate","Ctrl+D",run||!n)}${b("drop","trash","Delete","Del",run||!n)}<i></i>${b("addtext","text","Words on the clip at the play head","T",run)}
     <span class="center"><button class="icon" data-act="roll" data-k="broll" title="Play from the play head (Space)" aria-label="${rolling?"Pause":"Play"}">${icon(rolling?"pause":"play")}</button><span id="now"></span></span>
-    <span class="end">${n>1?`<span class="dust small many">${n} selected</span>`:""}${b("zoomby","minus","Zoom out","−",false,` data-v="0.7"`)}<button class="quiet fit" data-act="fit" data-k="bfit" title="Show the whole film">Fit</button>${b("zoomby","plus","Zoom in","+",false,` data-v="1.4"`)}${b("full","full","Full screen","F")}${b("shortcuts","help","Keys","?")}</span>`);
+    <span class="end">${n>1?`<span class="dust small many">${n} selected</span>`:""}${b("zoomby","minus","Zoom out","−",false,` data-v="0.7"`)}<button class="quiet fit" data-act="fit" data-k="bfit" title="Show the whole film">Fit</button>${b("zoomby","plus","Zoom in","+",false,` data-v="1.4"`)}${document.fullscreenEnabled?b("full","full","Full screen","F"):""}${b("shortcuts","help","Keys","?")}</span>`);
 }
 const stamp=t=>`${Math.floor(t/60)}:${(t%60<10?"0":"")+(Math.floor(t%60*10+1e-6)/10).toFixed(1)}`;
 function paintRuler(){

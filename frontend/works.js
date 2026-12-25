@@ -12,6 +12,8 @@ const inTurn=(all,orders,list)=>{const by=(orders[LISTED[list]]||Object.values(o
 const orderPick=(list,orders,more="")=>`<select data-k="order-${list}" data-list="${list}" aria-label="Order"${more}>${Object.entries(orders).map(([k,[name]])=>opt(k,name,orders[LISTED[list]]?LISTED[list]:Object.keys(orders)[0])).join("")}</select>`;
 // A field above a shorter list: it hides what does not match, without a repaint. items: a selector in the same page or dialog. Short lists have none.
 const noMouse=matchMedia("(pointer:coarse)").matches; // a phone or a tablet: nothing to drop, paste or click with
+// Safari on iPhone and iPad zooms into every field with small letters and stays there. This stops only that: two fingers still zoom
+if(/iPhone|iPad/.test(navigator.platform)||(/Mac/.test(navigator.platform)&&navigator.maxTouchPoints>1)) document.querySelector("[name=viewport]").content+=",maximum-scale=1";
 const sifts={}, touchy=noMouse?" autofocus":"";  // touchy: on a button beside the field, so that no keyboard covers the list when a dialog opens
 const siftBox=(list,n,what,items)=>n>8||sifts[list]?`<input type="search" data-sift="${list}" data-items="${items}" data-k="sift${list}" aria-label="Search ${what}" placeholder="Search" value="${esc(sifts[list]||"")}">`:"";
 function sift(list){

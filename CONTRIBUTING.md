@@ -27,10 +27,11 @@ Then open http://127.0.0.1:7860. There is no build step: reload the page to see 
 ```
 python -X utf8 backend/test_film.py     (one test file; there is one for each part)
 node tools/check_frontend.js            (the page scripts share one scope: no name twice)
+python -X utf8 tools/pretend.py         (a studio with pretend engines on http://127.0.0.1:7898, to try the pages without a graphics card)
 ```
 
-Every `backend/test_*.py` runs by itself, without a test runner. A pull request runs all of them on Windows and Linux, and also installs
-and starts the program as a new user would. Some tests print errors on purpose, such as “out of memory”; what counts is how they end.
+Every `backend/test_*.py` runs by itself, without a test runner. A pull request runs all of them on Windows, Linux and macOS, installs
+and starts the program as a new user would, and does the daily work in the engines of Chrome, Firefox and Safari (`tools/walk.js`). Some tests print errors on purpose, such as “out of memory”; what counts is how they end.
 
 ## What to know before you change something
 

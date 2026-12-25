@@ -107,7 +107,7 @@ async function reconnect(){
     if(page==="setup") loadSetup(true);
     M=await api("/models");  // slow while the engines start, so nothing waits for it
   }catch{return;}
-  if(page==="film"&&!$("#fields").contains(document.activeElement)) paintFields(); if(page==="quick") refreshForm(); if(page==="work"&&work.length) paintAll();  // some choices need a model, or the brands
+  if(page==="film"&&$("#fields")?.contains(document.activeElement)===false) paintFields(); if(page==="quick") refreshForm(); if(page==="work"&&work.length) paintAll();  // some choices need a model, or the brands
   for(const [name,list] of [["voice",voices],["imgmodel",models],["vidmodel",animators],["lora",loras]])
     app.querySelectorAll(`[name=${name}],[data-s=${name}],[data-d=${name}]`).forEach(e=>{if(e!==document.activeElement) e.innerHTML=list(e.value);});
 }
@@ -507,7 +507,7 @@ function choose(u,id=""){use=u; whose=id; const f=$("#file"); f.accept=ACCEPT[u]
 async function upload(files,use,id="",at=-1){ // files: or {of, frame, name}, a picture of a scene that is there. at: a place in the film; there every file becomes a scene of its own. A sound: the second where it begins, the next one behind it
   if(!files.length||busy()) return;
   if(use==="voice"&&!await ask("Is this your voice?","Slate Studio copies the voice in this recording. Use your own voice, or one whose speaker agreed to it.","Yes, use it")) return;
-  const fid=F.fid, to=use==="cast"||use==="voice"?id:at<0&&sel&&["picture","recording","end","follow"].includes(use)?sel:"", had=new Set(F.scenes.map(s=>s.id)); let v=null, n=0, was="";
+  const fid=F.fid, to=use==="cast"||use==="voice"?id:at<0&&sel&&["picture","recording","end","follow"].includes(use)?sel:"", had=new Set(F.scenes.filter(s=>s.image).map(s=>s.id)); let v=null, n=0, was="";
   try{
     await settle(); sending.set(fid,files[0].of?"Freezing the picture…":"Adding your file…"); if(F.fid===fid){still(); paint(); paintFields();}
     for(const f of files){if(files.length>1){sending.set(fid,`Adding file ${n+1} of ${files.length}…`); paint();}
@@ -516,7 +516,8 @@ async function upload(files,use,id="",at=-1){ // files: or {of, frame, name}, a 
   sending.delete(fid); if(page!=="film"||F.fid!==fid) return;
   if(v){
     F=v; turned({was}); old=false; drawn++;  // all the files together are one step
-    const first=F.scenes.findIndex(s=>!had.has(s.id)); if(use==="sound") ahead=true; else if(at>=0){T=starts()[first<0?0:first]; if(F.mode==="edit"&&first>=0){sel=F.scenes[first].id; also.clear();}}
+    const first=F.scenes.findIndex(s=>s.image&&!had.has(s.id));  // new, or empty before
+    if(use==="sound") ahead=true; else if(at>=0){T=starts()[first<0?0:first]; if(F.mode==="edit"&&first>=0){sel=F.scenes[first].id; also.clear();}}
     if(F.mode==="edit"&&F.title==="Untitled"){F.title=files[0].name.replace(/\.\w+$/,"").slice(0,60); $("#title").value=F.title; dirty();}
   }
   paint(); paintFields(); poll(); if(at>=0) follow(true);

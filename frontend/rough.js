@@ -92,7 +92,8 @@ function sounds(){ // what is heard at the play head
 }
 function tick(now){
   if(!rolling) return; if(page!=="film"||!onFilm()) return roll(false);
-  const film=finished(), all=planned(), passed=Math.min(.25,(now-ticked)/1000); ticked=now;
+  const film=finished(), all=planned(), passed=Math.max(0,Math.min(.25,(now-ticked)/1000));  // a frame can carry a time from before the click
+  ticked=now;
   if(film) T=Math.min(all,film.currentTime);
   else{
     const i=clipAt(T), s=F.scenes[i], t=plays(s), v=t&&$("#screen .rough>video.on"), begin=starts()[i];
@@ -108,6 +109,9 @@ function roll(on=!rolling){
   if(on){
     if(F.scenes.every(bare)) return; if(playing) hear(playing); if(!onFilm()){watching=true; paintView();}
     if(T>=planned()-.05) seek(0);
+    // Safari on iPhone plays a sound by itself only when its player was loaded during a tap, and this is one
+    for(const x of F.sounds) if(!laid.has(x.id)) laid.set(x.id,new Audio());
+    for(const a of [...Object.values(deck),...laid.values()]) if(!a.dataset.f) a.load();
   }
   const film=finished(); rolling=on; cancelAnimationFrame(looped); mute();
   if(film){if(on&&film.paused) film.play().catch(()=>{}); else if(!on&&!film.paused) film.pause();} else show();

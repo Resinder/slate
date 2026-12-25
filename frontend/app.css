@@ -154,7 +154,7 @@ img.clear{background:repeating-conic-gradient(#d9d9dc 0 25%,#fff 0 50%) 0 0/22px
 .tile>.pickit{right:auto;left:8px;background:#0006;border:1.5px solid #fffc;border-radius:50%} .pickit .i{opacity:0} .picking .pickit,.tile.on>.pickit{opacity:1} .tile.on>.pickit{background:var(--yellow)!important;border-color:var(--yellow);color:#171204} .tile.on>.pickit .i{opacity:1}
 /* a finger has no hover: the rings would cover every picture, so they come with the first choice ("Choose several" in the menu of a tile) */
 @media (hover:none){.tile:not(.picking *)>.pickit{display:none}}
-.tile.on .pic::after{box-shadow:inset 0 0 0 3px var(--yellow)!important} .picking .tile{user-select:none}
+.tile.on .pic::after{box-shadow:inset 0 0 0 3px var(--yellow)!important} .picking .tile{user-select:none;-webkit-user-select:none}
 #picked:not(:empty){position:sticky;z-index:3;bottom:16px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:28px;padding:10px 12px 10px 18px;background:var(--s2);border:1px solid var(--line2);border-radius:var(--R);box-shadow:0 14px 40px #000a} #picked .gap{flex:1}
 .live{color:var(--tally)} .live::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--tally);margin-right:7px;animation:blink 1.4s infinite}
 @keyframes blink{50%{opacity:.25}}
@@ -434,12 +434,12 @@ dialog.onstage{width:min(96vw,1180px);max-height:94vh;padding:0;overflow:hidden}
 .onstage .shead{margin:0;padding:18px 24px 14px} .onstage>.end{margin:0;padding:14px 24px;border-top:1px solid var(--line)} .onstage>.end .quiet{margin-right:auto}
 .set{flex:1;min-height:0;overflow-y:auto;display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:24px;padding:4px 24px 20px} .set figure{margin:0}
 .lookin{display:grid;place-items:center;background:var(--s2);border-radius:12px;overflow:hidden;aspect-ratio:var(--shape);width:min(100%,calc(36vh*var(--shape)));margin:0 auto!important} .lookin img{width:100%;max-height:none;margin:0;border-radius:0}
-#person>.wide{margin-bottom:20px} .lookin{position:relative} #grips{position:absolute;inset:0;user-select:none}
+#person>.wide{margin-bottom:20px} .lookin{position:relative} #grips{position:absolute;inset:0;user-select:none;-webkit-user-select:none}
 .grip{position:absolute;display:grid;place-items:center;width:28px;height:28px;min-height:0;margin:-14px;padding:0;border:0;background:none;border-radius:50%;cursor:grab;touch-action:none} .grip:hover{background-color:#ffffff40} .grip:active{cursor:grabbing}
 .grip::before{content:"";width:9px;height:9px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px #0b0b0cb3} .grip[aria-pressed=true]::before{width:13px;height:13px;background:var(--yellow)}
 #gripbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:36px;margin-top:10px;font-size:14px;color:var(--dust)} #gripbar b{color:var(--chalk);font-weight:600}
 .lenses{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0} .lenses .field{margin:0} #stagenote .note{margin:10px 0 0}
-.above svg{display:block;width:100%;height:clamp(230px,32vh,340px);background:var(--s2);border-radius:12px;touch-action:none;user-select:none} .above figcaption{font-size:13px;color:var(--dust);margin-top:6px}
+.above svg{display:block;width:100%;height:clamp(230px,32vh,340px);background:var(--s2);border-radius:12px;touch-action:none;user-select:none;-webkit-user-select:none} .above figcaption{font-size:13px;color:var(--dust);margin-top:6px}
 #metres path{fill:none;stroke:var(--line);stroke-width:.02} .above text{font-size:.24px;fill:var(--chalk);text-anchor:middle;pointer-events:none} .above .eye{fill:var(--chalk)} .above .sees{fill:var(--chalk);fill-opacity:.07} .above .way{stroke:var(--chalk);stroke-opacity:.5;stroke-width:.04;stroke-dasharray:.12 .1}
 .above .body{cursor:grab;outline:none} .above .ring{fill:transparent;stroke:none;stroke-width:.025} .above .body[aria-pressed=true] .ring{fill:color-mix(in srgb,var(--yellow) 12%,transparent);stroke:var(--yellow)} .above .body:focus-visible .ring{stroke:var(--yellow);stroke-width:.06}
 .above .turn{fill:var(--yellow);cursor:crosshair} .above .stick{stroke:var(--yellow);stroke-width:.03}
