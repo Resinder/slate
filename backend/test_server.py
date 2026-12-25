@@ -169,7 +169,9 @@ def test_beside():
         return "written"
     steps=[]; ask(500)  # not in a job: nothing happens
     jobs.start_job("r",render); jobs.start_job("w",write,beside=True)
-    while not steps: time.sleep(0.01)
+    for _ in range(2000):  # each has a thread of its own, and either may be the first
+        if steps and jobs.JOBS["r"]["active"]: break
+        time.sleep(0.01)
     assert jobs.JOBS["r"]["active"] and steps==[("Writing","Writing, 250 words so far")], steps
     jobs.cancel("w"); assert until("w","cancelled") and jobs.JOBS["r"]["status"]=="running" and not jobs.P.STOP.is_set()
     jobs.start_job("w",write,beside=True); time.sleep(0.05); jobs.cancel("r"); assert until("r","cancelled"); go.set(); assert until("w","done")

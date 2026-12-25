@@ -1,0 +1,26 @@
+# GitHub does not always have a Mac to lend. A job that got none in 15 minutes ends as cancelled, without a single step, and turns the run red.
+# This asks again for such jobs. A check that ran and failed stays red, and so does a run that somebody cancelled.
+name: again
+on:
+  workflow_run:
+    workflows: [checks]
+    types: [completed]
+permissions:
+  actions: write
+  checks: read
+jobs:
+  again:
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 4
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ github.event.workflow_run.id }}
+    steps:
+      - run: |
+          jobs=$(gh api "repos/$GH_REPO/actions/runs/$RUN/jobs?per_page=100" --jq '.jobs[]|select(.conclusion!="success" and .conclusion!="skipped")|.id')
+          for j in $jobs; do
+            gh api "repos/$GH_REPO/check-runs/$j/annotations" --jq '.[].message' | grep -q "not acquired by Runner" || { echo "Job $j had a computer: nothing is run again."; exit 0; }
+          done
+          [ -z "$jobs" ] || gh run rerun "$RUN" --failed
