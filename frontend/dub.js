@@ -76,7 +76,7 @@ function paintDubNow(){
   put($("#dubnow"),d.step!==null?`<div class="now"><span class="live">Working</span><span>${esc(d.step)}</span><span class="grow"></span><button class="stop" data-act="dubhalt">Stop</button></div>`
     :(d.error?`<div class="fail" role="alert">${esc(d.error)}</div>`:"")+(!ls.length?big("listen","Listen to it"):!ls.some(l=>l.said)?big("translate","Translate the lines")
     :d.ready?`<a class="btn primary" href="${url(d.file)}" download="${esc(`${d.title} (${tongue(d.to)})${d.file.slice(d.file.lastIndexOf("."))}`)}">${icon("download")}Download the ${dubThing()}</a>`
-    :big("all",`Make the ${dubThing()}${d.file?" again":""}`)+`<p class="dust small">${todo?`Read the lines first. ${todo===1?"One is":todo+" are"} still to be spoken.`:"All lines are spoken."}</p>`));
+    :big("all",`Make the ${dubThing()}${d.file?" again":""}`)+`<p class="dust small">${todo?`Read the lines first. ${todo===1?"One is":todo+" are"} still to be spoken.`:"All lines are spoken."}</p>${d.file?`<a class="btn quiet" href="${url(d.file)}" download="${esc(d.title+d.file.slice(d.file.lastIndexOf(".")))}">${icon("download")}Download the ${dubThing()} from before</a>`:""}`));
 }
 async function dubPoll(){
   clearTimeout(pollTimer); const id=dub.id, had=dub.at; let d=null; try{d=await api("/dub/"+id);}catch(e){if(e.status===404) location.hash="#/make/dub";}

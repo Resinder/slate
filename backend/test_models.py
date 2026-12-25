@@ -39,7 +39,7 @@ class Site(BaseHTTPRequestHandler):
         d={"/api/v1/models":{"items":[model(),model(id=8,nsfw=True),model(id=9,tags=["hentai"]),model(id=10,modelVersions=[version(2,"lora",availability="EarlyAccess")])],"metadata":{"nextCursor":"2|x"}},
            "/api/v1/models/20":model(id=20,name="Own",type="Checkpoint",modelVersions=[wan(21,"high"),wan(22,"low")]),"/api/v1/model-versions/21":wan(21,"high"),
            "/api/models/a/pair/tree/main":[{"type":"file","path":f"Wan2.2/{d}_noise/own.safetensors","size":5,"lfs":{"oid":"s"}} for d in ("high","low")],
-           "/api/v1/models/7":model(),"/api/v1/model-versions/1":version(1,"lora"),"/api/v1/model-versions/3":version(3,"bad","0"*64),"/api/v1/model-versions/4":version(4,"page"),"/api/v1/model-versions/6":version(6,"locked"),
+           "/api/v1/models/7":model(),"/api/v1/models/8":model(id=8,nsfw=True),"/api/v1/model-versions/1":version(1,"lora"),"/api/v1/model-versions/3":version(3,"bad","0"*64),"/api/v1/model-versions/4":version(4,"page"),"/api/v1/model-versions/6":version(6,"locked"),
            "/api/v1/model-versions/5":version(5,"pickle",hashlib.sha256(FILES["pickle"]).hexdigest()),
            "/api/models/a/b/tree/main":[{"type":"file","path":"split/x.safetensors","size":5,"lfs":{"oid":"s"}},{"type":"file","path":"m-00001-of-00002.safetensors","size":5},{"type":"file","path":"x.ckpt","size":5},*({"type":"file","path":n,"size":4,"lfs":{"oid":hashlib.sha256(b"onnx").hexdigest()}} for n in ("y.onnx","y.gguf","y.ckpt","y.bin"))],
            }.get(p)
@@ -67,6 +67,15 @@ def main():
     # search: adult models, early access and explicit pictures are left out; descriptions become text
     r=M.search("civitai","grain","lora"); c,=r["items"]
     assert r["next"]=="2|x" and c["about"]=="Old film." and c["images"]==["https://x/a.jpg"] and c["ads"] and c["versions"][0]["files"][0]["fit"]=="fits"
+    # the address of a page leads to that model, whatever else is chosen
+    for url in ("https://civitai.com/models/7/old-film","civitai.com/models/7","https://civitai.com/models/7?modelVersionId=1"): c,=M.search("huggingface",url,"video")["items"]; assert (c["id"],c["kind"],c["versions"][0]["files"][0]["fit"])==(7,"lora","fits"),c
+    pair={"high":21,"low":22}; assert [[v["id"] for v in M.search("civitai",f"https://civitai.com/models/20/own?modelVersionId={n}")["items"][0]["versions"]][0] for n in pair.values()]==[21,22]
+    for url in ("https://civitai.com/models/404","https://huggingface.co/no/such"):
+        try: M.search("civitai",url); assert False
+        except M.Problem as e: assert "no model at this address" in str(e)
+    try: M.search("civitai","https://civitai.com/models/8"); assert False
+    except M.Problem as e: assert "for adults" in str(e)
+    ask,M.hugging_info=M.hugging_info,lambda repo: M.hugging_card({"id":repo,"tags":["lora"]}); c,=M.search("civitai","https://huggingface.co/a/b/tree/main")["items"]; M.hugging_info=ask; assert (c["id"],c["kind"],c["size"])==("a/b","lora",5),c
     more=version(1,"lora"); more["files"]=[{"name":"vae.safetensors","type":"VAE","sizeKB":9e3},{"name":"NoUse.safetensors","type":"Model","sizeKB":1},{"name":"m.safetensors","type":"Model","sizeKB":9e3}]
     assert [(f["name"],f["part"]) for f in M.civitai_card(model(modelVersions=[more]))["versions"][0]["files"]]==[("m.safetensors",False),("vae.safetensors",True)]  # the model first, no placeholders
     assert [f["name"] for f in M.hugging_files("a/b")]==["split/x.safetensors"]

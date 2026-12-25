@@ -61,7 +61,7 @@ body{--menu:212px;padding-left:var(--menu)} body.infilm{--menu:0px}
 .menu{position:fixed;z-index:3;inset:0 auto 0 0;width:var(--menu);display:flex;flex-direction:column;gap:22px;padding:20px 12px 14px;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line2) transparent;border-right:1px solid var(--line)} .infilm .menu{display:none}
 .menu .brand{padding:0 10px} #rooms{display:grid;gap:2px} #rooms>div{display:grid;gap:2px;margin-top:18px} #rooms b{padding:0 10px 5px;font-size:12px;font-weight:500;color:#85827c}
 /* 19 rows: they come closer together before the menu has to scroll */
-#rooms :is(a,.lookup){display:flex;align-items:center;justify-content:flex-start;gap:12px;min-height:clamp(28px,(100vh - 322px)/19,38px);padding:0 10px;border-radius:9px;text-decoration:none;color:var(--dust);font-weight:500;transition:color .15s,background .15s} #rooms a:hover{color:var(--chalk)} #rooms a[aria-current]{color:var(--chalk);background:var(--s2)} #rooms a[aria-current] .i{color:var(--yellow)}
+#rooms :is(a,.lookup){display:flex;align-items:center;justify-content:flex-start;gap:12px;min-height:clamp(28px,(100vh - var(--rest,322px))/19,38px);padding:0 10px;border-radius:9px;text-decoration:none;color:var(--dust);font-weight:500;transition:color .15s,background .15s} #rooms a:hover{color:var(--chalk)} #rooms a[aria-current]{color:var(--chalk);background:var(--s2)} #rooms a[aria-current] .i{color:var(--yellow)}
 .menu .lights{margin-top:auto;gap:12px;padding:8px 4px} body:not(.infilm) .top{display:none}
 #rooms .lookup{background:var(--s1);border:1px solid var(--line);font-size:inherit;margin-bottom:8px} #rooms .lookup:hover{color:var(--chalk);border-color:var(--line2)} .lookup kbd{margin-left:auto}
 /* ---- search: one field for everything ---- */
@@ -77,7 +77,12 @@ dialog.hunt{width:min(94vw,640px);padding:0;margin-top:min(12vh,110px);overflow:
 .lights{background:none;border-color:transparent;color:var(--dust);font-size:13px;gap:14px}
 .lights span{display:flex;align-items:center;gap:7px}
 .lamp{width:7px;height:7px;border-radius:50%;background:var(--line2)} .lamp.on{background:var(--ok)} .lamp.off{background:var(--tally)} .lamp.wait{background:var(--yellow)} .lamp.rest{background:none;box-shadow:inset 0 0 0 1.5px var(--ok)}
-dialog.engines{width:min(94vw,800px)} .engines ul{list-style:none;padding:0;margin:18px 0} .engines li{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:baseline;padding:12px 0;border-top:1px solid var(--line)} .matters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:22px 36px;margin-top:22px;padding-top:20px;border-top:1px solid var(--line)} .matters section{display:grid;gap:4px;align-content:start;justify-items:start} .matters button{margin-top:8px} .engines pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}
+/* what is being made: a line in the menu, a pill in the narrow menu, on a phone and over a film */
+.menu:has(>.atjobs:not([hidden])){--rest:386px} .atjobs{margin-top:auto;display:flex;align-items:center;justify-content:flex-start;gap:11px;padding:8px 12px;min-height:50px;text-align:left;background:var(--s1);border-color:var(--line)} .atjobs:not([hidden])+.lights{margin-top:-12px}
+.atjobs>i{flex:none;width:8px;height:8px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--dust)} .atjobs>.run{background:var(--tally);box-shadow:none;animation:blink 1.4s infinite} .atjobs span{min-width:0;display:grid} .atjobs :is(b,small){overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .atjobs b{font-weight:600} .atjobs small{color:var(--dust);font-size:12px} .atjobs em{display:none;font-style:normal;font-weight:600}
+.top .atjobs{margin:0 0 0 auto;min-height:36px;flex:none;gap:8px} .top .atjobs span{display:none} .top .atjobs em{display:block}
+dialog.jobs{width:min(94vw,600px)} .jobs ul{list-style:none;padding:0;margin:16px 0} .jobs li{display:flex;align-items:center;gap:14px;margin:0;padding:12px 0;border-top:1px solid var(--line)} .jobs li>.i{color:var(--dust)} .jobs .run>.i{color:var(--tally)} .jobs li>div{flex:1;min-width:0;display:grid;gap:2px;overflow-wrap:anywhere} .jobs li a{font-weight:600}
+dialog.engines{width:min(94vw,800px)} .engines ul{list-style:none;padding:0;margin:18px 0} .engines li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;overflow-wrap:anywhere;gap:12px;align-items:baseline;padding:12px 0;border-top:1px solid var(--line)} .matters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:22px 36px;margin-top:22px;padding-top:20px;border-top:1px solid var(--line)} .matters section{display:grid;gap:4px;align-content:start;justify-items:start} .matters button{margin-top:8px} .engines pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}
 dialog.trash ul{list-style:none;padding:0;margin:14px 0 18px} .trash li{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)} .trash li div{flex:1;min-width:0;display:grid;gap:2px;overflow-wrap:anywhere}
 dialog.report{width:min(94vw,820px)} .report textarea{margin-top:14px;height:46vh;max-height:none;field-sizing:fixed;font:12px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap}
 :is(#banner,#gather){background:var(--s2);border-left:3px solid var(--yellow);border-radius:var(--r);padding:10px 16px;margin:12px 18px;flex:none} .infilm #banner{margin-top:0} #gather:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:5px;overflow-wrap:anywhere} #gather button{flex:none}
@@ -92,7 +97,7 @@ dialog.report{width:min(94vw,820px)} .report textarea{margin-top:14px;height:46v
 .page{width:100%;max-width:1320px;margin:0 auto;padding:28px 28px 90px;position:relative}
 .glow{position:absolute;z-index:-1;inset:-60px calc(50% - (100vw - var(--menu))/2) auto;height:640px;overflow:hidden;pointer-events:none;mask:linear-gradient(transparent 60px,#000 35%,transparent)}
 .glow::before{content:"";position:absolute;inset:-80px;background:var(--amb) center/cover;filter:blur(70px) saturate(1.25);opacity:.34}
-main:has(.page){overflow:clip auto;z-index:0;position:relative}
+main:has(.page){overflow:clip auto;scrollbar-gutter:stable;z-index:0;position:relative}
 .hero{max-width:1040px;margin:3vh auto 0;display:flex;flex-direction:column;align-items:center;animation:rise .45s both}
 @keyframes rise{from{opacity:0;transform:translateY(12px)}}
 .kind{display:flex;flex-wrap:wrap;justify-content:center;gap:10px} .kind>button{max-width:260px} .kind [aria-pressed=true]{color:var(--chalk);background:color-mix(in srgb,var(--yellow) 20%,var(--s2))} .kind [aria-pressed=true] .i{color:var(--yellow)} .kind span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap} @media (max-width:600px){.kind{gap:0 4px} .kind>button{padding-inline:12px}}
@@ -337,7 +342,7 @@ dialog.entry .end .quiet{margin-right:auto} dialog.entry .check{margin-top:18px}
 .quick{display:grid;grid-template-columns:380px minmax(0,1fr);gap:28px;align-items:start}
 #quick,#flowadd,#flowform{background:var(--s1);border-radius:20px;padding:18px} :is(#quick,#flowadd,#flowform) h1{font-size:26px;margin-bottom:16px}
 #flowadd .submit{width:100%;min-height:46px} .steps{padding-left:30px;display:grid;gap:4px;margin:16px 0 12px} #flowlist .shelf{margin-top:0} #flowlist .empty{padding-top:8vh} #flowlist .empty p{max-width:52ch}
-#flowform>.btn{margin:-6px 0 6px -10px} .asked{margin:4px 0 16px} .flowname{display:flex;align-items:center;gap:8px} #quick:has([name=voice] option:checked:not([value=""])) .designed{display:none} .flowname :is(h1,h2){overflow-wrap:anywhere;line-height:1.15} .ofnode{border:0;padding:0;margin:0;min-width:0;display:grid;grid-template-columns:1fr 1fr;gap:0 12px;align-items:end} .ofnode>*{grid-column:span 2;min-width:0} .ofnode>.field:has(>input[type=number]){grid-column:span 1} .ofnode legend{padding:0;margin-bottom:8px;color:var(--dust);font-size:13px;overflow-wrap:anywhere} #flowform input[type=color]{height:42px;padding:4px}
+#flowform>.btn{margin:-6px 0 6px -10px} .asked{margin:4px 0 16px} .flowname{display:flex;align-items:center;gap:8px} #quick:has([name=voice] option:checked:not([value=""])) .designed{display:none} #flowform .flowname h1{margin:0} .flowname:has(h1){margin-bottom:8px} .flowname :is(h1,h2){overflow-wrap:anywhere;line-height:1.15;margin-block:0} #hint{margin-bottom:12px} .field>:is(input,textarea,select)+.small{margin-top:6px} .ofnode{border:0;padding:0;margin:0;min-width:0;display:grid;grid-template-columns:1fr 1fr;gap:0 12px;align-items:end} .ofnode>*{grid-column:span 2;min-width:0} .ofnode>.field:has(>input[type=number]){grid-column:span 1} .ofnode legend{padding:0;margin-bottom:8px;color:var(--dust);font-size:13px;overflow-wrap:anywhere} #flowform input[type=color]{height:42px;padding:4px}
 #quick:has([name=upscale] option[value=None]:checked) #fine{display:none}
 .send{position:sticky;bottom:14px;z-index:2;display:flex;gap:8px;background:var(--s1);box-shadow:0 0 0 14px var(--s1)} .send .primary{flex:1;min-height:46px} .send .pill{margin:0;min-height:46px;flex:none}
 #orders{display:grid;gap:8px} #orders>*{display:flex;flex-wrap:nowrap;align-items:center;gap:14px} #orders:not(:empty){margin-bottom:18px} .now .what{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .fail>span{flex:1}
@@ -378,7 +383,7 @@ details{border-top:1px solid var(--line);padding:6px 0 14px} details:not([open])
 #dubmore h2{font-size:18px;margin-bottom:10px} #dubmore>input{margin-bottom:8px} #dubmore details:first-of-type{margin-top:14px}
 #dublines ol{list-style:none;padding:0} #dublines li{padding:0 0 18px;margin-bottom:18px;border-bottom:1px solid var(--line)} #dublines .pair button{padding:4px 12px;font-size:13px;min-height:36px}
 .dubhead{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px} .dubhead select{width:auto;max-width:200px} .dubhead label{display:flex;align-items:center;gap:8px;margin:0} .dubhead input{width:92px} .dubhead .says{margin-left:auto;color:var(--yellow)} .shapers{display:flex;gap:2px} .dubside audio{width:100%} #dubmore>.btnrow{margin-bottom:18px}
-@media (min-width:901px){.dubside{position:sticky;top:0;max-height:calc(100vh - 80px);overflow-y:auto;padding:2px 6px 2px 14px;margin-left:-14px}}
+@media (min-width:901px){.dubside{position:sticky;top:0;max-height:calc(100vh - 118px);overflow-y:auto;padding:2px 6px 2px 14px;margin-left:-14px}}
 @media (max-width:600px){#dublines .pair{grid-template-columns:1fr;gap:6px} .dubhead select{max-width:none;width:100%} .dubhead .says{margin-left:0;flex:1}}
 
 /* ---- models ---- */
@@ -442,7 +447,7 @@ dialog.onstage{width:min(96vw,1180px);max-height:94vh;padding:0;overflow:hidden}
 #toast{position:fixed;inset:auto auto 26px 50%;margin:0;border:0;transform:translateX(-50%);background:var(--chalk);color:var(--ink);border-radius:12px;padding:11px 18px;display:flex;gap:14px;align-items:center;width:max-content;max-width:min(92vw,640px);box-shadow:0 12px 40px #000a;overflow-wrap:anywhere;font-weight:500;animation:pop .2s}
 @media (max-width:600px){#orders .now{flex-wrap:wrap;gap:6px 14px} #orders .what{order:-1;flex:1 0 100%} #orders .now .small{flex:1} .now [data-act=tellme]{padding:0 12px} .now [data-act=tellme] span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 body:has(#picked:not(:empty)) #toast{bottom:104px}
-@media (min-width:901px){.infilm #toast{inset:72px auto auto 50%}}  /* the timeline is at the bottom of a film */
+@media (min-width:901px){.infilm #toast{inset:122px auto auto 50%}}  /* the timeline is at the bottom of a film */
 @keyframes pop{from{opacity:0;transform:translate(-50%,10px)}}
 #toast button{background:var(--ink);color:var(--chalk);border:0;min-height:32px;padding:2px 12px}
 dialog{background:var(--s1);color:var(--chalk);border:1px solid var(--line2);border-radius:20px;padding:24px;width:min(92vw,560px);box-shadow:0 30px 100px #000c}
@@ -455,11 +460,12 @@ dialog li{margin:8px 0} dialog ul{list-style:none;padding:0;margin:0 0 16px}
 @media (max-width:1180px){
   body{--menu:84px} .menu{padding:18px 6px 12px;gap:16px} .menu .brand{justify-content:center;padding:0} .menu .brand span,#rooms b{display:none} #rooms>div{margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
   #rooms :is(a,.lookup){flex-direction:column;justify-content:center;gap:3px;min-height:50px;padding:0 2px;font-size:11.5px;text-align:center;line-height:1.1} .lookup kbd{display:none} .menu .lights span{font-size:0;gap:0}
+  .menu .atjobs{justify-content:center;min-height:38px;gap:8px;padding:0} .menu .atjobs span{display:none} .menu .atjobs em{display:block}
 }
 @media (max-width:1000px){.rig{grid-template-columns:auto minmax(0,1fr)} .rig .want{grid-column:1/-1;max-width:none;text-align:left} .chain{grid-template-columns:1fr 1fr} #find{grid-template-columns:1fr 1fr} #find .field:first-child{grid-column:1/-1}}
 @media (max-width:900px){
   .film{display:block} main:has(.film){display:block;overflow:auto} .film>*{margin-bottom:10px}
-  .infilm .top{flex-wrap:wrap;padding-bottom:8px;gap:8px 12px} .infilm .brand{display:none} .infilm #slot{display:contents} .infilm .lights{order:1} #acts{order:2;flex:1 0 calc(100% - 52px)} #acts>*{flex:1} #slot>[data-act=copydialog]{order:3}
+  .infilm .top{flex-wrap:wrap;padding-bottom:8px;gap:8px 12px} .infilm .brand{display:none} .infilm #slot{display:contents} .infilm .lights{order:1} #acts{order:2;flex:1 0 calc(100% - 52px)} #acts>*{flex:1} #slot>[data-act=filmmenu]{order:3}
   .screen{display:block} .screen>video,.screen>img{height:auto;max-height:56vh} .board{height:auto} .blank{margin:0 auto}
   .screen:has(>.rough){container-type:normal} .rough{width:min(100%,56vh*var(--ar));margin:0 auto} #tools{flex-wrap:wrap} #tools .center{order:-1;flex-basis:100%;justify-content:center;margin-bottom:4px} #tools .end{margin-left:auto} .keylist dl{columns:1}
   .quick{grid-template-columns:minmax(0,1fr)}
@@ -468,11 +474,13 @@ dialog li{margin:8px 0} dialog ul{list-style:none;padding:0;margin:0 0 16px}
 @media (max-width:700px){  /* the menu is a bar under the thumb; the rooms are the doors of the first page */
   .proof{height:190px;padding:18px} .setting{grid-template-columns:1fr;gap:20px} .fonts{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))} .fonts button{height:54px;padding:8px 10px}
   body{--menu:0px} body:not(.infilm){padding-bottom:calc(58px + env(safe-area-inset-bottom))} body:not(.infilm) .top{display:flex;justify-content:space-between;min-height:52px} #slot:empty{display:none}
-  .menu{inset:auto 0 0;width:auto;padding:4px 6px calc(4px + env(safe-area-inset-bottom));background:var(--ink);border:0;border-top:1px solid var(--line);z-index:4;overflow:visible} .menu .brand,.menu .lights,#rooms .make,#rooms .lookup{display:none} body:not(.infilm) #lookup{margin-left:auto}
+  .menu{inset:auto 0 0;width:auto;padding:4px 6px calc(4px + env(safe-area-inset-bottom));background:var(--ink);border:0;border-top:1px solid var(--line);z-index:4;overflow:visible} .menu .brand,.menu .atjobs,.menu .lights,#rooms .make,#rooms .lookup{display:none} body:not(.infilm) .atjobs[hidden]+#lookup{margin-left:auto}
   #rooms{display:flex} #rooms>a,#rooms>div>a{flex:1} #rooms>div{display:contents} body:not(.infilm) #toast{bottom:calc(70px + env(safe-area-inset-bottom))} body:has(#guide:not([hidden])) #toast{inset:62px auto auto 50%}
   #doors{grid-template-columns:1fr 1fr;grid-template-rows:none;grid-auto-rows:128px;gap:10px;margin-top:18px} .door{padding:12px 14px} .door.tofilm{grid-area:auto/1/span 2/-1;padding:16px 18px} .door,.door:nth-child(n+10){grid-column:auto} .door:last-child{grid-column:1/-1} .door:not(.tofilm) span{font-size:12px} .door b{font-size:24px} .mhead button,.mhead input[type=search]{width:100%}
 }
 @media (max-width:600px){
+  #ways li:not(:has(>span>.i)){grid-template-columns:minmax(0,1fr) auto;gap:2px 12px} #ways li:not(:has(>span>.i))>span:first-child{grid-column:1/-1;color:var(--dust)}
+  #dubshown .seg{display:flex} #dubshown .seg button{flex:1 1 auto;padding-inline:4px}
   #keys{grid-template-columns:minmax(0,1fr)} .shead:has([type=search]){flex-wrap:wrap;gap:10px 0} .shead [type=search]{order:1;flex:1 0 100%;margin:0} .shelf:has(.selects){flex-flow:row wrap;gap:8px 12px} .shelf .selects{flex:1 0 100%;margin:0} .shelf [type=search]{flex:1 1 150px} .fitshead{flex-direction:column} .fitshead .selects{margin:0;justify-content:flex-start} .fitshead .quiet{padding-left:4px} .fitshead [type=search]{flex:1 1 150px;width:auto} .want .have{justify-content:flex-start} .newer{grid-template-columns:1fr} .sheet>li{grid-template-columns:34px minmax(0,1fr)} .sheet .num{font-size:26px} .sheet .state,.sets{grid-column:2} .sets .check,.sets .row{grid-template-columns:38px minmax(0,1fr) 56px;gap:4px 12px} .sets .tags{grid-row:2;grid-column:2/-1;justify-content:flex-start} .total button,.total .btn{width:100%}
   .entrypic{grid-template-columns:96px minmax(0,1fr)} .read{font-size:18px} :is(.grid.kept,dialog.choices .grid,.out .grid){grid-template-columns:repeat(2,minmax(0,1fr))}
   #picked :is(button,.btn):not(.quiet){font-size:0;gap:0;padding-inline:14px} #picked:not(:empty){padding:8px 10px;gap:6px} #picked b{margin-left:6px} #picked .gap{flex:0 0 100%} #picked .gap~*{flex:1} body:has(#picked:not(:empty)) #toast{bottom:200px}

@@ -258,6 +258,25 @@ def test_uploads():
     assert quick(photo,kind="image",change=0.7).endswith(".jpg") and sent==[(b"\x89PNG",0.7)], sent
     quick(video,400,kind="image"); quick(b"nothing",400,kind="video"); quick(photo,400,kind="music"); assert not list(OUT.glob("*_upload")), list(OUT.glob("*_upload"))
 
+def test_back():
+    """Undo and redo of what the server changes itself: files, voices, renders."""
+    sent=lambda v: {k:v[k] for k in ("scenes","cast","song","logo","narrator","settings","style","sounds","status")}
+    def there(v,new):  # and back again
+        gone=api("POST",f"/film/{v['fid']}/back",{"to":new["was"]}); again=api("POST",f"/film/{v['fid']}/back",{"to":gone["was"]}); assert sent(again)==sent(new),(again,new)
+        assert sent(api("POST",f"/film/{v['fid']}/back",{"to":again["was"]}))==sent(gone); return gone
+    v=api("POST","/film",{"blank":True,"settings":{"fmt":"Custom","cw":64,"ch":64,"music":False}}); fid=v["fid"]; up=f"/film/{fid}/upload"
+    video=media("own.mp4","-f","lavfi","-i","testsrc=s=160x90:d=1:r=25","-pix_fmt","yuv420p"); photo=media("own.jpg","-f","lavfi","-i","testsrc=s=300x200","-frames:v","1"); rec=media("own.mp3","-f","lavfi","-i","sine=f=200:d=2")
+    assert sent(there(v,send(up,video)))==sent(v) and sent(there(v,send(up,photo)))==sent(v)  # the scene is empty again
+    s=v["scenes"]; s[0].update(visual="a robot",narration="Hello."); v=edit(v,scenes=s,cast=[{"name":"Mara","look":"red coat"}]); one,mara=v["scenes"][0]["id"],v["cast"][0]["id"]
+    for f,use,to in ((photo,"logo",""),(rec,"music",""),(rec,"voice",""),(rec,"voice",mara),(photo,"cast",mara),(rec,"recording",one),(rec,"sound","")): assert sent(there(v,send(up,f,use=use,scene=to)))==sent(v),use
+    # what was made stays: the first take is still there, and an older one comes back beside the newer
+    CALLS.clear(); start=api("POST",f"/film/{fid}/render",{})["was"]; v=wait(fid); first=v["scenes"][0]["takes"]; assert len(first)==1 and v["status"]=="done"
+    v=api("POST",f"/film/{fid}/back",{"to":start}); assert v["scenes"][0]["takes"]==first and v["status"]=="done",v
+    s=v["scenes"]; s[0]["visual"]="a red robot"; new=edit(v,scenes=s); assert states(new)==["stale"]; to=api("POST",f"/film/{fid}/render",{})["was"]; done=wait(fid); assert done["scenes"][0]["take"]==1
+    v=api("POST",f"/film/{fid}/back",{"to":to}); s=v["scenes"]; assert states(v)==["stale"] and s[0]["take"]==0 and len(s[0]["takes"])==2,v
+    s[0]["visual"]="a robot"; v=edit(v,scenes=s); assert states(v)==["ok"] and v["scenes"][0]["take"]==0,v
+    api("POST",f"/film/{fid}/back",{"to":"0"*12},410); other=api("POST","/film",{"blank":True})["fid"]; api("POST",f"/film/{other}/back",{"to":to},410)
+
 def probe(name): return subprocess.run([P.FFMPEG,"-i",str(OUT/name)],capture_output=True,text=True).stderr
 
 def test_media():
@@ -448,6 +467,10 @@ def test_leftovers():
     x,=api("GET","/deleted")["items"]; assert (x["id"],x["kind"],x["mode"])==(fid,"film","film") and x["size"]==sum(map(len,was.values()))==api("GET","/disk")["deleted"], x
     api("POST",f"/deleted/{fid}/restore",{}); assert files(OUT)==was and api("GET",f"/film/{fid}")["fid"]==fid and not list(bin.iterdir())
     api("POST","/deleted/..%5Cout/restore",{},fail=404); assert api("DELETE",f"/item/{fid}")["ok"]; trash.empty(trash.KEEP); assert (bin/fid).is_dir()
+    for x in ("0"*12,"..%5Cout"): api("DELETE",f"/deleted/{x}",fail=404)
+    other=bin/("1"*12); other.mkdir(); (other/"x.mp4").write_bytes(b"x"); assert api("DELETE","/deleted/"+"1"*12)["ok"] and not other.exists() and (bin/fid).is_dir()  # one thing for good, the others stay
+    if os.name=="nt":
+        with next((bin/fid).iterdir()).open("rb"): api("DELETE",f"/deleted/{fid}",fail=409)
     os.utime(bin/fid,(0,time.time()-31*86400)); trash.empty(trash.KEEP); assert not (bin/fid).exists() and api("DELETE","/deleted")["ok"] and api("GET","/disk")["deleted"]==0
 
 def test_match():
@@ -520,6 +543,7 @@ def test_quick():
     # projects: a name that things share. Another case is the same project, a copy goes along, and it is gone with the last thing in it
     into=lambda ids,name,fail=None: api("POST","/projects",{"ids":ids,"name":name},fail=fail); assert item(out)["project"]=="" and into([out[:12],two[:12]]," Spring \n 2027 ")=={"name":"Spring 2027"}==into([two[:12]],"spring 2027"); assert item(two)["project"]=="Spring 2027"
     into([two[:12]],"Demirci"); api("POST","/projects/name",{"was":"Spring 2027","name":"İlkbahar"}); assert (item(out)["project"],item(two)["project"])==("İlkbahar","Demirci"); into([out[:12]],""); assert item(out)["project"]=="" and [*projects.all_().values()]==["Demirci"]
+    into([out[:12]],"Demirci"); gone=api("DELETE","/projects?name=Demirci")["ids"]; assert sorted(gone)==sorted([out[:12],two[:12]]) and projects.all_()=={} and item(out)["project"]=="" and api("DELETE","/projects?name=Demirci")=={"ids":[]}; into([two[:12]],"Demirci")
     into(["../x"],"a",400); api("POST","/projects/name",{"was":"Demirci","name":" "},fail=400); projects.follow(two[:12],"f"*12); projects.follow("a"*12,"b"*12); assert projects.all_()=={two[:12]:"Demirci","f"*12:"Demirci"}; (config.DATA/"projects.json").write_text("["); assert item(two)["project"]==""
     side=OUT/f"{out[:12]}.cut.png"; side.write_bytes(b"x")  # what lies beside a result is not the result
     zipped=lambda ids: urllib.request.urlopen(f"http://127.0.0.1:{PORT}/works.zip?ids={ids}"); z=zipfile.ZipFile(io.BytesIO(zipped(f"{out[:12]},{two[:12]},{'0'*12}").read())); n=z.namelist(); assert len(n)==2 and n[0]=="My dog.wav" and n[1]!=n[0] and z.read(n[0])==(OUT/out).read_bytes(), n; side.unlink()
@@ -603,4 +627,4 @@ def test_talk():
     v=edit(v,cast=[c for c in v["cast"] if c["id"]!=tom]); assert v["scenes"][0]["replies"][0]["speaker"]=="" and not v["scenes"][0]["line"]["fresh"], v
 
 if __name__ == "__main__":
-    test_film(); test_media(); test_between(); test_uploads(); test_direction(); test_talk(); test_called(); test_cut_title(); test_trim(); test_match(); test_same(); test_leftovers(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")
+    test_film(); test_media(); test_between(); test_uploads(); test_back(); test_direction(); test_talk(); test_called(); test_cut_title(); test_trim(); test_match(); test_same(); test_leftovers(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")

@@ -150,14 +150,30 @@ VIDEO_BASES = [ANIMATES,"Wan Video 2.2 T2V-A14B","Wan Video 2.2 TI2V-5B","Wan Vi
 VIDEO = re.compile(r"wan[-_ ]?\d|wan[-_ ]?video|ltx|video|svd|minimax-h3(?!-image)",re.I)  # the same, in the names of repositories
 KINDS = {"picture":("Checkpoint","text-to-image"), "lora":("LORA",None), "video":("Checkpoint","image-to-video")}
 ORDERS = {"popular":("Most Downloaded","Month","downloads"),"downloads":("Most Downloaded","AllTime","downloads"),"likes":("Highest Rated","AllTime","likes"),"new":("Newest","AllTime","createdAt")}  # sort and period on Civitai, sort on Hugging Face
+PAGE = re.compile(r"(?:https?://)?(?:www\.)?(?:civitai\.\w+/(?:api/v1/)?models/(\d+)(?:\S*?modelVersionId=(\d+))?|(?:huggingface\.co|hf\.co)/(?!datasets/|spaces/)([\w.-]+/[\w.-]+))\S*",re.I)
+def by_address(m):
+    """(card, kind) of the model whose page was pasted instead of words. A version in the address comes first."""
+    try:
+        if m[1]:
+            found=fetch_json(f"{CIVITAI}/api/v1/models/{m[1]}")[0]; adult=found.get("nsfw"); c=civitai_card(found); c and c["versions"].sort(key=lambda v:str(v["id"])!=m[2])
+            kind=c and ("lora" if c["type"]=="LORA" else "video" if c["base"] in VIDEO_BASES else "picture")
+        else:
+            c=hugging_info(m[3]); adult=ADULT.search(c["id"]); kind="lora" if c["type"]=="LORA" else "video" if VIDEO.search(c["id"]) else "picture"
+            c=None if adult or not hugging_files(c["id"]) else {**c,**smallest(c["id"],kind)}
+    except urllib.error.HTTPError as e:
+        if e.code not in (401,404) or e.code==401 and m[1]: raise  # Hugging Face says 401 for what does not exist
+        raise Problem("There is no model at this address, or it is private.")
+    if not c: raise Problem("Its site marks this model as one for adults, so Slate Studio does not offer it. You can download the file there and copy it into your model folder." if adult else "This model has no single .safetensors file that Slate Studio can use.")
+    return c,kind
 def search(site, q="", kind="picture", base="", cursor="", order="popular"):
-    """One page of results: {"items":[card], "next":cursor}. What fits this computer comes first, and that in the order of the site.
+    """One page of results: {"items":[card], "next":cursor}. What fits this computer comes first, and that in the order of the site. The address of a model's page gives that model.
     Only for Civitai: base may be a list."""
     if site not in SITES: raise Problem("Unknown site.")
     if order not in ORDERS: raise Problem("Unknown order.")
     by,period,by_hugging=ORDERS[order]
     ctype,tag=KINDS.get(kind,KINDS["picture"])
-    if site=="civitai":
+    if page:=PAGE.fullmatch(q): c,kind=by_address(page); items=[c]; after=""; site=c["site"]
+    elif site=="civitai":
         p={"limit":30,"types":ctype,"nsfw":"false","sort":by,"period":"AllTime" if q else period}  # with words, Civitai finds next to nothing in a month
         if q: p["query"]=q
         if base or kind=="video": p["baseModels"]=base or VIDEO_BASES

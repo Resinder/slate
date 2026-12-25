@@ -131,6 +131,8 @@ def describe(file:str=Body(...), kind:str=Body("person")):
     if not f: raise HTTPException(404,"This picture is not there any more.")
     def work(j):
         j["step"]="Looking at the picture"; P.release("comfy")
-        try: return reviewer.describe(f,kind)
+        try: words=reviewer.describe(f,kind)
         except OSError as e: print("describe:",e); raise RuntimeError("The scene checker (Ollama) did not answer. Check that it is running.")
+        if not words: raise RuntimeError({"person":"Slate Studio sees no person in this picture.","place":"Slate Studio sees no place in this picture."}.get(kind,"Slate Studio cannot tell what this picture shows.")+" Write a few words yourself, or take another one.")
+        return words
     return start_job(uuid.uuid4().hex[:12],work)

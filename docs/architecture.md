@@ -131,7 +131,8 @@ memory.
 
 - **Edit**: the UI sends the whole storyboard (`POST /film/{id}`); a removed scene stays on disk, so undo can bring it
   back. When the words of a rendered scene, the look and the format come back too, its take and picture are valid again
-  (`taken_back`).
+  (`taken_back`). What the server changes itself (a file, a voice, a brand, a render) answers with `was`, a name for the film before it;
+  `POST /film/{id}/back` goes there and keeps what was rendered since. The page has both kinds in one undo list. These names are gone after a restart.
 - **Writer** (`POST /film/{id}/rewrite`): a job that answers what would be different. The UI puts that into the film as one edit,
   so undo, saving and *stale* need nothing extra, and what the user changed while the writer worked stays.
 - **Cast**: people, places and things that come back. Each has one picture, drawn or uploaded, and a person can have a
@@ -332,7 +333,7 @@ Somebody who says only a few words gets a voice that is less like theirs. The so
 - `search.js`: the search in the menu and on Ctrl+K. It builds one list (`huntAll`) from what the page has, and loads the rest while it is open. A new page, setting or kind of thing that people look for gets a line there; other words for it stand in `TAGS`.
   the page one by one; it covers nothing that must be used, and Esc closes it. The same panel holds "Ask Slate". A new page needs a part in `docs/help.md`
   whose steps end with the selector of a real element: `test_help.py` fails without it.
-- `tell.js`: tells of long jobs that ended (`ended` in `/health`), with a notification of the browser when the user allowed it and looks at something else.
+- `tell.js`: shows on every page what runs and what waits (`jobs` in `/health`), and tells of long jobs that ended (`ended` there), with a notification of the browser when the user allowed it and looks at something else.
   `trash.js`: deleting, Undo and “Recently deleted”. `siftBox` and `sift` in `works.js` are the search field of every shorter list (brands, workflows, presets, the dialogs). `kept.js`: the three dots on what is kept.
 - `examples/`: one picture, clip or recording for each word of the vocabulary, made with Slate itself. `test_server.py` fails if a
   word has none.

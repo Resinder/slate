@@ -252,6 +252,26 @@ def edit(ctx, e):
         if s["id"] in before and not fresh&set(here): taken_back(s,*before[s["id"]],told(ctx,s))
     return ctx
 
+UNDONE = ("style","settings","cast","removed_cast","scenes","removed","sounds","removed_sounds","song","logo","narrator","narrators","brand","score","laid_by")
+def snapshot(ctx): return json.dumps({k:ctx[k] for k in UNDONE if k in ctx})
+def go_back(ctx, was):
+    """The film as it was at this snapshot, for changes that the server makes (a file, a brand, a new take). What was made since then and does not stand against it stays: nobody renders twice because of undo."""
+    x=json.loads(was); now={s["id"]:s for s in ctx.get("removed",[])+ctx["scenes"]}; people={c["id"]:c for c in ctx["cast"]}
+    for s in x["scenes"]+x.get("removed",[]):
+        if not (n:=now.get(s["id"])): continue
+        have={t["clip"] for t in s["takes"]}; more=[t for t in n["takes"] if t["clip"] not in have and not t.get("source")]; s["takes"]+=more
+        if s["take"] is None and s["own"]==n["own"] and not own_take(n):
+            s.update(image=s["image"] or n["image"],end=s["end"] or n["end"])
+            if n["take"] is not None: s.update(take=[t["clip"] for t in s["takes"]].index(n["takes"][n["take"]]["clip"]),stale=n["stale"])
+        for k in ("narr","sfx"):  # a new recording replaces the old file
+            if n.get(k) and not (n[k].get("own") or (s.get(k) or {}).get("own")): s[k]=n[k]
+    for c in x["cast"]:
+        n=people.get(c["id"])
+        if n and not c["image"] and not n["own"] and n["look"]==c["look"]: c["image"]=n["image"]
+    x["score"]=x.get("score") or ctx.get("score")
+    for k in UNDONE: ctx.pop(k,None)
+    ctx.update(x)
+
 def narrate(ctx, voice):
     """The narrator speaks like this sample, or with None like nobody in particular. Earlier ones are remembered, so undo finds them."""
     ctx["narrators"]=list({n["wav"]:n for n in (*ctx.get("narrators",[]),ctx.get("narrator"),voice) if n}.values()); ctx["narrator"]=voice
@@ -535,9 +555,9 @@ def view(ctx, job=None):
             "broken":jumps(ctx,i), "meets":meets(ctx,i), "lost":lost(ctx,i), "whole":whole(ctx,s)})
     states=[s["state"] for s in scenes]; f=ctx.get("file"); f=f if f and (OUTDIR/f).is_file() else None
     kept=beside(ctx["fid"])
-    status=("running" if job else "done" if f and set(states)<={"ok"} and ctx.get("built")==signature(ctx)
-            else "changed" if f else "partial" if set(states)-{"new"} else "draft")
-    return {**{k:ctx.get(k) for k in ("fid","title","synopsis","mode","cta","style","settings","error","failed","brand")},"sounds":ctx.get("sounds",[]),**{k:(ctx.get(k) or {}).get("name") for k in ("song","narrator")},"narrator_file":(ctx.get("narrator") or {}).get("wav"),"logo":ctx.get("logo"),"music":(m if (m:=ctx.get("score")) and m["tags"]==music_key(ctx) else None) or ctx.get("song"),"subtitles":list(subtitles(ctx)) if f else [],**{k:kept.get(k) for k in ("post","cover","review")},"file":f,"exports":[x for x in ctx.get("exports",[]) if x["film"]==f],"status":status,
+    built=bool(f and set(states)<={"ok"} and ctx.get("built")==signature(ctx))  # the file has every change in it, also while a job makes something from it
+    status=("running" if job else "done" if built else "changed" if f else "partial" if set(states)-{"new"} else "draft")
+    return {**{k:ctx.get(k) for k in ("fid","title","synopsis","mode","cta","style","settings","error","failed","brand")},"sounds":ctx.get("sounds",[]),**{k:(ctx.get(k) or {}).get("name") for k in ("song","narrator")},"narrator_file":(ctx.get("narrator") or {}).get("wav"),"logo":ctx.get("logo"),"music":(m if (m:=ctx.get("score")) and m["tags"]==music_key(ctx) else None) or ctx.get("song"),"subtitles":list(subtitles(ctx)) if f else [],**{k:kept.get(k) for k in ("post","cover","review")},"file":f,"built":built,"exports":[x for x in ctx.get("exports",[]) if x["film"]==f],"status":status,
             "cast":ctx["cast"],"tunes":[{"wav":t["wav"],"sec":t["sec"],"used":t["wav"]==(ctx.get("score") or {}).get("wav")} for t in ctx["tunes"]],"references":with_klein(ctx),"same":compared(ctx),
             "size":frame_size(ctx),"change_time":round(change_time(ctx)),"estimate":round(estimate(ctx)),"scenes":scenes,
             "job":job and {"what":job.get("what"),"part":job.get("part"),"step":job["step"],"scene":job.get("scene"),"eta":left(ctx,job)}}

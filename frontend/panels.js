@@ -69,7 +69,7 @@ function musicPanel(){
       +field("Key: major sounds bright, minor sad",`<select data-s="key">${keys(st.key)}</select>`)
       +field("Lyrics",`<textarea data-s="lyrics" placeholder="Leave empty for music without singing.&#10;[verse]&#10;…&#10;[chorus]&#10;…">${esc(st.lyrics)}</textarea>`)+field("They sing in",`<select data-s="lyrics_lang">${langs(st.lyrics_lang)}</select>`)
       +`<button type="button" class="full" data-act="score">${icon("spark")}${F.tunes.length?"Compose another version":"Compose it now"}</button>`)
-    +(F.tunes.length?`<h3>Versions</h3><ul class="tries">${F.tunes.map((t,n)=>`<li>${listen(t.wav)}<span>Version ${n+1}, ${clock(t.sec)}</span>${t.used?`<span class="good small">In the film</span>`:`<button type="button" data-act="tune" data-v="${esc(t.wav)}">Use</button>`}</li>`).join("")}</ul>`:"");
+    +(F.tunes.length?`<h3>Versions</h3>${ai?"":`<p class="dust small" style="margin-bottom:10px">Your own music plays in the film. Take it out to use one of these.</p>`}<ul class="tries">${F.tunes.map((t,n)=>`<li>${listen(t.wav)}<span>Version ${n+1}, ${clock(t.sec)}</span>${!ai?"":t.used?`<span class="good small">In the film</span>`:`<button type="button" data-act="tune" data-v="${esc(t.wav)}">Use</button>`}</li>`).join("")}</ul>`:"");
 }
 // a picture of the film with the text on it, drawn by the server from what it has saved; samples() loads it
 const shown=part=>`<img class="sample" data-sample="${part}" alt="How it looks on your film" style="aspect-ratio:${F.size.join("/")}" hidden>`;

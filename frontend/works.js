@@ -30,10 +30,10 @@ function workPage(){
 function paintAll(){
   const worn=brandList().filter(b=>work.some(x=>x.brand===b.id)); if(!worn.some(b=>b.id===wearing)) wearing="";
   const projects=projectNames(); if(!projects.includes(inProject)) inProject="";
-  const found=work.filter(x=>(!wearing||x.brand===wearing)&&(!inProject||x.project===inProject)&&hasWords(`${x.title} ${x.project||""} ${x.asked?.topic||""} ${x.about||""}`,seeking));
+  const here=work.filter(x=>(!wearing||x.brand===wearing)&&(!inProject||x.project===inProject)), found=here.filter(x=>hasWords(`${x.title} ${x.project||""} ${x.asked?.topic||""} ${x.about||""}`,seeking));
   const fits=(x,id)=>!id||(id==="*"?x.starred:x.room===id), n=id=>found.filter(x=>fits(x,id)).length, shown=inTurn(found.filter(x=>fits(x,showing)),ORDERS,"work");
   put($("#all"),!work.length?`<div class="empty">${icon("work")}<h2>Nothing made yet</h2><p>Films, clips, pictures, music and voices are kept here.</p><a class="btn primary" href="#/">Make the first one</a></div>`
-    :`<div class="chips" role="group" aria-label="Show">${[{id:"",name:"All"},{id:"*",name:"Favourites"},...ROOMS].filter(r=>!r.id||r.id===showing||work.some(x=>fits(x,r.id))).map(r=>`<button type="button" class="chip" data-act="show" data-k="s${r.id}" data-v="${r.id}" aria-pressed="${r.id===showing}">${r.id==="*"?icon("star"):""}${r.name} <span class="dust">${n(r.id)}</span></button>`).join("")}
+    :`<div class="chips" role="group" aria-label="Show">${[{id:"",name:"All"},{id:"*",name:"Favourites"},...ROOMS].filter(r=>!r.id||r.id===showing||here.some(x=>fits(x,r.id))).map(r=>`<button type="button" class="chip" data-act="show" data-k="s${r.id}" data-v="${r.id}" aria-pressed="${r.id===showing}">${r.id==="*"?icon("star"):""}${r.name} <span class="dust">${n(r.id)}</span></button>`).join("")}
       <span class="selects">${projects.length?`<select id="ofproject" data-k="ofproject" aria-label="Project">${opt("","All projects",inProject)}${projects.map(p=>opt(p,p,inProject)).join("")}</select>`:""}${worn.length?`<select id="ofbrand" data-k="ofbrand" aria-label="Brand">${opt("","All brands",wearing)}${worn.map(b=>opt(b.id,b.name,wearing)).join("")}</select>`:""}${orderPick("work",ORDERS)}</span></div>`
     +(inProject?projectHead():"")+(shown.length?`${inProject?"":`<h2 class="sr">What you made</h2>`}<div class="grid">${shown.map(x=>workTile(x)).join("")}</div>`:showing==="*"?`<p class="dust">No favourites yet. The three dots on a tile add one.</p>`:`<p class="dust">Nothing matches.</p>`));
   offerPicks(shown);
@@ -43,7 +43,7 @@ function paintAll(){
 const projectNames=()=>[...new Set(work.map(x=>x.project).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true,sensitivity:"base"}));
 function projectHead(){
   const ready=work.filter(x=>x.project===inProject&&kitOf(x));
-  return `<div class="shelf ofproject"><h2>${esc(inProject)}</h2><div class="btnrow"><button type="button" class="quiet" data-act="nameproject" data-k="nameproject">${icon("pen")}Rename</button>${gathering===inProject?"":`<button type="button" data-act="gatherin" data-k="gatherin">${icon("plus")}Make something for it</button>`}${ready.length?`<a class="btn" href="/works.zip?ids=${ready.map(x=>x.id)}" download>${icon("download")}Download the project</a>`:""}</div></div>`;
+  return `<div class="shelf ofproject"><h2>${esc(inProject)}</h2><div class="btnrow"><button type="button" class="quiet" data-act="nameproject" data-k="nameproject">${icon("pen")}Rename</button>${gathering===inProject?"":`<button type="button" data-act="gatherin" data-k="gatherin">${icon("plus")}Make something for it</button>`}${ready.length?`<a class="btn" href="/works.zip?ids=${ready.map(x=>x.id)}" download>${icon("download")}Download the project</a>`:""}<button type="button" class="quiet" data-act="dropproject" data-k="dropproject">${icon("x")}Remove the project</button></div></div>`;
 }
 function openProject(name){inProject=name; showing=seeking=wearing=""; go("#/work");}
 // Making something for a project: until the user stops it, everything new goes in. It holds for this tab.
@@ -51,6 +51,7 @@ let gathering=""; try{gathering=sessionStorage.getItem("slate.project")||"";}cat
 function gatherFor(name){gathering=name; try{sessionStorage.setItem("slate.project",name);}catch{} paintGather();}
 function paintGather(){const html=gathering&&page!=="film"?`<span>Everything new goes into “${esc(gathering)}”.</span><button type="button" class="quiet" data-act="gatherend">Stop</button>`:""; put($("#gather"),html); $("#gather").hidden=!html;}
 const gather=id=>{if(gathering) api("/projects",{ids:[id],name:gathering}).catch(oops);};  // id: what was just ordered; it need not be ready yet
+let disbanded=null;                        // the project that was removed last, for Undo: {ids, name}
 let filing=[], filedIn="";               // what is on its way into a project, and the one that got something last
 async function projectDialog(ids){
   try{await loadWork();}catch(e){return oops(e);}
@@ -111,6 +112,10 @@ const worksActs={
     const other=projectNames().find(p=>p!==was&&folded(p)===folded(name)); if(other&&!await ask("Put both projects together?",`There is already a project “${other}”. All that is in “${was}” goes there.`,"Put together","Cancel","primary")) return;
     try{inProject=(await api("/projects/name",{was,name:other||name})).name; if(gathering===was) gatherFor(inProject); await loadWork(); toast("Renamed."); paintAll();}catch(e){inProject=was; oops(e);}
   },
+  dropproject:async()=>{
+    const name=inProject; try{disbanded={name,...await api("/projects?name="+encodeURIComponent(name),undefined,"DELETE")}; if(gathering===name) gatherFor(""); inProject=""; await loadWork(); paintAll(); intoPage(); toast(`“${name}” is no project any more. Everything in it is still here.`,"backproject","Undo");}catch(e){oops(e);}
+  },
+  backproject:async()=>{$("#toast").hidden=true; try{await api("/projects",disbanded); toast("It is back."); openProject(disbanded.name);}catch(e){oops(e);}},
   removeall:async b=>{
     const ids=[...handful], done=[], at=page==="library"?"/library/":"/item/"; let error=null; b.disabled=true;
     for(const id of ids){letGoOf(id); try{await api(at+id,undefined,"DELETE"); done.push(id);}catch(e){error=e;}}

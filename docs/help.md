@@ -275,7 +275,7 @@ If a line says “Slate Studio was updated. It has to start again”, press “S
 
 ## How long it takes, and waiting
 <!-- waiting #/work -->
-The graphics card does one job at a time. You can order several things: they wait and run one after another. You can leave the page meanwhile, and orders stay when you reload it. Slate Studio itself must keep running.
+The graphics card does one job at a time. You can order several things: they run one after another. The menu shows on every page what is being made; click it to see what waits, or to stop it. Slate Studio itself must keep running.
 
 “Tell me” beside a running job lets Slate Studio tell you when a long job is done, also when you are in another program. A page of Slate Studio must stay open. You can turn it off again: click the engine lights (at the bottom of the menu; on a phone and in an open film at the top).
 
@@ -347,7 +347,7 @@ Under Subtitles in the same window you get what is said as a file (SRT) for YouT
 
 Everything else has a download button under its result, and it is also under Your work.
 
-The button with two sheets beside the film's title opens “Copy or save”. “Make a copy” gives a second film with the same scenes, takes, voices and music, for example for another format; the first one stays as it is. Choose a language there and the writer translates what is said and what is written on the picture. Read the lines of the copy, then press “Update film”: only the voices and the words are made again, and a scene is animated again only when its new line is longer than its take, or when lips move in it. Lines you recorded yourself stay in the old language. “Save the file” puts the whole film in one .slate file, as a backup or for another computer. To open such a file, drop it on any page or choose “Start from a file” on the first page. The models are not in it.
+The three dots beside the film's title have “Copy or save”. “Make a copy” gives a second film with the same scenes, takes, voices and music, for example for another format; the first one stays as it is. Choose a language there and the writer translates what is said and what is written on the picture. Read the lines of the copy, then press “Update film”: only the voices and the words are made again, and a scene is animated again only when its new line is longer than its take, or when lips move in it. Lines you recorded yourself stay in the old language. “Save the file” puts the whole film in one .slate file, as a backup or for another computer. To open such a file, drop it on any page or choose “Start from a file” on the first page. The models are not in it.
 
 ## Client notes and approval
 <!-- review #/work -->

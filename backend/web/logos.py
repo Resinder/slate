@@ -48,7 +48,7 @@ def logo_new(topic:str=Form(""),name:str=Form(""),tagline:str=Form(""),mark:str=
         l=logo.new(pic and cv2.imdecode(np.fromfile(pic,np.uint8),cv2.IMREAD_UNCHANGED),colours,name,tagline,font,layout); keep_logo(jid,l,{"asked":asked}); return f"{jid}.png"
     def clean():
         for f in OUTDIR.glob(f"{jid}_*"): f.unlink(missing_ok=True)
-    return start_job(jid,work,done=clean,kind="logo")
+    return start_job(jid,work,done=clean,kind="logo",title=film.called(name.strip() or topic.strip()))
 
 @router.get("/logo/{id}.zip")
 def logo_kit(id:str):

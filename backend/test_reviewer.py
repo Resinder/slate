@@ -28,6 +28,7 @@ def test_improve():
     print("improve self-check OK")
 
 def test_same():
+    assert not reviewer._apart("shape","rectangular","Rectangular ") and reviewer._apart("shape","rectangular","round")
     a=reviewer._apart
     assert a("hair","long brown hair","blonde hair") and not a("clothes","beige coat","cream jacket") and not a("clothes","grey hoodie","dark coat")   # neighbours in warm light or shadow are no difference
     assert a("sex","a girl of eight","boy") and not a("sex","woman","young girl") and a("age","child","elderly man") and not a("age","teenager","man") and not a("colour","rusty","blue") and a("shape","round","square")

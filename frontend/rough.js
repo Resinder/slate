@@ -22,7 +22,7 @@ const starts=()=>{let at=0; return F.scenes.map((s,i)=>{const b=at; at+=span(s,i
 const mixOf=(s,i)=>i&&s.enter&&!s.continues?Math.min(s.enter_sec,Math.max(.1,span(s,i)-.1)):0;  // seconds of the transition it starts with
 const planned=()=>F.scenes.reduce((a,s,i)=>a+span(s,i),0);
 const clipAt=t=>Math.max(0,starts().findLastIndex(b=>b<=t+1e-6));
-const rough=()=>!(F.file&&F.status==="done"&&!ahead);
+const rough=()=>!(F.built&&!ahead);
 const onFilm=()=>watching||!sel&&!board;
 const finished=()=>onFilm()&&!rough()?$("#screen>video"):null;  // the rendered film, when that is what the viewer shows
 
