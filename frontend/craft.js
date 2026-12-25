@@ -52,10 +52,10 @@ player.onended=()=>playing&&hear(playing);
 // ---- finding a voice for the narrator or a character: describe it, listen, use it ----
 const LINES={en:"Every evening, just before the lamps are lit, somebody comes down to the quay and waits.",tr:"Her akşam, lambalar yanmadan hemen önce, biri rıhtıma iner ve bekler.",de:"Jeden Abend, kurz bevor die Lampen angehen, kommt jemand zum Kai und wartet.",
   fr:"Chaque soir, juste avant qu'on allume les lampes, quelqu'un descend sur le quai et attend.",es:"Cada tarde, justo antes de que se enciendan las lámparas, alguien baja al muelle y espera."};
-// waits for a job of the server -> its result
-async function jobDone({job_id}){
-  let j; do{await new Promise(r=>setTimeout(r,500)); j=await api("/status/"+job_id);}while(j.status==="running");
-  if(j.status!=="done") throw new Error(j.error||"The engine did not answer."); return j.result;
+// waits for a job of the server -> its result. look: sees the job every time
+async function jobDone({job_id},look=()=>{}){
+  let j; do{await new Promise(r=>setTimeout(r,500)); j=await api("/status/"+job_id); look(j);}while(j.status==="running");
+  if(j.status!=="done") throw new Error(j.error||(j.status==="cancelled"?"Stopped.":"The engine did not answer.")); return j.result;
 }
 const took=(v,msg)=>{F=v; turned(v); paint(); paintFields(); toast(msg);};  // the server changed the film
 const VOX={way:"design",voice:"",gender:"",age:"",pitch:"",accent:"",style:"",own:""}; let tries=[], tried=0, trying=0, voxFor="", voxText="";  // trying: how many are still to come

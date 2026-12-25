@@ -136,7 +136,11 @@ def test_dub():
         assert [x["sound"] for x in api("GET","/dubs")["items"]]==[True,False] and api("DELETE",f"/item/{w['id']}")["ok"] and not parts(w["id"])
 
     # stopped, and deleted: nothing stays behind
-    GO.clear(); w=send("/dub",clip,**ok); assert [x["id"] for x in api("GET","/dubs")["items"]]==[w["id"],did]; api("POST",f"/cancel/{w['id']}",{}); w=done(w["id"]); GO.set(); assert parts(w["id"])==["dub.json","source.mp4","voices.flac"] and not w["lines"],w
+    GO.clear(); w=send("/dub",clip,**ok); assert [x["id"] for x in api("GET","/dubs")["items"]]==[w["id"],did]
+    for _ in range(600):  # a slow computer still takes the voices out
+        if "who speaks" in (api("GET",f"/dub/{w['id']}")["step"] or ""): break
+        time.sleep(.05)
+    api("POST",f"/cancel/{w['id']}",{}); w=done(w["id"]); GO.set(); assert parts(w["id"])==["dub.json","source.mp4","voices.flac"] and not w["lines"],w
     for i in (did,w["id"]): assert api("DELETE",f"/item/{i}")["ok"] and not parts(i)
     assert not api("GET","/dubs")["items"]
 

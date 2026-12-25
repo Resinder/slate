@@ -60,6 +60,7 @@ if __name__=="__main__":
     # proxy_headers: uvicorn would believe a local program that says for whom it asks
     studio.SERVER=uvicorn.Server(uvicorn.Config(app,host=setup.listens(),port=7860,proxy_headers=False,timeout_graceful_shutdown=5,use_colors=False))
     def sweeping():
+        setup.writer()  # which model writes, also when no page is open
         while True: api.sweep(); trash.empty(trash.KEEP); time.sleep(3600)
     threading.Thread(target=sweeping,daemon=True).start()
     try: studio.SERVER.run()

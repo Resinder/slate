@@ -1,8 +1,9 @@
 """Slate Studio — HTTP: the job queue: one at a time, because there is one graphics card; and the memory it may use."""
-import os, re, threading, time, traceback
+import contextlib, os, re, threading, time, traceback
 import engines
 import models as M
 import pipeline as P
+import planner
 import report
 from awake import awake
 from config import MIN_FREE_RAM
@@ -38,15 +39,25 @@ def hungry():
     top=[f"{n[:1].upper()+n[1:]} ({b/2**30:.0f} GB)" for n,b in sorted(use.items(),key=lambda x:-x[1])[:2] if b>2**30]
     return f" Most of the rest is used by {' and '.join(top)}." if top else ""
 
-def start_job(jid, fn, failed=lambda msg:None, done=lambda:None, **extra):
+mine = threading.local()  # .j: the job that this thread does
+def meanwhile(words=0):
+    j=getattr(mine,"j",None)
+    if not j: return
+    if j["cancel"] or not j["beside"] and P.STOP.is_set(): raise P.Cancelled()
+    if words>=100 and not P.LOW.is_set(): j["step"]=re.sub(r", \d+ words so far$","",j["step"])+f", {words} words so far"
+planner.meanwhile=meanwhile
+
+def start_job(jid, fn, failed=lambda msg:None, done=lambda:None, beside=False, **extra):
+    """beside: it only writes, so it does not wait until the graphics card is free."""
     with begin:
         if running(jid): raise HTTPException(409,"This is being worked on.")  # a double click
-        j=JOBS[jid]={"status":"running","step":"Waiting for the current job to finish","result":None,"error":None,"active":False,"cancel":False,"at":time.time(),**extra}
+        j=JOBS[jid]={"status":"running","step":"Waiting for the current job to finish","result":None,"error":None,"active":False,"cancel":False,"beside":beside,"at":time.time(),**extra}
     name=(j.get("kind") or "").capitalize()  # only what takes long has one
     def work():
         end="error"
-        with GPU, awake("Making something"):
-            P.STOP.clear(); j["active"]=True; began=time.time(); threading.Thread(target=watch_memory,args=(j,),daemon=True).start()
+        with contextlib.nullcontext() if beside else GPU, awake("Making something"):
+            mine.j=j; began=time.time(); beside or P.STOP.clear(); j["active"]=True
+            if not beside: threading.Thread(target=watch_memory,args=(j,),daemon=True).start()
             try:
                 if j["cancel"]: raise P.Cancelled()
                 name and report.say(f"{name}: started"); j["step"]="Starting"; j["result"]=fn(j); end="done"
@@ -61,7 +72,7 @@ def start_job(jid, fn, failed=lambda msg:None, done=lambda:None, **extra):
                 try:
                     if j["error"]: report.say(f"{name or 'A task'}: failed. {j['error']}")
                     elif name: report.say(f"{name}: {'stopped' if end=='cancelled' else 'finished'} after {time.time()-began:.0f} s")
-                    if engines.watching.is_set(): engines.tidy(0)  # what is worth keeping is copied by now; tests and scripts leave the folders alone
+                    if engines.watching.is_set() and not beside: engines.tidy(0)  # what is worth keeping is copied by now; tests and scripts leave the folders alone
                 finally:
                     try: done()
                     finally: j["ended"]=time.time(); j["status"]=end; j["active"]=False  # last: who sees the end finds nothing half cleared away
@@ -73,7 +84,7 @@ def cancel(jid:str):
     j=running(jid)
     if j:
         j["cancel"]=True; j["step"]="Stopping"
-        if j["active"]: P.STOP.set()
+        if j["active"] and not j["beside"]: P.STOP.set()
     return {"ok":bool(j)}
 
 @router.get("/status/{jid}")

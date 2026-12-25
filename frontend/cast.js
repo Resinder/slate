@@ -69,7 +69,7 @@ async function writeAds(){
   const goods=products(), sent=structuredClone(DRAFT), rest=stars().filter(e=>e.kind!=="object").map(e=>e.id), made=[]; let error;
   for(const e of goods){
     writing=`Writing ad ${made.length+1} of ${goods.length}…`; if(page==="films") paintBrief();
-    try{made.push(await api("/film",{...sent,scenes:+sent.scenes||4,cast:[e.id,...rest]})); gather(made.at(-1).fid);}catch(x){error=x; break;}
+    try{made.push(await penned(await api("/film",{...sent,scenes:+sent.scenes||4,cast:[e.id,...rest],later:true}))); gather(made.at(-1).fid);}catch(x){error=x; break;}
     DRAFT.cast=DRAFT.cast.filter(id=>id!==e.id);
   }
   writing=false; if(error){if(page==="films") paintBrief(); return toast((made.length?`Written: ${made.length} of ${goods.length} ads. They are in Your work, the others are still in the brief. `:"")+error.message);}

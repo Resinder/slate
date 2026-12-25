@@ -157,7 +157,27 @@ def test_restart():
     code=subprocess.run([sys.executable,"-c",f"import sys; sys.path.insert(0,{str(Path(server.__file__).parent)!r}); import server; sys.exit(server.serve(sys.argv[1:]))",d/"p.py",d/"log","--open"],stdin=subprocess.DEVNULL).returncode
     assert code==4 and (d/"log").read_text()=="--open --served;--served;--served;", (code,(d/"log").read_text())
 
+def test_beside():
+    """What only writes does not wait for the graphics card, and stopping one of the two does not stop the other."""
+    until=lambda id,end: [time.sleep(0.01) for _ in range(500) if jobs.JOBS[id]["status"]=="running"] and None or jobs.JOBS[id]["status"]==end; hold,go=threading.Event(),threading.Event(); ask=jobs.planner.meanwhile
+    def render(j):
+        while not hold.is_set(): jobs.P.check_stop(); time.sleep(0.01)
+        return "made"
+    def write(j):
+        j["step"]="Writing"; ask(99); a=j["step"]; ask(100); ask(250); steps.append((a,j["step"]))
+        while not go.is_set(): ask(); time.sleep(0.01)
+        return "written"
+    steps=[]; ask(500)  # not in a job: nothing happens
+    jobs.start_job("r",render); jobs.start_job("w",write,beside=True)
+    while not steps: time.sleep(0.01)
+    assert jobs.JOBS["r"]["active"] and steps==[("Writing","Writing, 250 words so far")], steps
+    jobs.cancel("w"); assert until("w","cancelled") and jobs.JOBS["r"]["status"]=="running" and not jobs.P.STOP.is_set()
+    jobs.start_job("w",write,beside=True); time.sleep(0.05); jobs.cancel("r"); assert until("r","cancelled"); go.set(); assert until("w","done")
+    go.clear(); jobs.start_job("w",write); time.sleep(0.05); jobs.cancel("w"); assert until("w","cancelled")
+    print("beside OK")
+
 if __name__ == "__main__":
+    test_beside()
     test_restart()
     test_awake()
     test_report()

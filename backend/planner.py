@@ -1,12 +1,12 @@
 """Writes the storyboard: synopsis -> scenes.
 Any OpenAI-compatible chat API works (local Ollama by default, others through SLATE_LLM_*)."""
-import os, re, json, uuid, urllib.request
+import os, re, json, queue, threading, uuid, urllib.error, urllib.request
 import draw, stage
 from config import VOICE_HOW, MOTION_EN, SHOTS, ANGLES, LENSES, LIGHTS, TRANSITIONS, LANG_NAMES
 
 SAME = "the language of the text above"  # instead of the name of a language
 LLM_BASE  = os.getenv("SLATE_LLM_BASE", "http://127.0.0.1:11434/v1")
-LLM_MODEL = os.getenv("SLATE_LLM_MODEL", "gemma4:12b")  # also checks the scenes (reviewer.py), so one download does both
+LLM_MODEL = os.getenv("SLATE_LLM_MODEL", "gemma4:12b")  # also checks the scenes (reviewer.py), so one download does both. pens.py changes it to what suits this computer
 LLM_CONTEXT = 16384  # tokens for the question and the answer together; 24 scenes need about 5000, and gemma4 takes hardly more memory for it
 LLM_KEY   = os.getenv("SLATE_LLM_KEY", "")
 
@@ -34,15 +34,53 @@ def _line(dialogue, narration, lang):
             f'"narration":"what the speaker says in this scene in {lang}, 5-14 spoken words that move the story on or answer the line before, without quotation marks or name; or the narrator\'s line when there is no speaker",'
             f'"replies":[{{"speaker":"who answers, a name from the cast","how":"how THIS person sounds, as above","narration":"the answer in {lang}, 3-12 spoken words"}}] with 1 to 3 more lines, only when people talk to each other in this scene, and then all of them are in its cast; else []')
 
-def _llm_chat(messages, timeout=300, as_json=False):
-    body={"model":LLM_MODEL,"messages":messages,"stream":False}; h={"Content-Type":"application/json"}
-    if LLM_KEY: h["Authorization"]="Bearer "+LLM_KEY
-    post=lambda url: json.loads(urllib.request.urlopen(urllib.request.Request(url,data=json.dumps(body).encode(),headers=h),timeout=timeout).read())
+meanwhile = lambda words=0: None  # called while an answer is on its way, with its length so far; web/jobs.py ends a job here that was stopped
+def why(e):
+    """The reason in the answer of a service that refused; the error itself holds only a number."""
+    said=e.read(2000).decode(errors="replace")
+    try: said=json.loads(said)["error"]; said=said["message"] if isinstance(said,dict) else str(said)
+    except (ValueError,KeyError,TypeError): pass
+    return f"{said[:300]} ({e.code})"
+def _lines(url, body, timeout, key=""):
+    """What a service answers, line by line as it comes. timeout: seconds of silence. Read in a thread of its own: before the first word there is nothing to wake up on, and that can take minutes."""
+    h={"Content-Type":"application/json"}|({"Authorization":"Bearer "+key} if key else {}); got=queue.SimpleQueue(); left=threading.Event()
+    def read():
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url,data=json.dumps(body).encode(),headers=h),timeout=timeout) as r:
+                for line in r:
+                    if left.is_set(): return  # Ollama stops writing when nobody listens
+                    got.put(line)
+            got.put(None)
+        except urllib.error.HTTPError as e: got.put(OSError(why(e)))
+        except Exception as e: got.put(e)
+    threading.Thread(target=read,daemon=True).start()
+    try:
+        while True:
+            meanwhile()
+            try: line=got.get(timeout=.3)
+            except queue.Empty: continue
+            if line is None: return
+            if isinstance(line,Exception): raise line
+            yield line
+    finally: left.set()
+
+def ollama(base, body, timeout=300, most=4096):
+    """Ollama's answer to /api/chat. A slow computer may write for as long as it needs, only silence counts. most: tokens, because a model that repeats itself never ends."""
+    text=""; words=0
+    for line in _lines(base+"/api/chat",{**body,"stream":True,"options":{"num_predict":most,**body.get("options",{})}},timeout):
+        d=json.loads(line)
+        if d.get("error"): raise OSError(f"Ollama: {d['error']}")
+        new=d["message"]["content"]; text+=new; words+=new.count(" "); meanwhile(words)
+        if d.get("done"): return text
+    raise OSError("Ollama stopped in the middle of its answer")
+
+def _llm_chat(messages, timeout=900, as_json=False):
+    body={"model":LLM_MODEL,"messages":messages}
     if ":11434" in LLM_BASE:  # Ollama's own endpoint: only there the model leaves the GPU at once, and the context has a size (else 4096 tokens below 24 GB, too few for a long film)
         body.update({"think":False,"keep_alive":0,"options":{"temperature":0.7,"num_ctx":LLM_CONTEXT}},**({"format":"json"} if as_json else {}))  # thinking makes a storyboard no better, only slower
-        return post(LLM_BASE.removesuffix("/v1")+"/api/chat")["message"]["content"]
-    body.update({"temperature":0.7},**({"response_format":{"type":"json_object"}} if as_json else {}))
-    return post(LLM_BASE+"/chat/completions")["choices"][0]["message"]["content"]
+        return ollama(LLM_BASE.removesuffix("/v1"),body,timeout,LLM_CONTEXT)
+    body.update({"stream":False,"temperature":0.7},**({"response_format":{"type":"json_object"}} if as_json else {}))
+    return json.loads(b"".join(_lines(LLM_BASE+"/chat/completions",body,timeout,LLM_KEY)))["choices"][0]["message"]["content"]  # shortcut: the whole answer within the timeout, read it as a stream too when somebody runs a slow one
 
 REPLIES_MAX = 7
 NO_MOOD = re.compile(r"(?:none|no music|silence|silent|n/?a|null|-*)\.?",re.I)  # an answer, but nothing to compose from

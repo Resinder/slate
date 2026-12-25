@@ -9,7 +9,7 @@ from config import LANG_NAMES, MAX_PICTURES, MAX_SCENES, OUTDIR, PLATFORMS
 from fastapi import APIRouter, Form, Body, File, UploadFile, HTTPException
 from fastapi.responses import Response, StreamingResponse
 from web.common import from_library, receive
-from web.jobs import running, start_job
+from web.jobs import GPU, running, start_job
 from web.quick import NO_CHANGE, NO_DETAIL, can_animate
 
 router=APIRouter()
@@ -45,11 +45,20 @@ def films():
     return {"items":out}
 
 @router.post("/film")
-def film_create(synopsis:str=Body(""), mode:str=Body("film"), cta:str=Body(""), scenes:int=Body(4), settings:dict=Body({}), style:str=Body(""), blank:bool=Body(False), brand:str=Body(""), cast:list[str]=Body([]), exact:bool=Body(False)):
-    """Start a film project: the AI writes the storyboard from the synopsis, or it starts with one empty scene. style: the look, when the user chose one. brand: the id of the brand it is for. cast: ids of the library, who and what it is about; when something is written about them there, the synopsis may be empty. exact: the synopsis is a finished script; it decides the scenes, and its words stay as they are."""
+def film_create(synopsis:str=Body(""), mode:str=Body("film"), cta:str=Body(""), scenes:int=Body(4), settings:dict=Body({}), style:str=Body(""), blank:bool=Body(False), brand:str=Body(""), cast:list[str]=Body([]), exact:bool=Body(False), later:bool=Body(False)):
+    """Start a film project: the AI writes the storyboard from the synopsis, or it starts with one empty scene. style: the look, when the user chose one. brand: the id of the brand it is for. cast: ids of the library, who and what it is about; when something is written about them there, the synopsis may be empty. exact: the synopsis is a finished script; it decides the scenes, and its words stay as they are. later: answer at once with a job whose result is the film's id; a slow computer writes longer than a browser waits."""
     known=chosen(cast)
     if not (blank or synopsis.strip() or not exact and any(e["about"] for e in known)): raise HTTPException(400,"Describe the film first.")
-    ctx=new_film(synopsis,mode,cta,scenes,settings,style,blank,brand=brand,known=known,exact=exact and not blank); film.save(ctx); return show(ctx)
+    write=lambda fid="": new_film(synopsis,mode,cta,scenes,settings,style,blank,fid=fid,brand=brand,known=known,exact=exact and not blank)
+    if blank or not later: ctx=write(); film.save(ctx); return show(ctx)
+    fid=uuid.uuid4().hex[:12]
+    def work(j):
+        if not GPU.locked(): P.release("comfy")
+        j["step"]="Writing the storyboard"
+        try: ctx=write(fid)
+        except HTTPException as e: raise RuntimeError(e.detail)
+        planner.meanwhile(); film.save(ctx); return fid
+    return start_job(fid,work,beside=True,title="A new storyboard",what="write")
 
 def script(text):
     try: return screenplay.read(text)
@@ -159,7 +168,7 @@ def film_pictures(refs:list[UploadFile]=File(...), synopsis:str=Form(""), mode:s
             else: new={"image":looks[0].name}
             film.attach(ctx,"picture",s["id"],new)
         P.check_stop(); film.save(ctx); return fid
-    return start_job(fid,work,done=clean)
+    return start_job(fid,work,done=clean,title="A new storyboard",what="write")
 
 @router.post("/film/open")
 def film_open(file:UploadFile=File(...)):

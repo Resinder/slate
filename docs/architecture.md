@@ -2,7 +2,7 @@
 
 ## Layout
 ```
-backend/    config.py, engines.py, draw.py, animate.py, pipeline.py, planner.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, posed.py, logo.py, poster.py, brands.py, solid.py, filmfile.py, review.py (with review.html), backup.py, dub.py, split.py, spoken.py, trash.py, stars.py, projects.py, report.py, awake.py, fresh.py, library.py, webpage.py, screenplay.py, scriptfile.py, presets.py, models.py, room.py, finds.py, setup.py, place.py, help.py, flow.py, api.py, phones.py, mcp.py, server.py, web/ (the endpoints), fonts/, test_*.py (with scratch.py for their folders)
+backend/    config.py, engines.py, draw.py, animate.py, pipeline.py, planner.py, pens.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, posed.py, logo.py, poster.py, brands.py, solid.py, filmfile.py, review.py (with review.html), backup.py, dub.py, split.py, spoken.py, trash.py, stars.py, projects.py, report.py, awake.py, fresh.py, library.py, webpage.py, screenplay.py, scriptfile.py, presets.py, models.py, room.py, finds.py, setup.py, place.py, help.py, flow.py, api.py, phones.py, mcp.py, server.py, web/ (the endpoints), fonts/, test_*.py (with scratch.py for their folders)
 frontend/   index.html, pair.html, app.js, home.js, works.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, vector.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, flow.js, library.js, writer.js, presets.js, names.js, pictures.js, cast.js, script.js, export.js, review.js, post.js, filmfile.js, parcel.js, print.js, stage.js, tell.js, trash.js, kept.js, models.js, freeing.js, finds.js, accounts.js, setup.js, place.js, backup.js, phone.js, connect.js, help.js, search.js, icons.js, app.css, fonts/, examples/, viewer/ (model-viewer)
             (plain JavaScript, no build step)
 docs/       roadmap, needs analysis and design docs; help.md, which the program shows to its users
@@ -31,10 +31,16 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   file into a picture, clip or sound the rest of the pipeline can use. `open_heic` puts a phone's photo together as soon as
   it is received, so nothing behind the door ever meets a HEIC file. `even` is
   the filter an old or a camcorder's video needs first (whole pictures, square dots); put it before `sdr`. `STOP` cancels the running job.
+- **pens.py**: which model the writer is. `TRIED` holds the ones that Slate was tried with, and what they take of the card;
+  `advised` is the largest that fits, `settle` keeps what Ollama already has as long as nobody chose, `choices` is the list on
+  the setup page. The choice stands in the settings (`writer`) and sets `planner.LLM_MODEL` and `reviewer.VLM_MODEL`; an
+  environment variable or another service than Ollama turns choosing off.
 - **planner.py**: writes the storyboard (`plan_film`, `plan_ad`) through an OpenAI-compatible LLM. Ollama by default,
   changeable with `SLATE_LLM_*`. The style goes into every picture prompt, so it holds no characters: their looks are
   added to the scenes that show them. With `seen`, what the user's pictures show, it makes one scene for each picture in their order;
   after a second wrong count, a picture without a scene gets its own description. Shot, angle and light stay empty: they are in the picture.
+  `ollama` reads every answer of Ollama as a stream, also for reviewer.py: a slow computer may write as long as it needs, only silence counts as
+  a failure. While it waits it calls `meanwhile`, where `web/jobs.py` ends a job that was stopped and counts the words in its step.
 - **writer.py**: works on a storyboard that exists: changes one scene, adds one, or goes through the whole script. Each field of
   the answer is checked like one from a user, a field that only repeats the old words is dropped, and a scene the model forgot
   stays. An answer without use gets one more try. It changes nothing itself: it returns `[{id, set}]`, without `id` for a new scene.
@@ -134,7 +140,7 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
 - **server.py**: the start of the program. A small process stays and runs the real one (`--served`), again when that ends with `AGAIN`: an update, a changed folder or address. It puts the app together: the pages, a middleware that refuses cross-site requests, `Gate`, and the routers.
 - **web/**: HTTP only, one module with its own `router` per kind of work: `quick`, `films`, `dubs`, `logos`, `posters`, `packages` (everything of a film in one zip), `objects` (3D), `flows`,
   `stages`, `kept` (library, brands, presets, names), `files` (what was made, and deleting it), `store` (models and options) and `studio` (setup, updates,
-  engines, health, help). `jobs.py` has the queue with its one GPU lock, `common.py` what several of them need (files that come in, errors in
+  engines, health, help). `jobs.py` has the queue with its one GPU lock (a job with `beside=True` only writes and does not wait for it), `common.py` what several of them need (files that come in, errors in
   words). A new kind of work gets a module here and its place in the list in `server.py`. Nothing in `web/` imports `server.py`, which runs as `__main__`.
 
 ## Film projects
