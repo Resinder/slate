@@ -10,7 +10,7 @@ permissions:
   checks: read
 jobs:
   again:
-    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 4
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 8
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
