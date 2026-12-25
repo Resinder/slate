@@ -218,6 +218,8 @@ def smallest(repo, kind="lora"):
 # ---------------- this computer ----------------
 def cards():
     """[(name, bytes)] of the graphics cards, of any make, as the system knows them. Works before there is an engine to ask."""
+    if sys.platform=="darwin":  # one memory for everything, of which macOS lets the graphics part have about three quarters
+        name=subprocess.run(["sysctl","-n","machdep.cpu.brand_string"],capture_output=True,text=True,timeout=10).stdout.strip(); return [(name,memory()*3//4)] if name.startswith("Apple") else []
     if sys.platform!="win32": return [("AMD graphics card",int(f.read_text())) for f in Path("/sys/class/drm").glob("card*/device/mem_info_vram_total")]
     import winreg; out=[]; key=r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"
     with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,key) as k:
@@ -226,13 +228,18 @@ def cards():
                 with winreg.OpenKey(k,winreg.EnumKey(k,i)) as s: out.append((winreg.QueryValueEx(s,"DriverDesc")[0],int(winreg.QueryValueEx(s,"HardwareInformation.qwMemorySize")[0])))
             except (OSError,TypeError,ValueError): pass  # not a card, or one that says nothing
     return out
+def memory():
+    if sys.platform!="win32": return os.sysconf("SC_PAGE_SIZE")*os.sysconf("SC_PHYS_PAGES")
+    kb=ctypes.c_ulonglong(); ctypes.windll.kernel32.GetPhysicallyInstalledSystemMemory(ctypes.byref(kb)); return kb.value*1024
 def hardware():
-    """{"gpu","vram","ram"} in bytes; vram 0 when it cannot be told. The engine knows every make of card, nvidia-smi only its own."""
+    """{"gpu","vram","ram"} in bytes, and "shared" where they are one memory; vram 0 when it cannot be told. The engine knows every make of card, nvidia-smi only its own."""
     if hardware.known and time.time()-hardware.at<300: return hardware.known
     hw={"gpu":"","vram":0,"ram":0}
     try:
         with urllib.request.urlopen(COMFY+"/system_stats",timeout=3) as r: s=json.loads(r.read())
-        d=s["devices"][0]; hw={"gpu":re.sub(r"^\S*:\d+ | : .*$","",d["name"]),"vram":d["vram_total"],"ram":s["system"]["ram_total"]}
+        d=s["devices"][0]
+        if d.get("type")=="mps": raise ValueError  # a Mac: no name, and all memory as if it were free for pictures
+        hw={"gpu":re.sub(r"^\S*:\d+ | : .*$","",d["name"]),"vram":d["vram_total"],"ram":s["system"]["ram_total"]}
     except (OSError,ValueError,KeyError,IndexError):
         try:
             name,mb=subprocess.run(["nvidia-smi","--query-gpu=name,memory.total","--format=csv,noheader,nounits"],capture_output=True,text=True,timeout=10).stdout.splitlines()[0].rsplit(",",1)
@@ -240,9 +247,7 @@ def hardware():
         except (OSError,ValueError,IndexError,subprocess.TimeoutExpired):
             try: hw["gpu"],hw["vram"]=max(cards(),key=lambda c:c[1])
             except (OSError,ValueError): pass
-        if sys.platform=="win32":
-            kb=ctypes.c_ulonglong(); ctypes.windll.kernel32.GetPhysicallyInstalledSystemMemory(ctypes.byref(kb)); hw["ram"]=kb.value*1024
-        else: hw["ram"]=os.sysconf("SC_PAGE_SIZE")*os.sysconf("SC_PHYS_PAGES")
+        hw["ram"]=memory(); hw["shared"]=sys.platform=="darwin"
     hardware.known,hardware.at=hw,time.time(); return hw
 hardware.known,hardware.at=None,0
 
@@ -252,7 +257,7 @@ def fit(size, hw):
     shortcut: judged by the size of the file plus 2 GB to work in; measure per model when that misleads."""
     if not hw["vram"]: return "unknown"
     need=size+2*GB
-    return "fits" if need<=hw["vram"] else "slow" if need<=hw["vram"]+0.6*hw["ram"] else "large"
+    return "fits" if need<=hw["vram"] else "slow" if not hw.get("shared") and need<=hw["vram"]+0.6*hw["ram"] else "large"
 
 def advise(sets, hw):
     """Mark which of Slate's model sets suit this computer: advised (get it), needed (no film without it), and why not.

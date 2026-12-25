@@ -63,7 +63,8 @@ Switch on **On your phone** on the setup page and scan the code. The computer do
 The first time it gets Python and its packages into the folder of Slate Studio; nothing is installed in Windows itself. Then it starts Slate Studio
 and its engines, and opens http://127.0.0.1:7860. On the setup page, one button puts Slate Studio on the desktop and in the Start menu.
 
-**Linux**: `./start-slate.sh` does the same. It needs Python 3.11 or newer. Install ComfyUI yourself and enter its folder on the setup page.
+**Linux and macOS**: `./start-slate.sh` does the same. It needs Python 3.11 or newer. Install ComfyUI yourself and enter its folder on the setup page.
+On a Mac, Slate Studio is started and checked automatically with every change, but nobody has made a whole film on one yet; dubbing is not available there. [Tell us](https://github.com/Resinder/slate-studio/issues) how it goes.
 
 **Elsewhere**
 

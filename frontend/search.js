@@ -5,7 +5,7 @@ let hunt=null;                           // {all: what does not change while it 
 const CAPS={"This film":6,"Go to":6,"Latest work":6,"Your work":6,"Projects":4,"Library":5,"Brands":4,"Presets":4,"Workflows":4,"Help":4};  // in this order when they fit equally well
 const TAGS={film:"movie story synopsis narrated",ad:"commercial advert spot product campaign",edit:"cut footage editor trim recordings",video:"clip animate restyle motion",picture:"image photo draw illustration",logo:"sign emblem brand",poster:"flyer banner print social post",object:"model mesh glb print turntable",music:"song score sound effect tune",voice:"narration speech tts read aloud clone",dub:"translate translation language subtitles",flow:"comfyui workflow json",notes:"client customer feedback comments approve approval send for review",  // other words for the rooms
   look:"style model",cast:"people characters places things face",text:"captions subtitles title logo end card brand",story:"writer script openings shorter",finish:"format resolution sharpness effects"};  // and for the settings of a film
-const macKeys=/Mac|iPhone|iPad/.test(navigator.platform);
+const macKeys=/Mac|iPhone|iPad/.test(navigator.platform), keysHere=s=>macKeys?s.replace(/Ctrl[+ ]Y/,"⇧⌘Z").replace(/Ctrl\+?/g,"⌘").replace(/^Del$/,"⌫"):s;
 
 // waits until a page is there: ready() gives what is needed of it
 async function reach(to,ready){

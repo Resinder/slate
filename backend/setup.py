@@ -14,7 +14,8 @@ LLAMA = "https://github.com/ggml-org/llama.cpp/releases/download/b13642/"  # one
 SPEECH_BUILDS = {  # (system, processor): file, bytes, SHA-256
     ("Windows","AMD64"):("llama-b13642-bin-win-vulkan-x64.zip",31e6,"bc28e0f0d391e16449a807cea6ff3ab49b036aaab85c621f5e629d81a30db3b8"),
     ("Windows","ARM64"):("llama-b13642-bin-win-vulkan-arm64.zip",20e6,"561f0c28623f736c405e1cbb3bd2ee2d87a55532c8a3cdb24515713319bdf48d"),
-    ("Linux","x86_64"):("llama-b13642-bin-ubuntu-vulkan-x64.tar.gz",29e6,"67486149d89cde5212721e86f3fb8fa10a6f9355162f908f5e93db69fb76d1bc")}
+    ("Linux","x86_64"):("llama-b13642-bin-ubuntu-vulkan-x64.tar.gz",29e6,"67486149d89cde5212721e86f3fb8fa10a6f9355162f908f5e93db69fb76d1bc"),
+    ("Darwin","arm64"):("llama-b13642-bin-macos-arm64.tar.gz",17904610,"cd5db71ee7df422755713c3d94a3efd8d4bc4c4f58b8ec16f9dc8df11273ebcc")}
 FAST_BUILDS = {  # the same version for NVIDIA cards, which Drama 3 needs: 6 seconds a line instead of 40. (system, CUDA of the driver): the program, CUDA itself
     ("Windows",13):(("llama-b13642-bin-win-cuda-13.5-x64.zip",241009199,"2fa85fb5593f1daefea0840b6650944f652e2bca9d2496c9aaf0e24f5def2547"),("cudart-llama-bin-win-cuda-13.5-x64.zip",426314199,"c2bf4cc202bfbaaa7a0b75f5082457c3811326947bb216059b72839d844e9cba")),
     ("Windows",12):(("llama-b13642-bin-win-cuda-12.4-x64.zip",409743182,"0bd93a63cb6f7bdaf1e2d30bccce1588f92619a384e9ae48468dfacf44ab8087"),("cudart-llama-bin-win-cuda-12.4-x64.zip",391443627,"8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6")),
@@ -53,6 +54,7 @@ def disk(folder):
     try: return shutil.disk_usage(folder).free
     except OSError: return 0
 def disks():
+    if os.name!="nt": return [{"path":f,"free":disk(f)} for f in dict.fromkeys([str(Path.home()),*(p.mountpoint for p in psutil.disk_partitions() if p.fstype and os.path.isdir(p.mountpoint) and os.access(p.mountpoint,os.W_OK))])]  # not those of the system
     return [{"path":p.mountpoint,"free":disk(p.mountpoint)} for p in psutil.disk_partitions() if p.fstype and "cdrom" not in p.opts and "ro" not in p.opts.split(",")]
 @functools.cache
 def card():
@@ -153,7 +155,7 @@ def get(what):
         for part,(url,size,sha) in {**parts,**DUB_PARTS}.items():
             if not dub.tool(part): M.add("Dubbing",url,size,sha,"",None,part,"dub")
     elif what=="writer":
-        if not writer()["running"]: raise M.Problem("Ollama is not running. Install it, or open it from the Start menu, and try again.")
+        if not writer()["running"]: raise M.Problem("Ollama is not running. Install or open it, and try again.")
         M.add("The writer",f"{OLLAMA}/api/pull#{planner.LLM_MODEL}",0,"","",None,planner.LLM_MODEL,"writer")
     else: raise M.Problem("Unknown download.")
 
@@ -228,7 +230,7 @@ def pull(d):
                 if x.get("total"): parts[x["digest"]]=(x["total"],x.get("completed") or 0); d["size"],d["done"]=map(sum,zip(*parts.values()))
                 if x.get("status")=="success": return True
     except urllib.error.HTTPError as e: raise M.Problem("Ollama says: "+e.read(300).decode(errors="replace"))
-    except urllib.error.URLError: raise M.Problem("Ollama is not running. Open it from the Start menu, then try again.")
+    except urllib.error.URLError: raise M.Problem("Ollama is not running. Open it, then try again.")
     raise M.Problem("Ollama stopped in the middle. Try again: it goes on from there.")
 
 M.GET.update(comfyui=lambda d: M.transfer(d,unpack_comfy), speech=lambda d: M.transfer(d,unpack_speech), fast=lambda d: M.transfer(d,unpack_fast), dub=lambda d: M.transfer(d,unpack_dub), writer=pull)
