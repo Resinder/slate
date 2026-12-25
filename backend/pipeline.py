@@ -73,6 +73,7 @@ def image_models(lora=""):
 # ---- ComfyUI ----
 def comfy_run(graph, timeout=1200, every=False):
     """Run a graph and return the file it saved (every: a list of all), which stays in COMFY_OUT until the job ends.
+    timeout: seconds without a sign of life. A slow card may take as long as it needs.
     When the memory runs out, ComfyUI gives everything back and the same graph gets one more try."""
     check_stop(); release("voice"); LOW.clear(); YIELDS.set()
     try:
@@ -87,13 +88,19 @@ def comfy_run(graph, timeout=1200, every=False):
 
 def run_graph(graph, timeout, every):
     engines.ready("comfy",check_stop); pid = jpost(COMFY+"/prompt", {"prompt":graph})["prompt_id"]
-    t0 = time.time(); lost = 0
-    while time.time()-t0 < timeout:
-        if STOP.is_set() or LOW.is_set():
+    log=engines.ALL["comfy"].log; size=quiet=lost=0; last=time.monotonic()
+    while True:
+        now=time.monotonic(); quiet+=min(10,now-last); last=now  # a night asleep is no work
+        try:
+            if size!=(size:=log.stat().st_size): quiet=0  # ComfyUI writes every step there
+        except OSError: pass
+        if STOP.is_set() or LOW.is_set() or quiet>timeout:
             for url,body in (("/queue",{"delete":[pid]}),("/interrupt",{"prompt_id":pid})):
                 try: jpost(COMFY+url, body, timeout=10)
                 except Exception as e: print("interrupt:", repr(e)[:200])
-            check_stop(); raise Crowded()
+            check_stop()
+            if quiet>timeout: raise TimeoutError(f"ComfyUI has shown no progress for {timeout//60} minutes. Click the engine lights, stop the engines, then try again. What is finished is kept.")
+            raise Crowded()
         try: h = jget(COMFY+f"/history/{pid}"); lost = 0
         except OSError as e:  # busy for a moment, or gone: engines.py starts it again, but the job is lost
             lost += 1; print("comfy:", repr(e)[:200])
@@ -111,7 +118,6 @@ def run_graph(graph, timeout, every):
                 if not saved: raise RuntimeError("ComfyUI finished without producing a file")
                 return saved if every else saved[0]
         time.sleep(1.5)
-    raise TimeoutError("ComfyUI generation timeout")
 
 def guess_tempo(tags):
     """Beats per minute for a description that may not name them."""
