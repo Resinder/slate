@@ -82,7 +82,7 @@ async function health(){
   healthTimer=setTimeout(health,again?1500:jobsOpen()?2000:h?.jobs.length||msg||enginesOpen()?5000:20000);
 }
 function banner(){
-  if(H===undefined) return ""; const h=H, set=`<a class="btn" href="#/setup">Open the setup</a>`, here=page==="setup";
+  if(H===undefined) return ""; const h=H, set=`<a class="btn" href="#/setup">Open the setup</a>`, here=page==="setup", more=FAR?"":` <a href="#/setup">Set up</a>`;
   const trouble=(k,name,wait)=>{const {state,error}=h[k]; if(state==="missing") return here?"":`<b>The ${name} is missing.</b> ${esc(error)} ${set}`; return state!=="starting"&&state!=="failed"?"":state==="starting"?wait&&`<b>The ${name} is starting.</b> ${wait}`
     :`<b>The ${name} does not start.</b> <button class="quiet" data-act="settings">Show details</button>`;};
   const msg=again?"<b>Slate Studio starts again</b> to use what is new. If a render is running, it finishes first."
@@ -94,7 +94,7 @@ function banner(){
     :trouble("engine","picture engine","You can write and edit in the meantime.")||trouble("voice","voice engine","")
     ||(h.free<3e9?`<b>The disk with your films is almost full.</b> ${gb(h.free)} are free. <button class="quiet" data-act="settings">Make room</button>`:"")
     ||(brokenNew().length?`<b>Slate Studio cannot read ${brokenNew().length===1?"one of its files":`${brokenNew().length} of its files`}.</b> The rest works. <button class="quiet" data-act="broken">What is missing?</button>`:"")
-    ||(here||page==="films"&&DRAFT.mode!=="edit"?"":h.writer.state!=="ready"?"<b>The writer (Ollama) is not running.</b> Open it when you want storyboards, translations or checked pictures. Everything else works without it.":h.writer.error?`<b>The writer has no model yet.</b> ${esc(h.writer.error)} ${set}`:"");
+    ||(here||page==="films"&&DRAFT.mode!=="edit"?"":h.writer.state!=="ready"?`<b>The writer (Ollama) is not running.</b>${more}`:h.writer.error?`<b>The writer has no model yet.</b>${more}`:"");  // one line: the pages that cannot do without it say the rest themselves
   put($("#banner"),msg); $("#banner").hidden=!msg; return msg;
 }
 async function reconnect(){
@@ -127,8 +127,8 @@ const loras=cur=>opt("","None",cur)+(cur&&!M.loras.some(l=>l.id===cur)?opt(cur,c
 const voices=cur=>opt("",page==="quick"?"As described below":page==="films"&&brandList().find(b=>b.id===DRAFT.brand)?.voice?"Voice of the brand":"Automatic voice",cur)+M.voices.map(v=>opt(v.id,v.name,cur)).join("")+(cur&&!M.voices.some(v=>v.id===cur)?opt(cur,"Saved voice",cur):"");
 const formats=cur=>opts([...O.formats.map(f=>f.name),"Custom"],cur);
 // The formats, drawn in their real proportions. "YouTube HD 16:9 (1280×720) — heavy" reads as "16:9 HD".
-const shapes=(cur,custom)=>`<div class="shapes" role="group" aria-label="Format">${O.formats.map(f=>{const k=20/Math.max(f.w,f.h), [,ratio]=f.name.match(/(\d+:\d+)/)||[,f.name];
-  return `<button type="button" data-act="fmt" data-v="${esc(f.name)}" data-k="${esc(f.name)}" aria-pressed="${f.name===cur}" title="${esc(f.name.replace(" — heavy",", takes longer"))}"><i style="width:${f.w*k}px;height:${f.h*k}px"></i>${ratio}${/ HD /.test(f.name)?" HD":""}</button>`;}).join("")}${custom?`<button type="button" data-act="fmt" data-v="Custom" data-k="Custom" aria-pressed="${cur==="Custom"}">Custom</button>`:""}</div>`;
+const shapes=(cur,custom,list=O.formats,more="")=>`<div class="shapes" role="group" aria-label="Format">${list.map(f=>{const k=20/Math.max(f.w,f.h), [,ratio]=f.name.match(/(\d+:\d+)/)||[,f.name];
+  return `<button type="button" data-act="fmt" data-v="${esc(f.name)}" data-k="${esc(f.name)}" aria-pressed="${f.name===cur}" title="${esc(f.name.replace(" — heavy",", takes longer"))}"><i style="width:${f.w*k}px;height:${f.h*k}px"></i>${ratio}${/ HD /.test(f.name)?" HD":""}</button>`;}).join("")}${custom?`<button type="button" data-act="fmt" data-v="Custom" data-k="Custom" aria-pressed="${cur==="Custom"}">Custom</button>`:""}${more}</div>`;
 let uid=0;
 const field=(label,ctl)=>{const id="f"+(++uid);return `<div class="field"><label for="${id}">${label}</label>${ctl.replace(/^<(\w+)/,`<$1 id="${id}"`)}</div>`;};
 const check=(attrs,on,label,hint="")=>`<label class="check"><input type="checkbox" ${attrs}${on?" checked":""}><span>${label}${hint?`<small>${hint}</small>`:""}</span></label>`;
@@ -147,20 +147,26 @@ function filmsPage(mode){
   page="films"; document.title=madeIn(mode).name+" · Slate Studio"; if(DRAFT.mode!==mode) Object.assign(DRAFT,{mode,scenes:mode==="ad"?3:4}); if(mode==="edit") delete DRAFT.settings.fmt;
   app.innerHTML=`<div class="page"><div class="glow"></div><form class="hero" id="brief"></form><div id="shelf"></div></div>`; paintBrief(); paintShelf(); unpack();
 }
-const pill=(name,pic,ctl)=>`<label class="pill" title="${name}">${icon(pic)}${ctl.replace(/^<(\w+)/,`<$1 aria-label="${name}"`)}</label>`;
+const pill=(name,pic,ctl)=>`<label class="pill">${icon(pic)}<b>${name}</b><span>${ctl.replace(/^<(\w+)/,`<$1 aria-label="${name}"`)}</span></label>`;
+// The three shapes that most films have stand in front, and the chosen one; the others are under More.
+const FRONT=["16:9","9:16","1:1"]; let briefMore=false;
+const frontShapes=cur=>{const front=FRONT.map(r=>O.formats.find(f=>f.name.includes(` ${r} `)&&!f.name.includes(" HD "))).filter(Boolean), now=O.formats.find(f=>f.name===cur); return now&&!front.includes(now)?[...front,now]:front;};
+// How long the film gets: the writer is asked for 5 seconds a scene, 3 in an ad (planner.py). Videos keep their own length.
+const roughly=()=>{if(pics.some(p=>isVideo(p.file))) return ""; const s=(pics.length||Math.max(1,Math.min(O.max_scenes,+DRAFT.scenes||4)))*(DRAFT.mode==="ad"?3:5); return `about ${s<60?s+" s":clock(s)+" min"}`;};
 function paintBrief(){
-  const s={...O.defaults,...DRAFT.settings}, ad=DRAFT.mode==="ad", box=$("#brief"), off=writing?" disabled":"", exact=scriptOn(); if(!box) return; if(DRAFT.mode==="edit") return box.innerHTML=editStart();
+  const s={...O.defaults,...DRAFT.settings}, ad=DRAFT.mode==="ad", box=$("#brief"), off=writing?" disabled":"", exact=scriptOn(), front=frontShapes(s.fmt); if(!box) return; if(DRAFT.mode==="edit") return box.innerHTML=editStart();
   box.innerHTML=`<div class="kind"><button type="button" class="quiet" data-act="presets">${icon("copy")}<span>${DRAFT.preset?"Preset: "+esc(presets.find(p=>p.id===DRAFT.preset)?.name):"Use a preset"}</span></button><button type="button" class="quiet" data-act="addpics" title="Pictures and videos, one scene for each"${writing||pics.length>=O.max_pictures?" disabled":""}>${icon("picture")}<span>${pics.length?"Add more files":"From your files"}</span></button>${starButtons()}${pics.length?"":`<button type="button" class="quiet" data-act="exact" aria-pressed="${exact}" title="You have the words already: they stay exactly as they are"${off}>${icon("text")}<span>Finished script</span></button>`}</div>
     <h1>${exact?"Paste your script":ad?"What are you advertising?":"What is your film about?"}</h1>
-    <div class="composer${exact?" long":""}"><textarea id="synopsis" aria-label="${exact?"Script":ad?"Product or brief":"Synopsis"}" data-d="synopsis"${exact?' aria-describedby="cuts"':""} placeholder="${exact?SCRIPT_HINT:pics.length?"What should they tell together? You can leave this empty: Slate Studio looks at them and writes one scene for each. A video stays as it is.":knownEnough()?"What should it say about them? You can leave this empty: the writer knows what your library says.":ad?"The product, who it is for, and the feeling it should leave.":"A few sentences are enough. Slate Studio writes the scenes, and you change what you like before anything is rendered."}">${esc(DRAFT.synopsis)}</textarea>${exact?`<div id="cuts" role="status">${SC.text===DRAFT.synopsis?scriptCuts():""}</div>`:""}${starRow()}${picRow()}
+    <div class="composer${exact?" long":""}"><div id="penless" role="status"></div><textarea id="synopsis" aria-label="${exact?"Script":ad?"Product or brief":"Synopsis"}" data-d="synopsis"${exact?' aria-describedby="cuts"':""} placeholder="${exact?SCRIPT_HINT:pics.length?"What should they tell together? You can leave this empty: Slate Studio looks at them and writes one scene for each. A video stays as it is.":knownEnough()?"What should it say about them? You can leave this empty: the writer knows what your library says.":ad?"The product, who it is for, and the feeling it should leave.":"A few sentences are enough. Slate Studio writes the scenes, and you change what you like before anything is rendered."}">${esc(DRAFT.synopsis)}</textarea>${exact?`<div id="cuts" role="status">${SC.text===DRAFT.synopsis?scriptCuts():""}</div>`:""}${starRow()}${picRow()}
       ${ad?`<input type="text" aria-label="Call to action" data-d="cta" placeholder="Call to action: Order yours today" value="${esc(DRAFT.cta)}">`:""}
-      <div class="setup">${choice("look",lookOf(DRAFT.style)).replace("Automatic",DRAFT.style?"From your preset":"Automatic")}${shapes(s.fmt)}</div>
-      <div class="bar">${exact?"":pill("Scenes","scenes",`<input type="number" min="1" max="${O.max_scenes}" ${pics.length?`value="${pics.length}" disabled title="One scene for each file"`:`value="${DRAFT.scenes}" data-d="scenes"`}>`)}${pill("Language","globe",`<select data-d="lang">${opt("","As you write",s.lang)}${langs(s.lang)}</select>`)}${pill("Voice","voice",`<select data-d="voice">${voices(s.voice)}</select>`)}${brandList().length?pill("Brand","look",`<select data-d="brand">${brandOptions(DRAFT.brand)}</select>`):""}${pill("Pictures per second","motion",`<select data-d="fps">${O.fps.map(f=>opt(f.fps,f.fps+" fps",s.fps)).join("")}</select>`)}${exact?"":`<label class="pill toggle" title="The writer gives lines to the people in the film"><input type="checkbox" data-d="dialogue"${s.dialogue?" checked":""}>${icon("lips")}People talk</label>`}
-        <div class="gap">${exact?`<button type="button" class="quiet" data-act="openscript"${off}>Open a file</button>`:pics.length?"":`<button type="button" class="quiet" data-act="blank"${off}>Start blank</button>`}<button class="primary"${off}>${icon("spark")}${writing===true?"Writing the storyboard…":writing||(eachAd()?`Write ${products().length} ads`:"Write storyboard")}</button>${pen?`<button type="button" class="stop" data-act="penstop">Stop</button>`:""}</div></div><div id="penless" role="status"></div></div>
+      <div class="setup">${choice("look",lookOf(DRAFT.style)).replace("Automatic",DRAFT.style?"From your preset":"Automatic")}${shapes(s.fmt,false,front,`<button type="button" data-act="briefmore" data-k="briefmore" aria-expanded="${briefMore}" aria-controls="extras" title="Other shapes, and pictures per second">${icon("more")}More</button>`)}</div>
+      <div id="extras"${briefMore?"":" hidden"}>${shapes(s.fmt,false,O.formats.filter(f=>!front.includes(f)))}${pill("Pictures per second","motion",`<select data-d="fps">${O.fps.map(f=>opt(f.fps,f.fps+" fps",s.fps)).join("")}</select>`)}</div>
+      <div class="bar">${exact?"":pill("Scenes","scenes",`<input type="number" min="1" max="${O.max_scenes}" ${pics.length?`value="${pics.length}" disabled title="One scene for each file"`:`value="${DRAFT.scenes}" data-d="scenes"`} aria-describedby="roughly"><small id="roughly">${roughly()}</small>`)}${pill("Language","globe",`<select data-d="lang">${opt("","As you write",s.lang)}${langs(s.lang)}</select>`)}${pill("Voice","voice",`<select data-d="voice">${voices(s.voice)}</select>`)}${brandList().length?pill("Brand","look",`<select data-d="brand">${brandOptions(DRAFT.brand)}</select>`):""}${exact?"":`<label class="pill toggle" title="The writer gives lines to the people in the film"><input type="checkbox" data-d="dialogue"${s.dialogue?" checked":""}>${icon("lips")}People talk</label>`}</div>
+      <div class="go">${exact?`<button type="button" class="quiet" data-act="openscript"${off}>Open a file</button>`:pics.length?"":`<button type="button" class="quiet" data-act="blank"${off}>Start blank</button>`}<button class="primary"${off}>${icon("spark")}${writing===true?"Writing the storyboard…":writing||(eachAd()?`Write ${products().length} ads`:"Write storyboard")}</button>${pen?`<button type="button" class="stop" data-act="penstop">Stop</button>`:""}</div></div>
     ${writing?`<p class="examples dust small">${pen?`<span id="penstep">${esc(penStep)}</span><br>`:""}${pics.length?"Slate Studio looks at every file first, then it writes. If something is rendering, it waits for that.":"The writer loads first, so this can take a minute, and longer without a fast graphics card. You can go on elsewhere meanwhile."}</p>`:exact||DRAFT.synopsis||pics.length?"":`<div class="examples">${longNext()}${EXAMPLES[DRAFT.mode].map(e=>`<button type="button" data-act="example">${icon("spark")}<span>${esc(e)}</span></button>`).join("")}</div>`}`;
   paintPenless(); scriptRead();
 }
-// beside the button, before it is pressed: words need the writer. The banner leaves it to this line on these pages
+// above the words, where a phone shows it too: words need the writer. The banner leaves it to this line on these pages
 function paintPenless(){
   const w=H?.writer, blank=!scriptOn()&&!pics.length; if(!w) return;
   put($("#penless"),writing||w.state==="ready"&&!w.error?"":`<p><b>${w.state==="ready"?"The writer has no model yet.":"The writer (Ollama) is not running."}</b> It turns your words into a storyboard.${blank?" Without it you can start blank.":""}</p><div class="btnrow">${FAR?"":`<a class="btn" href="#/setup">Set up</a>`}${blank?`<button type="button" data-act="blank" data-k="penblank">Start blank</button>`:""}</div>`);
@@ -207,7 +213,7 @@ async function filmPage(id){
   F=v; stopping=false; goal=""; sel=tone=null; also.clear(); board=F.mode!=="edit"&&(busy()||!F.file); T=0; watching=ahead=false; zoom=0; panel="look"; side="picture"; member=null; forget(); rewritten.clear(); pending=false; document.body.classList.add("infilm");
   $("#slot").innerHTML=`<a class="btn quiet icon" href="#/make/${madeIn(F.mode).id}" title="Back" aria-label="Back">${icon("left")}</a><input type="text" id="title" aria-label="Title" data-g="title" value="${esc(F.title)}" maxlength="120"><span id="state" class="dust small"></span><button type="button" class="quiet icon" popovertarget="deeds" data-act="filmmenu" title="Copy, save, project, delete" aria-label="More for this film" aria-haspopup="menu">${icon("more")}</button><div id="acts"></div>`;
   app.innerHTML=`<div class="film"><h1 class="sr">${madeIn(F.mode).name}</h1><div id="prog" aria-live="polite"></div><section id="view" aria-label="Viewer"><div id="vtabs"></div><div class="screen" id="screen"></div><div id="trim"></div><div id="cap"></div></section><div id="strip" role="group" aria-label="Timeline">${TIMELINE}</div>
-    <aside id="side" aria-label="Settings"><div id="info"></div><fieldset id="fields"></fieldset></aside></div>`;
+    <aside id="side" aria-label="Settings"><div id="whylocked"></div><div id="info"></div><fieldset id="fields" aria-describedby="whylocked"></fieldset></aside></div>`;
   paint(); paintFields(); poll(); if(untouched?.fid===id&&F.mode!=="edit"){pick(F.scenes[0].id); if(matchMedia("(pointer:fine)").matches) $("#fields textarea").focus();}
   if(waiting?.fid===id){const {files}=waiting; waiting=null; addClips(files,0).then(()=>{if(page==="film"&&F.fid===id) seek(0);});}
 }
@@ -226,6 +232,7 @@ function paint(){ // everything that comes from the server; the form fields are 
   put($("#prog"),loading()?`<div class="now"><span>${loading()}</span></div>`:run?`<div class="now"><span class="live">${j.step.startsWith("Waiting")?"In the queue":j.what==="export"?"Exporting":"Rendering"}</span><span>${at?`${edit?"Clip":"Scene"} ${at} of ${n}: `:""}${j.part?esc(j.part)+": ":""}${esc(j.step)}</span><span class="dust small">${j.eta?about(j.eta)+" left":""}</span><span class="grow"></span>${j.what==="film"?stages(j.step):""}${tellButton()}</div>`
     :thinking?.fid===F.fid?`<div class="now"><span class="live">Writing</span><span>${esc(thinking.text)}</span><span class="dust small">You can go on meanwhile.</span></div>`
     :F.error?`<div class="fail" role="alert"><span>${wentWrong()} ${esc(F.error)}</span><button type="button" class="quiet icon" data-act="hush" data-k="hush" title="Close" aria-label="Close">${icon("x")}</button></div>`:"");
+  put($("#whylocked"),!run?"":`<p class="note small"><span>${loading()?`${loading()} You can change this again when it has arrived.`:`${j.step.startsWith("Waiting")?"The film waits in the queue":j.what==="export"?"The film is being exported":"Slate Studio is working on this film"}. You can change this again when it is finished.`}</span>${loading()?"":`<button type="button" class="stop" data-act="stop" data-k="stophere"${stopping?" disabled":""}>${stopping?"Stopping…":"Stop"}</button>`}</p>`);
   paintView(); paintStrip(); paintInfo();
 }
 function wentWrong(){ // what stopped, and what is left of it
@@ -443,6 +450,7 @@ const acts=together(craftActs,brushActs,panelActs,homeActs,worksActs,keptActs,qu
   rest:()=>render("rest",sel), meet:()=>{const s=F.scenes[F.scenes.indexOf(scene())-1]; pick(s.id); render("animate",s.id);}, repair:()=>{const s=F.scenes.find(s=>s.broken); if(s){pick(s.id); render("rest",s.id);}},
   retake:()=>render("take",sel), animate:()=>render("animate",sel), image:()=>render("image",sel), upload:b=>choose(b.dataset.use,b.dataset.id),
   unuse:b=>{const u=b.dataset.use; change(()=>{if(u==="recording") scene().recording=false; else F[{music:"song",logo:"logo"}[u]]=false;});},
+  briefmore:()=>{briefMore=!briefMore; $("#extras").hidden=!briefMore; $("[data-act=briefmore]").setAttribute("aria-expanded",briefMore);},
   stop:async()=>{stopping=true; paint(); try{await api("/cancel/"+F.fid,{});}catch(e){stopping=false; paint(); oops(e);}},
   link:b=>{const find=()=>F.scenes.find(s=>s.id===b.dataset.id), s=find(); if(joint(s)) chooser("enter",s.enter,v=>change(()=>{find().enter=v;})); else change(()=>{s.continues=!s.continues;});},
   take:b=>{const n=+b.dataset.n; old=true; watching=false; n===scene().take?paint():change(()=>{scene().take=n;});}, next:()=>{old=watching=false; paint();}, keep:()=>change(()=>{scene().keep=true;}), fine:()=>change(()=>{scene().fine=true;}), looks:()=>{board=false; panel="cast"; pick(null); $("#looks")?.scrollIntoView({block:"start"});}, disown:()=>change(()=>{scene().drop=true;}),
@@ -477,7 +485,7 @@ document.addEventListener("input",e=>{
   if(d.f||d.c) document.querySelectorAll(`[data-with="${d.f||d.c}"]`).forEach(b=>b.disabled=!String(v).trim());  // buttons that need these words
   if(el.type==="range") el.previousElementSibling.textContent=v+d.unit;
   if(d.g||d.c||d.a||d.f||d.s||d.y) typedStep(d);
-  if(d.d){if(d.d in DRAFT){DRAFT[d.d]=v; scriptRead(); if(d.d==="brand"){const s=$("[data-d=voice]"); s.innerHTML=voices(s.value);}} else DRAFT.settings[d.d]=v;}
+  if(d.d){if(d.d in DRAFT){DRAFT[d.d]=v; scriptRead(); if(d.d==="scenes") $("#roughly").textContent=roughly(); if(d.d==="brand"){const s=$("[data-d=voice]"); s.innerHTML=voices(s.value);}} else DRAFT.settings[d.d]=v;}
   else if(d.q) Q[d.q]=v;
   else if(d.g){F[d.g]=v; dirty();}
   else if(d.l) typedEntry(d.l,v);
