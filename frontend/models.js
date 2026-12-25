@@ -19,8 +19,8 @@ const isHere=c=>!!I?.own?.includes(`${c.site}:${c.id}`);
 // what the sites say of a model, in short
 const compact=n=>new Intl.NumberFormat("en",{notation:"compact",maximumFractionDigits:1}).format(n), monthOf=at=>new Date(at).toLocaleDateString("en",{month:"short",year:"numeric"});
 // the terms of the sites, for somebody who does not know them
-const BASENAME={ZImageTurbo:"Z-Image Turbo",ZImageBase:"Z-Image Base"}, baseName=b=>BASENAME[b]||(/, /.test(b)?"":(b||"").split("/").pop());  // on Hugging Face a base is an address, or several
 const GOODAT={ZImageTurbo:"lifelike and quick","Flux.2 Klein 4B":"quick, for smaller cards","Flux.2 Klein 9B":"lifelike","Flux.1 D":"lifelike, slower","SDXL 1.0":"all styles",Illustrious:"anime",NoobAI:"anime",Pony:"cartoon and anime","SD 1.5":"older, for small cards","Wan 2.2":"closest to your picture","LTX-2":"less than half the time and sharp in HD, strays more from your picture"};
+const BASENAME={ZImageTurbo:"Z-Image Turbo",ZImageBase:"Z-Image Base","Wan Video 2.2 I2V-A14B":"Wan 2.2 from a picture","Wan Video 2.2 T2V-A14B":"Wan 2.2 from words","Wan Video 2.2 TI2V-5B":"Wan 2.2 small",LTXV2:"LTX-2","LTXV 2.3":"LTX-2.3"}, baseName=b=>BASENAME[b]||(/, /.test(b)?"":(b||"").split("/").pop());  // on Hugging Face a base is an address, or several
 const SMALLER="Compressed, looks almost the same", TINY="Strongly compressed, loses some detail", GRADE={full:"Full quality",fp32:"Full quality, but twice as large as needed",fp8:SMALLER,mxfp8:SMALLER,int8:SMALLER,nvfp4:TINY,int4:TINY};
 const freeFrom=p=>new Date(p).toLocaleDateString("en",{day:"numeric",month:"long"});
 const liked=c=>[c.downloads&&`${compact(c.downloads)} downloads${c.site==="huggingface"?" a month":""}`,c.likes&&`${compact(c.likes)} like${c.likes===1?"":"s"}`,c.at&&monthOf(c.at)].filter(Boolean).join(", ");

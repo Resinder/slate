@@ -3,7 +3,7 @@ A workflow is what ComfyUI exports for programs: {node: {class_type, inputs, _me
 Each is a file of its own, DATA/flows/<id>.json. What a node knows about its settings is asked of ComfyUI every time, as models come and go."""
 import copy, json, random, re, struct, threading, time, uuid
 from urllib.parse import quote
-import config, trash, pipeline as P
+import config, models, trash, pipeline as P
 
 MOST=2000; BIG=20*2**20  # nodes; bytes of a file
 EXPORT="In ComfyUI open the workflow, choose File → Export Workflow (API), and bring the file it saves."
@@ -180,7 +180,16 @@ def called(name):
 
 def add(raw, name):
     graph=read(raw); d={"id":uuid.uuid4().hex[:12],"name":called(name),"at":time.time(),"makes":makes(graph,specs(graph)),"graph":graph}; write(d); return d["id"]
-def show(id): d=get(id); return {**{k:d[k] for k in ("id","name","makes")},"fields":fields(d["graph"],specs(d["graph"]))}
+def titled(form):
+    """Gives every choice between model files "names": {file: how people know it}. A file that nobody knows, or that shares its name with another one, keeps its own."""
+    known={p.rsplit("/",1)[-1]:s["name"] for s in models.MODEL_SETS for _,p,folder,_ in s["files"] if folder in models.MAIN}
+    known|={k.split("/",1)[1]:i["name"] for k,i in models.stored("models.json").items() if "/" in k and isinstance(i,dict) and i.get("name")}
+    for f in form:
+        if f["kind"]!="choice": continue
+        names={o:known.get(p:=o.replace("\\","/")) or known.get(p.rsplit("/",1)[-1]) for o in f["options"] if isinstance(o,str)}; all_=list(names.values())
+        if names:={o:n for o,n in names.items() if n and all_.count(n)==1}: f["names"]=names
+    return form
+def show(id): d=get(id); return {**{k:d[k] for k in ("id","name","makes")},"fields":titled(fields(d["graph"],specs(d["graph"])))}
 def rename(id, name):
     with lock: write({**get(id),"name":called(name)})
 def delete(id):
