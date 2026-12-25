@@ -303,6 +303,41 @@ def test_media():
     assert max(given)<32000 and P.ff_dur(TMP/"all.mp4")>40, given
     assert [film.first_voice(x) for x in ("a young woman in an 80s jacket","a man in his late 80s","a woman, 70s, grey hair","a girl")]==["female","male, elderly","female, elderly","female, child"]
 
+def heic(tiles, w, h, side, turn=0):
+    """A photo as phones save it: tiles of one size that together are larger than the picture, and how the phone was held. ffmpeg cannot write one."""
+    n=lambda x,size=4: int(x).to_bytes(size,"big"); box=lambda kind,*parts: n(8+sum(map(len,parts)))+kind+b"".join(parts); full=lambda kind,*parts: box(kind,bytes(4),*parts)
+    data=[]
+    for color in tiles:
+        P.ff("-f","lavfi","-i",f"color={color}:s={side}x{side}:d=1:r=1","-frames:v","1","-pix_fmt","yuv420p","-c:v","libx265","-x265-params","log-level=error","-tag:v","hvc1",TMP/"tile.mp4")
+        top=dict(P._boxes((TMP/"tile.mp4").read_bytes())); at=top[b"moov"].find(b"hvcC"); setup=top[b"moov"][at+4:at-4+int.from_bytes(top[b"moov"][at-4:at],"big")]; data.append(top[b"mdat"])
+    m=len(tiles); cols=-(-w//side); data.append(bytes([0,0,m//cols-1,cols-1])+n(w,2)+n(h,2)); main=m+1
+    def meta(start):
+        where=b"".join(n(i+1,2)+n(0,2)+n(1,2)+n(start+sum(map(len,data[:i])))+n(len(d)) for i,d in enumerate(data))
+        return full(b"meta",full(b"hdlr",bytes(4),b"pict",bytes(13)),full(b"pitm",n(main,2)),full(b"iloc",b"\x44\0",n(main,2),where),
+            full(b"iinf",n(main,2),*(box(b"infe",b"\2\0\0\0",n(i+1,2),n(0,2),b"hvc1" if i<m else b"grid",b"\0") for i in range(main))),
+            full(b"iref",box(b"dimg",n(main,2),n(m,2),*(n(i+1,2) for i in range(m)))),
+            box(b"iprp",box(b"ipco",box(b"hvcC",setup),full(b"ispe",n(side),n(side)),full(b"ispe",n(w),n(h)),box(b"irot",n(turn,1))),
+                full(b"ipma",n(main),*(n(i+1,2)+b"\2\x81\2" for i in range(m)),n(main,2)+b"\2\3\x84")))
+    head=box(b"ftyp",b"heic",bytes(4),b"mif1heic"); f=TMP/"phone_upload"; f.write_bytes(head+meta(len(head)+len(meta(0))+8)+box(b"mdat",*data)); return f
+
+def test_photos():
+    """What phones save: HEIC in tiles, and colours a screen does not have."""
+    looks=lambda f: cv2.cvtColor(cv2.imdecode(np.frombuffer(f.read_bytes(),np.uint8),cv2.IMREAD_COLOR),cv2.COLOR_BGR2RGB)
+    near=lambda got,want: abs(got.astype(int)-want).max()<12
+    red,green,blue,white=(255,0,0),(0,255,0),(0,0,255),(255,255,255)
+    for turn,corners in enumerate(((red,green,blue,white),(green,white,red,blue),(white,blue,green,red),(blue,red,white,green))):  # by quarters to the left
+        f=heic(("red","lime","blue","white"),200,150,128,turn)
+        try: P.probe(f); assert False,"one tile is not the picture"
+        except RuntimeError: pass
+        assert P.open_heic(f)==f and P.probe(f)==("image",False); pic=looks(f); h,w=pic.shape[:2]
+        assert (w,h)==((150,200) if turn%2 else (200,150)) and all(near(pic[y,x],c) for (y,x),c in zip(((3,3),(3,w-4),(h-4,3),(h-4,w-4)),corners)), (turn,pic.shape,pic[3,3],pic[3,-4],pic[-4,3],pic[-4,-4])
+    whole=heic(("red","lime"),200,100,128).read_bytes()
+    for broken in (whole[:300],whole[:len(whole)-200],whole.replace(b"pitm",b"xxxx"),whole.replace(b"ipma",b"xxxx")): f.write_bytes(broken); P.open_heic(f); assert f.read_bytes()==broken or P.probe(f)[0]=="image"
+    f.write_bytes(b"ab"); assert P.open_heic(f).read_bytes()==b"ab" and not list(TMP.glob("phone_upload.*"))
+    P.ff("-f","lavfi","-i","color=0xc83c32:s=64x64","-frames:v","1","-q:v","1","-pix_fmt","yuvj444p",TMP/"wide.jpg"); plain=(TMP/"wide.jpg").read_bytes(); name="Display P3".encode("utf-16-be")
+    assert near(looks(P.own_photo(TMP/"wide.jpg",TMP/"wide.png"))[9,9],(200,60,50))
+    (TMP/"wide.jpg").write_bytes(plain[:2]+b"\xff\xfe"+(len(name)+2).to_bytes(2,"big")+name+plain[2:]); got=looks(P.own_photo(TMP/"wide.jpg",TMP/"wide.png"))[9,9]; assert near(got,(219,41,39)) and got[1]<50, got
+
 def test_direction():
     """Cast, references, lip sync, frame rate, end pictures, transitions, voices and versions of the music."""
     assert [film.voice_start(*x) for x in ((3,5,False),(3,5,True),(3,3.3,True),(5,5,True),(0,5,True))]==[0.3,0.9,0.1,0,0]
@@ -635,4 +670,4 @@ def test_talk():
     v=edit(v,cast=[c for c in v["cast"] if c["id"]!=tom]); assert v["scenes"][0]["replies"][0]["speaker"]=="" and not v["scenes"][0]["line"]["fresh"], v
 
 if __name__ == "__main__":
-    test_film(); test_media(); test_between(); test_uploads(); test_back(); test_direction(); test_talk(); test_called(); test_cut_title(); test_trim(); test_match(); test_same(); test_leftovers(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")
+    test_film(); test_media(); test_photos(); test_between(); test_uploads(); test_back(); test_direction(); test_talk(); test_called(); test_cut_title(); test_trim(); test_match(); test_same(); test_leftovers(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")

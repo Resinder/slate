@@ -46,7 +46,7 @@ function openEntry(id){
 const leaving=e=>{if(E.touched){e.preventDefault(); E.leaves=true; paintEntry(); $("[data-act=staying]").focus(); $("#entry .end").scrollIntoView({block:"nearest"});}};  // the question takes the place of the buttons, with everything typed still there
 function paintEntry(){
   const d=$("#dialog"), person=E.kind==="person", photo=E.photo?.url||E.image, sound=E.recording?.url||E.sample?.wav, a=document.activeElement, focus=d.contains(a)&&a.dataset.k, at=d.scrollTop, off=E.working?" disabled":"";
-  const picture=E.kind==="voice"?"":`<div class="entrypic"><span class="pic">${photo?`<img src="${esc(url(photo))}" alt="${esc(E.name)}">`:icon(SORTS[E.kind][1])}</span><div>${drop("photo",photo?"Another photo":person?"Add a photo":"Add a picture","image/*")}`
+  const picture=E.kind==="voice"?"":`<div class="entrypic"><span class="pic">${photo?`<img src="${esc(url(photo))}" alt="${esc(E.name)}">`:icon(SORTS[E.kind][1])}</span><div>${drop("photo",photo?"Another photo":person?"Add a photo":"Add a picture",ACCEPT.image)}`
     +(person?E.face===false&&!E.photo?`<p class="note warn small">Slate Studio cannot find a face in this photo. Take one where the face is large and turned to the camera.</p>`:`<p class="dust small">One face, large, turned to the camera, in soft light. Slate Studio draws this person from it in every scene.</p>`:"")
     +(photo?`<button type="button" class="quiet" data-act="unphoto">Remove the photo</button>`:"")+`</div></div>`;
   const recorder=taking?`<div class="taking"><p class="read">${esc(E.read)}</p><div class="btnrow"><button type="button" class="stop" data-act="stoprec" data-k="rec">Stop</button><meter id="level" min="0" max="1" aria-label="Loudness"></meter><output id="taken">0:00</output></div></div>`

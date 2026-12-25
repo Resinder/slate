@@ -26,7 +26,8 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
 - **pipeline.py**: the media engine. Runs graphs (`comfy_run`), pictures (`picture`), clips (`comfy_i2v`), generators
   (`g_music`, `g_sfx`, `g_voice`), pictures drawn from reference pictures, lip sync, ffmpeg helpers (`concat_clips`, `upscale_video`, `detail`, `build_track`, `master_mix`), and
   `render_one_scene`, which splits a long scene into chained clips. `probe` and the `own_*` helpers turn an uploaded
-  file into a picture, clip or sound the rest of the pipeline can use. `STOP` cancels the running job.
+  file into a picture, clip or sound the rest of the pipeline can use. `open_heic` puts a phone's photo together as soon as
+  it is received, so nothing behind the door ever meets a HEIC file. `STOP` cancels the running job.
 - **planner.py**: writes the storyboard (`plan_film`, `plan_ad`) through an OpenAI-compatible LLM. Ollama by default,
   changeable with `SLATE_LLM_*`. The style goes into every picture prompt, so it holds no characters: their looks are
   added to the scenes that show them. With `seen`, what the user's pictures show, it makes one scene for each picture in their order;

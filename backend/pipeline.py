@@ -277,9 +277,9 @@ def loudest(f):
 
 def _clock(before, said):
     t=re.findall(before+r"(\d+):(\d+):([\d.]+)",said); return int(t[-1][0])*3600+int(t[-1][1])*60+float(t[-1][2]) if t else None
-def says(p):
+def says(p, *more):
     """What ffmpeg says about a file without reading it through."""
-    return subprocess.run([FFMPEG,"-i",str(p)],capture_output=True).stderr.decode("utf-8","replace")
+    return subprocess.run([FFMPEG,*more,"-i",str(p)],capture_output=True).stderr.decode("utf-8","replace")
 def told_dur(p):
     """The seconds a media file says it has. None: it does not say, like what a browser recorded."""
     said=says(p)
@@ -303,10 +303,55 @@ def ff_size(p):
     return tuple(map(int,re.findall(r" Video: .*? (\d\d+)x(\d+)",ff("-i",p,"-frames:v","1","-f","null","-"))[-1]))  # the last line is what comes out: a phone's video turned upright
 
 # ---- the user's own files ----
+def _boxes(b):
+    """(kind, content) of the boxes that lie one after the other in a HEIC, AVIF or MP4 file."""
+    i=0
+    while i+8<=len(b):
+        n,at=int.from_bytes(b[i:i+4],"big"),8
+        if n==1: n,at=int.from_bytes(b[i+8:i+16],"big"),16
+        n=n or len(b)-i
+        if n<at: return
+        yield bytes(b[i+4:i+8]),b[i+at:i+n]; i+=n
+
+def _heic_main(b):
+    """(the number of the picture a HEIC file shows, the filters that turn and mirror it as the camera was held)."""
+    num=lambda x: int.from_bytes(x,"big")
+    meta=dict(_boxes(dict(_boxes(b))[b"meta"][4:])); pitm=meta[b"pitm"]; main=num(pitm[4:8] if pitm[0] else pitm[4:6])
+    of=dict(_boxes(meta[b"iprp"])); has=[(k,v) for k,v in _boxes(of[b"ipco"])]; m=of[b"ipma"]; wide=4 if m[0] else 2; big=m[3]&1; i=8; turns=[]
+    for _ in range(num(m[4:8])):
+        item,n=num(m[i:i+wide]),m[i+wide]; i+=wide+1
+        for _ in range(n):
+            k,v=has[p-1] if (p:=num(m[i:i+1+big])&(0x7fff if big else 0x7f)) else (b"",b""); i+=1+big
+            if item==main: turns+=[["transpose=2"],["hflip","vflip"],["transpose=1"]][(v[0]&3)-1] if k==b"irot" and v[0]&3 else ["hflip" if v[0]&1 else "vflip"] if k==b"imir" else []
+    return main,turns
+
+def _phone_colours(f):
+    """The filters that bring a photo from the wider colours of phones (Display P3) to those of a screen, or none. Without them its colours look dull, as nothing after this reads the profile in the file."""
+    # shortcut: the profile of a PNG is packed and not seen here; unpack its iCCP chunk when screenshots from phones look dull
+    with open(f,"rb") as x: wide="Display P3".encode("utf-16-be") in x.read(1<<18)
+    return ["format=gbrp","setparams=color_primaries=smpte432:color_trc=iec61966-2-1:colorspace=gbr:range=pc","zscale=p=bt709","sidedata=mode=delete:type=ICC_PROFILE"] if wide else []
+
+def open_heic(f):
+    """Make an ordinary picture of a phone's HEIC photo, in its place. ffmpeg reads only the tiles it is made of, and not how the phone was held. Any other file, or one that cannot be read, stays as it is."""
+    with open(f,"rb") as x: head=x.read(12)
+    if head[4:8]!=b"ftyp" or head[8:] not in (b"heic",b"heix",b"heim",b"heis",b"mif1",b"avif"): return f
+    out=Path(f"{f}.png")
+    try:
+        main,turns=_heic_main(memoryview(Path(f).read_bytes())); t=says(f,"-v","verbose"); tiles=[]
+        for part in t.split("Stream group ")[1:]:
+            if int(re.match(r"#0:\d+\[(\w+)\]",part)[1],16)==main: w,h=map(int,re.search(r" (\d\d+)x(\d+)",part).groups()); tiles=re.findall(r"Stream #(0:\d+)\[.* (\d\d+)x\d+.*\(dependent\)",part)
+        if tiles:
+            cols=-(-w//int(tiles[0][1])); join=(f"xstack=inputs={len(tiles)}:grid={cols}x{len(tiles)//cols}," if len(tiles)>1 else "")+f"crop={w}:{h}:0:0"
+        else: tiles=[(re.search(rf"Stream #(0:\d+)\[0x{main:x}\]",t)[1],)]; join="null"
+        ff("-noautorotate","-i",f,"-filter_complex","".join(f"[{x[0]}]" for x in tiles)+",".join([join,*turns,*_phone_colours(f),"format=rgb24"]),"-frames:v","1","-compression_level","1",out)
+        os.replace(out,f)
+    except (RuntimeError,LookupError,TypeError,ValueError) as e: print("heic:",e); out.unlink(missing_ok=True)
+    return f
+
 def probe(path):
     """("image"|"video"|"audio"|None, has sound) of any file."""
     t=says(path)
-    if "Tile Grid" in t: raise RuntimeError("HEIC pictures are not supported")  # ffmpeg would return one tile of it
+    if "Tile Grid" in t: raise RuntimeError("this HEIC picture could not be put together")  # ffmpeg would return one tile of it
     sound=" Audio: " in t; m=re.search(r"Duration: (\d+):(\d+):([\d.]+)",t)
     if not any(" Video: " in l and "attached pic" not in l for l in t.splitlines()): return ("audio" if sound else None), sound  # a cover is not a video
     sec=int(m[1])*3600+int(m[2])*60+float(m[3]) if m else None
@@ -331,7 +376,7 @@ def sdr(src):
 def own_photo(src, out, clear=False):
     """Also turns a phone photo upright. Smaller than the camera's: nothing here renders above 1920. The models do not know
     clear ground and would show whatever colour is hidden under it, so it becomes white unless clear."""
-    size="scale=w='min(2048,iw)':h='min(2048,ih)':force_original_aspect_ratio=decrease"
+    size=",".join(["scale=w='min(2048,iw)':h='min(2048,ih)':force_original_aspect_ratio=decrease",*_phone_colours(src)])
     ff("-i",src,"-vf",size if clear else size+",format=rgba,split[a][b];[a]lutrgb=r=255:g=255:b=255:a=255[white];[white][b]overlay=format=rgb,format=rgb24","-frames:v","1",out)
     return out
 

@@ -118,7 +118,7 @@ function unpack(){ // the room is open
   const box=$("#quick [name=restyle]"); if(box&&use.as==="file"){box.checked=!!use.tick; if(use.tick) box.closest("details").open=true;}
   $("#app form :is([name=topic],[name=to])").focus();
 }
-const kindOf=f=>isSound(f)?"sound":/^(video|image)\//.exec(f.type)?.[1]||"";
+const kindOf=f=>isSound(f)?"sound":/^(video|image)\//.exec(f.type)?.[1]||(/\.hei[cf]$/i.test(f.name)?"image":"");
 let offered=[];                          // the user's own files and what they can be used for, in the dialog that asks
 function offer(files){
   const saved=files.find(isFilm), backup=files.find(isBackup); if(saved) return openFilm(saved); if(backup) return bringBack(backup);
@@ -141,7 +141,7 @@ async function fetched(x){ // something made here, as a file
 }
 const homeActs={
   showmore:grow,
-  start:()=>{const f=document.createElement("input"); Object.assign(f,{type:"file",accept:"image/*,video/*,audio/*,.slate,.slatebackup,.json",multiple:true,onchange:()=>offer([...f.files])}); f.click();},
+  start:()=>{const f=document.createElement("input"); Object.assign(f,{type:"file",accept:ACCEPT.clips+",.slate,.slatebackup,.json",multiple:true,onchange:()=>offer([...f.files])}); f.click();},
   offered:async b=>{const [files,uses]=offered, u=uses[b.dataset.n]; await closed(); await carry(files,u).catch(oops);},
   tilemenu:b=>{const x=tiled.get(b.dataset.id), file=kitOf(x);
     fillActs(b,actsItem("rename","pen","Rename",x.id,titled(x))+(file?`<a role="menuitem" href="${esc(file)}" download="${file.endsWith(".zip")?"":esc(saveAs(x))}">${icon("download")}Download</a>`:"")

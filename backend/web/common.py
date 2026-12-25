@@ -11,7 +11,7 @@ def receive(file, tag):
     try:
         with raw.open("wb") as f: shutil.copyfileobj(file.file,f)
     except OSError as e: raw.unlink(missing_ok=True); raise HTTPException(507,f"This file could not be saved: {e.strerror or 'the disk may be full'}.")
-    return raw
+    return P.open_heic(raw)
 PLAIN={".opus":".mp3",".mov":".mp4"}  # what not every browser plays -> what it becomes
 def picture_in(file, jid, tag):
     """An uploaded picture, upright, as a file of the job."""
