@@ -36,6 +36,18 @@ const dayOf=at=>{const d=new Date(at*1000), now=new Date(); return d.toDateStrin
 const tiled=new Map();                   // what the tiles on the page show, for their menu
 const workTile=(x,line=x.line,now=false)=>tiled.set(x.id,x)&&(line=[line,!(page==="work"&&inProject)&&esc(x.project||""),page==="work"&&!x.nameless&&dayOf(x.at)].filter(Boolean).join(", "),`<article class="tile"><a href="${x.href}" data-k="w${x.id}"${now?` aria-current="true"`:""}><div class="pic">${x.media}${x.starred?`<span class="badge fave">${icon("star")}<span class="sr">Favourite</span></span>`:""}${x.badge?`<span class="badge">${x.badge}</span>`:""}</div>
   <h3>${esc(x.title)}</h3>${line?`<p class="dust small">${line}</p>`:""}</a>${/\.(wav|mp3|flac)$/.test(x.file||"")?`<div class="onpic">${listen(x.file,"Listen to "+esc(x.title.slice(0,60)))}</div>`:""}${page==="work"?pickButton(x):""}<button class="icon" popovertarget="deeds" data-act="tilemenu" data-id="${x.id}" data-k="t${x.id}" aria-haspopup="menu" title="Rename, download, project, delete" aria-label="More for ${esc(x.title.slice(0,60))}">${icon("more")}</button></article>`);
+// A list can hold thousands of tiles: they come onto the page a stretch at a time, as its end comes near (put() watches the button), or by the button. A page has one such list.
+const STRETCH=60; let tilesUpTo=STRETCH, longList=null;  // how many tiles stand there; {list, draw}
+const tilesOf=(list,draw=x=>workTile(x))=>{longList={list,draw}; return `<div class="grid">${list.slice(0,tilesUpTo).map(draw).join("")}</div>${list.length>tilesUpTo?`<div class="more"><button type="button" data-act="showmore" data-k="showmore">Show more</button></div>`:""}`;};
+const farther=new IntersectionObserver(all=>all.forEach(e=>{if(e.isIntersecting&&e.target.isConnected) grow(e.target);}),{rootMargin:"1200px",scrollMargin:"1200px"});
+function grow(b){
+  const row=b.closest(".more"), grid=row.previousElementSibling, from=tilesUpTo, {list,draw}=longList, was=tilesOf(list,draw); let box=row; while(!box._html) box=box.parentElement;
+  tilesUpTo+=STRETCH; const now=tilesOf(list,draw); grid.insertAdjacentHTML("beforeend",list.slice(from,tilesUpTo).map(draw).join(""));
+  box._html=box._html.replace(was,()=>now);  // so that the next refresh finds nothing new and leaves the page alone
+  grid.querySelectorAll("video[data-near][preload=none]").forEach(v=>near.observe(v)); if(document.activeElement===b) grid.children[from].querySelector("a").focus({preventScroll:true});
+  farther.unobserve(b); if(list.length>tilesUpTo) farther.observe(b); else row.remove();  // watched anew, it says at once whether it is still near
+  paintPicked();
+}
 // One menu for all tiles, outside the page, so that it stays while the page paints itself again. The browser opens and closes it (popovertarget); before that the click fills it.
 const actsItem=(act,pic,name,id,more="")=>`<button type="button" class="quiet" role="menuitem" data-act="${act}" data-id="${id}"${more}>${icon(pic)}${name}</button>`;
 const titled=x=>` data-title="${esc(x.title.slice(0,120))}"`;
@@ -128,6 +140,7 @@ async function fetched(x){ // something made here, as a file
   const r=await fetch(x.kind==="logo"?`/logo/${x.id}/paper.png`:url(x.file)); if(!r.ok) throw new Error("This file is not there any more."); const blob=await r.blob(); return new File([blob],saveAs(x),{type:blob.type});
 }
 const homeActs={
+  showmore:grow,
   start:()=>{const f=document.createElement("input"); Object.assign(f,{type:"file",accept:"image/*,video/*,audio/*,.slate,.slatebackup,.json",multiple:true,onchange:()=>offer([...f.files])}); f.click();},
   offered:async b=>{const [files,uses]=offered, u=uses[b.dataset.n]; await closed(); await carry(files,u).catch(oops);},
   tilemenu:b=>{const x=tiled.get(b.dataset.id), file=kitOf(x);

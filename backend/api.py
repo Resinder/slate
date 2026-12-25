@@ -21,7 +21,7 @@ from web import store
 from web.common import KINDS, about, inside, receive
 from web.jobs import JOBS, cancel, running, start_job
 from web.dubs import dub_job, dub_words, new_dub
-from web.files import gallery
+from web.files import results
 from web.films import abroad, chosen, film_export, get_film, idle, new_film, script
 from web.flows import flow_run, flow_show, flows
 from web.logos import logo_new
@@ -381,7 +381,7 @@ def jobs_add(request:Request, job:Annotated[Clip|Logo|Poster|Solid|Turntable|Fil
 @router.get("/jobs")
 def jobs_all(request:Request, limit:int=Query(20,ge=1,le=200)):
     """Jobs and finished work, the newest first."""
-    at={i["id"]:i["at"] for i in gallery()["items"]}|{c["fid"]:mtime(film.manifest(c["fid"])) for c in film.all_films() if c and c.get("file")}
+    at={i["id"]:i["at"] for i in results()}|{c["fid"]:mtime(film.manifest(c["fid"])) for c in film.all_films() if c and c.get("file")}
     at|={i:j["at"] for i,j in list(JOBS.items()) if j.get("kind")}
     out=[]
     for jid in sorted(at,key=at.get,reverse=True):

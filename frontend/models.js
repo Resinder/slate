@@ -21,7 +21,7 @@ const compact=n=>new Intl.NumberFormat("en",{notation:"compact",maximumFractionD
 const sizeHere=c=>c.size||(f=>f?f.size+(f.mate?.size||0):0)(c.versions?.[0].files[0]);
 const liked=c=>[c.downloads&&`${compact(c.downloads)} downloads${c.site==="huggingface"?" a month":""}`,c.likes&&`${compact(c.likes)} like${c.likes===1?"":"s"}`,c.at&&monthOf(c.at)].filter(Boolean).join(", ");
 const falling=k=>(a,b)=>k(b)<k(a)?-1:k(b)>k(a)?1:0;
-const MODELSORT={name:["By name",(a,b)=>(a.name||a.file).localeCompare(b.name||b.file,undefined,{numeric:true,sensitivity:"base"})],size:["Largest first",falling(i=>i.size)],new:["Newest first",falling(i=>i.at)]};
+const MODELSORT={name:["By name",(a,b)=>byName(a.name||a.file,b.name||b.file)],size:["Largest first",falling(i=>i.size)],new:["Newest first",falling(i=>i.at)]};
 const FOUNDSORT={popular:["Popular this month"],downloads:["Most downloaded"],likes:["Most liked"],new:["Newest"]};  // the site sorts
 const foundSort=()=>Object.fromEntries(Object.entries(FOUNDSORT).filter(([k])=>k!==(Z.site==="huggingface"?"downloads":Z.q.trim()?"popular":"")));  // Hugging Face counts one month only; Civitai has no month for a search with words
 const foundBy=()=>{const all=foundSort(); return all[LISTED.found]?LISTED.found:Object.keys(all)[0];};

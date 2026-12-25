@@ -38,9 +38,10 @@ def film_job(ctx, work, **extra):
 @router.get("/films")
 def films():
     fav=stars.all_(); of=projects.all_(); out=[]
-    for c in film.all_films():
-        try: out.append({**film.card(c, running(c["fid"])),"starred":c["fid"] in fav,"project":of.get(c["fid"],"")})
-        except Exception as e: print("film without a card:",c["fid"],repr(e)[:200])  # one film that is broken must not hide the others
+    with M.once():
+        for c in film.all_films():
+            try: out.append({**film.card(c, running(c["fid"])),"starred":c["fid"] in fav,"project":of.get(c["fid"],"")})
+            except Exception as e: print("film without a card:",c["fid"],repr(e)[:200])  # one film that is broken must not hide the others
     return {"items":out}
 
 @router.post("/film")
