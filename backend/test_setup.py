@@ -95,6 +95,8 @@ def main():
     assert say("import time; print('Collecting x\\n  Downloading https://a.b/whl/torch-2.14.1%2Bcu130-cp313-linux.whl (900.5 MB)',flush=True); time.sleep(2)"); watch.join(); assert "PyTorch: getting torch, 900.5 MB" in seen,seen
     assert "ERROR: no room" in (e:=refused(say,"print('x\\nERROR: no room\\ny'); raise SystemExit(1)")) and "install.log" in e
     d["stop"]=True; t=time.time(); assert say("import time; time.sleep(30)") is False and time.time()-t<10
+    # a Python that ComfyUI's packages do not support is not used for it
+    own=lambda *v: [str(c[-1]) for c in setup.python_of(TMP/"app",TMP/"uv",v)]; assert own(3,12,1)==own(3,14,0)==[str(TMP/"app/.venv")] and own(3,11,9)==own(3,15,0)==["uv",str(TMP/"app/.venv")]
     # which PyTorch
     system,machine,card=platform.system,platform.machine,setup.card
     def of(s,m,c): platform.system,platform.machine,setup.card=lambda: s,lambda: m,lambda: c; return setup.wheels().rsplit("/",1)[1]

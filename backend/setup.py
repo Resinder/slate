@@ -36,7 +36,7 @@ OLLAMA = planner.LLM_BASE.removesuffix("/v1")
 NEWEST = "https://github.com/Comfy-Org/ComfyUI/releases/latest"  # leads to the page of the newest version. Not the API: it takes only a few questions an hour from one address
 SOURCE = "https://github.com/Comfy-Org/ComfyUI/archive/refs/tags/{}.tar.gz"
 TORCH = "https://download.pytorch.org/whl/"
-UNPACKED = 9*M.GB  # what ComfyUI with its Python takes, and some room
+UNPACKED = (9 if os.name=="nt" else 13)*M.GB  # what ComfyUI with its Python takes (7.3 GB on Linux), what pip keeps of it meanwhile, and some room
 changed = lambda: None  # web/studio.py: start Slate again, so that it finds what is new
 
 # ---------------- what is there ----------------
@@ -205,7 +205,7 @@ def build_comfy(part, d):
     # everything beside it, and moved when it is complete: half an installation would be taken for a ComfyUI. The Python can be moved, only programs like bin/pip know their old place
     pip=pip_of(app)
     try:
-        for step,command in (("Preparing its Python",[sys.executable,"-I","-m","venv",app/".venv"]),("PyTorch",[*pip,"--index-url",wheels(),"torch","torchvision"]),("What else it needs",[*pip,"-r",app/"requirements.txt"])):
+        for step,command in (*(("Preparing its Python",c) for c in python_of(app,new/"tmp"/"uv")),("PyTorch",[*pip,"--index-url",wheels(),"torch","torchvision"]),("What else it needs",[*pip,"-r",app/"requirements.txt"])):
             if not worked(command,step,d,new/"tmp"): return False
         comfy_is(app,to,part)
     finally: shutil.rmtree(new,ignore_errors=True)
@@ -216,6 +216,11 @@ def newest():
 def source(part, new, d):
     d["step"]="Unpacking"; unpack(part,new); app=next((f.parent for f in new.glob("*/main.py")),None)
     return app or damaged(part,new)
+def python_of(app, uv, version=sys.version_info):
+    """The commands that make its Python: like Slate's own, or, when ComfyUI's packages do not support that one (3.12 to 3.14 as its README says), a 3.13 that uv gets."""
+    if (3,12)<=version[:2]<=(3,14): return [[sys.executable,"-I","-m","venv",app/".venv"]]
+    return [[sys.executable,"-I","-m","pip","install","--no-input","--disable-pip-version-check","--progress-bar","off","--target",uv,"uv"],
+        [uv/"bin/uv","venv","--no-config","--managed-python","--python","3.13","--seed",app/".venv"]]
 def pip_of(app): return [app/".venv/bin/python","-I","-m","pip","install","--no-input","--disable-pip-version-check","--progress-bar","off"]
 def built():
     """Is the ComfyUI here one that build_comfy made?"""
@@ -231,7 +236,7 @@ def renew_comfy(j):
 def worked(command, step, d, tmp):
     """Run one step of the installation and say how far it is. tmp: for what pip unpacks, as the system's own may be small. False when the user stops it."""
     tmp.mkdir(exist_ok=True); ENGINE.mkdir(parents=True,exist_ok=True); log=ENGINE/"install.log"; d["step"]=step
-    with log.open("wb") as out: p=subprocess.Popen([*map(str,command)],cwd=tmp,stdin=subprocess.DEVNULL,stdout=out,stderr=subprocess.STDOUT,env={**os.environ,"TMPDIR":str(tmp)})
+    with log.open("wb") as out: p=subprocess.Popen([*map(str,command)],cwd=tmp,stdin=subprocess.DEVNULL,stdout=out,stderr=subprocess.STDOUT,env={**os.environ,"TMPDIR":str(tmp),"UV_CACHE_DIR":str(tmp/"uvcache"),"UV_PYTHON_INSTALL_DIR":str(ENGINE/"python")})
     while p.poll() is None:
         if d.get("stop"): p.kill(); p.wait(); return False
         time.sleep(0.5); said=log.read_text(encoding="utf-8",errors="replace"); now=re.findall(r"Downloading (?:\S*/)?([\w.]+)-\d\S* \((.+?)\)",said)
