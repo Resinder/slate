@@ -198,7 +198,11 @@ def main():
     for _ in range(100):
         if M.has("tiny"): break
         nap(0.05)
-    assert M.has("tiny") and M.downloads()["items"][0]["error"]==""; config.MODEL_SETS.pop(); M.ask=ask
+    assert M.has("tiny") and M.downloads()["items"][0]["error"]==""
+    files=[M.MODELS/s[2]/Path(s[1]).name for s in M.MODEL_SETS[-1]["files"]]; was=files[0].read_bytes()
+    with M.once(): assert M.has("tiny"); files[0].unlink(); assert M.has("tiny"),"looked for once"
+    assert not M.has("tiny"),"afterwards every look counts again"; files[0].write_bytes(was); assert M.has("tiny")
+    config.MODEL_SETS.pop(); M.ask=ask
 
     # installed: a file copied in by hand is looked up; one that Civitai does not know keeps its own title
     (config.MODELS/"checkpoints").mkdir(); (config.MODELS/"checkpoints/mine.safetensors").write_bytes(tensors("model.diffusion_model.a","vae.b",title="My model",size=1_000_000))

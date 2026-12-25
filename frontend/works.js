@@ -4,7 +4,7 @@
 let showing="", seeking="", wearing="", inProject="";  // the open filter ("*": the favourites), the words looked for, the brand, the project
 let listed=[], pickedLast="";            // the works, or the entries of the library, on the page, as they stand there; where a range begins
 const handful=new Set();
-const ORDERS={new:["Newest first",(a,b)=>b.at-a.at],old:["Oldest first",(a,b)=>a.at-b.at],name:["By name",(a,b)=>(a.title??a.name).localeCompare(b.title??b.name,undefined,{numeric:true,sensitivity:"base"})]};
+const ORDERS={new:["Newest first",(a,b)=>b.at-a.at],old:["Oldest first",(a,b)=>a.at-b.at],name:["By name",(a,b)=>byName(a.title??a.name,b.title??b.name)]};
 // how the lists stand, also those of the library and the models; this browser remembers it
 const LISTED={work:"new",kept:"new",models:"name",fits:"popular",found:"popular",brands:"new",flows:"name",hide:false}; try{Object.assign(LISTED,JSON.parse(localStorage.getItem("slate.lists")));}catch{}
 const relist=(list,v)=>{LISTED[list]=v; try{localStorage.setItem("slate.lists",JSON.stringify(LISTED));}catch{}};
@@ -25,7 +25,7 @@ const things=n=>n===1?"1 thing":n+" things";
 function workPage(){
   page="work"; document.title="Your work · Slate Studio"; handful.clear();
   app.innerHTML=`<div class="page"><div class="mhead"><h1>Your work</h1><div class="btnrow"><button type="button" class="quiet" data-act="trash" data-k="trash">${icon("trash")}Recently deleted</button><input type="search" id="seek" aria-label="Search your work" placeholder="Search" value="${esc(seeking)}"></div></div><div id="all"></div>${pickBar}</div>`;
-  $("#seek").oninput=e=>{seeking=e.target.value; paintAll();}; $("#all").onchange=e=>{if(e.target.id==="ofbrand") wearing=e.target.value; else if(e.target.id==="ofproject") inProject=e.target.value; else relist("work",e.target.value); paintAll();}; paintWork();
+  $("#seek").oninput=e=>{seeking=e.target.value; tilesUpTo=STRETCH; paintAll();}; $("#all").onchange=e=>{tilesUpTo=STRETCH; if(e.target.id==="ofbrand") wearing=e.target.value; else if(e.target.id==="ofproject") inProject=e.target.value; else relist("work",e.target.value); paintAll();}; if(work.length) paintAll(); paintWork();
 }
 function paintAll(){
   const worn=brandList().filter(b=>work.some(x=>x.brand===b.id)); if(!worn.some(b=>b.id===wearing)) wearing="";
@@ -35,12 +35,12 @@ function paintAll(){
   put($("#all"),!work.length?`<div class="empty">${icon("work")}<h2>Nothing made yet</h2><p>Films, clips, pictures, music and voices are kept here.</p><a class="btn primary" href="#/">Make the first one</a></div>`
     :`<div class="chips" role="group" aria-label="Show">${[{id:"",name:"All"},{id:"*",name:"Favourites"},...ROOMS].filter(r=>!r.id||r.id===showing||here.some(x=>fits(x,r.id))).map(r=>`<button type="button" class="chip" data-act="show" data-k="s${r.id}" data-v="${r.id}" aria-pressed="${r.id===showing}">${r.id==="*"?icon("star"):""}${r.name} <span class="dust">${n(r.id)}</span></button>`).join("")}
       <span class="selects">${projects.length?`<select id="ofproject" data-k="ofproject" aria-label="Project">${opt("","All projects",inProject)}${projects.map(p=>opt(p,p,inProject)).join("")}</select>`:""}${worn.length?`<select id="ofbrand" data-k="ofbrand" aria-label="Brand">${opt("","All brands",wearing)}${worn.map(b=>opt(b.id,b.name,wearing)).join("")}</select>`:""}${orderPick("work",ORDERS)}</span></div>`
-    +(inProject?projectHead():"")+(shown.length?`${inProject?"":`<h2 class="sr">What you made</h2>`}<div class="grid">${shown.map(x=>workTile(x)).join("")}</div>`:showing==="*"?`<p class="dust">No favourites yet. The three dots on a tile add one.</p>`:`<p class="dust">Nothing matches.</p>`));
+    +(inProject?projectHead():"")+(shown.length?`${inProject?"":`<h2 class="sr">What you made</h2>`}${tilesOf(shown)}`:showing==="*"?`<p class="dust">No favourites yet. The three dots on a tile add one.</p>`:`<p class="dust">Nothing matches.</p>`));
   offerPicks(shown);
 }
 
 // ---- projects: what belongs together, by a name (projects.py) ----
-const projectNames=()=>[...new Set(work.map(x=>x.project).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true,sensitivity:"base"}));
+const projectNames=()=>[...new Set(work.map(x=>x.project).filter(Boolean))].sort(byName);
 function projectHead(){
   const ready=work.filter(x=>x.project===inProject&&kitOf(x));
   return `<div class="shelf ofproject"><h2>${esc(inProject)}</h2><div class="btnrow"><button type="button" class="quiet" data-act="nameproject" data-k="nameproject">${icon("pen")}Rename</button>${gathering===inProject?"":`<button type="button" data-act="gatherin" data-k="gatherin">${icon("plus")}Make something for it</button>`}${ready.length?`<a class="btn" href="/works.zip?ids=${ready.map(x=>x.id)}" download>${icon("download")}Download the project</a>`:""}<button type="button" class="quiet" data-act="dropproject" data-k="dropproject">${icon("x")}Remove the project</button></div></div>`;
@@ -95,7 +95,7 @@ async function star(ids,on){
   try{await api("/favourites",{ids,on}); toast(on?`${ids.length===1?"It is one of":things(ids.length)+" are"} your favourites now.`:"Not among your favourites any more."); await repaint();}catch(e){oops(e);}
 }
 const worksActs={
-  show:b=>{showing=b.dataset.v; paintAll();},
+  show:b=>{showing=b.dataset.v; tilesUpTo=STRETCH; paintAll();},
   pickit:(b,e)=>pickAt(b.dataset.id,e.shiftKey),
   pickthis:b=>{if(!handful.has(b.dataset.id)) pickAt(b.dataset.id);},
   pickall:()=>{listed.forEach(x=>handful.add(x.id)); paintPicked();},

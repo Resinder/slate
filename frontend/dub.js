@@ -24,7 +24,7 @@ function dubsPage(){
 const dubHow=d=>d.step!==null?`<span class="live">${esc(d.step)}</span>`:d.error?`<span class="err">Stopped with an error</span>`:d.ready?`In ${esc(tongue(d.to))}`:d.lines?`${d.lines===1?"One line":d.lines+" lines"} to check`:"Not listened to yet";
 async function paintDubs(){
   clearTimeout(pollTimer); let all; try{all=(await api("/dubs")).items;}catch(e){if(page==="dubs"){if($("#dublist .tile")) pollTimer=setTimeout(paintDubs,4000); else failed($("#dublist"),e);} return;} if(page!=="dubs") return;
-  put($("#dublist"),all.length?`<div class="shelf"><h2>Your dubs</h2><span class="dust small">${all.length}</span></div><div class="grid">${all.map(d=>workTile(dubWork(d))).join("")}</div>`
+  put($("#dublist"),all.length?`<div class="shelf"><h2>Your dubs</h2><span class="dust small">${all.length}</span></div>${tilesOf(all.map(dubWork))}`
     :`<div class="empty">${icon("voice")}<h2>The same people, another language</h2><p>Slate Studio writes down who says what, translates it, and says it again in their own voices. The sounds behind them stay as they are.</p></div>`);
   if(all.some(d=>d.step!==null)) pollTimer=setTimeout(paintDubs,2000);
 }
