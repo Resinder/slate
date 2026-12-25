@@ -277,9 +277,12 @@ def loudest(f):
 
 def _clock(before, said):
     t=re.findall(before+r"(\d+):(\d+):([\d.]+)",said); return int(t[-1][0])*3600+int(t[-1][1])*60+float(t[-1][2]) if t else None
+def says(p):
+    """What ffmpeg says about a file without reading it through."""
+    return subprocess.run([FFMPEG,"-i",str(p)],capture_output=True).stderr.decode("utf-8","replace")
 def told_dur(p):
     """The seconds a media file says it has. None: it does not say, like what a browser recorded."""
-    said=subprocess.run([FFMPEG,"-i",str(p)],capture_output=True).stderr.decode("utf-8","replace")
+    said=says(p)
     if "Duration" not in said: raise RuntimeError(f"cannot read media file: {p}")
     return _clock("Duration: ",said)
 def ff_dur(p, seen=False):
@@ -302,7 +305,7 @@ def ff_size(p):
 # ---- the user's own files ----
 def probe(path):
     """("image"|"video"|"audio"|None, has sound) of any file."""
-    t=subprocess.run([FFMPEG,"-i",str(path)],capture_output=True).stderr.decode("utf-8","replace")
+    t=says(path)
     if "Tile Grid" in t: raise RuntimeError("HEIC pictures are not supported")  # ffmpeg would return one tile of it
     sound=" Audio: " in t; m=re.search(r"Duration: (\d+):(\d+):([\d.]+)",t)
     if not any(" Video: " in l and "attached pic" not in l for l in t.splitlines()): return ("audio" if sound else None), sound  # a cover is not a video
@@ -318,6 +321,13 @@ def framed(w, h, whole=False):
     return (f"split[a][b];[a]{fill(w//8*2,h//8*2)},gblur=sigma={w/100:.1f},eq=brightness=-0.08,scale={w}:{h},setsar=1[back];"
             f"[b]scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,setsar=1[whole];[back][whole]overlay=(W-w)/2:(H-h)/2")
 
+def sdr(src):
+    """The filter that gives a phone's HDR video the colours of any other video; "" when it is none. Without it the picture is grey and flat."""
+    hdr=re.search(r" Video: .*(arib-std-b67|smpte2084)",says(src))
+    # 203 nits are white in HDR; up to half of that nothing changes, and what is brighter, up to the usual 1000 (4.93 times that), is drawn in above it. The filters work with eight times the data: scale down first
+    return hdr and (f"setparams=color_primaries=bt2020:color_trc={hdr[1]}:colorspace=bt2020nc,zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,"
+                    "tonemap=mobius:param=0.5:peak=4.93:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p") or ""
+
 def own_photo(src, out, clear=False):
     """Also turns a phone photo upright. Smaller than the camera's: nothing here renders above 1920. The models do not know
     clear ground and would show whatever colour is hidden under it, so it becomes white unless clear."""
@@ -328,9 +338,9 @@ def own_photo(src, out, clear=False):
 def own_clip(src, w, h, out, sec=0, fps=32, speed=1, whole=False):
     """The user's video as a scene clip: the film's size and frame rate, no sound. Holds its last frame until sec."""
     # shortcut: slow motion shows pictures twice; draw the ones in between with a frame interpolation model when that looks rough
-    # shortcut: HDR phone video is not tone-mapped and can look flat; add zscale+tonemap when that comes up
+    tone=sdr(src); tone=tone and f"scale={w}:{h}:force_original_aspect_ratio=increase:force_divisible_by=2,{tone},"
     enc=["-an","-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","18",out]
-    vf=(f"setpts=PTS/{speed}," if speed!=1 else "")+f"fps={fps},"+framed(w,h,whole)  # after a scale the fps filter no longer knows how long the last picture lasts and drops it
+    vf=(f"setpts=PTS/{speed}," if speed!=1 else "")+f"fps={fps},"+tone+framed(w,h,whole)  # after a scale the fps filter no longer knows how long the last picture lasts and drops it
     ff("-i",src,"-map","0:v:0","-vf",vf,*enc); d=ff_dur(out)
     if sec>d: ff("-i",src,"-map","0:v:0","-vf",vf+f",tpad=stop_mode=clone:stop_duration={sec-d:.3f}",*enc)
     return out
@@ -629,7 +639,7 @@ def follow(start, lead, words, sec, w, h, out, fps):
 
 def frame_at(mp4, t, out_png):
     """Extract the frame at t seconds from mp4 as an image (for QC / thumbnails)."""
-    ff("-ss",f"{max(0,t):.2f}","-i",mp4,"-frames:v","1",out_png)
+    ff("-ss",f"{max(0,t):.2f}","-i",mp4,"-vf",sdr(mp4) or "null","-frames:v","1",out_png)
     return out_png
 
 def render_one_scene(prompt, frames, start, w, h, name, status=lambda s:None, fps=32, end=None, before=None, model="auto"):

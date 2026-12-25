@@ -286,7 +286,7 @@ def make(j, did, what="all", line="", to=""):
             out=result(d); step(f"Saving the {'video' if out.suffix=='.mp4' else 'recording'}"); new=wav_of(did,"new"+out.suffix); made=("-f","f32le","-ar",RATE,"-ac","2","-i",mix)
             if out.suffix==".mp4":
                 same=re.search(r" Video: (h264|hevc|av1)\b",P.ff("-i",src,"-frames:v","1","-an","-f","null","-")); P.check_stop()
-                P.ff("-i",src,*made,"-map","0:v:0","-map","1:a","-c:v",*(["copy"] if same else ["libx264","-pix_fmt","yuv420p","-crf","18"]),"-c:a","aac","-b:a","256k","-movflags","+faststart",new)
+                P.ff("-i",src,*made,"-map","0:v:0","-map","1:a","-c:v",*(["copy"] if same else ["libx264","-vf",P.sdr(src) or "null","-pix_fmt","yuv420p","-crf","18"]),"-c:a","aac","-b:a","256k","-movflags","+faststart",new)
             else: P.ff(*made,*(["-b:a","320k"] if out.suffix==".mp3" else []),new)
             os.replace(new,out); out.with_suffix(".json").write_text(json.dumps({"title":f"{d['title']} ({LANG_NAMES[d['to']]})","kind":"dub"}),encoding="utf-8")
             change(did,lambda x: x.update(done={"at":time.time(),"of":state_of(d)}))

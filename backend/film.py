@@ -581,7 +581,7 @@ def prepare(ctx, use, raw, name):
     fid=ctx["fid"]; tag=f"{fid}_{uuid.uuid4().hex[:6]}"; name=(name or "your file")[:120]; kind,sound=P.probe(raw)
     if use=="follow":
         if kind!="video": raise ValueError("There is no video in this file.")
-        clip=OUTDIR/f"{tag}_follow.mp4"; P.ff("-i",raw,"-t","30","-an","-vf","scale='trunc(min(1280,iw)/2)*2':-2,setsar=1","-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","18",clip)  # no scene is longer
+        clip=OUTDIR/f"{tag}_follow.mp4"; P.ff("-i",raw,"-t","30","-an","-vf","scale='trunc(min(1280,iw)/2)*2':-2,setsar=1,"+(P.sdr(raw) or "null"),"-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","18",clip)  # no scene is longer
         sec=P.ff_dur(clip); return {"clip":clip.name,"name":name,"sec":sec,"thumb":P.frame_at(clip,sec/2,OUTDIR/f"{tag}_follow.jpg").name}
     if use not in ("picture","end","cast","logo"):
         if not sound: raise ValueError("There is no sound in this file.")
@@ -603,7 +603,7 @@ def still(ctx, sid, at, out):
     if not (t:=take(ctx,s)): raise ValueError("Render this scene first.")
     fps=t.get("fps",32); at=(int(max(0,min(at,t["sec"]-1/fps))*fps+.01)-.5)/fps  # ffmpeg takes the first picture after it
     for src,sec in ([(t["source"],at*t.get("speed",1))] if t.get("source") else [])+[(t["clip"],at)]:
-        P.ff("-ss",f"{max(0,sec):.5f}","-i",OUTDIR/src,"-map","0:v:0","-frames:v","1",out)
+        P.ff("-ss",f"{max(0,sec):.5f}","-i",OUTDIR/src,"-map","0:v:0","-vf",P.sdr(OUTDIR/src) or "null","-frames:v","1",out)
         if out.is_file(): break  # the user's video can be shorter than its clip, which holds the last picture
     return {"of":sid,"fit":t.get("fit","")}
 

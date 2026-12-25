@@ -284,6 +284,14 @@ def test_media():
     long=TMP/"long.mp4"; P.ff("-f","lavfi","-i","testsrc=s=64x64:d=2:r=24","-f","lavfi","-i","sine=d=5","-pix_fmt","yuv420p",long)
     assert abs(P.ff_dur(long)-5)<.1 and abs(P.ff_dur(long,seen=True)-2)<.15, (P.ff_dur(long),P.ff_dur(long,seen=True))
     live=TMP/"live.webm"; P.ff("-i",long,"-an","-c:v","libvpx","-live","1",live); assert P.told_dur(live) is None and abs(P.ff_dur(live)-2)<.15, P.ff_dur(live)
+    # what a phone films in HDR: its white (.75 of HLG, .58 of PQ) becomes nearly white, not the grey of the number; and red stays red
+    for curve,level in (("arib-std-b67",.75),("smpte2084",.58)):
+        def shot(name,cr): P.ff("-f","lavfi","-i",f"color=black:s=96x64:d=1:r=24,format=yuv420p10le,geq=lum={64+876*level:.0f}:cb=512:cr={cr}","-c:v","libx265","-x265-params",f"log-level=error:colorprim=bt2020:transfer={curve}:colormatrix=bt2020nc",f:=TMP/name); return f
+        rgb=lambda f: list(P.frame_at(f,.5,TMP/"g.ppm").read_bytes()[-3:]); white=shot("white.mov",512); seen=rgb(white); assert all(abs(x-228)<7 for x in seen), (curve,seen)
+        for whole in (False,True): own=P.own_clip(white,64,64,TMP/"own.mp4",1.5,24,1,whole); assert not P.sdr(own) and abs(P.ff_dur(own)-1.5)<.1 and P.ff_size(own)==(64,64), whole
+        own=P.own_clip(white,64,64,TMP/"own.mp4",0,24); assert all(abs(x-228)<7 for x in rgb(own)), rgb(own)
+        r,g,b=rgb(shot("red.mov",620)); assert r-g>85, (curve,r,g,b)
+    assert P.sdr(long)==""
     text=TMP/"x.txt"; text.write_text("x")
     try: P.ff_dur(text); assert False
     except RuntimeError as e: assert "cannot read" in str(e)
