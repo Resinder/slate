@@ -2,7 +2,7 @@
 Any OpenAI-compatible chat API works (local Ollama by default, others through SLATE_LLM_*)."""
 import http.client, os, re, json, queue, threading, uuid, urllib.error, urllib.request
 import draw, stage
-from config import VOICE_HOW, MOTION_EN, SHOTS, ANGLES, LENSES, LIGHTS, TRANSITIONS, LANG_NAMES
+from config import ACTING, VOICE_HOW, MOTION_EN, SHOTS, ANGLES, LENSES, LIGHTS, TRANSITIONS, LANG_NAMES
 
 SAME = "the language of the text above"  # instead of the name of a language
 LLM_BASE  = os.getenv("SLATE_LLM_BASE", "http://127.0.0.1:11434/v1")
@@ -19,6 +19,7 @@ CONTINUES=('"continues":"true ONLY if this is the same uninterrupted shot as the
 STYLE=('"style":"the visual style only, 6-14 words: the medium, two or three colours and the mood that suit THIS story, in colour unless the synopsis asks for black and white. NO time of day, weather, person, animal, object or place here, it is added to every scene"')
 CAST=('"cast":[{"name":"short English name as the scenes use it, one entry per character even if the story reveals who they are later","kind":"person, place or object (an animal counts as person)","look":"what it looks like in every scene: age, build, hair, clothes, material, colours; under 20 words"}]')
 LOOK=STYLE+","+CAST
+MANNER='"manner":"how a narrator tells this story, for a voice actor, English, 2 to 6 words, such as warm storyteller or dry documentary, whatever suits THIS one"'
 _one=lambda table: ", ".join(k for k in table)
 SCENE=('"visual":"what the camera sees in THIS scene, English, present tense. Begin with the place, the time of day and the weather, and say them again in every scene, because each picture is drawn on its own; then who is there and one clear action. Do NOT repeat the style or the looks, they are added automatically",'
        '"cast":["names from the cast above that are visible in this scene; whatever is named here must have an entry with a look above"],'
@@ -27,10 +28,10 @@ SCENE=('"visual":"what the camera sees in THIS scene, English, present tense. Be
        '"sound":"what can be HEARD in this scene besides voices and music, English, 10-25 words: each thing that makes a sound and how it sounds, near or far, indoors or outdoors"')
 
 def _line(dialogue, narration, lang):
-    if not dialogue: return f'"narration":"{narration}"'
+    if not dialogue: return f'"narration":"{narration}","how":"empty in nearly every scene. Only where the story turns: 1-4 English words how the narrator says this one line differently, such as slower and darker"'
     return ('"speaker":"the name from the cast of the one person who speaks in this scene, seen from the front in a medium shot or close-up; empty when a narrator tells it",'
             f'"how":"how THIS speaker sounds right now. First what their own body does to the voice, one or more, only if the story says it of this very person at this moment: {_one(VOICE_HOW["body"])}. Never take it over from another person or from the scene before: who nurses an ill person is not ill, who has recovered is not ill any more. '
-            f'Then the feeling: {_one(VOICE_HOW["mood"])}, or 1-4 English words of your own. With commas between, such as: ill, eating, afraid. Empty when it is said normally and for the narrator",'
+            f'Then the feeling: {_one(VOICE_HOW["mood"])}, or 1-4 English words of your own. With commas between, such as: ill, eating, afraid. Empty when it is said normally; for the narrator nearly always",'
             f'"narration":"what the speaker says in this scene in {lang}, 5-14 spoken words that move the story on or answer the line before, without quotation marks or name; or the narrator\'s line when there is no speaker",'
             f'"replies":[{{"speaker":"who answers, a name from the cast","how":"how THIS person sounds, as above","narration":"the answer in {lang}, 3-12 spoken words"}}] with 1 to 3 more lines, only when people talk to each other in this scene, and then all of them are in its cast; else []')
 
@@ -114,13 +115,15 @@ def normalize_plan(plan):
         s["cast"]=[c for c in dict.fromkeys(who(n) for n in raw.get("cast") or []) if c]; s["speaker"]=who(raw.get("speaker"))
         s["replies"]=[{**r,"speaker":who(r["speaker"])} for r in s["replies"] if r["narration"]]
         for x in (s,*s["replies"]):
-            if not x["speaker"]: x["how"]=""  # a narrator keeps one steady voice, unless the user wants it otherwise
+            if not x["speaker"]: x["how"]="" if any(w.strip().lower() in ACTING for w in x["how"].split(",")) else x["how"]  # a narrator tells it and does not act it, unless the user wants it otherwise
             elif x["speaker"] not in s["cast"]: s["cast"].insert(0,x["speaker"])
         out.append(s)
     if not out: return None
-    out[0]["continues"]=False
+    out[0]["continues"]=False; told=[x for s in out for x in (s,*s["replies"]) if x["narration"] and not x["speaker"]]
+    if 3*sum(bool(x["how"]) for x in told)>len(told):  # where every line is something special none is, and the voice jumps
+        for x in told: x["how"]=""
     lang=str(plan.get("lang") or "").strip().lower(); lang=next((k for k,name in LANG_NAMES.items() if lang in (k,name.lower())),"")
-    return {"title":called(str(plan.get("title","")),80), "lang":lang, "style":str(plan.get("style","")).strip(), "cast":list(cast.values()), "scenes":out}
+    return {"title":called(str(plan.get("title","")),80), "lang":lang, "style":str(plan.get("style","")).strip(), "manner":str(plan.get("manner") or "").strip(" ."), "cast":list(cast.values()), "scenes":out}
 
 def known_as(name): return str(name or "").strip().casefold().replace("i\u0307","i").replace("ı","i")  # IŞIK, Işık and ışık are one person
 def called(text, most=60):
@@ -192,7 +195,7 @@ def plan_film(synopsis, n_scenes, lang="English", dialogue=False, seen=(), known
     sysmsg="You are a film director. Output ONLY valid JSON, no prose, no markdown fences."
     usr=(f"Synopsis: {synopsis or NO_WORDS}\nBreak into exactly {n_scenes} scenes. {_pictures(seen)}{_chosen(known)}"
          "First define ONE visual style and the CAST: one entry for EACH character, creature, important object or place that appears in more than one scene, not only the hero. Vary the shots and angles as a real director does. "
-         f'Return a JSON object: {{"lang":"the language of the synopsis, one of: {_one(LANG_NAMES)}","story":"the synopsis retold in English, 1-3 sentences","title":"short film title in {lang}, 2-5 words",{LOOK},'
+         f'Return a JSON object: {{"lang":"the language of the synopsis, one of: {_one(LANG_NAMES)}","story":"the synopsis retold in English, 1-3 sentences","title":"short film title in {lang}, 2-5 words",{MANNER},{LOOK},'
          f'"scenes":[{{{SCENE},'
          f'"seconds":5,{_line(dialogue,"narration line for this scene in "+lang+", 8-14 words, telling the story instead of describing the picture, never repeating an earlier line",lang)},"music_mood":"short English music style/mood",{CONTINUES}}}]}}')
     return _plan(sysmsg, usr, seen, known)
@@ -214,7 +217,7 @@ def plan_script(shots, ad=False, known=()):
                 begin=f'The style is decided: {plan["style"]}. Already in the cast: '+"; ".join(f'{c.get("name")}, {c.get("kind")}: {c.get("look")}' for c in cast)+". "; head=CAST.replace("one entry per character","only those who are not in the cast yet, one entry per character")
             else:
                 begin="First define ONE visual style and the CAST: one entry for EACH character, creature, important object or place that appears in more than one shot. "
-                head=f'"lang":"the language of the spoken words, one of: {_one(LANG_NAMES)}","title":"short title in that language, 2-5 words",{LOOK}'
+                head=f'"lang":"the language of the spoken words, one of: {_one(LANG_NAMES)}","title":"short title in that language, 2-5 words",{MANNER},{LOOK}'
             usr=(f"This is part of the finished script of {'an ad' if ad else 'a film'} with {len(shots)} shots. Its words are final: they are spoken as they stand, so do not write, change or translate them.\n"
                  +"\n".join(_shot(n,shots[n-1]) for n in nos)+f"\n{_chosen(known)}\nWrite the pictures for shots {nos[0]} to {nos[-1]}, one entry for each number, none left out and none joined. "
                  'What the script says is seen has to be in the "visual". Where it says nothing about the picture, find one that carries what is said. Who speaks is in the shot, from the front in a medium shot or close-up, unless they are only heard. '
@@ -224,7 +227,7 @@ def plan_script(shots, ad=False, known=()):
             try:
                 said=json.loads(re.search(r"\{.*\}",_llm_chat([{"role":"system","content":sysmsg},{"role":"user","content":usr}],as_json=True),re.S).group(0)); found=[x for x in said["scenes"] if isinstance(x,dict)]
             except Exception as e: print("planner:",repr(e)[:200]); continue
-            answered=True; plan=plan or {k:str(said.get(k) or "") for k in ("lang","title","style")}; cast+=[c for c in said.get("cast") or [] if isinstance(c,dict)]
+            answered=True; plan=plan or {k:str(said.get(k) or "") for k in ("lang","title","manner","style")}; cast+=[c for c in said.get("cast") or [] if isinstance(c,dict)]
             for x in found:
                 if str(x.get("scene")).strip().isdigit() and int(x["scene"]) in nos and str(x.get("visual") or "").strip(): got.setdefault(int(x["scene"]),x)
         if not answered: return None
@@ -309,7 +312,7 @@ def plan_ad(brief, n_scenes, lang="English", cta="", dialogue=False, seen=(), kn
          f"Scene 1 must be a strong hook; the final scene delivers the call to action.{cta_txt} "
          "Keep it energetic and product-focused, short beats. "
          "First define ONE visual style and the CAST: the product, and every person or place that appears in more than one scene. "
-         f'Return a JSON object: {{"lang":"the language of the brief, one of: {_one(LANG_NAMES)}","story":"the brief retold in English, 1-3 sentences","title":"short ad title in {lang}, 2-5 words",{LOOK},'
+         f'Return a JSON object: {{"lang":"the language of the brief, one of: {_one(LANG_NAMES)}","story":"the brief retold in English, 1-3 sentences","title":"short ad title in {lang}, 2-5 words",{MANNER},{LOOK},'
          f'"scenes":[{{{SCENE},'
          f'"seconds":3,{_line(dialogue,"punchy voiceover for this scene in "+lang+", 4-9 words, never repeating an earlier line",lang)},"music_mood":"short English music style/mood",{CONTINUES}}}]}}')
     return _plan(sysmsg, usr, seen, known)

@@ -1,7 +1,7 @@
 """Slate Studio — media engine: what ComfyUI and the speech engine are asked for, generators (pictures/video/music/SFX/voice),
 ffmpeg helpers, and the chunked frame-chained render. Pure orchestration; no HTTP layer.
 The picture graphs are in draw.py, starting the engines in engines.py, transport in server.py and web/, planning in planner.py, verification in reviewer.py."""
-import base64, json, math, re, uuid, time, random, shutil, subprocess, tempfile, threading, urllib.request, urllib.error, zlib
+import base64, json, math, re, uuid, time, random, shutil, subprocess, tempfile, threading, urllib.request, urllib.error, zlib, wave
 import cv2, psutil
 import numpy as np
 from pathlib import Path
@@ -145,6 +145,57 @@ def voiced(f, at, sec):
     db=10*np.log10((a**2).mean(1)+1e-9); on=np.flatnonzero(np.convolve(db>np.percentile(db,95)-30,np.ones(4),"valid")>3)  # four in a row: a click is no voice
     return (at+on[0]/100,min(at+sec,at+on[-1]/100+.04)) if len(on) else (at,at+sec)
 
+def read_wav(f): return np.frombuffer(subprocess.run([FFMPEG,"-v","error","-i",str(f),"-ac","1","-ar","48000","-f","f32le","-"],capture_output=True).stdout,np.float32)
+def write_wav(f, a):
+    with wave.open(str(f),"wb") as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(48000); w.writeframes((np.clip(a,-1,1)*32767).astype("<i2").tobytes())
+def _rests(a):
+    a=a[:len(a)//480*480].reshape(-1,480); db=10*np.log10((a**2).mean(1)+1e-9) if len(a) else np.zeros(0); on=np.flatnonzero(db>np.percentile(db,90)-24) if len(a) else db
+    if len(on)<2: return 0,len(a)/100,[]
+    return on[0]/100,(on[-1]+1)/100,[((x+1)/100,y/100) for x,y in zip(on,on[1:]) if y-x>12]
+def quiet(a):
+    """[(from, to)] in seconds: the rests of .12 s and more between the words of a recording (as read_wav gives it)."""
+    return _rests(a)[2]
+MARK=re.compile(r"[，、；：。！？]+|[,;:.!?…–—]+[\"'”’»)]*(?=\s|$)")
+STRAY=.3  # seconds: a rest this long without a mark is a mistake
+def rest(mark):
+    """The shortest and the longest rest after a mark, in seconds. The engine's own length stays when it is between them, so no two are the same."""
+    has=lambda signs: any(x in mark for x in signs); return (.4,.7) if has("?？") else (.34,.64) if has(".!…。！") else (.25,.45) if has(";:；：") else (.18,.32)
+def rests(a, text):
+    """[((from, to), mark)] for the rests in a recording of the text: the match of MARK that each belongs to, or None. They are put side by side
+    in their order, by how much of the text and how much of the voice went before."""
+    first,last,gaps=_rests(a); size=len(text.rstrip()); marks=[m for m in MARK.finditer(text) if m.end()<size]
+    voice=last-first-sum(e-s for s,e in gaps); far=.35+.06*voice; at=[]; gone=first
+    for s,e in gaps: at.append(s-gone); gone+=e-s
+    best={(0,0):(0,None)}  # (rests, marks) looked at -> (how badly they fit, where that came from)
+    for i in range(len(gaps)+1):
+        for k in range(len(marks)+1):
+            ways=[]
+            if i: ways.append((best[i-1,k][0]+2*(gaps[i-1][1]-gaps[i-1][0]),(i-1,k)))
+            if k: ways.append((best[i,k-1][0]+(.5 if rest(marks[k-1][0])[1]>.5 else .15),(i,k-1)))
+            if i and k and (off:=abs(at[i-1]-marks[k-1].start()/size*voice))<far: ways.append((best[i-1,k-1][0]+off,(i-1,k-1)))
+            if ways: best[i,k]=min(ways)
+    out=[]; i,k=len(gaps),len(marks)
+    while i:
+        x,y=best[i,k][1]
+        if x<i: out.append((gaps[x],marks[y] if y<k else None))
+        i,k=x,y
+    return out[::-1]
+def stray(f, text):
+    """Seconds of the long rests in a recording where the text has no mark."""
+    return sum(e-s for (s,e),m in rests(read_wav(f),text) if not m and e-s>STRAY)
+def breathe(f, text):
+    """Make the rests in a recording as long as the marks in the text ask for. What is added is the faint sound of the rest itself."""
+    a=read_wav(f); out=[]; done=0; soft=480
+    for (s,e),m in rests(a,text):
+        low,high=rest(m[0]) if m else (0,.15 if e-s>STRAY else e-s); want=min(max(e-s,low),high)
+        if abs(want-(e-s))<.005: continue
+        i,k=round(s*48000),round(e*48000); half=round(want*24000); mid=(i+k)//2
+        if want>e-s:
+            some=a[mid-(k-i)//4:mid+(k-i)//4]; more=round(want*48000)-(k-i); out+=[a[done:mid],np.resize(np.concatenate([some[::-1],some]),more)]; done=mid
+        else:
+            up=np.linspace(0,1,soft); out+=[a[done:i+half-soft],a[i+half-soft:i+half]*(1-up)+a[k-half-soft:k-half]*up]; done=k-half
+    if out: write_wav(f,np.concatenate([*out,a[done:]]))
+
 def pause(f):
     """The longest time in seconds that a piece is almost silent. One at its end counts double: the film would end without music."""
     raw=subprocess.run([FFMPEG,"-v","error","-i",str(f),"-ac","1","-ar","8000","-f","f32le","-"],capture_output=True).stdout
@@ -231,17 +282,22 @@ def language(text):
     """The language of a text nobody told it of, as far as its numbers need it: Turkish, English or "" (unknown)."""
     return "tr" if re.search("[ığşĞŞİ]",text) else "en" if text.isascii() and ENGLISH.search(text) else ""
 def as_said(text, lang=""): return spoken.as_said(text,lang or language(text))
-def g_voice(text, like=None, instruct="", how="", speed=0, effect_preset="", seed=0, plain=None, lang="", acted_only=False):
+def aloud(text, lang):
+    """The words as the engine gets them. What stands in brackets at the start is not said, it would be a direction."""
+    text=as_said(" ".join(re.sub(r"^\s*[(（]([^)）]*)[)）]",r"\1 ",text).split()),lang); return spoken.turkish(text) if lang=="tr" else text
+def g_voice(text, like=None, instruct="", how="", speed=0, effect_preset="", seed=0, plain=None, lang="", acted_only=False, steady=True):
     """A wav of somebody saying the text, in the language it is written in (lang, when it is known). like: a recording whose voice
     is copied; without one, instruct describes the voice. how: the way it is said (whispering, afraid). effect_preset: one of
     VOICE_EFFECTS; plain: a file for the recording without it and without the whisper, to copy the voice from.
     Calm lines are ZONOS3's when it is installed: it speaks clearer, but cannot act. The others are Drama 3's: it sobs, pants and shouts.
-    Both only copy a voice; VoxCPM2 makes it up, and says what they cannot. acted_only: VoxCPM2 in any case."""
-    text=" ".join(re.sub(r"^\s*[(（]([^)）]*)[)）]",r"\1 ",text).split()); seed=seed or random.randrange(1,2**31)  # what stands in brackets at the start is not said, it is a direction
-    ways=[re.sub("[()（）]"," ",y).strip() for y in (in_english(instruct),acted(how))]; acts=bool(ways[1]) and not acted_only and models.has("acting")
+    Both only copy a voice; VoxCPM2 makes it up, and says what they cannot. acted_only: VoxCPM2 in any case. steady: False for a
+    narrator, whom VoxCPM2 reads (chosen by ear); Drama 3 then only gets the states of ACTING.
+    The rests between the words follow the marks in the text, except where somebody acts."""
+    seed=seed or random.randrange(1,2**31); played=any(w.strip().lower() in ACTING for w in how.split(","))
+    ways=[re.sub("[()（）]"," ",y).strip() for y in (in_english(instruct),acted(how))]; acts=bool(ways[1]) and not acted_only and models.has("acting") and (steady or played)
     said=", ".join(x for x in ways[:1 if acts else 2] if x); said=f"({said})" if said else ""
-    lang=lang or language(text); text=as_said(text,lang); text=spoken.turkish(text) if lang=="tr" else text
-    calm=not how and not acted_only and models.has("steady") and (lang in READS or not re.search(r"\d",text)); me="acting" if acts else "steady" if calm else "voice"; parts=[""]
+    lang=lang or language(text); text=aloud(text,lang)
+    calm=steady and not how and not acted_only and models.has("steady") and (lang in READS or not re.search(r"\d",text)); me="acting" if acts else "steady" if calm else "voice"; parts=[""]; flow=not (acts or played or acted_only)
     for s in re.split(r"(?<=[.!?…。！？])\s*(?=\S)",text):  # the engine loses its way in long texts
         if parts[-1] and len(parts[-1])+len(s)>=300: parts.append(s)
         else: parts[-1]=f"{parts[-1]} {s}".strip()
@@ -251,7 +307,8 @@ def g_voice(text, like=None, instruct="", how="", speed=0, effect_preset="", see
     try:
         if me!="voice" and not like: like=design=OUTDIR/f"voice_{tag}_design.wav"; _say(said+parts[0],len(parts[0]),None,seed,design)
         for i,part in enumerate(parts):
-            files.append(OUTDIR/f"voice_{tag}_{i}.wav"); _say(script(part,how) if acts else part if calm else said+part,len(part),like or (files[0] if i else None),seed,files[-1],me,lang)
+            files.append(OUTDIR/f"voice_{tag}_{i}.wav"); _say(script(part,how) if acts else part if calm else said+part,len(part),like or (files[0] if i else None),seed,files[-1],me,lang,part if flow else "")
+            if flow: breathe(files[-1],part)
         n=len(files); chain="".join(f"[{i}:a]{'apad=pad_dur=0.3' if i<n-1 else 'anull'}[a{i}];" for i in range(n))+"".join(f"[a{i}]" for i in range(n))+f"concat=n={n}:v=0:a=1"
         if speed and speed!=1: chain+=f",atempo={speed}"
         effect=",".join(x for x in ("whisper" in ways[1].lower() and WHISPER,VOICE_EFFECTS.get(effect_preset)) if x)
@@ -264,8 +321,19 @@ def g_voice(text, like=None, instruct="", how="", speed=0, effect_preset="", see
     finally:
         for f in (*files,design): f and f.unlink(missing_ok=True)
     return out
-def _say(said, letters, like, seed, out, me="voice", lang=""):
-    """One request to one of engines.VOICES. Now and then the engine repeats itself or stops early: then another try with the next seed; the best one stays."""
+def g_lines(texts, like, lang="", **more):
+    """These lines, spoken in one breath so that the melody goes on from one to the next: a wav for each, or None when nobody can tell where one ends."""
+    lang=lang or language(" ".join(texts)); ended=[t if MARK.search(t.rstrip()[-2:]) else t.rstrip()+"." for t in texts]; said=[aloud(t,lang) for t in ended]
+    f=g_voice(" ".join(ended),like,lang=lang,**more); a=read_wav(f); f.unlink(); found=rests(a," ".join(said)); ends=np.cumsum([len(t)+1 for t in said])-1
+    cuts=[next((r for r,m in found if m and m.end()==end),None) for end in ends[:-1]]
+    if not all(cuts) or any(not m and e-s>STRAY for (s,e),m in found): return None
+    first,last,_=_rests(a); spans=[(b,e) for b,e in zip([first,*(e for _,e in cuts)],[*(s for s,_ in cuts),last])]; pace=sum(e-b for b,e in spans)/sum(map(len,said))
+    if any(not .5<(e-b)/len(t)/pace<2 for (b,e),t in zip(spans,said)): return None  # a line this fast or slow has words of its neighbour
+    out=[OUTDIR/f"voice_{uuid.uuid4().hex}.wav" for _ in texts]
+    for f,(b,e) in zip(out,spans): write_wav(f,a[round(max(0,b-.08)*48000):round((e+.08)*48000)])
+    return out
+def _say(said, letters, like, seed, out, me="voice", lang="", text=""):
+    """One request to one of engines.VOICES. Now and then the engine repeats itself, stops early, or rests where the text (when it is given) has no mark: then another try with the next seed; the best one stays."""
     url={"voice":VOICE,"steady":STEADY,"acting":ACTED}[me]; most=letters/6+5 if me=="acting" else letters/3+2  # seconds. Acted lines took up to 15 for 84 letters; beyond that it only made noises
     for other in engines.VOICES:  # voice and steady need up to 15 GB together, beside what the screen takes; acting 12.5 alone
         if other!=me and engines.ALL[other].state!="stopped" and models.hardware()["vram"]<(30 if "acting" in (me,other) else 20)*models.GB: engines.ALL[other].stop()
@@ -281,10 +349,10 @@ def _say(said, letters, like, seed, out, me="voice", lang=""):
                 print("once more:",e)
         sec=ff_dur(out)
         if loudest(out)<-35: continue  # for some descriptions of a voice, about one take in 16 of VoxCPM2 is mute
-        tries.append((abs(sec-letters/14),n,out.read_bytes()))
-        if letters/30<=sec<=most: break
+        fits=letters/30<=sec<=most; wrong=stray(out,text) if text else 0; tries.append((not fits,wrong,abs(sec-letters/14),n,out.read_bytes()))
+        if fits and not wrong: break
     if not tries: out.unlink(); raise RuntimeError("The speech engine only gave silence for this line. Try again, or describe the voice in other words.")
-    out.write_bytes(min(tries)[2])
+    out.write_bytes(min(tries)[-1])
 
 # ---- ffmpeg helpers ----
 def ff(*args):
@@ -814,19 +882,22 @@ def build_track(items, total_dur, out):
     ff(*cmd)
     return out
 
-def master_mix(video, voice, music, sfx, out, volume=(1,1,1)):
+def master_mix(video, voice, music, sfx, out, volume=(1,1,1), mixed=False):
     """Film audio master: loudnorm narration, duck music under it, then bring the whole mix to -14 LUFS, the level of
-    streaming sites, with peaks under -1.5 dB. volume: of voice, music and effects; 1 is Slate's own balance. Copies video if no audio."""
+    streaming sites, with peaks under -1.5 dB. volume: of voice, music and effects; 1 is Slate's own balance. Copies video if no audio.
+    The voice keeps its own loud and soft. mixed: sounds of the user's own speak in it too, and those are as loud as they are: then it is evened out."""
     vdur=ff_dur(video); cmd=["-i",video]; idx={}; n=1
     for key,path in (("voice",voice),("music",music),("sfx",sfx)):
         if path: cmd+=["-i",str(path)]; idx[key]=n; n+=1
     if not idx: shutil.copy(video,out); return out
     fc=[]; mix=[]
     if "voice" in idx:
+        lufs=0 if mixed else float(re.findall(r"I:\s+(\S+) LUFS",ff("-i",voice,"-af","ebur128","-f","null","-"))[-1])
+        level="loudnorm=I=-16:TP=-1.5:LRA=11" if mixed else f"volume={-16-lufs if lufs>-50 else 0:.2f}dB"
         if "music" in idx:
-            fc.append(f"[{idx['voice']}:a]loudnorm=I=-16:TP=-1.5:LRA=11,asplit=2[v0][vsc];[v0]volume={volume[0]}[vmix]")
+            fc.append(f"[{idx['voice']}:a]{level},asplit=2[v0][vsc];[v0]volume={volume[0]}[vmix]")
         else:
-            fc.append(f"[{idx['voice']}:a]loudnorm=I=-16:TP=-1.5:LRA=11,volume={volume[0]}[vmix]")
+            fc.append(f"[{idx['voice']}:a]{level},volume={volume[0]}[vmix]")
         mix.append("[vmix]")
     if "music" in idx:
         fade=f"afade=t=out:st={max(0,vdur-2):.3f}:d=2"  # end on a fade, not a cut

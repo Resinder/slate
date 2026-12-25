@@ -74,6 +74,7 @@ def from_film(ctx, cid="", name=""):
         link=None if ctx["settings"]["voice"] else ctx.get("narrator")
         c={**film.new_member(kind="voice",name=name),"sample":link,"saved":(link or {}).get("saved")}
     sample=None if c["voice"] else c["sample"]
+    if not cid and not sample and not ctx["settings"]["voice"] and (t:=film.teller(ctx)): sample={"wav":t["wav"],"name":f"From “{ctx['title']}”","sec":t["sec"]}
     if c["kind"] in ("person","voice") and not sample and (n:=film.first_said(ctx,film.narr_key(ctx,{"narration":"","speaker":cid}))):
         sample={"wav":n["wav"],"name":f"From “{ctx['title']}”","sec":n["sec"]}  # nobody chose this voice, but it is the one people heard
     if c["kind"]=="voice" and not sample: raise ValueError("The narrator has not said anything yet.")

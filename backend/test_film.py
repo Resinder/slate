@@ -38,7 +38,7 @@ def fake_engines():
         ASKED.append((text,more)); LIKE.append(like and like.name); f=tone("voice",len(text)/15)
         if plain: shutil.copy(f,plain)
         return f
-    P.g_voice=say
+    P.g_voice=say; P.g_lines=lambda *a,**k: None  # each line alone; test_voice.py has several in one breath
     P.g_music=lambda tags,sec,song=None,change=None,**more: ASKED.append((tags,more)) or MUSIC.append((song and round(P.ff_dur(song)),change)) or tone("music",sec); P.g_sfx=lambda words,sec: ASKED.append((words,sec)) or tone("sfx",sec+1)
     reviewer.verify_scene=lambda *a: {"match":SCORES.pop(0) if SCORES else 90,"depicts":"x","issues":"none"}; reviewer.notes=lambda pic,more=False: []; reviewer.compare=lambda scenes,cast=(),more=False: []
     plan={"title":"Robot","style":"ink","scenes":[{"visual":"a robot","seconds":2,"narration":"Hello there."},
@@ -125,8 +125,8 @@ def test_film():
     assert [s["meets"] for s in v["scenes"]]==[True,False,False], v; v=run(v,"take",a["id"]); assert not any(s["broken"] for s in v["scenes"]) and ASKED[0][1] and len(clips())==1 and v["scenes"][0]["takes"][1]["leads"]==[b["takes"][0]["clip"],0] and v["scenes"][1]["take"]==0, (v,ASKED)
     s=v["scenes"]; s[0]["take"]=0; v=edit(v,scenes=s); assert v["status"]=="changed" and not v["scenes"][1]["broken"], v
     v=run(v); assert v["status"]=="done" and not clips(), CALLS
-    # without a chosen voice, later narration copies the voice of the first one
-    s=v["scenes"]; s[2]["narration"]="Good night."; LIKE.clear(); v=run(edit(v,scenes=s)); assert LIKE==[s[0]["line"]["wav"]], LIKE
+    # without a chosen voice, all narration copies the one that was made for the film
+    s=v["scenes"]; s[2]["narration"]="Good night."; LIKE.clear(); v=run(edit(v,scenes=s)); assert LIKE==[v["teller"]] and v["teller"], LIKE
     # repairing a shot redoes the scenes that continue it, and no others
     s=v["scenes"]; s[0]["take"]=1; v=run(edit(v,scenes=s),"rest",v["scenes"][1]["id"]); assert len(clips())==1 and not any(x["broken"] for x in v["scenes"]), v
     s=v["scenes"]; s[2]["continues"]=True; v=run(edit(v,scenes=s),"rest",a["id"]); assert len(clips())==3 and not any(x["broken"] for x in v["scenes"]), v
@@ -380,7 +380,7 @@ def test_direction():
     mara,attic=v["cast"]; assert got[0][-1] is True and v["references"] and v["settings"]["fps"]==24 and v["scenes"][0]["cast"]==[mara["id"],attic["id"]] and v["scenes"][0]["talks"] and not v["scenes"][1]["talks"], v
     v=run(v); a,b=v["scenes"]; mara,attic=v["cast"]
     assert CALLS.count("klein")==4 and "image" not in CALLS and [c[0] for c in CALLS if len(c)==2]==["talk","clip"] and v["status"]=="done" and "24 fps" in probe(v["file"]), (CALLS,v)
-    said=[x for x in ASKED if isinstance(x[1],dict)]; assert said[0]==("What is this?",{"instruct":"female, elderly"}) and said[1]==("Nobody knew.",{}), said
+    said=[x for x in ASKED if isinstance(x[1],dict)]; assert said[0][1]=={"instruct":film.STORYTELLER,"steady":False} and said[1:3]==[("What is this?",{"instruct":"female, elderly"}),("Nobody knew.",{"steady":False})], said
     drawn=[x for x in ASKED if isinstance(x[1],list) and x[1]]; assert drawn[0][1]==[mara["image"],attic["image"]] and drawn[0][0].startswith("Mara is the person from image 1. Attic is the place from image 2. ") and drawn[1][1]==[attic["image"]], drawn
     assert a["line"]["fresh"] and a["takes"][0]["lead"]==P.LEAD and [x[0] for x in ASKED if '"What is this?"' in x[0]]==['an old woman in a red coat. This person speaks, the lips clearly forming the words: "What is this?"'], (a,ASKED)
 
@@ -402,7 +402,7 @@ def test_direction():
     LIKE.clear(); v=run(v); assert LIKE==[film.load(fid)["cast"][0]["sample"]["wav"]] and v["status"]=="done", LIKE
     # how a line is said: only that line is said again, and the next ones copy a normal one instead of the whisper
     s=v["scenes"]; s[1]["how"]="whispering"; v=edit(v,scenes=s); assert states(v)==["ok","ok"] and [x["line"]["fresh"] for x in v["scenes"]]==[True,False], v
-    v=run(v,"voice",b["id"]); assert ASKED==[("Nobody.",{"how":"whispering"})] and v["scenes"][1]["line"]["fresh"], ASKED
+    v=run(v,"voice",b["id"]); assert ASKED==[("Nobody.",{"how":"whispering","steady":False})] and v["scenes"][1]["line"]["fresh"], ASKED
     ctx=film.load(fid); who=film.narr_key(ctx,ctx["scenes"][1])[1:3]; clear=lambda x,**more: {"wav":f"{x}.wav","key":["x",*who,more]}
     ctx["scenes"]=[{"narr":clear("a",how="whispering")},{"narr":{**clear("b"),"plain":"b.plain.wav"}}]; [(OUT/x).write_bytes(b"") for x in ("a.wav","b.plain.wav")]
     key=clear("c")["key"]; assert film.first_said(ctx,key)["wav"]=="b.plain.wav"; (OUT/"b.plain.wav").unlink(); assert film.first_said(ctx,key)["wav"]=="a.wav"; (OUT/"a.wav").unlink(); assert not film.first_said(ctx,key)
@@ -689,7 +689,7 @@ def test_talk():
     mara,tom=(c["id"] for c in v["cast"]); s=v["scenes"][0]; said=lambda: [x[0] for x in ASKED if isinstance(x[1],dict) and x[0].endswith((".","?")) and len(x[0])<20]; narr=lambda: film.load(v["fid"])["scenes"][0]["narr"]
     assert sorted(s["cast"])==sorted((mara,tom)) and [(r["speaker"],r["narration"],r["how"]) for r in s["replies"]]==[(tom,"At the harbour.","whispering"),(mara,"All the night?","")] and not s["talks"], s
     LIKE.clear(); v=run(v); assert v["status"]=="done" and "talk" not in [c[0] for c in CALLS] and said()==["Nobody knew.","Where were you?","All the night?","At the harbour."], (CALLS,ASKED)
-    n=narr(); a,b,c=n["parts"]; assert LIKE==[None,None,a["wav"],None], LIKE  # her second line copies her first one; Tom has not spoken yet
+    n=narr(); a,b,c=n["parts"]; assert LIKE==[None,v["teller"],None,a["wav"],None], LIKE  # first a voice is made for the narrator; her second line copies her first one; Tom has not spoken yet
     assert [p["at"] for p in n["parts"]]==[0,round(a["sec"]+film.ANSWER,3),round(a["sec"]+b["sec"]+2*film.ANSWER,3)] and abs(n["sec"]-c["at"]-c["sec"])<.05 and v["scenes"][0]["line"]["parts"][1]=={"at":b["at"],"sec":b["sec"]}, n
     assert loud(n["wav"],b["at"]-.25,b["at"]-.1)<-60<-30<loud(n["wav"],b["at"]+.1,b["at"]+b["sec"]-.1), n
     lines=film.load(v["fid"])["said"]; at=lines[0][0]; assert [x[2] for x in lines]==["Where were you?","At the harbour.","All the night?","Nobody knew."] and all(abs(x[0]-at-p["at"])<.03 and abs(x[1]-p["sec"])<.03 for x,p in zip(lines,n["parts"])), lines

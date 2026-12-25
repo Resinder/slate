@@ -223,11 +223,17 @@ memory.
   keeps a fade of 40 ms (`SOFT`), so that it does not click. `film.tracks` lays this out for the mix and the zip, `around` in `rough.js` for the
   quick preview. A film from before keeps its recordings and its file. If it has sound that goes on, it counts as changed until it is mixed
   again; nothing is drawn for that. A film with cuts only stays finished.
-- **Narration**: recorded once per text, language and voice. If no voice is chosen, later scenes copy the voice of the
-  film's first recording. The writer says for each line of a character `how` it sounds: the state of the body and the feeling
-  (`VOICE_HOW` in config.py has a direction for each word that was tried). A narrator has none and stays steady.
+- **Narration**: recorded once per text, language and voice. A narrator nobody chose gets a voice made for the film (`film.tell`): `settings.manner`, how the film is told, describes it, and it says the
+  film's first lines (or a longer sentence, `SAMPLE`), because a voice copied from one word has no melody. It is kept in `tellers`, with the tone and language it was `made` for, so undo finds it. The
+  writer proposes `manner`. A chosen or recorded voice is copied without any direction: that sounded better. A film from before goes on like its first recording (`voice_key` is "").
+  The writer says for each line of a character `how` it sounds: the state of the body and the feeling
+  (`VOICE_HOW` in config.py has a direction for each word that was tried). A narrator has one only where the story turns, in other words than those; `planner.normalize_plan` drops them all when more than a third of the lines have one.
+- **One breath**: the narrator's lines that follow each other are asked for together, up to `BREATH` letters, and cut at the rests between them (`film.breaths`, `P.g_lines`). A changed line is said with the ones
+  beside it, which keep their recordings. When a line's end cannot be told, `g_lines` gives None and each line is said alone; so it is with an effect on the voice, which fills the rests.
+- **Rests**: `P.rests` puts the rests of a recording beside the marks in the text. `breathe` brings each to the length its mark asks for (`rest`), and leaves it alone when it is already between the shortest and the
+  longest. A long rest without a mark is a reason for another take. Not for acted lines, and not for dubs, which have times of their own.
   A line with a `how` is Drama 3's when it is installed: `script()` writes the sounds of the body into it (`ACTING` in config.py), so
-  it sobs, pants and shouts. Every other line is ZONOS3-Mini's when it is installed, which speaks clearer but does not act. Both
+  it sobs, pants and shouts. The narrator is read by VoxCPM2, or by ZONOS3-Mini for who picks it (`settings.reader`); a character's calm line is ZONOS3-Mini's when it is installed, which speaks clearer but does not act. Both
   only copy a voice: VoxCPM2 makes it up, and says what they are not there for. All calm lines of a film are recorded first, so the
   models change once, and other lines copy the calm voice, never the sobs. Drama 3 needs llama.cpp's CUDA build to be fast (`setup.fast()`). Dubbing stays with VoxCPM2, because ZONOS3-Mini gets slow and unclear with a voice
   that spoke another language. `spoken.py` writes Turkish numbers as words, which both models misread, and names as they sound: the list in `data/names.json` counts for every
