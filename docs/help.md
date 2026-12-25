@@ -331,7 +331,7 @@ The lips of a person follow the words when the model LTX-2 is installed. The per
 
 ## Music and sound effects in a film
 <!-- score #/make/film -->
-Under Music, Slate Studio composes music that fits the scenes, or you upload your own. Sound effects come from what is heard in each scene: open the scene and choose Sound. How loud voices, music and effects are is set under Finish.
+Under Music, Slate Studio composes fitting music, or you upload your own. For sound effects, open a scene, choose Sound and say what is heard. A scene that continues the shot also continues its sound. Set how loud each is under Finish.
 
 ## Exporting and downloading
 <!-- export #/work -->

@@ -216,6 +216,13 @@ memory.
   Long clips are drawn in pieces of about 49 frames, because all frames of a piece are in memory at once.
 - **Sound effects**: made once from what is heard in a scene (`sound`, or its picture's description), so they do not follow the
   action to the moment. A new take keeps them while the words are the same and they are long enough.
+  The sound goes on where the picture does (`goes_on`: the scene continues, or both are parts of one split clip). Scenes in a row that go on and
+  sound the same share one recording (`shares_sound`), up to a minute long, made for the first of them; `recordings` says which one a scene has and
+  where in it the scene begins, and nothing of that is stored. Other words: the old sound goes on under the new one and they cross with equal power
+  (`CROSS`, never longer than half a scene or than what is left of the recording; an uploaded video has only what was trimmed off its end). A cut
+  keeps a fade of 40 ms (`SOFT`), so that it does not click. `film.tracks` lays this out for the mix and the zip, `around` in `rough.js` for the
+  quick preview. A film from before keeps its recordings and its file. If it has sound that goes on, it counts as changed until it is mixed
+  again; nothing is drawn for that. A film with cuts only stays finished.
 - **Narration**: recorded once per text, language and voice. If no voice is chosen, later scenes copy the voice of the
   film's first recording. The writer says for each line of a character `how` it sounds: the state of the body and the feeling
   (`VOICE_HOW` in config.py has a direction for each word that was tried). A narrator has none and stays steady.

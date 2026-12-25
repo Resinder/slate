@@ -13,4 +13,11 @@ for(const n of names){
   const code=fs.readFileSync(path.join(dir,n),"utf8"); vm.runInContext(code,page,{filename:n});
   for(const [,f] of code.matchAll(/^(?:async )?function\*? ?(\w+)/gm)){if(home[f]) throw new Error(`function ${f} is in ${home[f]} and in ${n}`); home[f]=n;}
 }
+// the quick preview crosses the effects as film.tracks does (backend/test_cuts.py): one level, from the cut on, and a recording that runs on is one
+const same=(a,b,what)=>{if(JSON.stringify(a)!==JSON.stringify(b)) throw new Error(`${what}: ${JSON.stringify(a)} is not ${JSON.stringify(b)}`);};
+const film=(...more)=>vm.runInContext("F=JSON.parse("+JSON.stringify(JSON.stringify({settings:{sfx:true,vol_sfx:100,vol_voice:100},scenes:more.map((m,n)=>({id:"s"+n,state:"ok",take:0,vol:100,takes:[{clip:n+".mp4",sec:4,fps:24}],effect:{wav:n+".wav",at:0,sec:12,fresh:true},...m}))}))+")",page);
+const at=(i,o)=>vm.runInContext(`around(${i},${o})`,page).map(x=>x&&[x.wav,+x.at.toFixed(2),+(x.vol/.7).toFixed(2)]);
+film({},{on:true}); same(at(1,.4),[["1.wav",.4,.71],["0.wav",4.4,.71]],"a scene that goes on"); same(at(1,1),[["1.wav",1,1],null],"after it");
+film({},{}); same(at(1,.1),[["1.wav",.1,1],null],"a cut"); film({},{enter:"dissolve",enter_sec:1}); same(at(1,.5),[["1.wav",.5,1],["0.wav",4.5,.5]],"a transition");
+film({},{on:true,effect:{wav:"0.wav",at:4,sec:12,fresh:true}}); same(at(1,.1),[["0.wav",4.1,1],null],"one recording");
 console.log("ok:",names.length,"scripts");
