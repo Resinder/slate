@@ -68,11 +68,11 @@ def main():
         M.DOWNLOADS.clear(); setup.get("comfyui"); assert "already a folder" in finished()["error"]; M.DOWNLOADS.clear()  # never over something that is there
     # elsewhere: its source and a Python of its own, only in place when all of it is there
     worked,wheels=setup.worked,setup.wheels; ran=[]; setup.wheels=lambda: "https://wheels"; stop=[1]
-    def fake(command,step,d,tmp): ran.append([*map(str,command)]); assert not (HOME/"ComfyUI").exists(); return len(ran)!=2 or not stop
+    def fake(command,step,d,tmp): ran.append([*map(str,command)]); assert not (HOME/"ComfyUI").exists(); d["stop"]=bool(stop) and len(ran)==2; return not d["stop"]  # stopped in its second step
     setup.worked=fake
     if os.name=="nt": part=TMP/"source.tar"; part.write_bytes(SOURCE); go=lambda: setup.build_comfy(part,{"stop":False,"step":""})
     else:
-        def go(): setup.get("comfyui"); d=finished(); M.DOWNLOADS.clear(); return {"done":None,"waiting":False}.get(d["status"],d)
+        def go(): setup.get("comfyui"); d=finished(); M.DOWNLOADS.clear(); return {"done":None,"stopped":False}.get(d["status"],d)
         assert setup.status()["cannot"]==""
     assert go() is False and len(ran)==2 and not (HOME/"ComfyUI").exists() and not (HOME/"ComfyUI.new").exists()  # stopped
     ran.clear(); stop.clear(); starts.clear(); assert go() is None and config.comfy_in(HOME)==HOME/"ComfyUI" and starts==[1] and not (HOME/"ComfyUI.new").exists() and M.stored("settings.json")=={"models":str(config.MODELS)}
