@@ -36,12 +36,13 @@ function logoSet(k,v,n){
   if(performance.now()-lStep>700) lPast.push(structuredClone(L)); lStep=performance.now();
   if(k==="name"&&L.mark&&!L.name.trim()&&v.trim()&&L.layout==="mark") L.layout="beside";  // its first name: show it
   if(k==="fills") L.fills[n]=v; else L[k]=v;
-  clearTimeout(lTimer); lTimer=setTimeout(saveLogo,180);
+  const l=L; clearTimeout(lTimer); lTimer=setTimeout(()=>saveLogo(L?.id===l.id?L:l),180);  // also when another one is open by then
 }
-async function saveLogo(){
-  const l=L, turn=++lTurn; if(!l||!l.mark&&!l.name.trim()) return;  // letters alone, and somebody is typing them anew
+let lLeft=null;                              // could not be saved while Slate was away
+async function saveLogo(l=L){
+  const turn=++lTurn; if(!l||!l.mark&&!l.name.trim()) return;  // letters alone, and somebody is typing them anew
   const {id,at,mark,...rest}=l;
-  try{const got=await api("/logo/"+id,rest); if(L!==l||turn!==lTurn) return; l.at=got.at; tellLogo(); paintLibrary();}catch(e){if(L===l) oops(e);}
+  try{const got=await api("/logo/"+id,rest); if(lLeft?.id===id) lLeft=null; if(L!==l||turn!==lTurn) return; l.at=got.at; tellLogo(); paintLibrary();}catch(e){if(!e.status) lLeft=l; if(L===l) oops(e);}
 }
 function logoTyped(k,v,el){logoSet(k,v,+el.dataset.n); if(k==="name"||k==="tagline"){clearTimeout(logoTyped.t); logoTyped.t=setTimeout(()=>L&&$("#lfonts")&&logoRows(),350);}}
 const logoActs={

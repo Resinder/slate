@@ -56,7 +56,7 @@ async function jobDone({job_id}){
   let j; do{await new Promise(r=>setTimeout(r,500)); j=await api("/status/"+job_id);}while(j.status==="running");
   if(j.status!=="done") throw new Error(j.error||"The engine did not answer."); return j.result;
 }
-const took=(v,msg)=>{F=v; forget(); paint(); paintFields(); toast(msg);};  // the server changed the film: there is nothing older to undo to
+const took=(v,msg)=>{F=v; turned(v); paint(); paintFields(); toast(msg);};  // the server changed the film
 const VOX={way:"design",voice:"",gender:"",age:"",pitch:"",accent:"",style:"",own:""}; let tries=[], tried=0, trying=0, voxFor="", voxText="";  // trying: how many are still to come
 const traits=v=>["gender","age","pitch","accent","style"].map(k=>v[k]).filter(Boolean), instruct=v=>[...traits(v),v.own?.trim()].filter(Boolean).join(", ");
 const plain=w=>cap(w.replace(/ (pitch|accent)$/,"").replace(/^(american|british|australian|canadian|indian|chinese|japanese|korean|portuguese|russian)$/,cap));

@@ -20,16 +20,28 @@ def get_film(fid):
     if not ctx: raise HTTPException(404,"This film does not exist any more.")
     return ctx
 def show(ctx): return film.view(ctx, running(ctx["fid"]))
+BACK={}  # {name: (film, film.snapshot)}: how films were before the server changed them, for undo. shortcut: gone after a restart, the page says so
+def shown(ctx, was):
+    """The changed film for the page, with a name under which it can go back to what it was."""
+    name=uuid.uuid4().hex[:12]; BACK[name]=(ctx["fid"],was)
+    while len(BACK)>100: BACK.pop(next(iter(BACK)))
+    return {**show(ctx),"was":name}
 def idle(fid):
     if running(fid): raise HTTPException(409,"This film is rendering. Stop it first, or wait until it is done.")
 
 def film_job(ctx, work, **extra):
     """Start a job of this film; if it fails, the film says why."""
-    def failed(msg): c=film.load(ctx["fid"]); c.update(error=msg,failed=extra); film.save(c)
+    def failed(msg):
+        with film.lock: c=film.load(ctx["fid"]); c.update(error=msg,failed=extra); film.save(c)
     ctx["error"]=None; film.save(ctx); start_job(ctx["fid"], work, failed, kind="film", **extra)
 
 @router.get("/films")
-def films(): fav=stars.all_(); of=projects.all_(); return {"items":[{**film.card(c, running(c["fid"])),"starred":c["fid"] in fav,"project":of.get(c["fid"],"")} for c in film.all_films() if c]}
+def films():
+    fav=stars.all_(); of=projects.all_(); out=[]
+    for c in film.all_films():
+        try: out.append({**film.card(c, running(c["fid"])),"starred":c["fid"] in fav,"project":of.get(c["fid"],"")})
+        except Exception as e: print("film without a card:",c["fid"],repr(e)[:200])  # one film that is broken must not hide the others
+    return {"items":out}
 
 @router.post("/film")
 def film_create(synopsis:str=Body(""), mode:str=Body("film"), cta:str=Body(""), scenes:int=Body(4), settings:dict=Body({}), style:str=Body(""), blank:bool=Body(False), brand:str=Body(""), cast:list[str]=Body([]), exact:bool=Body(False)):
@@ -61,7 +73,7 @@ CHOSEN_MAX = 8  # as many as one scene can show
 def chosen(ids):
     """The entries of the library that the user chose for a film."""
     if len(ids:=list(dict.fromkeys(ids)))>CHOSEN_MAX: raise HTTPException(400,f"Choose at most {CHOSEN_MAX}. You can add more to the film later.")
-    known=[from_library(library.get,i) for i in ids]; names=[e["name"].strip().lower() for e in known]
+    known=[from_library(library.get,i) for i in ids]; names=[planner.known_as(e["name"]) for e in known]
     for e,name in zip(known,names):
         if e["kind"]=="voice": raise HTTPException(400,f"“{e['name']}” is only a voice. Choose it as the voice of the film.")
         if names.count(name)>1: raise HTTPException(400,f"Two of them are called “{e['name']}”. Give one another name in the library, so that the writer can tell them apart.")
@@ -99,7 +111,7 @@ def new_film(synopsis, mode, cta, scenes, settings, style, blank=False, seen=(),
     except (ValueError,TypeError) as e: raise HTTPException(400,f"bad settings: {e}")
     ctx["fid"]=fid or ctx["fid"]
     if ours: from_library(library.to_film,ctx,voice[4:],voice=True)
-    for e in known: from_library(library.to_film,ctx,e["id"],next((c["id"] for c in ctx["cast"] if c["name"].lower()==e["name"].strip().lower()),""))
+    for e in known: from_library(library.to_film,ctx,e["id"],next((c["id"] for c in ctx["cast"] if planner.known_as(c["name"])==planner.known_as(e["name"])),""))
     if brand:
         if mode=="ad": ctx["settings"]["card"]=settings.get("card",True)
         from_library(lambda: brands.on_film(ctx,brands.get(brand),new=True))
@@ -120,7 +132,9 @@ def film_pictures(refs:list[UploadFile]=File(...), synopsis:str=Form(""), mode:s
     for n,file in enumerate(refs,1):
         raw=receive(file,fid)
         try:
-            if P.probe(raw)[0]=="video": sec=P.ff_dur(raw); pics.append((raw,sec,[P.frame_at(raw,sec*k,raw.with_name(f"{raw.name}{i}.png")) for i,k in enumerate((.1,.5,.9))]))
+            if P.probe(raw)[0]=="video":
+                sec=max(.04,P.ff_dur(raw,seen=True)); looks=[P.frame_at(raw,sec*k,raw.with_name(f"{raw.name}{i}.png")) for i,k in enumerate((0,.5,.9))]
+                if looks:=[f for f in looks if f.is_file()]: pics.append((raw,sec,looks))
             else: pics.append((None,0,[OUTDIR/film.prepare({"fid":fid},"end",raw,file.filename)["image"]])); raw.unlink()  # end: pictures only
         except (ValueError,RuntimeError) as e: print("pictures:",e)
         if len(pics)<n: clean(); raise HTTPException(400,f"Slate Studio cannot read file {n}. Save it as JPG, PNG or MP4 and try again.")
@@ -199,6 +213,15 @@ def film_edit(fid:str, edit:dict=Body(...)):
         film.save(ctx)
     return show(ctx)
 
+@router.post("/film/{fid}/back")
+def film_back(fid:str, to:str=Body(...,embed=True)):
+    """Undo or redo a change that the server made. to: what the answer to that change called was."""
+    with film.lock:
+        idle(fid); ctx=get_film(fid); of,snap=BACK.get(to,("",""))
+        if of!=fid: raise HTTPException(410,"This cannot be undone any more: Slate Studio has started again since then.")
+        was=film.snapshot(ctx); film.go_back(ctx,snap); film.save(ctx)
+    return shown(ctx,was)
+
 @router.post("/film/{fid}/render")
 def film_render(fid:str, what:str=Body("film"), scene:str=Body(""), text:str=Body(""), who:list[str]=Body([])):
     """what: film (everything missing or edited, then the mix), take / animate / image (one scene), rest (it and the scenes that continue its shot), stills (preview images);
@@ -233,8 +256,9 @@ def film_render(fid:str, what:str=Body("film"), scene:str=Body(""), text:str=Bod
         if not todo and not (what in ("voice","sound","score","cast","same","alike") or someone): raise HTTPException(400,"There is no scene to render.")
         for i,s in enumerate(ctx["scenes"]):
             if s in todo and not (s["visual"] or s["own"] and what!="image" or what in ("retouch","change") or what in ("film","stills") and (film.own_take(s) or film.take(ctx,s))): raise HTTPException(400,f"Scene {i+1} has no description yet.")
+        was=film.snapshot(ctx)
         film_job(ctx, lambda j: film.render(j,ctx,what,scene,text.strip()[:1000],who), what=what, scene=scene or None)
-    return show(ctx)
+    return shown(ctx,was)
 
 @router.post("/film/{fid}/export")
 def film_export(fid:str, to:str|list[str]=Body(...), look:str=Body("fill")):
@@ -342,12 +366,12 @@ def film_upload(fid:str, file:UploadFile|None=File(None), use:str=Form("picture"
     except RuntimeError as e: print("upload:",e); raise HTTPException(400,"Slate Studio cannot read this file. Save it as JPG, PNG, MP4, MP3 or WAV and try again.")
     finally: raw.unlink(missing_ok=True)
     with film.lock:
-        idle(fid); ctx=get_film(fid)
+        idle(fid); ctx=get_film(fid); was=film.snapshot(ctx)
         try: film.attach(ctx,use,scene,new,at)
         except KeyError: raise HTTPException(404,"This scene does not exist any more.")
         except ValueError as e: raise HTTPException(400,str(e))
         film.save(ctx)
-    return show(ctx)
+    return shown(ctx,was)
 
 @router.get("/film/{fid}/text/{part}.jpg")
 def film_text(fid:str, part:str):
@@ -380,11 +404,11 @@ def film_voice(fid:str, file:str=Body(...), member:str=Body("")):
     src=OUTDIR/file
     if not re.fullmatch(r"try_[0-9a-f]{12}\.wav",file) or not src.is_file(): raise HTTPException(404,"This voice is not there any more. Try it out once more.")
     with film.lock:
-        idle(fid); ctx=get_film(fid); dst=OUTDIR/f"{fid}_{uuid.uuid4().hex[:6]}_voice.wav"; shutil.copy(src,dst)
+        idle(fid); ctx=get_film(fid); was=film.snapshot(ctx); dst=OUTDIR/f"{fid}_{uuid.uuid4().hex[:6]}_voice.wav"; shutil.copy(src,dst)
         try: film.attach(ctx,"voice",member,{"wav":dst.name,"name":"Designed voice","sec":P.ff_dur(dst)})
         except KeyError: dst.unlink(); raise HTTPException(404,"This cast member does not exist any more.")
         film.save(ctx)
-    return show(ctx)
+    return shown(ctx,was)
 
 @router.post("/film/{fid}/keep")
 def film_keep(fid:str, member:str=Body(""), name:str=Body("")):
@@ -397,12 +421,12 @@ def film_keep(fid:str, member:str=Body(""), name:str=Body("")):
 def film_bring(fid:str, entry:str=Body(...), member:str=Body(""), voice:bool=Body(False)):
     """Put someone or something from the library in the film; see library.to_film."""
     with film.lock:
-        idle(fid); ctx=get_film(fid); from_library(library.to_film,ctx,entry,member,voice); film.save(ctx)
-    return show(ctx)
+        idle(fid); ctx=get_film(fid); was=film.snapshot(ctx); from_library(library.to_film,ctx,entry,member,voice); film.save(ctx)
+    return shown(ctx,was)
 
 @router.post("/film/{fid}/brand")
 def film_brand(fid:str, brand:str=Body(...,embed=True)):
     """Dress a film in a brand; see brands.on_film."""
     with film.lock:
-        idle(fid); ctx=get_film(fid); from_library(lambda: brands.on_film(ctx,brands.get(brand))); film.save(ctx)
-    return show(ctx)
+        idle(fid); ctx=get_film(fid); was=film.snapshot(ctx); from_library(lambda: brands.on_film(ctx,brands.get(brand))); film.save(ctx)
+    return shown(ctx,was)

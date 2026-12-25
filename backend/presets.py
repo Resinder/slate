@@ -1,6 +1,6 @@
 """Slate Studio — presets: the look, format, voice, music style, text and quality settings of a film under a name, to use them in others.
 All of them are in one file, DATA/presets.json. A film copies the values, so changing or deleting a preset never changes a film."""
-import json, os, threading, time, uuid
+import json, threading, time, uuid
 import config, film, library, trash
 
 # What belongs to one film stays there, like its words, cast, uploaded song and logo. The voice is kept apart, as an entry of the library.
@@ -12,7 +12,7 @@ def read():
     except FileNotFoundError: return []
     except ValueError: raise ValueError(f"Slate Studio cannot read your presets. Repair or delete {config.DATA/'presets.json'}.")
 def write(all):
-    config.DATA.mkdir(parents=True,exist_ok=True); tmp=config.DATA/"presets.tmp"; tmp.write_text(json.dumps(all),encoding="utf-8"); os.replace(tmp,config.DATA/"presets.json")
+    config.DATA.mkdir(parents=True,exist_ok=True); config.put(config.DATA/"presets.json",json.dumps(all).encode())
 
 def entries():
     """All of them by name, without voices that have left the library."""

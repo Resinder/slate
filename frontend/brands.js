@@ -2,7 +2,7 @@
 // Brands: a logo, colours, lettering, a line, a voice and music that films, ads and posters share, and what the writer should know. The page with all of them, the page of one, and the choice that
 // puts one on a film or a poster; below a brand is what was made with it. A new one can come from the company’s own web page. The server draws both samples (backend/brands.py); every change saves itself.
 let kitPage=null;                       // that page in the dialog: {url, reading, got: what POST /brands/page answered, pics: the logos as pictures, pick, name, line, about}
-let kit=null, kitNext={}, kitTimer=0, kitSaving=Promise.resolve();  // the open brand; its changes that wait to be saved; the savings, one after another
+let kit=null, kitNext={}, kitTimer=0, kitSaving=Promise.resolve(), kitAway=false;  // the open brand; its changes that wait to be saved; the savings, one after another; Slate did not answer the last one
 const brandList=()=>M.brands||[], brandPic=(b,name,w)=>`/brands/${b.id}/${name}.jpg?w=${w}&v=${b.at}`;
 const swatch=b=>`<span class="swatch" aria-hidden="true">${["ground","ink","accent"].map(k=>`<i style="background:${esc(b[k])}"></i>`).join("")}</span>`;
 const brandOptions=cur=>opt("","No brand",cur)+brandList().map(b=>opt(b.id,b.name,cur)).join("");
@@ -61,11 +61,14 @@ function brandSave(){ // in their order; what could not be saved is sent again w
   clearTimeout(kitTimer); const {id}=kit||{};
   return kitSaving=kitSaving.then(async()=>{
     const sent=kitNext; if(!id||!Object.keys(sent).length) return; kitNext={};
-    try{const b=await api("/brands/"+id,sent); keepBrand(b); if(kit?.id===id){kit={...b,...kitNext}; tellBrand(); if(document.activeElement?.type!=="color") brandRows();}}
-    catch(e){if(kit?.id===id) kitNext={...sent,...kitNext}; oops(e);}
+    try{kitAway=false; const b=await api("/brands/"+id,sent); keepBrand(b); if(kit?.id===id){kit={...b,...kitNext}; tellBrand(); if(document.activeElement?.type!=="color") brandRows();}}
+    catch(e){kitAway=!e.status; if(kit?.id===id) kitNext={...sent,...kitNext}; oops(e);}
   });
 }
-async function brandLeave(){await brandSave(); kit=null; kitNext={};}  // called before another page opens
+async function brandLeave(){ // called before another page opens; false: stay, or the change would be lost
+  await brandSave(); if(kitAway&&Object.keys(kitNext).length){location.hash="#/brands/"+kit.id; return false;}
+  kit=null; kitNext={}; return true;
+}
 function brandTyped(k,v,el){
   if(el.type==="file") return; if(k==="name"){$("#brandname").textContent=v; if(!v.trim()){delete kitNext.name; return;}}  // it needs one: the last one stays
   if(k==="voice") return v&&brandChange({voice:v});

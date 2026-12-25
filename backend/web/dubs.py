@@ -5,7 +5,7 @@ from typing import Literal
 import dub, engines, projects, stars, titles
 import models as M
 import pipeline as P
-from config import LANG_NAMES, OUTDIR
+from config import LANG_NAMES, OUTDIR, mtime
 from fastapi import APIRouter, Form, Body, File, UploadFile, HTTPException
 from fastapi.responses import Response
 from web.common import receive
@@ -34,15 +34,14 @@ def new_dub(raw, name, to, lang, people, move=os.replace):
         d=dub.create(did,src,name or "Recording",to,lang,people,".wav" if re.search(r" Audio: (pcm_|flac|alac)",told.split("Output #")[0]) else ".mp3"); dub.save(d); return d
     src=OUTDIR/f"{did}_source{end if end in ('.mp4','.mov','.mkv','.webm','.avi','.m4v') else '.mp4'}"
     move(raw,src)
-    try: P.ff_dur(src)
-    except ValueError: whole=src.with_name(f"{did}_whole"); P.ff("-i",src,"-map","0:v:0","-map","0:a:0","-c","copy","-f","matroska",whole); os.replace(whole,src)  # a browser's recording does not say how long it is
+    if P.told_dur(src) is None: whole=src.with_name(f"{did}_whole"); P.ff("-i",src,"-map","0:v:0","-map","0:a:0","-c","copy","-f","matroska",whole); os.replace(whole,src)  # a browser's recording does not say how long it is
     d=dub.create(did,src,name,to,lang,people); dub.save(d); return d
 def dub_job(did, work, **extra):
     dub.change(did,lambda d: d.update(error=None))
     return start_job(did,work,lambda msg: dub.change(did,lambda d: d.update(error=msg)),**extra)
 
 @router.get("/dubs")
-def dubs(): fav=stars.all_(); of=projects.all_(); return {"items":[{"starred":d["id"] in fav,"project":of.get(d["id"],""),**{k:v[k] for k in ("id","title","to","src","file","sound","ready","step","error")},"lines":len(v["lines"]),"at":dub.manifest(d["id"]).stat().st_mtime} for d in dub.all_dubs() for v in (dub.view(d,running(d["id"])),)]}
+def dubs(): fav=stars.all_(); of=projects.all_(); return {"items":[{"starred":d["id"] in fav,"project":of.get(d["id"],""),**{k:v[k] for k in ("id","title","to","src","file","sound","ready","step","error")},"lines":len(v["lines"]),"at":mtime(dub.manifest(d["id"]))} for d in dub.all_dubs() for v in (dub.view(d,running(d["id"])),)]}
 @router.post("/dub")
 def dub_create(file:UploadFile=File(...), to:str=Form(...), lang:str=Form(""), people:int=Form(0,ge=0,le=20), sure:bool=Form(False)):
     """Listen to a video or a recording and translate it. sure: the user says that they may use the voices."""
@@ -87,6 +86,6 @@ def dub_make(did:str, what:str=Body("all"), line:str=Body(""), to:str=Body(""), 
         if line and not one or what=="say" and not (one and one["said"]): raise HTTPException(400,"There is no line to say yet.")
         if what=="translate" and one and not one["text"]: raise HTTPException(400,"Write first what is said in the original, or write the new words yourself.")
         if what=="all" and not any(l["said"] for l in d["lines"]): raise HTTPException(400,"No line has a translation yet.")
-        dub.change(did,lambda x: (x.pop("before",None),x.update(to=to if to and not one and what in ("translate","listen") else x["to"])))
+        dub.change(did,lambda x: x.pop("before",None)); to=to if not one and what in ("translate","listen") else ""
         if what=="listen": dub.change(did,lambda x: x.update(lang=lang,people=people))
-        dub_job(did,(lambda j: dub.analyse(j,did)) if what=="listen" else lambda j: dub.make(j,did,what,line)); return dub.view(get_dub(did),running(did))
+        dub_job(did,(lambda j: dub.analyse(j,did,to)) if what=="listen" else lambda j: dub.make(j,did,what,line,to)); return dub.view(get_dub(did),running(did))

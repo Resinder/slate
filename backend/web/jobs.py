@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException
 router=APIRouter()
 JOBS={}
 
-GPU = threading.Lock()
+GPU = threading.Lock(); begin = threading.Lock()
 def running(jid): j=JOBS.get(jid); return j if j and j["status"]=="running" else None
 
 def watch_memory(j, every=1):
@@ -38,7 +38,9 @@ def hungry():
     return f" Most of the rest is used by {' and '.join(top)}." if top else ""
 
 def start_job(jid, fn, failed=lambda msg:None, done=lambda:None, **extra):
-    j=JOBS[jid]={"status":"running","step":"Waiting for the current job to finish","result":None,"error":None,"active":False,"cancel":False,"at":time.time(),**extra}
+    with begin:
+        if running(jid): raise HTTPException(409,"This is being worked on.")  # a double click
+        j=JOBS[jid]={"status":"running","step":"Waiting for the current job to finish","result":None,"error":None,"active":False,"cancel":False,"at":time.time(),**extra}
     name=(j.get("kind") or "").capitalize()  # only what takes long has one
     def work():
         end="error"

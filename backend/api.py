@@ -373,7 +373,7 @@ def jobs_add(request:Request, job:Annotated[Clip|Logo|Poster|Solid|Turntable|Fil
 @router.get("/jobs")
 def jobs_all(request:Request, limit:int=Query(20,ge=1,le=200)):
     """Jobs and finished work, the newest first."""
-    at={i["id"]:i["at"] for i in gallery()["items"]}|{c["fid"]:film.manifest(c["fid"]).stat().st_mtime for c in film.all_films() if c and c.get("file")}
+    at={i["id"]:i["at"] for i in gallery()["items"]}|{c["fid"]:mtime(film.manifest(c["fid"])) for c in film.all_films() if c and c.get("file")}
     at|={i:j["at"] for i,j in list(JOBS.items()) if j.get("kind")}
     out=[]
     for jid in sorted(at,key=at.get,reverse=True):

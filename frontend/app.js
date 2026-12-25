@@ -21,6 +21,7 @@ async function api(path,body,method){
   catch{health();throw new Error("Slate Studio is not running. Start Slate Studio from your desktop, then try again.");}
   const d=await r.json().catch(()=>({}));
   if(!r.ok) throw Object.assign(new Error(typeof d.detail==="string"?d.detail:d.error||`The request failed (${r.status}).`),{status:r.status});
+  if(body!==undefined&&(d.job_id||d.job)) setTimeout(health,200);  // something was ordered: the menu shows it at once
   return d;
 }
 // A page of many videos loads the first picture of a video only when it comes near the window.
@@ -72,11 +73,11 @@ async function health(){
   if(h&&H?.runs&&h.runs!==H.runs) runs=h.runs; H=h; if(h){again=h.restarting; endedJobs(h.ended);}
   if(runs&&h&&!again&&page==="setup") return location.reload();  // elsewhere the banner asks: there may be typed words
   const lamp=(e,name)=>`<span>${light(e)}${name}</span>`, now=h&&!h.restarting?`${h.engine.state} ${h.voice.state==="missing"}`:"";
-  document.querySelectorAll(".lights").forEach(l=>put(l,lamp(h?.engine,"Picture")+lamp(h?.voice,"Voice")+lamp(h?.writer,"Writer"))); if(enginesOpen()) paintEngines();
+  document.querySelectorAll(".lights").forEach(l=>put(l,lamp(h?.engine,"Picture")+lamp(h?.voice,"Voice")+lamp(h?.writer,"Writer"))); if(enginesOpen()) paintEngines(); paintJobs();
   const msg=banner();
   if(h&&(now!==seen||!O)) reconnect();
   seen=now;
-  healthTimer=setTimeout(health,again?1500:msg||enginesOpen()?5000:20000);
+  healthTimer=setTimeout(health,again?1500:jobsOpen()?2000:h?.jobs.length||msg||enginesOpen()?5000:20000);
 }
 function banner(){
   if(H===undefined) return ""; const h=H, set=`<a class="btn" href="#/setup">Open the setup</a>`, here=page==="setup";
@@ -94,6 +95,7 @@ function banner(){
   put($("#banner"),msg); $("#banner").hidden=!msg; return msg;
 }
 async function reconnect(){
+  if(kit) brandSave(); if(billLeft) savePoster(billLeft); if(lLeft) saveLogo(lLeft);  // what was changed while Slate was away
   try{
     if(!O){O=await api("/options"); route();}
     else if(page==="film"&&pending) flush().catch(oops);
@@ -152,14 +154,15 @@ function paintBrief(){
 async function newFilm(blank){
   if(writing) return; if(!blank&&!pics.length&&!DRAFT.synopsis.trim()&&!knownEnough()){$("#synopsis").focus();return toast(scriptOn()?"Paste your script first.":"Describe your film first.");}
   if(!blank&&eachAd()) return writeAds();
-  writing=true; paintBrief();
-  try{const v=pics.length?await filmFromPics():await api("/film",{...DRAFT,cast:stars().map(e=>e.id),scenes:+DRAFT.scenes||4,blank}); gather(v.fid); unseen(v); DRAFT.synopsis=DRAFT.cta=""; DRAFT.cast=[]; DRAFT.exact=writing=false;
-    if(page==="films") location.hash="#/film/"+v.fid; else toast(`The storyboard for “${v.title}” is ready.`);}
+  const sent=JSON.stringify(DRAFT); writing=true; paintBrief();
+  try{const v=pics.length?await filmFromPics():await api("/film",{...DRAFT,cast:stars().map(e=>e.id),scenes:+DRAFT.scenes||4,blank}); gather(v.fid); unseen(v); writing=false;
+    const same=JSON.stringify(DRAFT)===sent; if(same) Object.assign(DRAFT,{synopsis:"",cta:"",cast:[],exact:false});  // else another film is being described meanwhile
+    if(page==="films"&&same) location.hash="#/film/"+v.fid; else{copied=v.fid; toast(`The storyboard for “${v.title}” is ready.`,"opencopy","Open"); if(page==="films") paintBrief();}}
   catch(e){writing=false; oops(e); if(page==="films") paintBrief();}
 }
 const STATUS={draft:"Storyboard",partial:"Partly rendered",changed:"Needs an update",done:"Finished"};
 async function paintShelf(){
-  let items; try{items=(await api("/films")).items;}catch{return;}
+  clearTimeout(pollTimer); let items; try{items=(await api("/films")).items;}catch{if(page==="films") pollTimer=setTimeout(paintShelf,4000); return;}
   if(page!=="films") return; items=items.map(filmWork).filter(x=>x.room===DRAFT.mode);
   glow($(".glow"),items.find(x=>x.thumb)?.thumb);
   put($("#shelf"),items.length?`<div class="shelf"><h2>Your ${DRAFT.mode+"s"}</h2><span class="dust small">${items.length}</span></div><div class="grid">`+items.map(x=>workTile(x)).join("")+`</div>`:"");
@@ -169,18 +172,19 @@ async function paintShelf(){
 // ================= film workspace =================
 const scene=()=>F.scenes.find(s=>s.id===sel);
 const current=s=>s.take===null?null:s.takes[s.take];
-const busy=()=>F.status==="running"||!!uploading;
-let uploading="";                    // what is said while files are on their way: nothing may change until they are in the film
+const sending=new Map();             // film: what is said while files are on their way to it. Nothing in it may change until they are there
+const loading=()=>sending.get(F.fid);
+const busy=()=>F.status==="running"||!!loading();
 let board=false;                     // show the storyboard although there is a finished film
 let panel="look";                    // which settings of the film are open
 let old=false;                       // look at the take although a picture for the next one is waiting
 const next=s=>s.state==="stale"&&s.image&&s.image!==current(s).image?s.image:null;
 async function filmPage(id){
   page="film"; clearTimeout(pollTimer); app.innerHTML=`<p class="page dust">Opening…</p>`;
-  try{F=await api("/film/"+id);}catch(e){page="lost"; app.innerHTML=`<div class="page"></div>`; return failed(app.firstChild,e,["#/work","Your work"]);}
+  let v; try{v=await api("/film/"+id);}catch(e){if(location.hash!=="#/film/"+id) return; page="lost"; app.innerHTML=`<div class="page"></div>`; return failed(app.firstChild,e,["#/work","Your work"]);}
   if(location.hash!=="#/film/"+id) return;
-  sel=tone=null; also.clear(); board=F.mode!=="edit"&&(busy()||!F.file); T=0; watching=ahead=false; zoom=0; panel="look"; side="picture"; member=null; forget(); rewritten.clear(); pending=false; document.body.classList.add("infilm");
-  $("#slot").innerHTML=`<a class="btn quiet icon" href="#/make/${madeIn(F.mode).id}" title="Back" aria-label="Back">${icon("left")}</a><input type="text" id="title" aria-label="Title" data-g="title" value="${esc(F.title)}" maxlength="120"><span id="state" class="dust small"></span><button type="button" class="quiet icon" data-act="copydialog" title="Copy or save this film" aria-label="Copy or save this film" aria-haspopup="dialog">${icon("copy")}</button><div id="acts"></div>`;
+  F=v; stopping=false; goal=""; sel=tone=null; also.clear(); board=F.mode!=="edit"&&(busy()||!F.file); T=0; watching=ahead=false; zoom=0; panel="look"; side="picture"; member=null; forget(); rewritten.clear(); pending=false; document.body.classList.add("infilm");
+  $("#slot").innerHTML=`<a class="btn quiet icon" href="#/make/${madeIn(F.mode).id}" title="Back" aria-label="Back">${icon("left")}</a><input type="text" id="title" aria-label="Title" data-g="title" value="${esc(F.title)}" maxlength="120"><span id="state" class="dust small"></span><button type="button" class="quiet icon" popovertarget="deeds" data-act="filmmenu" title="Copy, save, project, delete" aria-label="More for this film" aria-haspopup="menu">${icon("more")}</button><div id="acts"></div>`;
   app.innerHTML=`<div class="film"><h1 class="sr">${madeIn(F.mode).name}</h1><div id="prog" aria-live="polite"></div><section id="view" aria-label="Viewer"><div id="vtabs"></div><div class="screen" id="screen"></div><div id="trim"></div><div id="cap"></div></section><div id="strip" role="group" aria-label="Timeline">${TIMELINE}</div>
     <aside id="side" aria-label="Settings"><div id="info"></div><fieldset id="fields"></fieldset></aside></div>`;
   paint(); paintFields(); poll(); if(waiting?.fid===id){const {files}=waiting; waiting=null; addClips(files,0).then(()=>{if(page==="film"&&F.fid===id) seek(0);});}
@@ -192,12 +196,12 @@ function paint(){ // everything that comes from the server; the form fields are 
   put($("#state"),run?"":edit&&/draft|partial/.test(F.status)?"Not finished yet":F.status==="partial"?`${ok} of ${n} scenes rendered`:STATUS[F.status]);
   const label={draft:edit?"Finish film":"Render film",partial:edit||ok===n?"Finish film":"Continue",changed:"Update film",done:"Render again"}[F.status];
   const need=F.scenes.some(s=>s.state==="new"&&!s.image&&!s.continues);
-  put($("#acts"),uploading?"":run?`<button class="stop" data-act="stop" data-k="stop"${stopping?" disabled":""}>${stopping?"Stopping…":"Stop"}</button>`:
+  put($("#acts"),loading()?"":run?`<button class="stop" data-act="stop" data-k="stop"${stopping?" disabled":""}>${stopping?"Stopping…":"Stop"}</button>`:
     (need&&!edit&&F.status!=="done"?`<button data-act="stills" data-k="stills" title="Draw the first picture of every scene. Quick, and you can swap them before rendering.">${icon("picture")}Preview pictures</button>`:"")
     +(F.status==="done"||F.scenes.every(bare)?"":`<button class="primary" data-act="film" data-k="film">${label}${F.estimate?`<span class="small">${about(F.estimate)}</span>`:""}</button>`)
     +(F.file?`<button${F.status==="done"?' class="primary"':""} data-act="exports" data-k="exports" aria-haspopup="dialog">${icon("download")}Export</button>`:""));
   const at=j&&F.scenes.findIndex(s=>s.id===j.scene)+1;
-  put($("#prog"),uploading?`<div class="now"><span>${uploading}</span></div>`:run?`<div class="now"><span class="live">${j.what==="export"?"Exporting":"Rendering"}</span><span>${at?`${edit?"Clip":"Scene"} ${at} of ${n}: `:""}${j.part?esc(j.part)+": ":""}${esc(j.step)}</span><span class="dust small">${j.eta?about(j.eta)+" left":""}</span><span class="grow"></span>${j.what==="film"?stages(j.step):""}${tellButton()}</div>`
+  put($("#prog"),loading()?`<div class="now"><span>${loading()}</span></div>`:run?`<div class="now"><span class="live">${j.step.startsWith("Waiting")?"In the queue":j.what==="export"?"Exporting":"Rendering"}</span><span>${at?`${edit?"Clip":"Scene"} ${at} of ${n}: `:""}${j.part?esc(j.part)+": ":""}${esc(j.step)}</span><span class="dust small">${j.eta?about(j.eta)+" left":""}</span><span class="grow"></span>${j.what==="film"?stages(j.step):""}${tellButton()}</div>`
     :thinking?.fid===F.fid?`<div class="now"><span class="live">Writing</span><span>${esc(thinking.text)}</span><span class="dust small">You can go on meanwhile.</span></div>`
     :F.error?`<div class="fail" role="alert"><span>${wentWrong()} ${esc(F.error)}</span><button type="button" class="quiet icon" data-act="hush" data-k="hush" title="Close" aria-label="Close">${icon("x")}</button></div>`:"");
   paintView(); paintStrip(); paintInfo();
@@ -285,43 +289,60 @@ function pick(id){ // in the Edit room the viewer stays on the film
 
 // ---- saving: one request at a time; what the server derives is merged back, what you type is not touched ----
 let pending=false, saving=null, saveTimer=0;
+const ONCE=["tune","back","unown","unsaid","keep","fine","drop","unend","unlead"];  // said once, with the change itself. back: the names of files that undo wants again
 function dirty(){pending=true; clearTimeout(saveTimer); saveTimer=setTimeout(()=>settle().catch(oops),600);}
 async function settle(){while(saving||pending) await (saving||flush());}
 function flush(){
   const f=F; pending=false; clearTimeout(saveTimer);
   // files are named only when removed: a tab left open must not remove a newer one
   const sent={title:f.title,style:f.style,synopsis:f.synopsis,settings:f.settings,tune:f.tune,
-    cast:f.cast.map(c=>({id:c.id,kind:c.kind,name:c.name,look:c.look,voice:c.voice,speed:c.speed,own:c.unown?false:undefined,sample:c.unsaid?false:undefined})),
-    scenes:f.scenes.map(s=>({...words(s),id:s.id,like:s.like,seconds:+s.seconds||5,continues:s.continues,take:s.take,keep:s.keep,fine:s.fine,own:s.drop?false:undefined,end_own:s.unend?false:undefined,follow:s.unlead?false:undefined,recording:s.recording===false?false:undefined,mute:s.mute,speech:s.speech,trims:trims(s)})),
+    cast:f.cast.map(c=>({id:c.id,kind:c.kind,name:c.name,look:c.look,voice:c.voice,speed:c.speed,own:c.unown?false:c.back?.own,sample:c.unsaid?false:c.back?.sample})),
+    scenes:f.scenes.map(s=>({...words(s),id:s.id,like:s.like,seconds:+s.seconds||5,continues:s.continues,take:s.take,keep:s.keep,fine:s.fine,own:s.drop?false:s.back?.own,end_own:s.unend?false:s.back?.end_own,follow:s.unlead?false:s.back?.follow,recording:s.recording===false?false:s.back?.recording,mute:s.mute,speech:s.speech,trims:trims(s)})),
     sounds:f.sounds.map(({id,like,at,from,len,vol,talk,fade})=>({id,like,at,from,len,vol,talk,fade}))};
-  for(const k of ["song","narrator","logo"]) if(f[k]===false) sent[k]=false;
+  for(const k of ["song","narrator","logo"]) if(f[k]===false) sent[k]=false; else if(f.back?.[k]) sent[k]=f.back[k];
   if(f.again) sent.narrator=f.again;  // undone
-  delete f.tune; f.cast.forEach(c=>{delete c.unown; delete c.unsaid;}); f.scenes.forEach(s=>{delete s.keep; delete s.fine; delete s.drop; delete s.unend; delete s.unlead;});
+  const once=[f,...f.cast,...f.scenes].map(o=>{const was={}; for(const k of ONCE) if(k in o){was[k]=o[k]; delete o[k];} return [o,was];});
   return saving=api("/film/"+f.fid,sent).then(v=>{
     if(f.again===sent.narrator) delete f.again;
-    for(const k of ["file","status","size","change_time","estimate","error","failed","job","song","narrator","narrator_file","logo","subtitles","tunes","references","exports","music","post","cover","review","same"]) f[k]=v[k];
+    for(const k of ["file","built","status","size","change_time","estimate","error","failed","job","song","narrator","narrator_file","logo","subtitles","tunes","references","exports","music","post","cover","review","same"]) if(f[k]!==false||sent[k]===false||!["song","narrator","logo"].includes(k)) f[k]=v[k];  // taken out since then: that is still to be sent
     v.cast.forEach(n=>{const c=f.cast.find(x=>x.id===n.id); if(c) for(const k of ["image","own","sample"]) c[k]=n[k];});
     v.scenes.forEach((n,i)=>{const s=f.scenes.find(x=>x.id===n.id); if(!s) return; delete s.like;
       if(s.take===sent.scenes[i].take) s.take=n.take;
       const cut=trims(s), moved=cut+""!==sent.scenes[i].trims+"";  // trimmed again since then
-      for(const k of ["takes","stale","state","broken","meets","lost","image","own","end","end_own","follow","line","effect","talks","still","recording","whole"]) s[k]=n[k];
+      for(const k of ["takes","stale","state","broken","meets","lost","image","own","end","end_own","follow","line","effect","talks","still","recording","whole"]) if(k!=="recording"||s[k]!==false||sent.scenes[i][k]===false) s[k]=n[k];
       if(moved) setTrims(s,cut);});
     if(!pending&&!grab?.on) f.sounds=v.sounds;
     drawn++; if(F===f){if(!pending) ahead=false; paint(); samples();}
-  },e=>{if(!e.status) pending=true; throw e;}).finally(()=>saving=null);  // no answer: keep it and send it again on reconnect
+  },e=>{if(!e.status){pending=true; for(const [o,was] of once) Object.assign(o,{...was,...o});} throw e;}).finally(()=>saving=null);  // no answer: keep it and send it again on reconnect
 }
 // ---- undo: a removed scene stays on the server with its takes, so sending an older list brings it back ----
 let past=[], future=[];
-const asnow=()=>JSON.stringify({scenes:F.scenes,sounds:F.sounds,settings:F.settings,cast:F.cast,style:F.style,narrator:F.narrator,narrator_file:F.narrator_file});
-const snap=()=>{past.push(asnow()); past=past.slice(-60); future=[];}, forget=()=>{past=[]; future=[];};
+const asnow=()=>JSON.stringify({scenes:F.scenes,sounds:F.sounds,settings:F.settings,cast:F.cast,style:F.style,narrator:F.narrator,narrator_file:F.narrator_file,song:F.song,logo:F.logo,tunes:F.tunes});
+const stepped=was=>{past.push(was); past=past.slice(-60); future=[]; if($("#toast [data-act=undo]")) $("#toast").hidden=true;}, snap=()=>stepped(asnow()), forget=()=>{past=[]; future=[];};
+const turned=v=>{if(v.was) stepped(JSON.stringify({at:v.was}));};  // the server changed the film here (a file, a brand, a new take) and knows how it was
 const undo=()=>step(past,future), redo=()=>step(future,past);
+let leaping=false;
+async function leap(from,to){
+  const f=F, at=from.pop(); let same=false; leaping=true;
+  try{await settle(); const now=asnow(), v=await api(`/film/${f.fid}/back`,{to:JSON.parse(at).at}); if(page!=="film"||F!==f) return;
+    to.push(JSON.stringify({at:v.was})); F=v; same=asnow()===now; if(!scene()) sel=null; also.clear(); rewritten.clear(); $("#toast").hidden=true; old=ahead=false; drawn++; paint(); paintFields();
+  }catch(e){if(F===f) e.status===410?from.length=0:from.push(at); oops(e);}finally{leaping=false; if(page==="film") paintTools();}
+  if(same) step(from,to);  // a render that only added something is no step: what it made stays
+}
+// Files of the user's own that are in a film, a person or a scene: [what the server calls it, its name now, how to say that it is taken out]
+const FILES={film:[["song",f=>f.song,f=>{f.song=false;}],["logo",f=>f.logo?.image,f=>{f.logo=false;}]],
+  cast:[["own",c=>c.own&&!c.unown&&c.image,c=>{c.unown=true;}],["sample",c=>c.sample?.wav,c=>{c.unsaid=true;}]],
+  scenes:[["own",s=>s.own&&!s.drop&&s.image,s=>{s.drop=true;}],["end_own",s=>s.end_own&&s.end,s=>{s.unend=true;}],["follow",s=>s.follow?.clip,s=>{s.unlead=true;}],["recording",s=>s.recording&&s.line?.wav,s=>{s.recording=false;}]]};
+function fetchBack(kind,now,was){now.back={}; for(const [k,name,out] of FILES[kind]){const f=name(now); if(f) now.back[k]=f; else if(was&&name(was)) out(now);}}  // undo and redo: files have to come and go as well
 let typedLast="", typedTime=0;
 function typedStep(d){ // words typed without a long pause, or one drag of a slider, are one step to undo; to be called before F changes
   const at=JSON.stringify([sel,member,tone,d]); if(at!==typedLast||Date.now()-typedTime>1500||!past.length){snap(); paintTools();} typedLast=at; typedTime=Date.now();
 }
 function step(from,to){
   typedLast=""; const now=asnow(); while(from.at(-1)===now) from.pop();  // a field that got its old value back is no step
-  if(busy()||!from.length) return paintTools(); to.push(now); ahead=true; const spoke=F.narrator_file; delete F.again; Object.assign(F,JSON.parse(from.pop()));
+  if(busy()||leaping||!from.length) return paintTools(); if(JSON.parse(from.at(-1)).at) return leap(from,to); to.push(now); ahead=true; const had={...F}, spoke=F.narrator_file, tune=f=>f.tunes.find(t=>t.used)?.wav; delete F.again; Object.assign(F,JSON.parse(from.pop()));
+  fetchBack("film",F,had); for(const kind of ["cast","scenes"]) for(const x of F[kind]) fetchBack(kind,x,had[kind].find(y=>y.id===x.id));
+  if(tune(F)!==tune(had)) F.tune=tune(F);
   if(spoke!==F.narrator_file){if(F.narrator_file) F.again=F.narrator_file; else F.narrator=false;}
   if(!scene()) sel=null; also.clear(); rewritten.clear(); $("#toast").hidden=true; paint(); paintFields(); dirty();
 }
@@ -333,17 +354,17 @@ const DONE={image:"The picture is ready.",stills:"The pictures are ready.",cast:
 const odd=()=>F.scenes.map((s,i)=>differs(s).length?i+1:0).filter(Boolean);  // the numbers of the scenes in which something looks different
 const compared=()=>odd().length?`Something looks different in ${inScenes(odd())}.`:F.same?.things.length?"Everyone and everything looks the same.":"Nobody and nothing is seen clearly in two scenes.";
 async function render(what,id="",text="",who=[]){
-  const recut=what==="speed"||what==="fit";  // these can be undone: the take from before is still there
-  try{await settle(); const v=await api(`/film/${F.fid}/render`,{what,scene:id,text,who}); if(recut) snap(); else if(F.mode!=="edit"||what!=="film") forget(); rewritten.clear(); stopping=false; goal=what; old=false; F=v; if(what==="film"||what==="stills"){still(); sel=null; also.clear(); board=F.mode!=="edit"; watching=!board;} else if(sel&&!recut) watching=false; ahead||=recut; paint(); paintFields(); poll();}
+  const recut=what==="speed"||what==="fit";
+  try{await settle(); const v=await api(`/film/${F.fid}/render`,{what,scene:id,text,who}); turned(v); rewritten.clear(); stopping=false; goal=what; old=false; F=v; if(what==="film"||what==="stills"){still(); sel=null; also.clear(); board=F.mode!=="edit"; watching=!board;} else if(sel&&!recut) watching=false; ahead||=recut; paint(); paintFields(); poll();}
   catch(e){oops(e);}
 }
 function poll(){
-  clearTimeout(pollTimer); if(page!=="film"||!busy()) return;
+  clearTimeout(pollTimer); if(page!=="film"||F.status!=="running") return;
   const id=F.fid;
   pollTimer=setTimeout(async()=>{
     try{const v=await api("/film/"+id); if(page!=="film"||F.fid!==id) return;
       const was=F.job, about=was?.scene; F=v; paint();
-      if(!busy()){
+      if(F.status!=="running"){
         goal||=was?.what||""; stopping||=was?.step==="Stopping";  // started or stopped in another window, or before a reload
         if(goal==="film"&&!v.error&&!stopping){board=false; if(!sel) T=0; paint();}
         paintFields(); if(!DONE[goal]) $("#info [aria-pressed=true]")?.scrollIntoView({block:"nearest",inline:"nearest"});  // the new take
@@ -369,7 +390,7 @@ function paintEngines(){
     <ul>${row(H?.engine,"ComfyUI","pictures, video, music and effects")}${row(H?.voice,"Speech","narration and dialogue")}${row(H?.writer,"Ollama","storyboards and picture checks")}</ul>
     ${H&&H.writer.state!=="ready"?`<p class="note small">Slate Studio does not start Ollama. Open it from your Start menu, or install it from <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer">ollama.com</a>.</p>`:""}
     <div class="btnrow">${up(H?.engine)||up(H?.voice)?`<button type="button" data-act="engines" data-v="stop" data-k="engines">Stop engines</button>`:`<button type="button" data-act="engines" data-v="start" data-k="engines"${H?"":" disabled"}>Start engines</button>`}<button type="button" data-act="update" data-k="update"${H?"":" disabled"}>Update ComfyUI</button><a class="btn quiet" href="#/setup" data-k="setup">Setup and folders</a></div>
-    <div class="matters">${disk?matter("On your disk",`${disk.count?`${disk.count===1?"Your film takes":`Your ${disk.count} films take`} <b>${gb(disk.films)}</b>, everything else you made`:"What you made takes"} <b>${gb(disk.other)}</b>. ${gb(disk.free)} are free.${disk.deleted?` What you deleted takes <b>${gb(disk.deleted)}</b> until it is gone for good.`:""}`,`<div class="btnrow">${disk.deleted?`<button type="button" data-act="trash" data-k="trash">${icon("trash")}Recently deleted</button>`:""}<button type="button" data-act="seefilmsat" data-k="seefilmsat">Put them on another disk</button></div>`):""}${tellMatter(matter)}${H?matter("Something does not work?","A report says what Slate Studio knows about it, for you or for somebody who helps you.",`<button type="button" data-act="report" data-k="report">${icon("help")}Make a report</button>`)
+    <div class="matters">${disk?matter("On your disk",`${disk.count?`${disk.count===1?"Your film takes":`Your ${disk.count} films take`} <b>${gb(disk.films)}</b>, everything else you made`:"What you made takes"} <b>${gb(disk.other)}</b>. ${gb(disk.free)} are free.${disk.deleted?` What you deleted takes <b>${gb(disk.deleted)}</b> until it is gone for good.`:""}`,`<div class="btnrow">${disk.deleted?`<button type="button" data-act="trash" data-k="trash">${icon("trash")}Recently deleted</button>`:""}<button type="button" data-act="freeup" data-k="freeup">Free up space</button><button type="button" data-act="seefilmsat" data-k="seefilmsat">Put them on another disk</button></div>`):""}${tellMatter(matter)}${H?matter("Something does not work?","A report says what Slate Studio knows about it, for you or for somebody who helps you.",`<button type="button" data-act="report" data-k="report">${icon("help")}Make a report</button>`)
       +matter("Done for now?","This ends Slate Studio and its engines, and closes the window they run in. Downloads go on the next time.",`<button type="button" data-act="quit" data-k="quit">Shut down Slate Studio</button>`):""}</div>`);
 }
 
@@ -380,8 +401,8 @@ const acts=together(craftActs,panelActs,homeActs,worksActs,keptActs,quickActs,lo
   pick:b=>pick(b.dataset.id), film:()=>render("film"), stills:()=>render("stills"),
   rest:()=>render("rest",sel), meet:()=>{const s=F.scenes[F.scenes.indexOf(scene())-1]; pick(s.id); render("animate",s.id);}, repair:()=>{const s=F.scenes.find(s=>s.broken); if(s){pick(s.id); render("rest",s.id);}},
   retake:()=>render("take",sel), animate:()=>render("animate",sel), image:()=>render("image",sel), upload:b=>choose(b.dataset.use,b.dataset.id),
-  unuse:b=>{const u=b.dataset.use; change(()=>{if(u==="recording") scene().recording=false; else F[{music:"song",logo:"logo"}[u]||"narrator"]=false;}); past.pop();},
-  stop:async()=>{stopping=true; paint(); try{await api("/cancel/"+F.fid,{});}catch(e){oops(e);}},
+  unuse:b=>{const u=b.dataset.use; change(()=>{if(u==="recording") scene().recording=false; else F[{music:"song",logo:"logo"}[u]]=false;});},
+  stop:async()=>{stopping=true; paint(); try{await api("/cancel/"+F.fid,{});}catch(e){stopping=false; paint(); oops(e);}},
   link:b=>{const find=()=>F.scenes.find(s=>s.id===b.dataset.id), s=find(); if(joint(s)) chooser("enter",s.enter,v=>change(()=>{find().enter=v;})); else change(()=>{s.continues=!s.continues;});},
   take:b=>{const n=+b.dataset.n; old=true; watching=false; n===scene().take?paint():change(()=>{scene().take=n;});}, next:()=>{old=watching=false; paint();}, keep:()=>change(()=>{scene().keep=true;}), fine:()=>change(()=>{scene().fine=true;}), looks:()=>{board=false; panel="cast"; pick(null); $("#looks")?.scrollIntoView({block:"start"});}, disown:()=>change(()=>{scene().drop=true;}),
   hush:async()=>{try{await api("/film/"+F.fid,{error:null}); F.error=null; paint();}catch(e){oops(e);}},
@@ -438,7 +459,11 @@ document.addEventListener("change",e=>{ // a number outside its limits goes to t
   el.value=el.value?Math.max(+el.min,Math.min(+el.max,el.step==="any"?+(+el.value).toFixed(2):Math.round(+el.value))):el.defaultValue; if(!el.checkValidity()) el.value=el.defaultValue;
   el.dispatchEvent(new Event("input",{bubbles:true}));
 });
-document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key==="Enter"&&e.target.form) e.target.form.requestSubmit?.();});  // the keys of the film are in timeline.js
+document.addEventListener("keydown",e=>{ // Ctrl+Enter presses the button that a form is about; the first one of a dialog would be Cancel or the cross. The keys of the film are in timeline.js
+  const f=e.target.form; if(!(e.ctrlKey||e.metaKey)||e.key!=="Enter"||!f) return; e.preventDefault();
+  const b=f.querySelector('button[value="yes"]')||f.querySelector("button.primary:not([type=button])")||f.method!=="dialog"&&[...f.querySelectorAll("button:not([type=button])")].at(-1)||f.querySelector("button.primary");
+  if(b) b.click(); else f.requestSubmit?.();
+});
 // a video tile plays while the pointer is on it
 for(const [name,on] of [["pointerover",true],["pointerout",false]]) document.addEventListener(name,e=>{
   const tile=e.target.closest?.(".tile"), v=tile?.querySelector(".pic video"); if(!v||tile.contains(e.relatedTarget)) return;
@@ -452,19 +477,19 @@ function choose(u,id=""){use=u; whose=id; const f=$("#file"); f.accept=ACCEPT[u]
 async function upload(files,use,id="",at=-1){ // files: or {of, frame, name}, a picture of a scene that is there. at: a place in the film; there every file becomes a scene of its own. A sound: the second where it begins, the next one behind it
   if(!files.length||busy()) return;
   if(use==="voice"&&!await ask("Is this your voice?","Slate Studio copies the voice in this recording. Use your own voice, or one whose speaker agreed to it.","Yes, use it")) return;
-  const fid=F.fid, to=use==="cast"||use==="voice"?id:at<0&&sel&&["picture","recording","end","follow"].includes(use)?sel:"", had=new Set(F.scenes.map(s=>s.id)); let v=null, n=0;
+  const fid=F.fid, to=use==="cast"||use==="voice"?id:at<0&&sel&&["picture","recording","end","follow"].includes(use)?sel:"", had=new Set(F.scenes.map(s=>s.id)); let v=null, n=0, was="";
   try{
-    await settle(); uploading=files[0].of?"Freezing the picture…":"Adding your file…"; still(); paint(); paintFields();
-    for(const f of files){if(files.length>1){uploading=`Adding file ${n+1} of ${files.length}…`; paint();}
-      const fd=new FormData(); if(f.of){fd.set("of",f.of); fd.set("frame",f.frame);} else fd.set("file",f); fd.set("use",use); if(to) fd.set("scene",to); if(at>=0) fd.set("at",use==="sound"?at:at+n); v=await api(`/film/${fid}/upload`,fd); n++; if(use==="sound") at+=v.sounds.at(-1).sec;}
+    await settle(); sending.set(fid,files[0].of?"Freezing the picture…":"Adding your file…"); if(F.fid===fid){still(); paint(); paintFields();}
+    for(const f of files){if(files.length>1){sending.set(fid,`Adding file ${n+1} of ${files.length}…`); paint();}
+      const fd=new FormData(); if(f.of){fd.set("of",f.of); fd.set("frame",f.frame);} else fd.set("file",f); fd.set("use",use); if(to) fd.set("scene",to); if(at>=0) fd.set("at",use==="sound"?at:at+n); v=await api(`/film/${fid}/upload`,fd); was||=v.was; n++; if(use==="sound") at+=v.sounds.at(-1).sec;}
   }catch(e){oops(e);}
-  uploading=""; if(page!=="film") return;
-  if(v&&F.fid===fid){
-    const more=use==="sound"||files[0].of||at>=0&&!F.scenes.some(bare); if(more) snap(); F=v; if(!more) forget(); old=false; drawn++;  // new scenes can be undone; a file in a scene that was there cannot
+  sending.delete(fid); if(page!=="film"||F.fid!==fid) return;
+  if(v){
+    F=v; turned({was}); old=false; drawn++;  // all the files together are one step
     const first=F.scenes.findIndex(s=>!had.has(s.id)); if(use==="sound") ahead=true; else if(at>=0){T=starts()[first<0?0:first]; if(F.mode==="edit"&&first>=0){sel=F.scenes[first].id; also.clear();}}
     if(F.mode==="edit"&&F.title==="Untitled"){F.title=files[0].name.replace(/\.\w+$/,"").slice(0,60); $("#title").value=F.title; dirty();}
   }
-  paint(); paintFields(); if(at>=0) follow(true);
+  paint(); paintFields(); poll(); if(at>=0) follow(true);
 }
 function dropped(files){ // a sound becomes the scene's narration or the film's music; pictures and videos go to the scene, or make scenes
   if(F.mode==="edit") return addClips(files);
@@ -498,7 +523,7 @@ async function route(){
   if(page==="film"&&(pending||saving)) try{await settle();}catch(e){oops(e); if(pending){location.hash="#/film/"+F.fid; return;}}  // stay: leaving would lose the edit
   if(page==="dub"&&dubOpen()) try{await dubSave();}catch(e){oops(e); location.hash="#/make/dub/"+dub.id; return;}
   if(page==="quick") LEFT[Q.kind]=typedIn(); if(page==="flow") flowLeave();
-  if(page==="brands"&&kit) await brandLeave();
+  if(page==="brands"&&kit&&!await brandLeave()) return;
   clearTimeout(pollTimer); still(); document.body.classList.remove("infilm"); $("#slot").innerHTML=""; paintMenu();
   if(!O){page=""; app.innerHTML=`<p class="page dust">Starting…</p>`; return;}  // health() calls again when Slate answers
   const h=location.hash, m=h.match(/^#\/film\/([0-9a-f]{12})$/), [,make,id]=h.match(/^#\/make\/(\w+)(?:\/([0-9a-f]{12}))?$/)||[], room=ROOMS.find(r=>r.id===make);

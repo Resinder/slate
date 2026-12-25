@@ -154,6 +154,12 @@ def test_film():
     assert edit(v,title="x")["error"] and not api("POST",f"/film/{fid}",{"error":None})["error"] and not api("GET",f"/film/{fid}")["error"]  # it stays until it is closed
     v=run(v); assert v["status"]=="done" and not v["error"], v
 
+    # a new picture or take that fails before there is one leaves the scene the picture it had
+    had=v["scenes"][0]["image"]; good=P.first_frame; P.first_frame=broken
+    for what in ("image","take"):
+        api("POST",f"/film/{fid}/render",{"what":what,"scene":v["scenes"][0]["id"]}); v=wait(fid,ok=False); assert v["error"] and v["scenes"][0]["image"]==had and film.load(fid)["scenes"][0]["image"]==had and (OUT/had).is_file(), v
+    P.first_frame=good; v=run(v); assert v["status"]=="done" and "image" not in CALLS, CALLS
+
     # the user's own picture is a scene's start image, also when the scene is regenerated
     img=(OUT/v["scenes"][0]["image"]).read_bytes(); sid=v["scenes"][0]["id"]
     v=send(f"/film/{fid}/upload",img,scene=sid); mine=v["scenes"][0]["image"]; assert v["scenes"][0]["own"] and states(v)[0]=="stale", v
@@ -196,6 +202,11 @@ def test_between():
     s=v["scenes"]; s[2]["visual"]="fog"; v=edit(v,scenes=s); assert not v["scenes"][1]["meets"]; s=v["scenes"]; s[2]["keep"]=True; s[2]["continues"]=False; v=edit(v,scenes=s); assert not v["scenes"][1]["meets"], v
     P.last_frame_to_input=frame; assert api("DELETE",f"/item/{v['fid']}")["ok"] and not list(OUT.glob(f"{v['fid']}*"))
 
+def swap(v,part,n,key,name):
+    """Takes a file of the user's own out of a scene or a person, and undoes it: by the name it had. Names that nothing was taken out under do nothing."""
+    x=v[part]; x[n][key]=False; gone=edit(v,**{part:x}); x=json.loads(json.dumps(gone[part])); x[n][key]="other.png"; assert states(edit(v,**{part:x}))==states(gone)
+    x[n][key]=name; return gone[part][n],edit(v,**{part:x})
+
 def test_uploads():
     """A film made from the user's own video, picture, narration, voice and music."""
     v=api("POST","/film",{"blank":True,"settings":{"fmt":"Custom","cw":64,"ch":64,"music":False}}); fid=v["fid"]; up=f"/film/{fid}/upload"
@@ -214,18 +225,21 @@ def test_uploads():
     # a scene that continues it survives another format and longer narration, without a new render of the video
     s=v["scenes"]+[{"visual":"the dog flies","seconds":2,"continues":True}]; v=run(edit(v,scenes=s)); assert len(clips())==1 and v["scenes"][1]["takes"][0]["follows"]==v["scenes"][0]["takes"][0]["clip"], v
     rec=media("own.mp3","-f","lavfi","-i","sine=f=200:d=5"); v=send(up,rec,use="recording",scene=v["scenes"][0]["id"]); assert v["scenes"][0]["recording"]=="mine" and v["status"]=="changed", v
+    gone,v=swap(v,"scenes",0,"recording",v["scenes"][0]["line"]["wav"]); assert gone["recording"] is None and v["scenes"][0]["recording"]=="mine", v
     v=run(v); t=v["scenes"][0]["takes"][0]; assert not CALLS and 5.4<t["sec"]<5.6 and v["status"]=="done" and not v["scenes"][1]["broken"] and loud(v["file"],3.5,5)>-30, (v,CALLS)
     s=v["scenes"]; s[0]["recording"]=False; v=run(edit(v,scenes=s)); assert v["scenes"][0]["recording"] is None and 2.9<v["scenes"][0]["takes"][0]["sec"]<3.1, v     # and back to its own length
     v=edit(v,settings={"cw":96}); v=run(v); assert v["scenes"][0]["takes"][0]["size"]==[96,64] and len(v["scenes"][0]["takes"])==1 and len(clips())==1 and v["status"]=="done", v
     v=run(v,"take",v["scenes"][0]["id"]); assert "image" not in CALLS and len(clips())==1 and not v["scenes"][0]["takes"][1].get("source"), v   # an AI version, from its first picture
     s=v["scenes"]; s[0]["take"]=0; v=run(edit(v,scenes=s)); assert v["status"]=="done" and not clips(), v
     v=send(up,photo); assert len(v["scenes"])==3 and v["scenes"][2]["own"] and v["scenes"][2]["state"]=="new", v; v=run(v); assert len(clips())==1 and "image" not in CALLS and v["status"]=="done", v
+    pic=v["scenes"][2]["image"]; gone,v=swap(v,"scenes",2,"own",pic); assert not gone["own"] and not gone["image"] and v["scenes"][2]["own"] and v["scenes"][2]["image"]==pic and v["status"]=="done", v
 
     # music: as it is (repeated until the film ends), then remixed; removing it brings the composed music back
     v=send(up,media("song.wav","-f","lavfi","-i","sine=d=2"),use="music"); assert v["song"]=="mine" and v["settings"]["music"] and v["status"]=="changed"
     MUSIC.clear(); v=run(v); n=P.ff_dur(OUT/v["file"]); assert not MUSIC and v["status"]=="done" and loud(v["file"],n-3,n-2)>-30, v
     v=run(edit(v,settings={"remix":0.5})); assert MUSIC==[(round(n),0.5)], (MUSIC,n)
     v=edit(v,title="x"); assert v["song"] and v["status"]=="done"; v=run(edit(v,song=False)); assert v["song"] is None and MUSIC[-1]==(None,None), MUSIC
+    assert edit(v,song="other")["song"] is None and edit(v,song="mine")["song"]=="mine"; (OUT/film.load(fid)["song"]["wav"]).unlink(); assert edit(v,song=False)["song"] is None and edit(v,song="mine")["song"] is None  # its file is gone
     # the narrator copies the user's voice, unless a saved voice is chosen
     s=v["scenes"]; s[1]["narration"]="Hi there."; v=edit(v,scenes=s); LIKE.clear(); v=run(send(up,rec,use="voice")); assert v["narrator"]=="mine" and LIKE[0].endswith("_voice.wav") and v["status"]=="done", (v,LIKE)
     v=run(edit(v,settings={"voice":"p1"})); assert LIKE[-1] is None, LIKE
@@ -244,7 +258,42 @@ def test_uploads():
     assert quick(photo,kind="image",change=0.7).endswith(".jpg") and sent==[(b"\x89PNG",0.7)], sent
     quick(video,400,kind="image"); quick(b"nothing",400,kind="video"); quick(photo,400,kind="music"); assert not list(OUT.glob("*_upload")), list(OUT.glob("*_upload"))
 
+def test_back():
+    """Undo and redo of what the server changes itself: files, voices, renders."""
+    sent=lambda v: {k:v[k] for k in ("scenes","cast","song","logo","narrator","settings","style","sounds","status")}
+    def there(v,new):  # and back again
+        gone=api("POST",f"/film/{v['fid']}/back",{"to":new["was"]}); again=api("POST",f"/film/{v['fid']}/back",{"to":gone["was"]}); assert sent(again)==sent(new),(again,new)
+        assert sent(api("POST",f"/film/{v['fid']}/back",{"to":again["was"]}))==sent(gone); return gone
+    v=api("POST","/film",{"blank":True,"settings":{"fmt":"Custom","cw":64,"ch":64,"music":False}}); fid=v["fid"]; up=f"/film/{fid}/upload"
+    video=media("own.mp4","-f","lavfi","-i","testsrc=s=160x90:d=1:r=25","-pix_fmt","yuv420p"); photo=media("own.jpg","-f","lavfi","-i","testsrc=s=300x200","-frames:v","1"); rec=media("own.mp3","-f","lavfi","-i","sine=f=200:d=2")
+    assert sent(there(v,send(up,video)))==sent(v) and sent(there(v,send(up,photo)))==sent(v)  # the scene is empty again
+    s=v["scenes"]; s[0].update(visual="a robot",narration="Hello."); v=edit(v,scenes=s,cast=[{"name":"Mara","look":"red coat"}]); one,mara=v["scenes"][0]["id"],v["cast"][0]["id"]
+    for f,use,to in ((photo,"logo",""),(rec,"music",""),(rec,"voice",""),(rec,"voice",mara),(photo,"cast",mara),(rec,"recording",one),(rec,"sound","")): assert sent(there(v,send(up,f,use=use,scene=to)))==sent(v),use
+    # what was made stays: the first take is still there, and an older one comes back beside the newer
+    CALLS.clear(); start=api("POST",f"/film/{fid}/render",{})["was"]; v=wait(fid); first=v["scenes"][0]["takes"]; assert len(first)==1 and v["status"]=="done"
+    v=api("POST",f"/film/{fid}/back",{"to":start}); assert v["scenes"][0]["takes"]==first and v["status"]=="done",v
+    s=v["scenes"]; s[0]["visual"]="a red robot"; new=edit(v,scenes=s); assert states(new)==["stale"]; to=api("POST",f"/film/{fid}/render",{})["was"]; done=wait(fid); assert done["scenes"][0]["take"]==1
+    v=api("POST",f"/film/{fid}/back",{"to":to}); s=v["scenes"]; assert states(v)==["stale"] and s[0]["take"]==0 and len(s[0]["takes"])==2,v
+    s[0]["visual"]="a robot"; v=edit(v,scenes=s); assert states(v)==["ok"] and v["scenes"][0]["take"]==0,v
+    api("POST",f"/film/{fid}/back",{"to":"0"*12},410); other=api("POST","/film",{"blank":True})["fid"]; api("POST",f"/film/{other}/back",{"to":to},410)
+
 def probe(name): return subprocess.run([P.FFMPEG,"-i",str(OUT/name)],capture_output=True,text=True).stderr
+
+def test_media():
+    """Files that are not as they should be, and films with very many clips."""
+    long=TMP/"long.mp4"; P.ff("-f","lavfi","-i","testsrc=s=64x64:d=2:r=24","-f","lavfi","-i","sine=d=5","-pix_fmt","yuv420p",long)
+    assert abs(P.ff_dur(long)-5)<.1 and abs(P.ff_dur(long,seen=True)-2)<.15, (P.ff_dur(long),P.ff_dur(long,seen=True))
+    live=TMP/"live.webm"; P.ff("-i",long,"-an","-c:v","libvpx","-live","1",live); assert P.told_dur(live) is None and abs(P.ff_dur(live)-2)<.15, P.ff_dur(live)
+    text=TMP/"x.txt"; text.write_text("x")
+    try: P.ff_dur(text); assert False
+    except RuntimeError as e: assert "cannot read" in str(e)
+    bit=TMP/"bit.mp4"; P.ff("-f","lavfi","-i","testsrc=s=64x64:d=0.5:r=32","-pix_fmt","yuv420p",bit); given=[]; real=subprocess.run
+    def watched(cmd,*a,**k): given.append(len(subprocess.list2cmdline(map(str,cmd)))); return real(cmd,*a,**k)
+    subprocess.run=watched
+    try: P.concat_clips([bit]*150,TMP/"all.mp4",32,cuts=[(.1,.1)]*150,gains=[(1.01,.99,1)]*150)
+    finally: subprocess.run=real
+    assert max(given)<32000 and P.ff_dur(TMP/"all.mp4")>40, given
+    assert [film.first_voice(x) for x in ("a young woman in an 80s jacket","a man in his late 80s","a woman, 70s, grey hair","a girl")]==["female","male, elderly","female, elderly","female, child"]
 
 def test_direction():
     """Cast, references, lip sync, frame rate, end pictures, transitions, voices and versions of the music."""
@@ -294,6 +343,7 @@ def test_direction():
     # somebody looks different: only the scenes that show them change; their own picture is kept when the words change
     c=v["cast"]; c[0]["look"]="a young woman"; v=edit(v,cast=c); assert states(v)==["stale","ok"] and v["cast"][0]["image"] is None and v["scenes"][0]["image"] is None and v["cast"][1]["image"], v
     pic=(OUT/attic["image"]).read_bytes(); v=send(f"/film/{fid}/upload",pic,use="cast",scene=mara["id"]); assert v["cast"][0]["own"], v
+    mine=v["cast"][0]["image"]; gone,v=swap(v,"cast",0,"own",mine); assert not gone["own"] and not gone["image"] and v["cast"][0]["own"] and v["cast"][0]["image"]==mine, v
     c=v["cast"]; c[0]["look"]="a girl"; v=edit(v,cast=c); mine=v["cast"][0]["image"]; assert mine; v=run(v); assert CALLS.count("klein")==1 and ASKED[0][1][0]==mine and v["status"]=="done", (CALLS,ASKED)
     v=run(v,"retouch",mara["id"],"make the coat blue"); assert v["cast"][0]["image"]!=mine and ASKED==[("make the coat blue. Keep everything else exactly as it is in image 1.",[mine])] and states(v)==["stale","ok"], (v,ASKED)
     api("POST",f"/film/{fid}/render",{"what":"retouch","scene":mara["id"]},fail=400); v=run(v); old=v["scenes"][1]["image"]
@@ -307,6 +357,7 @@ def test_direction():
     s=v["scenes"]; s[1]["ending"]="the box is empty"; v=edit(v,scenes=s); assert states(v)==["ok","stale"] and v["scenes"][1]["image"]; v=run(v,"end",b["id"]); assert v["scenes"][1]["end"] and CALLS==["klein"], v
     v=run(v); assert "klein" not in CALLS and [x[1] for x in ASKED if "box is empty" in x[0]][0].startswith("film_"), (CALLS,ASKED)
     v=send(f"/film/{fid}/upload",pic,use="end",scene=b["id"]); assert v["scenes"][1]["end_own"] and states(v)==["ok","stale"]
+    v=run(v); mine=v["scenes"][1]["end"]; gone,v=swap(v,"scenes",1,"end_own",mine); assert gone["state"]=="stale" and not gone["end"] and v["scenes"][1]["end"]==mine and v["scenes"][1]["end_own"] and states(v)==["ok"]*2, v
     s=v["scenes"]; s[1]["end_own"]=False; s[1]["ending"]=""; v=edit(v,scenes=s); assert v["scenes"][1]["end"] is None; v=run(v); assert v["status"]=="done"
 
     # a stage: the picture model gets the mannequins first, then who they are; the end pose gets its own picture; nothing of it stays on the disk
@@ -332,6 +383,7 @@ def test_direction():
     HAVE.add("follow"); was=v["scenes"][1]; send(f"/film/{fid}/upload",pic,400,use="follow",scene=b["id"]); lead=media("lead.mp4","-f","lavfi","-i","testsrc=s=321x240:d=3:r=25","-f","lavfi","-i","sine=d=3","-shortest"); send(f"/film/{fid}/upload",lead,404,use="follow",scene="ffffff")
     v=send(f"/film/{fid}/upload",lead,use="follow",scene=b["id"]); one=v["scenes"][1]; f=one["follow"]; assert one["seconds"]==3 and one["image"]==was["image"] and states(v)==["ok","stale"] and f["name"]=="mine" and P.probe(OUT/f["clip"])==("video",False) and (OUT/f["thumb"]).is_file(), one
     v=run(v); assert v["status"]=="done" and ("follow",f["clip"]) in CALLS and not any(isinstance(c,tuple) and c[0] in ("clip","talk") for c in CALLS) and "in the end" not in ASKED[-1][0], (CALLS,ASKED)
+    gone,v=swap(v,"scenes",1,"follow",f["clip"]); assert gone["state"]=="stale" and not gone["follow"] and v["scenes"][1]["follow"]==f and states(v)==["ok"]*2, v
     s=v["scenes"]; s[1]["follow"]=False; v=edit(v,scenes=s); assert v["scenes"][1]["follow"] is None and states(v)==["ok","stale"]; HAVE.discard("follow")
     s=v["scenes"]; s[1].update(stage=[],stage_end=[],blocking="",cast=[attic["id"]]); v=edit(v,scenes=s); assert v["scenes"][1]["end"] is None; v=run(v); assert v["status"]=="done"
 
@@ -415,6 +467,10 @@ def test_leftovers():
     x,=api("GET","/deleted")["items"]; assert (x["id"],x["kind"],x["mode"])==(fid,"film","film") and x["size"]==sum(map(len,was.values()))==api("GET","/disk")["deleted"], x
     api("POST",f"/deleted/{fid}/restore",{}); assert files(OUT)==was and api("GET",f"/film/{fid}")["fid"]==fid and not list(bin.iterdir())
     api("POST","/deleted/..%5Cout/restore",{},fail=404); assert api("DELETE",f"/item/{fid}")["ok"]; trash.empty(trash.KEEP); assert (bin/fid).is_dir()
+    for x in ("0"*12,"..%5Cout"): api("DELETE",f"/deleted/{x}",fail=404)
+    other=bin/("1"*12); other.mkdir(); (other/"x.mp4").write_bytes(b"x"); assert api("DELETE","/deleted/"+"1"*12)["ok"] and not other.exists() and (bin/fid).is_dir()  # one thing for good, the others stay
+    if os.name=="nt":
+        with next((bin/fid).iterdir()).open("rb"): api("DELETE",f"/deleted/{fid}",fail=409)
     os.utime(bin/fid,(0,time.time()-31*86400)); trash.empty(trash.KEEP); assert not (bin/fid).exists() and api("DELETE","/deleted")["ok"] and api("GET","/disk")["deleted"]==0
 
 def test_match():
@@ -487,8 +543,10 @@ def test_quick():
     # projects: a name that things share. Another case is the same project, a copy goes along, and it is gone with the last thing in it
     into=lambda ids,name,fail=None: api("POST","/projects",{"ids":ids,"name":name},fail=fail); assert item(out)["project"]=="" and into([out[:12],two[:12]]," Spring \n 2027 ")=={"name":"Spring 2027"}==into([two[:12]],"spring 2027"); assert item(two)["project"]=="Spring 2027"
     into([two[:12]],"Demirci"); api("POST","/projects/name",{"was":"Spring 2027","name":"İlkbahar"}); assert (item(out)["project"],item(two)["project"])==("İlkbahar","Demirci"); into([out[:12]],""); assert item(out)["project"]=="" and [*projects.all_().values()]==["Demirci"]
+    into([out[:12]],"Demirci"); gone=api("DELETE","/projects?name=Demirci")["ids"]; assert sorted(gone)==sorted([out[:12],two[:12]]) and projects.all_()=={} and item(out)["project"]=="" and api("DELETE","/projects?name=Demirci")=={"ids":[]}; into([two[:12]],"Demirci")
     into(["../x"],"a",400); api("POST","/projects/name",{"was":"Demirci","name":" "},fail=400); projects.follow(two[:12],"f"*12); projects.follow("a"*12,"b"*12); assert projects.all_()=={two[:12]:"Demirci","f"*12:"Demirci"}; (config.DATA/"projects.json").write_text("["); assert item(two)["project"]==""
-    zipped=lambda ids: urllib.request.urlopen(f"http://127.0.0.1:{PORT}/works.zip?ids={ids}"); z=zipfile.ZipFile(io.BytesIO(zipped(f"{out[:12]},{two[:12]},{'0'*12}").read())); n=z.namelist(); assert len(n)==2 and n[0]=="My dog.wav" and n[1]!=n[0] and z.read(n[0])==(OUT/out).read_bytes(), n
+    side=OUT/f"{out[:12]}.cut.png"; side.write_bytes(b"x")  # what lies beside a result is not the result
+    zipped=lambda ids: urllib.request.urlopen(f"http://127.0.0.1:{PORT}/works.zip?ids={ids}"); z=zipfile.ZipFile(io.BytesIO(zipped(f"{out[:12]},{two[:12]},{'0'*12}").read())); n=z.namelist(); assert len(n)==2 and n[0]=="My dog.wav" and n[1]!=n[0] and z.read(n[0])==(OUT/out).read_bytes(), n; side.unlink()
     for ids,code in (("0"*12,404),("../x",400),("",400)):
         try: zipped(ids); assert False, ids
         except urllib.error.HTTPError as e: assert e.code==code, (ids,e.code)
@@ -517,6 +575,13 @@ def test_quick():
     # what lies hidden under clear ground is never shown to a model; a logo keeps its clear ground
     hid=TMP/"hid.png"; cv2.imencode(".png",np.full((40,40,4),(0,0,255,0),np.uint8))[1].tofile(hid)
     assert cv2.imread(str(P.own_photo(hid,TMP/"w.png")),cv2.IMREAD_UNCHANGED).min()>250 and cv2.imread(str(P.own_photo(hid,TMP/"w.png",clear=True)),cv2.IMREAD_UNCHANGED).shape[2]==4
+    # said now, not after a wait; and what fails in the middle leaves nothing behind that a list could show
+    quick(None,400,kind="film"); have=P.image_models
+    def none(lora=""): raise RuntimeError("No picture model is installed yet.")
+    P.image_models=none; quick(None,400,kind="image"); quick(None,400,kind="video"); quick(photo,kind="video",seconds=1); P.image_models=have
+    big=P.upscale_video; before={f.name for f in OUT.iterdir()}
+    def half(src,out,short): out.write_bytes(b"half a film"); raise RuntimeError("The disk is full.")
+    P.upscale_video=half; assert "disk is full" in quick(photo,kind="video",seconds=1,upscale="1080p"); P.upscale_video=big; assert {f.name for f in OUT.iterdir()}==before, {f.name for f in OUT.iterdir()}-before
     quick(None,400,kind="image",refs=[b"nothing"]); quick(None,400,kind="video",fps=7); quick(None,400,kind="voice",effect="evil"); assert not list(OUT.glob("*_upload")); HAVE.clear()
 
 def test_migrate():
@@ -562,4 +627,4 @@ def test_talk():
     v=edit(v,cast=[c for c in v["cast"] if c["id"]!=tom]); assert v["scenes"][0]["replies"][0]["speaker"]=="" and not v["scenes"][0]["line"]["fresh"], v
 
 if __name__ == "__main__":
-    test_film(); test_between(); test_uploads(); test_direction(); test_talk(); test_called(); test_cut_title(); test_trim(); test_match(); test_same(); test_leftovers(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")
+    test_film(); test_media(); test_between(); test_uploads(); test_back(); test_direction(); test_talk(); test_called(); test_cut_title(); test_trim(); test_match(); test_same(); test_leftovers(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")

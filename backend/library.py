@@ -2,7 +2,7 @@
 One folder per entry under DATA/library, with entry.json, its picture and its voice; one that breaks never costs the others.
 An entry is shaped like a cast member (film.new_member), with what is true about it (about) for the writer; kind "voice" is a voice without a person.
 A film always gets copies, so changing or deleting an entry never changes a film."""
-import json, os, re, shutil, threading, time, uuid
+import json, re, shutil, threading, time, uuid
 import config, faces, film, planner, trash
 
 KINDS = (*planner.KINDS,"voice")
@@ -37,7 +37,7 @@ def put(eid="", image=None, sample=None, **more):
         if sample is not None: e["sample"]={**sample,"wav":keep(sample["wav"])} if sample else None
         e.update(more,at=time.time())
         e["face"]=faces.known(d/e["image"]) is not None if e["image"] and e["kind"]=="person" and faces.ready() else None
-        tmp=d/"entry.tmp"; tmp.write_text(json.dumps(e),encoding="utf-8"); os.replace(tmp,d/"entry.json")
+        config.put(d/"entry.json",json.dumps(e).encode())
         for f in d.iterdir():
             if f.name not in ("entry.json",e["image"],(e["sample"] or {}).get("wav")):
                 try: f.unlink()

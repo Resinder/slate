@@ -2,8 +2,9 @@
 import sys, os, re, http.client, socket, threading, time
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import config, scratch, server, stage, uvicorn
-from web import files, jobs, studio
+import config, engines, scratch, server, stage, trash, uvicorn
+from fastapi import HTTPException
+from web import common, files, jobs, studio
 
 def test_hardening():
     with socket.socket() as free: free.bind(("127.0.0.1",0)); port=free.getsockname()[1]  # several copies may be tested at once
@@ -21,6 +22,17 @@ def test_hardening():
     assert req("POST", "/generate", Origin=f"http://127.0.0.1:{port}")==422  # own page gets through (missing form field)
     assert req("GET", "/", Host="evil.example")==400            # DNS rebinding
     print("server self-check OK")
+
+def test_odd_answers():
+    """A site that answers with something else, and files that go away while they are listed."""
+    def answers(e):
+        def fn(): raise e
+        try: common.ask_site(fn)
+        except HTTPException as x: return x.status_code
+    assert [answers(e) for e in (ValueError("no JSON"),KeyError("items"),TypeError("None"),http.client.IncompleteRead(b""),OSError("down"))]==[502]*5
+    gone=scratch.folder()/"gone"; assert config.mtime(gone)==0 and trash.sized(gone) is None
+    was,engines.COMFY_APP=engines.COMFY_APP,None; assert engines.comfy_python() is None; engines.COMFY_APP=was
+    print("odd answers OK")
 
 def test_examples():  # the choosers show one picture or clip per word; slug() is the one of craft.js
     slug=lambda s: re.sub("[^a-z0-9]+", "-", s.lower()).strip("-"); folder=Path(__file__).parent.parent/"frontend"/"examples"
@@ -56,6 +68,13 @@ def test_memory_guard():
     real_iter=jobs.psutil.process_iter; jobs.psutil.process_iter=lambda a: [Program(-1,"opera.exe",2),Program(-2,"opera.exe",3),Program(-3,"blender",6),Program(-4,"editor.exe",4),Program(-5,"svchost.exe",9),Program(-6,None,0),Program(os.getpid(),"slate",9)]
     assert jobs.hungry()==" Most of the rest is used by Blender (6 GB) and Opera (5 GB)."; jobs.psutil.process_iter=lambda a: []; assert jobs.hungry()==""; jobs.psutil.process_iter=real_iter; jobs.hungry()
     jobs.MIN_FREE_RAM=0; work=lambda j: "made"; assert run()["result"]=="made"  # the next job is not touched by the last stop
+    # a double click starts one job
+    hold=threading.Event(); jobs.start_job("m",lambda j: hold.wait(5) and "first")
+    try: jobs.start_job("m",work); assert False
+    except jobs.HTTPException as e: assert e.status_code==409
+    hold.set()
+    while jobs.JOBS["m"]["status"]=="running": time.sleep(0.01)
+    assert jobs.JOBS["m"]["result"]=="first"
     # a job shows its end only when its files are cleared away, and also when that fails
     for fails in (False,True):
         def clear():
@@ -90,10 +109,13 @@ def test_report():
     now=time.time(); job=lambda **k: {"status":"done","error":None,"at":now-60,"ended":now,"kind":"video",**k}; JOBS=jobs.JOBS; real=dict(JOBS); JOBS.clear()
     for k,j in dict(a=job(),b=job(at=now-5),c=job(at=now-900,ended=now-700),d=job(status="cancelled"),e=job(kind=None),f=job(status="error"),g={"status":"running","at":now-60}).items(): JOBS[k.rjust(12,"0")]=j
     assert [(x["id"][-1],x["status"]) for x in studio.lately()]==[("a","done"),("f","error")], studio.lately()
+    JOBS.clear(); JOBS.update({f"{i:012x}":{"status":"running","step":s,"active":a,"at":now-t,"kind":k,"title":n} for i,(s,a,t,k,n) in enumerate([("Waiting",False,5,"image","A fox"),("Waiting",False,9,None,""),("Drawing",True,2,"logo","Kahve")])})
+    assert [(x["title"],x["kind"],x["active"]) for x in studio.at_work()]==[("Kahve","logo",True),("",None,False),("A fox","image",False)], studio.at_work()
     JOBS.clear(); JOBS.update(real); print("report OK")
 
 if __name__ == "__main__":
     test_report()
     test_hardening()
     test_memory_guard()
+    test_odd_answers()
     test_examples()

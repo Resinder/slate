@@ -23,7 +23,7 @@ def stored(name):
     try: return json.loads((DATA/name).read_text(encoding="utf-8"))
     except (OSError,ValueError): return {}
 def store(name, value):
-    DATA.mkdir(exist_ok=True); tmp=DATA/(name+".tmp"); tmp.write_text(json.dumps(value),encoding="utf-8"); os.replace(tmp,DATA/name)
+    DATA.mkdir(exist_ok=True); put(DATA/name,json.dumps(value).encode())
 def remember(key, info):
     with lock: d=stored("models.json"); d[key]=info; store("models.json",d)
 WHO = {"civitai":"/api/v1/me", "huggingface":"/api/whoami-v2"}  # who a key belongs to; 401 when nobody has it
@@ -150,14 +150,30 @@ VIDEO_BASES = [ANIMATES,"Wan Video 2.2 T2V-A14B","Wan Video 2.2 TI2V-5B","Wan Vi
 VIDEO = re.compile(r"wan[-_ ]?\d|wan[-_ ]?video|ltx|video|svd|minimax-h3(?!-image)",re.I)  # the same, in the names of repositories
 KINDS = {"picture":("Checkpoint","text-to-image"), "lora":("LORA",None), "video":("Checkpoint","image-to-video")}
 ORDERS = {"popular":("Most Downloaded","Month","downloads"),"downloads":("Most Downloaded","AllTime","downloads"),"likes":("Highest Rated","AllTime","likes"),"new":("Newest","AllTime","createdAt")}  # sort and period on Civitai, sort on Hugging Face
+PAGE = re.compile(r"(?:https?://)?(?:www\.)?(?:civitai\.\w+/(?:api/v1/)?models/(\d+)(?:\S*?modelVersionId=(\d+))?|(?:huggingface\.co|hf\.co)/(?!datasets/|spaces/)([\w.-]+/[\w.-]+))\S*",re.I)
+def by_address(m):
+    """(card, kind) of the model whose page was pasted instead of words. A version in the address comes first."""
+    try:
+        if m[1]:
+            found=fetch_json(f"{CIVITAI}/api/v1/models/{m[1]}")[0]; adult=found.get("nsfw"); c=civitai_card(found); c and c["versions"].sort(key=lambda v:str(v["id"])!=m[2])
+            kind=c and ("lora" if c["type"]=="LORA" else "video" if c["base"] in VIDEO_BASES else "picture")
+        else:
+            c=hugging_info(m[3]); adult=ADULT.search(c["id"]); kind="lora" if c["type"]=="LORA" else "video" if VIDEO.search(c["id"]) else "picture"
+            c=None if adult or not hugging_files(c["id"]) else {**c,**smallest(c["id"],kind)}
+    except urllib.error.HTTPError as e:
+        if e.code not in (401,404) or e.code==401 and m[1]: raise  # Hugging Face says 401 for what does not exist
+        raise Problem("There is no model at this address, or it is private.")
+    if not c: raise Problem("Its site marks this model as one for adults, so Slate Studio does not offer it. You can download the file there and copy it into your model folder." if adult else "This model has no single .safetensors file that Slate Studio can use.")
+    return c,kind
 def search(site, q="", kind="picture", base="", cursor="", order="popular"):
-    """One page of results: {"items":[card], "next":cursor}. What fits this computer comes first, and that in the order of the site.
+    """One page of results: {"items":[card], "next":cursor}. What fits this computer comes first, and that in the order of the site. The address of a model's page gives that model.
     Only for Civitai: base may be a list."""
     if site not in SITES: raise Problem("Unknown site.")
     if order not in ORDERS: raise Problem("Unknown order.")
     by,period,by_hugging=ORDERS[order]
     ctype,tag=KINDS.get(kind,KINDS["picture"])
-    if site=="civitai":
+    if page:=PAGE.fullmatch(q): c,kind=by_address(page); items=[c]; after=""; site=c["site"]
+    elif site=="civitai":
         p={"limit":30,"types":ctype,"nsfw":"false","sort":by,"period":"AllTime" if q else period}  # with words, Civitai finds next to nothing in a month
         if q: p["query"]=q
         if base or kind=="video": p["baseModels"]=base or VIDEO_BASES
@@ -325,17 +341,17 @@ def installed():
         items.append({"path":rel,"file":rel.rsplit("/",1)[-1],"kind":k,"size":size,"at":(MODELS/rel).stat().st_mtime,"fit":fit(size,hw),"mine":rel in mine,"damaged":not whole(MODELS/rel),
                       **{x:i.get(x) for x in ("name","by","about","base","words","images","ads","licence","url","site")}})
     items.sort(key=lambda i:(i["kind"],(i["name"] or i["file"]).lower()))
-    start_scan(have,mine)
-    return {"hardware":{**hw,"free":shutil.disk_usage(MODELS).free if MODELS.is_dir() else 0},"sets":sets,"items":items,"scanning":scan.now,"keys":has_keys(),"folder":str(MODELS)}
+    start_scan(have,mine); disk=shutil.disk_usage(MODELS) if MODELS.is_dir() else None
+    return {"hardware":{**hw,"free":disk.free if disk else 0,"disk":disk.total if disk else 0},"sets":sets,"items":items,"scanning":scan.now,"keys":has_keys(),"folder":str(MODELS)}
 
-def delete(path):
-    """Delete a model the user added. Not Slate's own models, and not parts: other models may need those."""
-    item=next((i for i in installed()["items"] if i["path"]==path),None)
-    if not item or item["mine"] or item["kind"]=="part" and not item["damaged"]: raise Problem("Slate Studio cannot delete this file.")
-    if busy(): raise Problem("A render is running and may need this model. Try again when it is finished.")
-    try: (MODELS/path).unlink()
-    except OSError: raise Problem("The file is in use. Click the engine lights (Picture, Voice, Writer), stop the engines, then try again.")
-    with lock: d=stored("models.json"); d.pop(path,None); store("models.json",d)
+def forget(paths):
+    """These files are deleted (room.py): what was known of them goes, and their finished downloads leave the list."""
+    with lock:
+        for id,d in list(DOWNLOADS.items()):
+            if d["status"]=="done" and any(Path(p).name==d["file"] for p in paths): DOWNLOADS.pop(id)
+        d=stored("models.json")
+        try: any(p in d for p in paths) and store("models.json",{k:v for k,v in d.items() if k not in paths})
+        except OSError as e: print("models:",e)  # it only knows of a file that is not there
 
 def hashes(path):
     """SHA256 of the file, and of its tensors only: SwarmUI writes a title into files, which changes the first one."""
@@ -503,7 +519,10 @@ def stop(did):
         if not d: return
         d["stop"]=True
         if d["status"]=="waiting": d["status"]="stopped"
-        elif d["status"]!="running": DOWNLOADS.pop(did)  # finished, failed or stopped before: take it off the list
+        elif d["status"]!="running":  # finished, failed or stopped before: take it off the list, with the part that is there
+            DOWNLOADS.pop(did)
+            try: (MODELS/f"slate_{did}.part").unlink(missing_ok=True)
+            except OSError: pass
         keep()
 
 def again(did):
@@ -521,7 +540,9 @@ def work():
         except Problem as e: d["error"],d["status"]=str(e),"error"
         except Exception as e: print("download:",repr(e)[:300]); d["error"],d["status"]="The download failed. Try again: it goes on from where it stopped.","error"
         d["step"]=""
-        with lock: keep()
+        try:
+            with lock: keep()
+        except OSError as e: print("downloads:",e)  # a full disk: the others go on, or say so themselves
         if d["status"]=="done" and not d["how"]:
             try: arrived(f"{d['folder']}/{d['file']}")
             except Exception as e: print("arrived:",repr(e)[:200])
@@ -570,6 +591,7 @@ def transfer(d, place=None):
         except PermissionError:
             if n==59: raise
             d["step"]="Another program is reading the file, for example a virus scanner"; time.sleep(1)
-    if d["info"]: remember(f"{folder}/{to.name}",{**d["info"],"sha":d["sha"],"file":d["file"]})  # finds.py knows by these when there is a newer one
+    try: d["info"] and remember(f"{folder}/{to.name}",{**d["info"],"sha":d["sha"],"file":d["file"]})  # finds.py knows by these when there is a newer one
+    except OSError as e: print("models:",e)  # the model is there and works, only without its picture and words
     d["file"],d["folder"]=to.name,folder
     return True

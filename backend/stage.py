@@ -201,9 +201,10 @@ def called(bodies, names=()):
     """{id: what the words call this one}. Never by the mannequin's colour: the video model would paint the people blue."""
     nobody=iter(("a person","another person","a third person","a fourth person")); return {b.who["id"]:dict(names).get(b.who["who"]) or ("the object" if b.box else next(nobody)) for b in bodies}
 
-def words(bodies, cam, names=()):
-    """One sentence for each who is in the picture: place, pose, side, gaze."""
-    out=[]; name=called(bodies,names); here=[b for b in bodies if visible(b,cam)]
+def words(bodies, cam, names=()): return ". ".join(each(bodies,cam,names).values())
+def each(bodies, cam, names=()):
+    """{id: a sentence} for each who is in the picture: place, pose, side, gaze."""
+    out={}; name=called(bodies,names); here=[b for b in bodies if visible(b,cam)]
     depth=[project(cam,b.J["head"])[2] for b in here]; across=[project(cam,b.J["head"])[0]/cam["w"] for b in here]; apart=len(here)>1 and max(across)-min(across)>.12
     for b,z,x in zip(here,depth,across):
         said=[f"{name[b.who['id']]} {held(b.who)}","on the left" if x==min(across) and apart or not apart and x<.36 else "on the right" if x==max(across) and apart or not apart and x>.64 else "in the middle"]
@@ -215,8 +216,8 @@ def words(bodies, cam, names=()):
             for s,side in (("l","left"),("r","right")):  # an arm that points at the lens looks short, and the model then lets it hang
                 arm=(b.J[s+"han"]-b.J[s+"sho"])/b.k
                 if np.linalg.norm(arm)>.55 and arm[1]>-.3 and unit(arm)@unit(cam["pos"]-b.J[s+"sho"])>.72: said.append(f"the {side} arm is stretched out toward the camera, the hand large in front")
-        out.append(", ".join(x for x in said if x))
-    return ". ".join(s[:1].upper()+s[1:] for s in out)
+        t=", ".join(x for x in said if x); out[b.who["id"]]=t[:1].upper()+t[1:]
+    return out
 
 def moves(scene, names=()):
     """What the people do between the beginning and the end, for the video."""
@@ -240,8 +241,9 @@ def outline(bodies, cam, w, h, room):
 def alone(scene, w, h):
     """How the people get from the first picture to the last when they can be put in one by one: (who stay as they are, who are put in, the farthest first, the bodies at the beginning, the camera).
     None when that does not work: the camera or a thing moves too, there is nothing to start from, or nobody else is there."""
+    if not start(scene) or not scene.get("stage_end"): return None
     (a,cam),(b,then)=setting(scene,w,h),setting(scene,w,h,end=True); same=lambda x,y: x.who==y.who; old={x.who["id"]:x for x in a}
-    if not start(scene) or not scene.get("stage_end") or any(not np.allclose(cam[k],then[k]) for k in ("pos","f","up","k")) or [x.who for x in a if x.box]!=[x.who for x in b if x.box]: return None
+    if any(not np.allclose(cam[k],then[k]) for k in ("pos","f","up","k")) or [x.who for x in a if x.box]!=[x.who for x in b if x.box]: return None
     b=[x for x in b if not x.box and visible(x,cam)]; stay=[x for x in b if x.who["id"] in old and same(x,old[x.who["id"]])]  # shortcut: they keep looking where the other one was
     if len(b)<2: return None
     gone=[x for x in a if not x.box and x.who["id"] not in {y.who["id"] for y in stay}]; place=outline(gone,cam,w,h,.01)

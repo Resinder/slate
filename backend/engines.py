@@ -13,7 +13,8 @@ def answers(url, timeout=3):
     except (OSError,ValueError,http.client.HTTPException): return False  # the last: on a free port the system can connect the question to itself
 
 def comfy_python():
-    """The Python that ComfyUI was installed with; Slate's own when there is no other."""
+    """The Python that ComfyUI was installed with; Slate's own when there is no other; None without ComfyUI."""
+    if not COMFY_APP: return None
     there=(COMFY_APP.parent/"python_embeded/python.exe",*(COMFY_APP/v/p for v in (".venv","venv") for p in ("Scripts/python.exe","bin/python")))
     return next((p for p in there if p.is_file()),Path(sys.executable))
 

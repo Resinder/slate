@@ -18,14 +18,14 @@ def run_job(j, jid, p):
     if p["kind"]=="music":
         j["step"]="Remixing your music" if src else "Composing music"; args=[]
         if src: args=[P.own_sound(src,OUTDIR/f"{jid}_song.wav",p["musicseconds"],loop=True),p["change"]]
-        a=P.g_music(p["musicstyle"] or p["topic"], p["musicseconds"], *args, ends=True, **p["song"]); dst=OUTDIR/f"{jid}{a.suffix}"; shutil.copy(a,dst)
+        a=P.g_music(p["musicstyle"] or p["topic"], p["musicseconds"], *args, ends=True, **p["song"]); dst=OUTDIR/f"{jid}_made{a.suffix}"; shutil.copy(a,dst)
     elif p["kind"]=="voice":
-        j["step"]="Speaking"; a=P.g_voice(p["topic"],**p["speech"]); dst=OUTDIR/f"{jid}.wav"; os.replace(a,dst)
+        j["step"]="Speaking"; a=P.g_voice(p["topic"],**p["speech"]); dst=OUTDIR/f"{jid}_made.wav"; os.replace(a,dst)
     elif p["kind"]=="image":
         a=src and P.own_photo(src,OUTDIR/f"{jid}_start.png")
         if p["refs"]: j["step"]="Drawing from your pictures"; a=P.klein(p["scene"],[P.own_photo(f,f.with_suffix(".png")) for f in p["refs"]],p["w"],p["h"])
         elif p["topic"]: j["step"]=f"Drawing with {draw.titles().get(p['imgmodel'],p['imgmodel'])}"; a=P.picture(p["scene"],p["imgmodel"],p["w"],p["h"],p["lora"],src=a,change=p["change"])
-        dst=OUTDIR/f"{jid}{'.png' if p['cutout'] else a.suffix}"
+        dst=OUTDIR/f"{jid}_made{'.png' if p['cutout'] else a.suffix}"
         if p["cutout"]: j["step"]="Removing the background"; P.cutout(a,dst)
         else: shutil.copy(a,dst)
     else:
@@ -53,13 +53,13 @@ def run_job(j, jid, p):
         if p["sfx"]: j["step"]="Making sound effects"; sfx=P.g_sfx(p["topic"],dur)
         if p["music"]: j["step"]="Composing music"; music=P.g_music(p["musicstyle"] or p["topic"],dur,**p["song"])
         j["step"]="Mixing the sound"; mixed=P.master_mix(video,voice,music,sfx,OUTDIR/f"{jid}_mixed.mp4"); tmp.append(mixed)
-        dst=OUTDIR/f"{jid}.mp4"
+        dst=OUTDIR/f"{jid}_made.mp4"
         short=film.LARGE.get(p["upscale"],0)
         if short and not (p["detail"] and short==P.LARGE): j["step"]=f"Upscaling to {p['upscale']}"; P.upscale_video(mixed,dst,short)
         else: shutil.copy(mixed,dst)
         for f in tmp: f.unlink(missing_ok=True)
-    (OUTDIR/f"{jid}.json").write_text(json.dumps({"title":(p["topic"] or p["name"])[:200],"kind":p["kind"],"asked":p["asked"],**({"take":p["take"]} if p["take"] else {})}),encoding="utf-8")
-    return dst.name
+    P.check_stop(); (OUTDIR/f"{jid}.json").write_text(json.dumps({"title":(p["topic"] or p["name"])[:200],"kind":p["kind"],"asked":p["asked"],**({"take":p["take"]} if p["take"] else {})}),encoding="utf-8")
+    os.replace(dst,made:=OUTDIR/f"{jid}{dst.suffix}"); return made.name  # last and at once: a list never shows half a file, and none stays after a failure
 
 def speech(voice, instruct, speed, effect, seed, how):
     """The voice settings of a request, as g_voice takes them. instruct: a description of a voice; a chosen voice needs none. how: the way it speaks."""
@@ -85,7 +85,7 @@ def generate(kind:str=Form("video"),topic:str=Form(""),motion:str=Form("static")
     refs: pictures to draw a new one from, or for restyle to put in the video, called image 1, image 2, ... in the topic. restyle: change the video as the topic says. kind voice: the topic is spoken.
     cutout: a picture with a clear ground; without a topic only the background of the file goes. take: which of several with the same words this is; its title says so."""
     asked={k:v for k,v in locals().items() if isinstance(v,(str,int,float)) and v and k!="take"}|{"files":bool(file and file.filename or any(f.filename for f in refs))}  # kept with the result, so that the page can ask again with a change
-    if fps not in FPS or motion not in MOTION_EN or beat not in ("2","3","4","6") or key not in ("",*KEYS): raise HTTPException(400,"unknown choice")
+    if kind not in ("video","image","music","voice") or fps not in FPS or motion not in MOTION_EN or beat not in ("2","3","4","6") or key not in ("",*KEYS): raise HTTPException(400,"unknown choice")
     cutout=cutout and kind=="image"; topic=topic.strip()
     if not (topic or cutout and file and file.filename): raise HTTPException(422,"Say in words what you want.")
     if cutout and not M.has("cutout"): raise HTTPException(400,"Removing a background needs the Cut-out models. You can download them on the Models page.")
@@ -96,6 +96,9 @@ def generate(kind:str=Form("video"),topic:str=Form(""),motion:str=Form("static")
     if sfx and kind=="video" and not M.has("effects"): raise HTTPException(400,"Sound effects need Stable Audio 3. You can download it on the Models page.")
     if detail and upscale in film.LARGE and kind=="video" and not M.has("detail"): raise HTTPException(400,NO_DETAIL)
     if kind=="video" and not restyle: can_animate(vidmodel)
+    if kind in ("video","image") and not (file and file.filename or refs):
+        try: P.image_models(lora)
+        except RuntimeError as e: raise HTTPException(400,str(e))
     if lips and not M.has("lips"): raise HTTPException(400,"Lip sync needs LTX-2. You can download it on the Models page.")
     jid=uuid.uuid4().hex[:12]; w,h=P.resolve_fmt(fmt,cw,ch); src=None
     if file and file.filename:
@@ -119,7 +122,7 @@ def generate(kind:str=Form("video"),topic:str=Form(""),motion:str=Form("static")
             raise HTTPException(400,"One of these files is not a picture Slate Studio can read.")
     def clean():
         for f in OUTDIR.glob(f"{jid}_*"): f.unlink(missing_ok=True)  # the upload and what was made from it, also after a stop
-    return start_job(jid, lambda j: run_job(j,jid,p), done=clean, kind=kind)
+    return start_job(jid, lambda j: run_job(j,jid,p), done=clean, kind=kind, title=film.called(topic or p["name"]))
 
 @router.post("/voice/try")
 def voice_try(text:str=Body(...), voice:str=Body(""), instruct:str=Body(""), how:str=Body(""), speed:float=Body(1.0), effect:str=Body(""), seed:int=Body(0)):
@@ -127,7 +130,7 @@ def voice_try(text:str=Body(...), voice:str=Body(""), instruct:str=Body(""), how
     if not text.strip(): raise HTTPException(400,"Write something to say.")
     said=speech(voice,instruct,speed,effect,seed,how); jid=uuid.uuid4().hex[:12]
     def work(j):
-        j["step"]="Speaking"; old=sorted(OUTDIR.glob("try_*.wav"),key=lambda p:p.stat().st_mtime)[:-9]
+        j["step"]="Speaking"; old=sorted(OUTDIR.glob("try_*.wav"),key=mtime)[:-9]
         out=P.g_voice(text[:500],**said)
         dst=OUTDIR/f"try_{jid}.wav"; os.replace(out,dst)
         for f in old: film.discard(f.name)

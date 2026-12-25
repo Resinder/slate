@@ -109,13 +109,23 @@ def outdated():
     """Whether the program on the disk is newer than the one that runs."""
     return any(f.name.endswith(".py") and not f.name.startswith("test_") and f.stat().st_mtime>SINCE for d in (HERE,HERE/"web") for f in os.scandir(d))
 
+def named(id, j):
+    """What a page says about a job: its kind (none for a small task), what it does, the mode of a film, a title."""
+    f=film.load(id); note=f or dub.load(id); kind="film" if f else "dub" if note else j.get("kind")
+    return {"id":id,"kind":kind,"what":j.get("what"),"mode":(note or {}).get("mode"),"title":j.get("title") or (note or (about(m) if (m:=api.made(id)) else {})).get("title","")}
+
+def at_work():
+    """The jobs that run or wait, the running one first."""
+    return [{**(n:=named(id,j)),"step":j["step"],"active":j["active"],"left":film.left(f,j) if j["active"] and n["kind"]=="film" and (f:=film.load(id)) else 0}
+        for id,j in sorted(JOBS.items(),key=lambda x: (not x[1].get("active"),x[1]["at"])) if j["status"]=="running"]
+
 def lately():
     """The long jobs that ended in the last ten minutes: a page tells of them, whatever it shows."""
     out=[]
     for id,j in list(JOBS.items()):
         if j["status"] not in ("done","error") or time.time()-j["ended"]>600 or j["ended"]-j["at"]<20: continue
-        f=film.load(id); note=f or dub.load(id); kind="film" if f else "dub" if note else j.get("kind")
-        if kind: out.append({"id":id,"kind":kind,"what":j.get("what"),"status":j["status"],"at":j["ended"],"mode":(note or {}).get("mode"),"title":(note or (about(m) if (m:=api.made(id)) else {})).get("title","")})
+        n=named(id,j)
+        if n["kind"]: out.append({**n,"status":j["status"],"at":j["ended"]})
     return out
 
 @router.get("/health")
@@ -125,7 +135,7 @@ def health():
     w=setup.writer()
     voice=next((s[v] for v in engines.VOICES if s[v]["state"] in ("ready","starting","failed")),s["voice"])
     return {"engine":s["comfy"],"voice":voice,"writer":{"name":"Ollama","state":"ready" if w["running"] else "stopped","error":"" if w["has"] or not w["running"] else f"Its model {w['model']} is not on this computer yet."},
-            "needs":setup.needs(),"restarting":restart.on,"runs":RUNS,"outdated":outdated(),"ended":lately(),"away":place.gone(),"free":setup.disk(OUTDIR)}
+            "needs":setup.needs(),"restarting":restart.on,"runs":RUNS,"outdated":outdated(),"jobs":at_work(),"ended":lately(),"away":place.gone(),"free":setup.disk(OUTDIR)}
 
 @router.get("/disk")
 def disk():
@@ -135,7 +145,7 @@ def disk():
         try:
             if f.is_file(): size[f.name[:12] in films]+=f.stat().st_size
         except OSError: pass  # removed a moment ago
-    return {"films":size[True],"count":len(films),"other":size[False],"deleted":sum(map(trash.size,trash.folders())),"free":setup.disk(OUTDIR)}
+    return {"films":size[True],"count":len(films),"other":size[False],"deleted":sum(trash.sized(d) or 0 for d in trash.folders()),"free":setup.disk(OUTDIR)}
 
 @router.get("/report")
 def problem():

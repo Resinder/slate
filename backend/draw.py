@@ -75,11 +75,12 @@ def all_loras():
         if family: out[plain(rel)]={"family":family,"file":rel}
     return out
 
-def part(name):
-    """The installed file of a text encoder or VAE, or None. A text encoder may be of any precision: the names start the same."""
+def where(name):
+    """The installed file of a text encoder or VAE, as a path in MODELS, or None. A text encoder may be of any precision: the names start the same."""
     own=Path(PARTS[name][1]).name; vae=PARTS[name][2]=="vae"
-    hits=[rel for _,rel,f in files(*(("vae",) if vae else ("text_encoders","clip"))) if f.name==own or not vae and f.stem.startswith(name)]
-    return min(hits,key=lambda r:(Path(r).name!=own,len(r)),default=None)
+    hits=[(d,rel) for d,rel,f in files(*(("vae",) if vae else ("text_encoders","clip"))) if f.name==own or not vae and f.stem.startswith(name)]
+    return "/".join(min(hits,key=lambda r:(Path(r[1]).name!=own,len(r[1])))) if hits else None
+def part(name): w=where(name); return w and w.split("/",1)[1]  # as ComfyUI names it: the path in its folder
 def missing(m):
     """The parts that a model of all_models() still needs."""
     f=FAMILIES[m["family"]]; return [] if m["whole"] else [p for p in (*f["text"],f["vae"]) if not part(p)]
@@ -88,6 +89,15 @@ def usable(lora=""):
     """Names of the models that can draw now; with lora only those it works with."""
     family=lora and all_loras().get(plain(lora),{}).get("family")
     return [n for n,m in all_models().items() if not missing(m) and (not lora or m["family"]==family)]
+
+def best(names):
+    """Those of names that Auto may take: Slate's own model, else the ones that understand whole sentences, else all.
+    The older families (SDXL, SD 1.5) leave out half of what was asked and invent lettering, so nobody gets them without choosing them."""
+    all_=all_models(); family=lambda n: all_.get(n,{}).get("family")
+    for own in ("picture","references"):
+        stems={Path(p).stem for s in models.MODEL_SETS if s["id"]==own for _,p,folder,_ in s["files"] if folder in models.MAIN}
+        if hit:=[n for n in names if n.rsplit("/",1)[-1] in stems]: return hit[:1]
+    return [n for n in names if family(n) and "mp" not in FAMILIES[family(n)]] or list(names)
 
 def titles():
     """{name: how people know that model}; its file name when two models would be called the same."""

@@ -33,6 +33,7 @@ function huntAll(){
     .forEach(([name,pic,line,spot,words])=>add("Go to",pic,name,line,words,toSpot("#/setup",spot)));
   add("Go to","spark","Find more models","On Civitai and Hugging Face","download add-on lora checkpoint",()=>acts.showfits());
   add("Go to","trash","Recently deleted","Bring something back","undo restore trash bin",()=>acts.trash());
+  add("Go to","spark","Being made","What runs, what waits, and how to stop it","queue jobs render progress order",()=>acts.jobs());
   add("Go to","mix","Engines","Start or stop them, and what uses the memory","gpu vram log",()=>acts.settings());
   add("Go to","help","Problem report","To copy, when something goes wrong","error bug log support",()=>acts.report());
   for(const x of work){const r=ROOMS.find(r=>r.id===x.room), made=`${r.name}, ${madeOn(x.at)}`; add("Your work",r.pic,x.title,x.title===made?"No name yet":made,`${x.asked?.topic||""} ${x.about||""} ${x.project||""}`,at(x.href),x.thumb?url(x.thumb):x.room==="poster"?`/poster/${x.id}/wide.jpg?w=640&v=${x.at}`:x.room==="logo"?logoFile(x,"colour","svg"):"");}

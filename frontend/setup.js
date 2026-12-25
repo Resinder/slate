@@ -18,7 +18,7 @@ async function loadSetup(all){
   if(lacked&&!S.lacks.length) api("/engines/start",{}).then(health).catch(()=>{});  // they may have given up without it
   lacked=S.lacks.length>0;
   wanted??=new Set(I.sets.filter(s=>s.advised).map(s=>s.id));
-  paintSetup(); paintAccounts(); if(all&&!$("#where").contains(document.activeElement)) paintPlaces(); if(all){loadFilmsAt(); loadBackup(); loadConnect();}
+  paintSetup(); paintAccounts(); if(all&&!$("#where").contains(document.activeElement)&&!$("#where details[open]")) paintPlaces(); if(all){loadFilmsAt(); loadBackup(); loadConnect();}
   if(S.found&&!sought){sought=true; toast("Slate Studio found a program that you installed, and starts again to use it."); H=await api("/setup/restart",{}).catch(()=>H); health();}
   setupTimer=setTimeout(loadSetup,5000);  // the user installs Ollama in the meantime
 }
@@ -67,7 +67,7 @@ function paintPlaces(){
 }
 async function savePlaces(form){
   const all=Object.fromEntries(new FormData(form)), changed=Object.fromEntries(Object.entries(all).filter(([k,v])=>v.trim()!==S.own[k])); if(!Object.keys(changed).length) return toast("No folder has changed.");
-  try{H=await api("/setup/folders",changed); I=null; toast("Saved. Slate Studio starts again."); document.activeElement.blur(); health();}catch(e){oops(e);}
+  try{H=await api("/setup/folders",changed); I=null; toast("Saved. Slate Studio starts again."); form.closest("details").open=false; document.activeElement.blur(); health();}catch(e){oops(e);}
 }
 Object.assign(acts,together(acts,{
   want:b=>{b.checked?wanted.add(b.dataset.id):wanted.delete(b.dataset.id); paintSetup();},

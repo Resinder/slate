@@ -109,7 +109,7 @@ def widths(text, font):
 @lru_cache(400)
 def fitted(text, font, wide, high, big, most):
     """A text set as large as a box lets it be, a capital at most `big` high -> (size, [(paths, x0, width, foot)], width, height)."""
-    words=widths(text,font); tries=[]
+    words=widths(text,font); tries=[]; most=max(most,words.count(None)+1)  # lines of the user's own are never too many
     for n in range(1,most+1):
         lo,hi=0,sum(w[1]+.32 for w in words if w)+.01
         if not split(words,hi,n): continue

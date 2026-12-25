@@ -15,9 +15,9 @@ def form(data, fail=None, **files):
 def fetch(path, code=200):
     try: r=urllib.request.urlopen(f"http://127.0.0.1:{PORT}{path}",timeout=30); assert r.status==code,path; return r.read()
     except urllib.error.HTTPError as e: assert e.code==code,(path,e.code)
-def job(r):
+def job(r,ok=True):
     while (j:=api("GET",f"/status/{r['job_id']}"))["status"]=="running": time.sleep(0.05)
-    assert not j["error"],j; return j["result"]
+    assert ok==(not j["error"]),j; return j["result"] if ok else j["error"]
 def items(): return api("GET","/library")["items"]
 def files(e): return list((config.DATA/"library"/e["id"]).iterdir())
 
@@ -103,6 +103,7 @@ def test_library():
     # a picture in words; one broken entry does not hide the others
     reviewer.describe=lambda f,kind: f"{kind} {f.name}"; e=form({"id":thing["id"],"name":"Lamp","kind":"object"},photo=("a.png",photo)); assert e["face"] is None
     assert job(api("POST","/describe",{"file":e["image"],"kind":"object"})).startswith("object ") and job(api("POST","/describe",{"file":v["cast"][0]["image"]}))
+    reviewer.describe=lambda f,kind: ""; assert "sees no person" in job(api("POST","/describe",{"file":e["image"],"kind":"person"}),False)
     for f in ("/library/x/../../y","..\\p.png",f"/library/{nobody}/x"): api("POST","/describe",{"file":f},fail=404)
     (config.DATA/"library"/thing["id"]/"entry.json").write_text("{"); assert len(items())==3 and len(files(thing))==2
 

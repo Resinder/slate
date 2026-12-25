@@ -55,6 +55,8 @@ def test_design():
         except ValueError: continue
         raise AssertionError(bad)
 
+def test_many_lines():
+    k,rows,w,h=poster.fitted("\n".join("abcdef"),"Modern",300,300,40,3); assert len(rows)==6 and w<=301 and h<=301,(len(rows),w,h)
 def test_order():
     fake_engines(); HAVE.update(("references","cutout")); asked=[]
     P.klein=lambda prompt,refs,w,h: CALLS.append("klein") or ASKED.append((prompt,len(refs))) or picture("new.png",cv(cup()))
@@ -152,5 +154,5 @@ def test_film_poster():
     writer.poster=fails; id,j=done(api("POST",to,{"scene":one})); assert j["status"]=="error" and not list(OUT.glob(id+"*")),j
 
 if __name__=="__main__":
-    for t in (test_logo_on_ground,test_design,test_order,test_film_poster): t(); print("ok:",t.__name__,flush=True)
+    for t in (test_logo_on_ground,test_design,test_many_lines,test_order,test_film_poster): t(); print("ok:",t.__name__,flush=True)
     P.STOP.set(); shutil.rmtree(TMP,ignore_errors=True); os._exit(0)

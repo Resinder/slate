@@ -1,7 +1,7 @@
 """Slate Studio — brands: the logo, colours, lettering, line, voice and music that a company's films and posters share, and what their writer should know.
 One folder per brand under DATA/brands, with brand.json, its logo and its voice; one that breaks never costs the others.
 Whatever wears a brand gets copies, so changing or deleting a brand never changes a film or a poster."""
-import json, os, re, shutil, threading, time, uuid
+import json, re, shutil, threading, time, uuid
 import cv2, numpy as np
 import config, film, library, logo, poster, titles, trash
 
@@ -57,7 +57,7 @@ def put(bid="", sign=None, hue="", voice=None, **more):
         if said:
             src=library.folder(said["id"])/said["sample"]["wav"]; b["voice"]={"wav":f"{uuid.uuid4().hex[:8]}{src.suffix}","name":said["name"],"sec":said["sample"]["sec"]}; shutil.copy(src,d/b["voice"]["wav"])
         if drawn is not None: (d/b["logo"]).write_bytes(logo.coded(sign))
-        tmp=d/"brand.tmp"; tmp.write_text(json.dumps(b),encoding="utf-8"); os.replace(tmp,d/"brand.json")
+        config.put(d/"brand.json",json.dumps(b).encode())
         for f in d.iterdir():
             if f.name not in ("brand.json",b["logo"],(b["voice"] or {}).get("wav")):
                 try: f.unlink()

@@ -2,7 +2,7 @@
 import json, os, re, shutil, uuid
 import brands, dub, film, flow, library, presets, projects, stars, trash
 import pipeline as P
-from config import OUTDIR
+from config import OUTDIR, mtime
 from fastapi import APIRouter, Body, HTTPException
 from fastapi.responses import JSONResponse, FileResponse, Response
 from web.common import KINDS, about, from_library, inside, let_go
@@ -29,10 +29,10 @@ def wave(name:str):
 def gallery():
     """Everything made outside a film (id.ext), newest first. Films have their own list."""
     items=[]; fav=stars.all_(); of=projects.all_()
-    for f in sorted(OUTDIR.glob("*.*"), key=lambda p:p.stat().st_mtime, reverse=True):
+    for f in sorted(OUTDIR.glob("*.*"), key=mtime, reverse=True):
         t=KINDS.get(f.suffix.lower()[1:])
-        if t and re.fullmatch("[0-9a-f]{12}",f.stem) and not film.manifest(f.stem).exists():
-            items.append({"id":f.stem,"file":f.name,"type":t,"at":f.stat().st_mtime,"starred":f.stem in fav,"project":of.get(f.stem,""),**about(f)})
+        if t and re.fullmatch("[0-9a-f]{12}",f.stem) and not film.manifest(f.stem).exists() and (at:=mtime(f)):
+            items.append({"id":f.stem,"file":f.name,"type":t,"at":at,"starred":f.stem in fav,"project":of.get(f.stem,""),**about(f)})
     return {"items":items}
 
 @router.post("/item/{id}/name")
@@ -89,6 +89,10 @@ def name_project(was:str=Body(...), name:str=Body(...)):
     """Another name for a project. With the name of another one, the two become one."""
     if not (name:=" ".join(name.split())[:60]): raise HTTPException(400,"Give it a name.")
     projects.rename(was,name); return {"name":name}
+@router.delete("/projects")
+def drop_project(name:str):
+    """The project goes, what was in it stays. Returns the ids of that: POST /projects with them brings the project back."""
+    return {"ids":projects.drop(name)}
 @router.delete("/item/{id}")
 def delete_item(id:str):
     """Delete a film or a quick-create output with every file made for it. For a month it can be brought back."""
@@ -105,6 +109,12 @@ def restore(id:str):
     back={"library":library.restore,"brand":brands.restore,"preset":presets.restore,"workflow":flow.restore}.get(trash.kind(id))
     with film.lock, dub.lock:
         if not (from_library(back,id) if back else trash.back(id)): raise HTTPException(409,"It was not restored: a file of it is open in another program.")
+    return {"ok":True}
+@router.delete("/deleted/{id}")
+def delete_for_good(id:str):
+    if not re.fullmatch("[0-9a-f]{12}",id) or not trash.at(id).is_dir(): raise HTTPException(404,"This is not there any more.")
+    with film.lock, dub.lock: trash.drop(id)
+    if trash.at(id).is_dir(): raise HTTPException(409,"A file of it is open in another program. Close that, then try again.")
     return {"ok":True}
 @router.delete("/deleted")
 def empty(): trash.empty(); return {"ok":not trash.items()}

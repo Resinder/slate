@@ -26,14 +26,6 @@ def manifest(fid):
     if not re.fullmatch("[0-9a-f]{12}", fid): raise ValueError("bad film id")
     return OUTDIR/f"{fid}.job.json"
 
-def put(p, data):
-    """Write a file whole or not at all."""
-    tmp=p.with_name(p.name+".tmp"); tmp.write_bytes(data)
-    for n in range(5):  # Windows: an antivirus, an indexer or a page may hold the file for a moment
-        try: os.replace(tmp,p); return
-        except PermissionError:
-            if n==4: raise
-            time.sleep(0.2)
 def save(ctx):
     with lock: put(manifest(ctx["fid"]),json.dumps(ctx).encode())
 
@@ -68,7 +60,7 @@ def complete(ctx):
     return ctx
 
 def all_films():
-    for p in sorted(OUTDIR.glob("*.job.json"), key=lambda x:x.stat().st_mtime, reverse=True):
+    for p in sorted(OUTDIR.glob("*.job.json"), key=mtime, reverse=True):
         try: yield load(p.name[:12])
         except Exception as e: print("unreadable film:", p.name, repr(e)[:200])
 
@@ -161,7 +153,14 @@ def outdate(s, picture=True):
     s["stale"]=s["stale"] or bool(s["takes"]) and not own_take(s)
     if picture and not s["own"]: s["image"]=None
     s.pop("before",None)
-def told(ctx, s): return [ctx["style"],frame_size(ctx),*(s[k] for k in DRAWN+MOVED),(s.get("follow") or {}).get("clip")]
+def told(ctx, s): return [ctx["style"],frame_size(ctx),*(s[k] for k in DRAWN+MOVED),(s.get("follow") or {}).get("clip"),s["end_own"] and s["end"]]
+def lay_by(ctx, what, name, value):
+    """The user takes something of their own out of the film. The file stays, and undo asks for it by this name (a song: its title, else its file)."""
+    ctx.setdefault("laid_by",{})[f"{what}:{name}"]=value
+def put_back(ctx, what, name):
+    """What was taken out under this name, or None when there is no such thing or its file is gone."""
+    x=ctx.get("laid_by",{}).get(f"{what}:{name}") if isinstance(name,str) else None; f=x.get("clip") or x.get("image") or x.get("wav") if isinstance(x,dict) else x
+    return x if f and (OUTDIR/f).is_file() else None
 def taken_back(s, was, words, new):
     """Remembers what a scene had before its words, the look or the format changed, and gives it back when they return (undo): the take fits again. Anything else that happened to the scene ends that."""
     had=lambda x,*more: {k:x[k] for k in ("stale","image","end",*more)}; now=lambda x: had(x,"take","own")
@@ -192,8 +191,10 @@ def edit(ctx, e):
             c=old.pop(cid,None) or new_member(cid); was=(c["kind"],c["look"],c["own"])
             c.update(kind=x["kind"] if x.get("kind") in planner.KINDS else "person", name=str(x.get("name") or "").strip()[:60], look=str(x.get("look") or "").strip()[:1000],
                      voice=str(x.get("voice") or ""), speed=max(0.5,min(1.5,float(x.get("speed") or 1))))
-            if x.get("own") is False: c["own"]=False
-            if x.get("sample") is False: c["sample"]=None
+            if x.get("own") is False and c["own"]: lay_by(ctx,"cast",c["image"],c["image"]); c["own"]=False
+            elif not c["own"] and (p:=put_back(ctx,"cast",x.get("own"))): c.update(own=True,image=p)
+            if x.get("sample") is False and c["sample"]: lay_by(ctx,"sample",c["sample"]["wav"],c["sample"]); c["sample"]=None
+            elif not c["sample"] and (p:=put_back(ctx,"sample",x.get("sample"))): c["sample"]=p
             if was!=(c["kind"],c["look"],c["own"]):
                 fresh.add(cid)
                 if not c["own"]: c["image"]=None
@@ -202,8 +203,9 @@ def edit(ctx, e):
     if "sounds" in e: lay_sounds(ctx,e["sounds"])
     known={c["id"] for c in ctx["cast"]}
     st["remix"]=max(0.0,min(0.9,st.get("remix",0.0))); st["lora_weight"]=max(0.1,min(1.5,st.get("lora_weight",0.8)))
-    for k in ("song","logo"):
-        if e.get(k) is False: ctx.pop(k,None)
+    for k,name in (("song","name"),("logo","image")):
+        if e.get(k) is False and ctx.get(k): p=ctx.pop(k); lay_by(ctx,k,p[name],p)
+        elif not ctx.get(k) and (p:=put_back(ctx,k,e.get(k))): ctx[k]=p
     if e.get("narrator") is False: narrate(ctx,None)
     elif (n:=next((n for n in ctx.get("narrators",[]) if n["wav"]==e.get("narrator")),None)): narrate(ctx,n)
     st["qc_threshold"]=max(0,min(100,st["qc_threshold"])); st["qc_retries"]=max(1,min(QC_MAX_RETRIES,st["qc_retries"]))
@@ -217,8 +219,10 @@ def edit(ctx, e):
                 if p["who"] in known and p["who"] not in s["cast"]: s["cast"].append(p["who"])
             if any(was[k]!=s[k] for k in DRAWN): outdate(s)
             if any(was[k]!=s[k] for k in MOVED): outdate(s,picture=False)
-            if x.get("follow") is False and s.get("follow"): s["follow"]=None; outdate(s,picture=False)
-            if x.get("end_own") is False and s["end_own"]: s.update(end_own=False,end=None); outdate(s,picture=False)
+            if x.get("follow") is False and s.get("follow"): lay_by(ctx,"follow",s["follow"]["clip"],s["follow"]); s["follow"]=None; outdate(s,picture=False)
+            elif not s.get("follow") and (p:=put_back(ctx,"follow",x.get("follow"))): s["follow"]=p; outdate(s,picture=False)
+            if x.get("end_own") is False and s["end_own"]: lay_by(ctx,"end",s["end"],s["end"]); s.update(end_own=False,end=None); outdate(s,picture=False)
+            elif not s["end_own"] and (p:=put_back(ctx,"end",x.get("end_own"))): s.update(end_own=True,end=p); outdate(s,picture=False)
             if (was["ending"],was["stage_end"])!=(s["ending"],s["stage_end"]) and not s["end_own"]: s["end"]=None
             t=x.get("take")
             if t!=s["take"] and isinstance(t,int) and 0<=t<len(s["takes"]):
@@ -228,8 +232,10 @@ def edit(ctx, e):
                 s["stale"]=False
                 if s["take"] is not None: s["takes"][s["take"]]["kept"]=wanted(ctx,s)
             if x.get("fine") and s["take"] is not None: s["takes"][s["take"]]["fine"]=True  # it may look different here, see same()
-            if x.get("own") is False and s["own"]: s["own"]=False; s["image"]=None
-            if x.get("recording") is False and recording(s): s.pop("narr")
+            if x.get("own") is False and s["own"]: lay_by(ctx,"picture",s["image"],s["image"]); s["own"]=False; s["image"]=None
+            elif not s["own"] and (p:=put_back(ctx,"picture",x.get("own"))): s.update(own=True,image=p)
+            if x.get("recording") is False and recording(s): n=s.pop("narr"); lay_by(ctx,"recording",n["wav"],n)
+            elif not recording(s) and (p:=put_back(ctx,"recording",x.get("recording"))): s["narr"]=p
             for k in ("mute","speech"):
                 if k in x: s[k]=bool(x[k])
             for t,ends in zip(s["takes"],x.get("trims") or []): trim(t,ends)
@@ -245,6 +251,26 @@ def edit(ctx, e):
         if size!=frame_size(ctx) and not s["own"]: s["image"]=None
         if s["id"] in before and not fresh&set(here): taken_back(s,*before[s["id"]],told(ctx,s))
     return ctx
+
+UNDONE = ("style","settings","cast","removed_cast","scenes","removed","sounds","removed_sounds","song","logo","narrator","narrators","brand","score","laid_by")
+def snapshot(ctx): return json.dumps({k:ctx[k] for k in UNDONE if k in ctx})
+def go_back(ctx, was):
+    """The film as it was at this snapshot, for changes that the server makes (a file, a brand, a new take). What was made since then and does not stand against it stays: nobody renders twice because of undo."""
+    x=json.loads(was); now={s["id"]:s for s in ctx.get("removed",[])+ctx["scenes"]}; people={c["id"]:c for c in ctx["cast"]}
+    for s in x["scenes"]+x.get("removed",[]):
+        if not (n:=now.get(s["id"])): continue
+        have={t["clip"] for t in s["takes"]}; more=[t for t in n["takes"] if t["clip"] not in have and not t.get("source")]; s["takes"]+=more
+        if s["take"] is None and s["own"]==n["own"] and not own_take(n):
+            s.update(image=s["image"] or n["image"],end=s["end"] or n["end"])
+            if n["take"] is not None: s.update(take=[t["clip"] for t in s["takes"]].index(n["takes"][n["take"]]["clip"]),stale=n["stale"])
+        for k in ("narr","sfx"):  # a new recording replaces the old file
+            if n.get(k) and not (n[k].get("own") or (s.get(k) or {}).get("own")): s[k]=n[k]
+    for c in x["cast"]:
+        n=people.get(c["id"])
+        if n and not c["image"] and not n["own"] and n["look"]==c["look"]: c["image"]=n["image"]
+    x["score"]=x.get("score") or ctx.get("score")
+    for k in UNDONE: ctx.pop(k,None)
+    ctx.update(x)
 
 def narrate(ctx, voice):
     """The narrator speaks like this sample, or with None like nobody in particular. Earlier ones are remembered, so undo finds them."""
@@ -448,7 +474,7 @@ def first_voice(look):
     """A fitting voice for a character nobody chose one for."""
     has=lambda words: re.search(rf"\b({words})\b",look,re.I)
     sex="female" if has("woman|girl|lady|female|mother|grandmother|queen|princess|actress|she|her") else "male" if has("man|boy|gentleman|male|father|grandfather|king|prince|actor|he|his|bearded") else ""
-    age="child" if has("child|boy|girl|kid|toddler") else "teenager" if has("teenager|teenage|teen") else "elderly" if has("old (?:man|woman|lady|gentleman)|elderly|grandmother|grandfather|wrinkled|(?:6|7|8|9)0s") else ""
+    age="child" if has("child|boy|girl|kid|toddler") else "teenager" if has("teenager|teenage|teen") else "elderly" if has("old (?:man|woman|lady|gentleman)|elderly|grandmother|grandfather|wrinkled|(?:his|her|their)(?: early| mid| late)?[ -][6-9]0s|(?<!the )[6-9]0s(?=[,.;)]|$)") else ""
     return ", ".join(x for x in (sex,age) if x)
 def estimate(ctx):
     """Seconds until the film is finished. Animating is calculated; the short steps are typical times on an RTX 5070 Ti.
@@ -458,7 +484,7 @@ def estimate(ctx):
     for i,s in enumerate(ctx["scenes"]):
         t=take(ctx,s); new=to_render(ctx,s)
         if new: sec+=cost(ctx,s)
-        if finer(ctx) and (new or redraws(ctx,t) and not large(ctx,t).is_file()): w,h=P.larger(*frame_size(ctx)); sec+=(s["seconds"] if new else t["sec"])*st["fps"]*w*h/1e6*P.DETAIL_RATE
+        if finer(ctx) and (new or not t or redraws(ctx,t) and not large(ctx,t).is_file()): w,h=P.larger(*frame_size(ctx)); sec+=(t["sec"] if t and not new else s["seconds"])*st["fps"]*w*h/1e6*P.DETAIL_RATE
         if new and not s["image"] and not (i and s["continues"]): sec+=still+6*(st["qc_check"] and st["autofix"])
         if st["narrate"] and not recording(s): had=[n["key"] for n in recorded(s)]; sec+=11*sum(narr_key(ctx,x) not in had for x in turns(s))
         if st["qc_check"] and (new and s["visual"] and not s["photo"] or unchecked(ctx,s)): sec+=7
@@ -529,9 +555,9 @@ def view(ctx, job=None):
             "broken":jumps(ctx,i), "meets":meets(ctx,i), "lost":lost(ctx,i), "whole":whole(ctx,s)})
     states=[s["state"] for s in scenes]; f=ctx.get("file"); f=f if f and (OUTDIR/f).is_file() else None
     kept=beside(ctx["fid"])
-    status=("running" if job else "done" if f and set(states)<={"ok"} and ctx.get("built")==signature(ctx)
-            else "changed" if f else "partial" if set(states)-{"new"} else "draft")
-    return {**{k:ctx.get(k) for k in ("fid","title","synopsis","mode","cta","style","settings","error","failed","brand")},"sounds":ctx.get("sounds",[]),**{k:(ctx.get(k) or {}).get("name") for k in ("song","narrator")},"narrator_file":(ctx.get("narrator") or {}).get("wav"),"logo":ctx.get("logo"),"music":(m if (m:=ctx.get("score")) and m["tags"]==music_key(ctx) else None) or ctx.get("song"),"subtitles":list(subtitles(ctx)) if f else [],**{k:kept.get(k) for k in ("post","cover","review")},"file":f,"exports":[x for x in ctx.get("exports",[]) if x["film"]==f],"status":status,
+    built=bool(f and set(states)<={"ok"} and ctx.get("built")==signature(ctx))  # the file has every change in it, also while a job makes something from it
+    status=("running" if job else "done" if built else "changed" if f else "partial" if set(states)-{"new"} else "draft")
+    return {**{k:ctx.get(k) for k in ("fid","title","synopsis","mode","cta","style","settings","error","failed","brand")},"sounds":ctx.get("sounds",[]),**{k:(ctx.get(k) or {}).get("name") for k in ("song","narrator")},"narrator_file":(ctx.get("narrator") or {}).get("wav"),"logo":ctx.get("logo"),"music":(m if (m:=ctx.get("score")) and m["tags"]==music_key(ctx) else None) or ctx.get("song"),"subtitles":list(subtitles(ctx)) if f else [],**{k:kept.get(k) for k in ("post","cover","review")},"file":f,"built":built,"exports":[x for x in ctx.get("exports",[]) if x["film"]==f],"status":status,
             "cast":ctx["cast"],"tunes":[{"wav":t["wav"],"sec":t["sec"],"used":t["wav"]==(ctx.get("score") or {}).get("wav")} for t in ctx["tunes"]],"references":with_klein(ctx),"same":compared(ctx),
             "size":frame_size(ctx),"change_time":round(change_time(ctx)),"estimate":round(estimate(ctx)),"scenes":scenes,
             "job":job and {"what":job.get("what"),"part":job.get("part"),"step":job["step"],"scene":job.get("scene"),"eta":left(ctx,job)}}
@@ -545,7 +571,7 @@ def card(ctx, job=None):
     return {"fid":v["fid"],"title":v["title"],"status":v["status"],"mode":v["mode"],"file":v["file"],"size":v["size"],"brand":(v["brand"] or {}).get("id",""),"about":(v["synopsis"] or "")[:300],
             "thumb":next(filter(None,pics),None),"scenes":len(pics),"done":sum(s["state"]=="ok" for s in v["scenes"]),
             "seconds":round(sum(length(s["takes"][s["take"]]) if s["take"] is not None else s["seconds"] for s in v["scenes"])),
-            "mtime":manifest(v["fid"]).stat().st_mtime}
+            "mtime":mtime(manifest(v["fid"]))}
 
 # ---------------- the user's own pictures, videos, music and voice ----------------
 def prepare(ctx, use, raw, name):
@@ -777,7 +803,7 @@ def one_by_one(ctx, s, start, there, here):
     """The last picture of a scene with several people, in layers: the place is emptied, everybody who moves is drawn alone in it, and those who stay come from the first picture.
     Drawn together they keep their old pose or swap faces and clothes."""
     stay,come,before,cam=there; w,h=frame_size(ctx); first=faces.read(start); H,W=first.shape[:2]; bodies,_=stage.setting(s,w,h,end=True); cast={c["id"]:c for c in here}; files=[]
-    outline=lambda who,room: stage.outline(who,cam,W,H,room); known=names(ctx); told=dict(zip((b.who["id"] for b in bodies if stage.visible(b,cam)),stage.words(bodies,cam,known).split(". ")))
+    outline=lambda who,room: stage.outline(who,cam,W,H,room); known=names(ctx); told=stage.each(bodies,cam,known)
     def keep(im): f=OUTDIR/f"{ctx['fid']}_{s['id']}_{uuid.uuid4().hex[:6]}_stage.png"; f.write_bytes(cv2.imencode(".png",im)[1].tobytes()); files.append(f); return f
     def drawn(text, refs, like, but):
         """A new picture in the colours of the old one: the model shifts them all a little. but: 1 where something else is meant to be."""
@@ -954,15 +980,23 @@ def render(j, ctx, what="film", sid=None, text="", who=()):
         stills(j,ctx,[s for i,s in enumerate(scenes) if not take(ctx,s) and not (i and s["continues"])]); return
     else:
         i=next(k for k,s in enumerate(scenes) if s["id"]==sid); s=scenes[i]; j["scene"]=sid
-        if what=="image": s["image"]=None; stills(j,ctx,[s]); image_changed(s); save(ctx); return
+        had=s["image"]
+        if what=="image": s["image"]=None; keeping(ctx,s,had,lambda: stills(j,ctx,[s])); image_changed(s); save(ctx); return
         if what=="take" and not s["own"]: s["image"]=None
         end=i+1
         while what=="rest" and end<len(scenes) and scenes[end]["continues"]: end+=1
         if what=="change": alter(j,ctx,s,text,who); end=i
-        for k in range(i,end): j["rest"]=scenes[k:end]; new_take(j,ctx,k,meet=what!="rest"); check(j,ctx,k,fix=False)
+        for k in range(i,end): j["rest"]=scenes[k:end]; keeping(ctx,s,had,lambda: new_take(j,ctx,k,meet=what!="rest")); check(j,ctx,k,fix=False)
         same(j,ctx)
         if not ctx.get("file") or not all(take(ctx,x) for x in scenes): return  # no film yet to put it in
     mix(j,ctx)
+
+def keeping(ctx, s, had, work):
+    """Work that draws the scene's picture anew. When it is stopped or fails before there is one, the scene has the one from before."""
+    try: work()
+    except BaseException:
+        if had and not s["image"]: s["image"]=had; save(ctx)
+        raise
 
 def effects(j, ctx, scenes):
     """New sound effects for these scenes."""

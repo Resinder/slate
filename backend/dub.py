@@ -28,7 +28,7 @@ def load(did):
         try: return json.loads(manifest(did).read_text(encoding="utf-8"))
         except (OSError,ValueError): return None
 def save(d):
-    with lock: tmp=manifest(d["id"]).with_suffix(".tmp"); tmp.write_text(json.dumps(d,ensure_ascii=False),encoding="utf-8"); os.replace(tmp,manifest(d["id"]))
+    with lock: put(manifest(d["id"]),json.dumps(d,ensure_ascii=False).encode())
 def change(did, fn):
     """Change what is on the disk now. The dub may have been deleted meanwhile."""
     with lock:
@@ -37,7 +37,7 @@ def change(did, fn):
         return d
 def all_dubs():
     """The last changed first."""
-    return [d for f in sorted(OUTDIR.glob("*_dub.json"),key=lambda f:-f.stat().st_mtime) if (d:=load(f.name[:12]))]
+    return [d for f in sorted(OUTDIR.glob("*_dub.json"),key=mtime,reverse=True) if (d:=load(f.name[:12]))]
 
 def create(did, src, name, to, lang="", people=0, end=".mp4"):
     """src: the uploaded video or recording. lang: what is spoken in it, "" to find out. people: how many speak, 0 to find out. end: the kind of file that is made."""
@@ -207,8 +207,9 @@ def translate(d, which, tell=lambda t:None):
 
 # ---------------- the two jobs ----------------
 def wav_of(did, what): return OUTDIR/f"{did}_{what}"
-def analyse(j, did):
-    d=load(did); src=OUTDIR/d["src"]; a,b,mono=(wav_of(did,x) for x in ("all.f32","voices.f32","16.wav")); step=lambda t: j.__setitem__("step",t)
+def analyse(j, did, to=""):
+    """to: another language than before. It is kept with the lines of it, so a failure leaves the old ones under their own language."""
+    d=load(did); d["to"]=to or d["to"]; src=OUTDIR/d["src"]; a,b,mono=(wav_of(did,x) for x in ("all.f32","voices.f32","16.wav")); step=lambda t: j.__setitem__("step",t)
     part=lambda t: lambda k: step(f"{t}, {min(99,int(k*100))}%")
     try:
         step("Taking the voices out of the sound"); P.ff("-i",src,"-map","0:a:0","-af","aresample=async=1:first_pts=0","-ac","2","-ar","44100","-f","f32le",a)  # the filter: a sound that begins later than the picture stays in its place
@@ -224,7 +225,7 @@ def analyse(j, did):
     order=list(dict.fromkeys(l[0] for l in found)); d.update(lang=lang,voices=voices)
     d["speakers"]=[{"id":f"s{i+1}","name":f"Speaker {i+1}","sample":None} for i in range(len(order))]
     d["lines"]=[blank(f"s{order.index(who)+1}",a,b,t) for who,a,b,t in found]
-    def keep(x): x.update({k:d[k] for k in ("lang","voices","speakers","lines")})
+    def keep(x): x.update({k:d[k] for k in ("lang","to","voices","speakers","lines")})
     change(did,keep)  # what was heard is kept, also when the writer does not answer
     translate(d,d["lines"],step); change(did,keep); return did
 
@@ -257,9 +258,9 @@ def say(d, l):
     if old: (OUTDIR/old).unlink(missing_ok=True)
     if not s["sample"]: s["sample"]=f"{d['id']}_{uuid.uuid4().hex[:6]}_{s['id']}.wav"; shutil.copy(f,OUTDIR/s["sample"])  # a voice that was made up now stays the same
 
-def make(j, did, what="all", line=""):
-    """what: all (what is missing, then the video), say (one line again, in another way), translate (one line or all of them again)."""
-    d=load(did); step=lambda t: j.__setitem__("step",t); one=next((l for l in d["lines"] if l["id"]==line),None); keep=lambda: change(did,lambda x: x.update(speakers=d["speakers"],lines=d["lines"]))
+def make(j, did, what="all", line="", to=""):
+    """what: all (what is missing, then the video), say (one line again, in another way), translate (one line or all of them again; to: into this language)."""
+    d=load(did); step=lambda t: j.__setitem__("step",t); one=next((l for l in d["lines"] if l["id"]==line),None); keep=lambda: change(did,lambda x: x.update(speakers=d["speakers"],lines=d["lines"],to=d["to"])); d["to"]=to or d["to"]
     if what=="translate": translate(d,[one] if one else d["lines"],step); keep(); return did
     todo=[one] if what=="say" else [l for l in d["lines"] if l["said"] and not fresh(d,l)]
     src=OUTDIR/d["src"]; raw=(wav_of(did,"all.f32"),wav_of(did,"voices.f32")); mix=wav_of(did,"mix.f32"); sound=()

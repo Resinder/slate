@@ -51,6 +51,8 @@ def steps(**k): got=stage.alone(seen(**k)[2],W,H); return got and tuple([b.who["
 assert steps(stage=pair,stage_end=down,shot="full")==(["b"],["a"]) and steps(stage=pair,stage_end=down+[{"id":"c","pose":"stand","z":-1}],shot="full")==(["b"],["c","a"])
 assert steps(stage=pair,stage_end=down,shot="full",motion="dolly in") is None and steps(stage=pair[:1],stage_end=down[:1],shot="full") is None and steps(stage=pair,stage_end=down,continues=True) is None
 bodies,cam,_=seen(stage=pair,shot="full"); m=stage.outline(bodies[:1],cam,W*2,H*2,.02); x,y,_=stage.project(cam,bodies[0].J["chest"]); assert m.shape==(H*2,W*2) and m[int(y*2),int(x*2)]>.99 and m[:,-20:].max()==0
+for motion in ("tracking","static"): assert stage.alone({**seen(stage_end=down,shot="full")[2],"continues":True,"motion":motion},W,H) is None  # it begins where the scene before it ended
+bodies,cam,_=seen(stage=two,shot="full"); t=stage.each(bodies,cam,{"r":"Dr. Riza","e":"Elif"}); assert t["a"].startswith("Dr. Riza sits") and t["b"].startswith("Elif"),t  # a dot in a name ends no sentence
 # the picture: the first mannequin is blue, the second orange
 bodies,cam,_=seen(stage=two,shot="full"); im=stage.picture(bodies,cam); assert im.shape==(H,W,3)
 for n,(_,colour) in enumerate(stage.COLOURS[:2]):

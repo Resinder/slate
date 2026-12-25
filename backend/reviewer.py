@@ -31,12 +31,15 @@ LOOK = {"person":"the person: age, hair, face, build and clothes. Do not guess w
         "object":"the object: what it is, its shape, material, colours and size",
         "scene":"the picture: photo, drawing or painting, the place, the light and weather, then each person or thing in it with age, hair, clothes and colours, and what they do. Do not guess who anyone is"}
 def describe(pic, kind, more=False):
-    """What is in a picture, in the words a picture model needs to draw it again. A list of pictures: moments of one video. more: see verify_scene."""
+    """What is in a picture, in the words a picture model needs to draw it again; "" when nothing of this kind is in it. A list of pictures: moments of one video. more: see verify_scene."""
     pics=pic if isinstance(pic,list) else [pic]; what=LOOK[kind]+(". The pictures are moments of ONE video, from its start to its end: say once what stays the same, and then what happens, as one action. Never write about frames, pictures or a video" if len(pics)>1 else "")
-    body={"model":VLM_MODEL,"stream":False,"keep_alive":60 if more else 0,"think":False,"messages":[{"role":"user","images":[base64.b64encode(open(p,"rb").read()).decode() for p in pics],
-        "content":f"Describe {what}. It is for a picture model that has to draw it again. At most {70 if kind=="scene" else 35} English words in one phrase, no introduction, nothing about the camera or mood."}]}
+    form=kind!="scene" and {"format":_form(there={"type":"boolean"},words=_T)}  # without this question a photo without a person gets an excuse as its description
+    body={"model":VLM_MODEL,"stream":False,"keep_alive":60 if more else 0,"think":False,**(form or {}),"messages":[{"role":"user","images":[base64.b64encode(open(p,"rb").read()).decode() for p in pics],
+        "content":f"Describe {what}. It is for a picture model that has to draw it again. At most {70 if kind=="scene" else 35} English words in one phrase, no introduction, nothing about the camera or mood."+(f" there: whether the picture shows a {kind} at all, also a drawn one. words: the description, empty when it does not." if form else "")}]}
     r=urllib.request.Request(VLM_BASE+"/api/chat",data=json.dumps(body).encode(),headers={"Content-Type":"application/json"})
-    return json.loads(urllib.request.urlopen(r,timeout=300).read())["message"]["content"].strip().strip('"').rstrip(".")[:1000]
+    said=json.loads(urllib.request.urlopen(r,timeout=300).read())["message"]["content"]
+    if form: got=json.loads(said); said=got["words"] if got["there"] else ""
+    return said.strip().strip('"').rstrip(".")[:1000] or ("" if form else "a picture")
 
 # Several pictures in one question confuse the model. So it notes down what it sees in each picture alone, and then compares the notes, which are only words.
 _T={"type":"string"}
@@ -65,6 +68,7 @@ _SEX={w:{s} for s,ws in {"m":"male man boy","f":"female woman girl"}.items() for
 _AGE={w:{s} for s,ws in {"young":"child girl boy kid baby toddler","grown":"adult man woman elderly old","both":"young teenage teenager"}.items() for w in ws.split()}
 def _apart(about, usual, here):
     """Is this difference one that a viewer sees? The model finds differences well and weighs them badly."""
+    if usual.strip().lower()==here.strip().lower(): return False
     known={"sex":_SEX,"age":_AGE,"hair":_HUES,"clothes":_HUES,"colour":_HUES}.get(about)
     if known is None: return about=="shape"
     a,b=([known[w] for w in re.findall(r"[a-z]+",t.lower()) if w in known] for t in (usual,here))

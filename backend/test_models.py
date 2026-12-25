@@ -39,7 +39,7 @@ class Site(BaseHTTPRequestHandler):
         d={"/api/v1/models":{"items":[model(),model(id=8,nsfw=True),model(id=9,tags=["hentai"]),model(id=10,modelVersions=[version(2,"lora",availability="EarlyAccess")])],"metadata":{"nextCursor":"2|x"}},
            "/api/v1/models/20":model(id=20,name="Own",type="Checkpoint",modelVersions=[wan(21,"high"),wan(22,"low")]),"/api/v1/model-versions/21":wan(21,"high"),
            "/api/models/a/pair/tree/main":[{"type":"file","path":f"Wan2.2/{d}_noise/own.safetensors","size":5,"lfs":{"oid":"s"}} for d in ("high","low")],
-           "/api/v1/models/7":model(),"/api/v1/model-versions/1":version(1,"lora"),"/api/v1/model-versions/3":version(3,"bad","0"*64),"/api/v1/model-versions/4":version(4,"page"),"/api/v1/model-versions/6":version(6,"locked"),
+           "/api/v1/models/7":model(),"/api/v1/models/8":model(id=8,nsfw=True),"/api/v1/model-versions/1":version(1,"lora"),"/api/v1/model-versions/3":version(3,"bad","0"*64),"/api/v1/model-versions/4":version(4,"page"),"/api/v1/model-versions/6":version(6,"locked"),
            "/api/v1/model-versions/5":version(5,"pickle",hashlib.sha256(FILES["pickle"]).hexdigest()),
            "/api/models/a/b/tree/main":[{"type":"file","path":"split/x.safetensors","size":5,"lfs":{"oid":"s"}},{"type":"file","path":"m-00001-of-00002.safetensors","size":5},{"type":"file","path":"x.ckpt","size":5},*({"type":"file","path":n,"size":4,"lfs":{"oid":hashlib.sha256(b"onnx").hexdigest()}} for n in ("y.onnx","y.gguf","y.ckpt","y.bin"))],
            }.get(p)
@@ -67,6 +67,15 @@ def main():
     # search: adult models, early access and explicit pictures are left out; descriptions become text
     r=M.search("civitai","grain","lora"); c,=r["items"]
     assert r["next"]=="2|x" and c["about"]=="Old film." and c["images"]==["https://x/a.jpg"] and c["ads"] and c["versions"][0]["files"][0]["fit"]=="fits"
+    # the address of a page leads to that model, whatever else is chosen
+    for url in ("https://civitai.com/models/7/old-film","civitai.com/models/7","https://civitai.com/models/7?modelVersionId=1"): c,=M.search("huggingface",url,"video")["items"]; assert (c["id"],c["kind"],c["versions"][0]["files"][0]["fit"])==(7,"lora","fits"),c
+    pair={"high":21,"low":22}; assert [[v["id"] for v in M.search("civitai",f"https://civitai.com/models/20/own?modelVersionId={n}")["items"][0]["versions"]][0] for n in pair.values()]==[21,22]
+    for url in ("https://civitai.com/models/404","https://huggingface.co/no/such"):
+        try: M.search("civitai",url); assert False
+        except M.Problem as e: assert "no model at this address" in str(e)
+    try: M.search("civitai","https://civitai.com/models/8"); assert False
+    except M.Problem as e: assert "for adults" in str(e)
+    ask,M.hugging_info=M.hugging_info,lambda repo: M.hugging_card({"id":repo,"tags":["lora"]}); c,=M.search("civitai","https://huggingface.co/a/b/tree/main")["items"]; M.hugging_info=ask; assert (c["id"],c["kind"],c["size"])==("a/b","lora",5),c
     more=version(1,"lora"); more["files"]=[{"name":"vae.safetensors","type":"VAE","sizeKB":9e3},{"name":"NoUse.safetensors","type":"Model","sizeKB":1},{"name":"m.safetensors","type":"Model","sizeKB":9e3}]
     assert [(f["name"],f["part"]) for f in M.civitai_card(model(modelVersions=[more]))["versions"][0]["files"]]==[("m.safetensors",False),("vae.safetensors",True)]  # the model first, no placeholders
     assert [f["name"] for f in M.hugging_files("a/b")]==["split/x.safetensors"]
@@ -123,6 +132,19 @@ def main():
         d=get(id,file); assert d["status"]=="error" and word in d["error"],d
     assert not list(config.MODELS.rglob("*.part")) and len(list(config.MODELS.rglob("*.safetensors")))==2
     M.stop(M.downloads()["items"][0]["id"]); assert not M.downloads()["items"]
+
+    # a full disk: the model that is there counts, and the queue goes on. A part goes when its download is taken off the list. A file that is held for a moment is saved all the same
+    kept_=M.store
+    def full(*a):
+        if threading.current_thread() is not threading.main_thread(): raise OSError(28,"No space left on device")
+        kept_(*a)
+    M.store=full; assert get(1,"lora")["status"]=="done" and get(1,"lora")["status"]=="done"; M.store=kept_
+    left=config.MODELS/"slate_abc.part"; left.write_bytes(b"x"); M.DOWNLOADS.clear(); M.DOWNLOADS["abc"]={"id":"abc","status":"stopped"}; M.stop("abc"); assert not M.DOWNLOADS and not left.exists()
+    held+=[1,1]
+    def busy_file(a,b):
+        if held: held.pop(); raise PermissionError(13,"in use")
+        move(a,b)
+    M.os.replace=busy_file; M.store("try.json",{"a":1}); M.os.replace=move; assert not held and M.stored("try.json")=={"a":1}
 
     # a file for people with an account waits for the key; a wrong key is refused at once, the right one starts it
     M.set_keys({"civitai":""}); d=get(6,"locked"); assert d["status"]=="error" and d["needs"]=="civitai" and d["page"].startswith(M.CIVITAI+"/models/7"),d
@@ -222,25 +244,19 @@ def main():
     M.remember("loras/x.safetensors",{**info,"sha":"new"}); assert "loras/x.safetensors" not in finds.found([])["newer"] and "loras/x.safetensors" not in finds.newer()
     for n in (8,9): (config.MODELS/f"loras/m{n}.safetensors").write_bytes(LORA); M.remember(f"loras/m{n}.safetensors",{**ours,"id":n})
     asked.clear(); n=finds.newer(); assert len(asked)==1 and all(f"ids={i}" in asked[0] for i in (7,8,9)) and n["loras/m8.safetensors"]["model"]==8 and key in n and "loras/m9.safetensors" not in n
-    for n in (8,9): M.delete(f"loras/m{n}.safetensors")
+    def delete(path): (config.MODELS/path).unlink(); M.forget([path])
+    for n in (8,9): delete(f"loras/m{n}.safetensors")
     M.fetch_json=lambda url: 1/0; assert finds.found([])["items"]  # for a day nobody is asked again
     def down(url): raise OSError("down")
     M.fetch_json=down
     try: finds.found([],True); assert False
     except OSError: assert finds.found([])["items"]  # what was found before stays
     M.fetch_json=old
-    for f in ("lora2","x"): M.delete(f"loras/{f}.safetensors")
+    for f in ("lora2","x"): delete(f"loras/{f}.safetensors")
     M.set_keys({"huggingface":""}); assert M.check_keys()=={"civitai":"works","huggingface":""}; M.store("keys.json",{"civitai":"old"}); assert M.check_keys()["civitai"]=="refused"; M.store("keys.json",{"civitai":"secret"})
 
-    # delete: only what the user added
-    (config.MODELS/"vae").mkdir(); (config.MODELS/"vae/part.safetensors").write_bytes(tensors("decoder.a",size=2_000_000))
-    for path in ("vae/part.safetensors","../models.json","checkpoints/none.safetensors"):
-        try: M.delete(path); assert False,path
-        except M.Problem: pass
-    M.busy=lambda: True
-    try: M.delete("checkpoints/mine.safetensors"); assert False
-    except M.Problem: M.busy=lambda: False
-    M.delete("checkpoints/mine.safetensors"); assert not (config.MODELS/"checkpoints/mine.safetensors").exists() and "checkpoints/mine.safetensors" not in M.stored("models.json")
+    # what is known of a file goes with it (test_room.py deletes)
+    (config.MODELS/"vae").mkdir(); delete("checkpoints/mine.safetensors"); assert "checkpoints/mine.safetensors" not in M.stored("models.json") and "loras/lora.safetensors" in M.stored("models.json")
 
     # damaged: longer or shorter than the file says. It is said, not looked up, and the new download takes its place
     f=config.MODELS/"loras/lora.safetensors"; item=lambda: next(i for i in M.installed()["items"] if i["path"]=="loras/lora.safetensors")
@@ -255,7 +271,7 @@ def main():
             if M.downloads()["items"][0]["status"] not in ("waiting","running"): break
             nap(0.05)
         assert M.downloads()["items"][0]["status"]=="done" and f.read_bytes()==LORA and not item()["damaged"] and item()["words"]==["grainy film, "],M.downloads()
-    (config.MODELS/"vae/part.safetensors").write_bytes(b"\0"*2_000_000); assert "does not find" in refused("vae/part.safetensors"); M.delete("vae/part.safetensors")  # a damaged part helps no model
+    (config.MODELS/"vae/part.safetensors").write_bytes(b"\0"*2_000_000); assert "does not find" in refused("vae/part.safetensors"); delete("vae/part.safetensors")
     FILES["bad"]=LORA+b"\0"; v=version(3,"bad",hashlib.sha256(FILES["bad"]).hexdigest()); M.DOWNLOADS.clear(); M.add("Bad",v["files"][0]["downloadUrl"],len(FILES["bad"]),"","",None,"bad.safetensors")
     for _ in range(300):
         if M.downloads()["items"][0]["status"] not in ("waiting","running"): break

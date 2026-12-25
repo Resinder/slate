@@ -3,7 +3,7 @@ Reads text, or a Word document, with screenplays (also Fountain), “Name: line�
 import io, re, zipfile, zlib
 import xml.etree.ElementTree as ET
 from collections import Counter
-from planner import REPLIES_MAX, called as shortened
+from planner import REPLIES_MAX, called as shortened, known_as
 
 SCENES_MAX = 48     # the writer finds the pictures for a dozen at a time, see planner.plan_script
 LETTERS_MAX = 40000
@@ -25,16 +25,34 @@ FRONT = re.compile(r"(title|credit|author|authors|written by|source|draft|draft 
 PLACE = re.compile(r"(?:(?i:int|ext|est|i/e|iç|dış)|İÇ|İç|DIŞ)\s*[./]\s*\S|(?:INT|EXT)\s+\S")
 SCENE = re.compile(r"(?:#+\s*)?(?:scene|shot|sahne|szene|scène|escena|scena|cena|plan|сцена)\s*#?\d+[a-z]?\b\s*[:.)–—-]*\s*(.*)",re.I)
 CLOCK = r"\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d+)?"
-TIMED = re.compile(rf"[\[(]?{CLOCK}(?:\s*(?:-->|-|–|—|to)\s*{CLOCK})?[\])]?\s*[:–—-]?\s*(.*)")
-NUMBERED = re.compile(r"\d{1,3}[.)]\s+(.*)")
+TIMED = re.compile(rf"([\[(]?)({CLOCK})(\s*(?:-->|-|–|—|to)\s*{CLOCK})?[\])]?\s*[:–—-]?\s*(.*)")
+NUMBERED = re.compile(r"(\d{1,3})[.)]\s+(.*)")
 LABEL = re.compile(r"([^\W\d_][^:：]{0,38}?)\s*(\([^)]*\))?\s*[:：]\s*(?!//)(.*)")
 LEAVES = re.compile(r">.*|(?:FADE|CUT|SMASH CUT|MATCH CUT|DISSOLVE)\b[^a-z]*|THE END\.?|=.*|-{3,}")  # how one shot becomes the next, and Fountain's notes
 UNSEEN = re.compile(r"\W*(?:v\W?o|o\W?s|o\W?c|off|off.?screen|voice.?over|dış ses)\W*",re.I)
 
 def words(t): return len(re.findall(r"\w+",t))+len(re.findall(r"[฀-๿぀-ヿ㐀-鿿]",t))//2  # Chinese, Japanese and Thai are written without spaces
-def called(n):
-    """ADA (CONT'D) is Ada."""
-    n=n.strip(" @^"); return n.title().replace("i̇","i").replace("'S","'s") if n.isupper() else n
+def called(n, text=""):
+    """ADA (CONT'D) is Ada, and MCKAY is McKay when the script says so somewhere."""
+    n=n.strip(" @^")
+    if not n.isupper(): return n
+    as_is="".join("[Iİiı]" if c in "Iİ" else re.escape(c) for c in n)
+    for m in re.finditer(rf"(?<!\w){as_is}(?!\w)",text,re.I):
+        if not m[0].isupper() and all(w[0].isupper() for w in m[0].split()): return m[0]
+    low=(lambda t: t.replace("I","ı").replace("İ","i").lower()) if re.search("[İıĞğŞş]",n+text) else str.lower  # Turkish has two letters i
+    return re.sub(r"[^\W\d_]+",lambda m: m[0][0]+low(m[0][1:]),n).replace("'S","'s")
+def begun(lines):
+    """Which lines begin a shot with a number or a time. “3. Köprü” and “12:30 was too late” are sentences: numbers have to count from one, and times without brackets or an end have to go on."""
+    out=set(); count=[]; bare=[]
+    for i,l in enumerate(lines):
+        if m:=NUMBERED.fullmatch(l):
+            if int(m[1])==len(count)+1: count.append(i)
+        elif m:=TIMED.fullmatch(l):
+            if m[1] or m[3] or not m[4]: out.add(i)
+            else: bare.append((i,sum(float(x)*60**n for n,x in enumerate(reversed(m[2].replace(",",".").split(":"))))))
+    if len(count)>1: out.update(count)
+    if len(bare)>1 and all(a[1]<b[1] for a,b in zip(bare,bare[1:])): out.update(i for i,_ in bare)
+    return out
 def bare(t):
     t=t.strip(); return t[1:-1].strip() if len(t)>2 and (t[0],t[-1]) in (('"','"'),("“","”"),("„","“"),("«","»")) and t[0] not in t[1:-1] else t
 def label(line):
@@ -56,13 +74,13 @@ def events(text):
     lines=[l.strip(" \t\u00a0\u3000\ufeff") for l in text.split("\n")]; title=""
     while lines and (not lines[0] or FRONT.fullmatch(lines[0].strip())):
         if m:=FRONT.fullmatch(lines.pop(0).strip()): title=title or (m[2].strip() if m[1].lower() in ("title","başlık") else "")
-    names=Counter(k for i,l in enumerate(lines) if not SCENE.fullmatch(l) and (k:=(m[1] if (m:=label(l)) else cue(lines,i)).casefold())); stage=any(PLACE.match(l) for l in lines)
+    names=Counter(k for i,l in enumerate(lines) if not SCENE.fullmatch(l) and (k:=known_as(m[1] if (m:=label(l)) else cue(lines,i)))); stage=any(PLACE.match(l) for l in lines)
     marked=sum(1 for l in lines if l and label(l))
     def speaks(n):  # “Remember: every drop counts” is a sentence, “Ada: I remember” is somebody
-        k=n.casefold(); return k in NARRATOR or k in FIELDS or (names[k]>1 or not any(w[0].islower() for w in n.split()) and (stage or len(names)>1 or marked==sum(map(bool,lines))))
-    out=[]; columns=None; i=0
+        k=n.casefold(); return k in NARRATOR or k in FIELDS or (names[known_as(n)]>1 or not any(w[0].islower() for w in n.split()) and (stage or len(names)>1 or marked==sum(map(bool,lines))))
+    out=[]; columns=None; i=0; shots=begun(lines); spelled={}
     def say(who, notes, t, unseen=False):
-        name="" if who.casefold() in NARRATOR else called(who); how,off=performed(notes)
+        name="" if who.casefold() in NARRATOR else spelled.get(who) or spelled.setdefault(who,called(who,text)); how,off=performed(notes)
         if m:=re.match(r"\(([^)]*)\)\s*",t): how=", ".join(filter(None,(how,m[1].strip()))); t=t[m.end():]
         parts=re.split(r"\[([^\]]*)\]",t)  # Ada: Come in. [laughing] Or stay there.
         for n,p in zip([how,*parts[1::2]],parts[::2]):
@@ -70,12 +88,12 @@ def events(text):
     def plain(t, begins):
         for n,p in enumerate(re.split(r"\[([^\]]*)\]",t)):
             if p.strip(" .") if n%2 else p.strip(): out.append(("see",p.strip()) if n%2 else ("plain",p.strip(),begins)); begins=begins and n%2==1
-    def one(line, begins):
+    def one(line, begins, shot):
         if line.startswith("!"): return out.append(("see",line[1:].strip()))
         if m:=re.fullmatch(r"\((.+)\)",line): return out.append(("see",m[1]))
-        for start in (TIMED,NUMBERED):  # 0:05 or 3. begins a shot
+        for start in (TIMED,NUMBERED) if shot else ():
             if m:=start.fullmatch(line):
-                out.append(("cut","")); line=m[1]; begins=True
+                out.append(("cut","")); line=m[m.lastindex]; begins=True
                 if not line: return
         if PLACE.match(line) or re.match(r"\.[^\W\d_]",line): return out.append(("cut",re.sub(r"\s*#.*#$","",line).lstrip(".")))
         if m:=SCENE.fullmatch(line) or re.fullmatch(r"#+\s+(.*)",line): return out.append(("cut",m[1].strip()))
@@ -85,7 +103,7 @@ def events(text):
         if bare(line)!=line: return say("narrator",[],line)
         plain(line,begins)
     while i<len(lines):
-        line=lines[i]; begins=not i or not lines[i-1]; i+=1
+        line=lines[i]; begins=not i or not lines[i-1]; shot=i in shots; i+=1
         if not line or LEAVES.fullmatch(line) or re.fullmatch(r"\d+",line): continue
         bars=line.count("|")>1 or " | " in line; cells=[c.strip() for c in (line.removeprefix("|").removesuffix("|").split("|") if bars else line.split("\t"))]
         if len(cells)>1 and any(cells) and not cells[0].endswith((":","：")):
@@ -120,7 +138,7 @@ def events(text):
             block=[]
             while i<len(lines) and lines[i] and not label(lines[i]): block.append(lines[i]); i+=1
             say(m[1],[m[2] or ""]," ".join(block)); continue
-        one(line,begins)
+        one(line,begins,shot)
     return title,out,stage or any(e[0]=="say" for e in out)
 
 def pieces(t, room):
