@@ -114,8 +114,8 @@ def pair(request:Request, code:str=Body(...,embed=True)):
 def update():
     """Update ComfyUI. A job like any other, so nothing renders in the meantime."""
     no_job("Update")
-    if not engines.updater(): raise HTTPException(400,"Slate Studio can only update the portable version of ComfyUI. Update yours the way you installed it.")
-    def work(j): j["step"]="Updating ComfyUI"; engines.update()
+    if not engines.updater() and not setup.built(): raise HTTPException(400,"Slate Studio can only update a ComfyUI that it installed, or the portable version. Update yours the way you installed it.")
+    def work(j): j["step"]="Updating ComfyUI"; engines.update() if engines.updater() else setup.renew_comfy(j)
     return start_job(uuid.uuid4().hex[:12],work)
 @router.post("/engines/{what}")
 def engines_do(what:str):

@@ -64,7 +64,8 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   without a writer, `matching` finds the parts with the same words instead, so a question never takes the graphics card from a render.
 - **fresh.py**: updates of Slate itself, with git or, in a copy from a ZIP file, by replacing the files. `/health` says which commit runs (an open page of another version offers to reload) and whether the files are newer.
 - **setup.py**: the setup page. What is missing (`needs`: without it no film is made), and getting it through the same
-  list: ComfyUI's portable release for this graphics card, the writer's model
+  list: ComfyUI's portable release for this graphics card (elsewhere than on Windows `build_comfy` puts its source, a Python of its own and the right
+  PyTorch together, and `renew_comfy` updates that), the writer's model
   through Ollama. Folders go to `data/settings.json`. Slate finds programs only when it starts, so `changed` makes
   `web/studio.py` start it again, once no job and no such download runs.
 - **titles.py**: captions, opening title, words on a clip, logo and end card, drawn by libass in one last pass after enlarging, so the letters

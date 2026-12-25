@@ -33,6 +33,8 @@ DUB_PARTS = {  # the same on every computer
     "segmentation":(_SHERPA+"speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2",6958444,"24615ee884c897d9d2ba09bb4d30da6bb1b15e685065962db5b02e76e4996488"),
     "embedding":(_SHERPA+"speaker-recongition-models/wespeaker_en_voxceleb_resnet34_LM.onnx",26530589,"ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b")}
 OLLAMA = planner.LLM_BASE.removesuffix("/v1")
+NEWEST = "https://github.com/Comfy-Org/ComfyUI/releases/latest"  # leads to the page of the newest version. Not the API: it takes only a few questions an hour from one address
+SOURCE = "https://github.com/Comfy-Org/ComfyUI/archive/refs/tags/{}.tar.gz"
 TORCH = "https://download.pytorch.org/whl/"
 UNPACKED = 9*M.GB  # what ComfyUI with its Python takes, and some room
 changed = lambda: None  # web/studio.py: start Slate again, so that it finds what is new
@@ -156,9 +158,8 @@ def get(what):
         if COMFY_APP: raise M.Problem("ComfyUI is already here.")
         if cannot(): raise M.Problem(cannot())
         if disk(HOME)<UNPACKED: raise M.Problem(f"ComfyUI needs {UNPACKED//M.GB} GB on the disk that Slate Studio is on. Make room, or install it elsewhere and tell Slate Studio the folder.")
-        r,_=M.fetch_json(RELEASE)
-        if os.name!="nt": return M.add("ComfyUI",f"https://github.com/Comfy-Org/ComfyUI/archive/refs/tags/{r['tag_name']}.tar.gz",0,"","",None,r["tag_name"],"comfyui")
-        name=f"ComfyUI_windows_portable_{package()}.7z"; a=next((a for a in r["assets"] if a["name"]==name),None)
+        if os.name!="nt": tag=newest(); return M.add("ComfyUI",SOURCE.format(tag),0,"","",None,tag,"comfyui")
+        r,_=M.fetch_json(RELEASE); name=f"ComfyUI_windows_portable_{package()}.7z"; a=next((a for a in r["assets"] if a["name"]==name),None)
         if not a or not a["browser_download_url"].startswith("https://github.com/"): raise M.Problem("The newest ComfyUI has no download for this computer. Try again in a few hours.")
         M.add("ComfyUI",a["browser_download_url"],a["size"],(a.get("digest") or "").removeprefix("sha256:"),"",None,f"{r['tag_name']} for {name[25:-3].replace('_',' ')}","comfyui")
     elif what=="speech":
@@ -198,23 +199,41 @@ def unpack_comfy(part, d):
     comfy_is(app.parent,to,part)
 def build_comfy(part, d):
     """Linux and macOS have no package that is ready to run: ComfyUI's source, with a Python of its own beside it. False: stopped."""
-    d["step"]="Unpacking"; to=HOME/"ComfyUI"; new=HOME/"ComfyUI.new"
+    to=HOME/"ComfyUI"; new=HOME/"ComfyUI.new"
     if to.exists(): raise M.Problem(f"There is already a folder {to}, but no working ComfyUI in it. Rename or delete it, then try again.")
-    unpack(part,new); app=next((f.parent for f in new.glob("*/main.py")),None)
-    if not app: damaged(part,new)
+    app=source(part,new,d)
     # everything beside it, and moved when it is complete: half an installation would be taken for a ComfyUI. The Python can be moved, only programs like bin/pip know their old place
-    pip=[app/".venv/bin/python","-I","-m","pip","install","--no-input","--disable-pip-version-check","--progress-bar","off"]
+    pip=pip_of(app)
     try:
         for step,command in (("Preparing its Python",[sys.executable,"-I","-m","venv",app/".venv"]),("PyTorch",[*pip,"--index-url",wheels(),"torch","torchvision"]),("What else it needs",[*pip,"-r",app/"requirements.txt"])):
             if not worked(command,step,d,new/"tmp"): return False
         comfy_is(app,to,part)
     finally: shutil.rmtree(new,ignore_errors=True)
+def newest():
+    with M.ask(NEWEST) as r: tag=r.url.rsplit("/",1)[1]
+    if not re.fullmatch("v[0-9.]+",tag): raise M.Problem("GitHub did not say which ComfyUI is the newest. Try again in an hour.")
+    return tag
+def source(part, new, d):
+    d["step"]="Unpacking"; unpack(part,new); app=next((f.parent for f in new.glob("*/main.py")),None)
+    return app or damaged(part,new)
+def pip_of(app): return [app/".venv/bin/python","-I","-m","pip","install","--no-input","--disable-pip-version-check","--progress-bar","off"]
+def built():
+    """Is the ComfyUI here one that build_comfy made?"""
+    return COMFY_APP==HOME/"ComfyUI" and (COMFY_APP/".venv/bin/python").exists() and not (COMFY_APP/".git").exists()
+def renew_comfy(j):
+    """The newest ComfyUI over the one that build_comfy made; models and add-ons in its folder stay. Its packages come first: without them the old one goes on working."""
+    e=engines.ALL["comfy"]; new=HOME/"ComfyUI.new"; part=ENGINE/"source.tar.gz"; tag=newest(); ENGINE.mkdir(parents=True,exist_ok=True)
+    e.stop()
+    try:
+        with M.ask(SOURCE.format(tag)) as r, part.open("wb") as f: shutil.copyfileobj(r,f)
+        app=source(part,new,j); worked([*pip_of(COMFY_APP),"-r",app/"requirements.txt"],f"ComfyUI {tag}",j,new/"tmp") and shutil.copytree(app,COMFY_APP,dirs_exist_ok=True)
+    finally: shutil.rmtree(new,ignore_errors=True); part.unlink(missing_ok=True); e.wake()
 def worked(command, step, d, tmp):
     """Run one step of the installation and say how far it is. tmp: for what pip unpacks, as the system's own may be small. False when the user stops it."""
     tmp.mkdir(exist_ok=True); ENGINE.mkdir(parents=True,exist_ok=True); log=ENGINE/"install.log"; d["step"]=step
     with log.open("wb") as out: p=subprocess.Popen([*map(str,command)],cwd=tmp,stdin=subprocess.DEVNULL,stdout=out,stderr=subprocess.STDOUT,env={**os.environ,"TMPDIR":str(tmp)})
     while p.poll() is None:
-        if d["stop"]: p.kill(); p.wait(); return False
+        if d.get("stop"): p.kill(); p.wait(); return False
         time.sleep(0.5); said=log.read_text(encoding="utf-8",errors="replace"); now=re.findall(r"Downloading (?:\S*/)?([\w.]+)-\d\S* \((.+?)\)",said)
         d["step"]=f"{step}: putting it in its place" if "\nInstalling collected" in said else f"{step}: getting {now[-1][0]}, {now[-1][1]}" if now else step
     if p.returncode:

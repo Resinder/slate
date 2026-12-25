@@ -25,6 +25,7 @@ have=[]; pulls=[]  # Ollama's models, and what was asked of it
 class Site(BaseHTTPRequestHandler):
     def log_message(self,*a): pass
     def do_GET(self):
+        if self.path.endswith("/releases/latest"): self.send_response(302); self.send_header("Location",URL+"/Comfy-Org/ComfyUI/releases/tag/v9"); self.send_header("Content-Length","0"); return self.end_headers()
         b=FILES.get(self.path) or json.dumps({"tag_name":"v9","assets":[{"name":"ComfyUI_windows_portable_nvidia.7z","size":len(COMFY),"digest":"sha256:"+hashlib.sha256(COMFY).hexdigest(),"browser_download_url":"https://github.com/comfy"}]} if self.path=="/release" else {"data":[{"id":m} for m in have]}).encode()
         self.send_response(200); self.send_header("Content-Length",str(len(b))); self.end_headers(); self.wfile.write(b)
     def do_POST(self):
@@ -78,7 +79,16 @@ def main():
     assert [r[2:4] for r in ran]==[["-m","venv"],["-m","pip"],["-m","pip"]] and ran[1][-4:]==["--index-url","https://wheels","torch","torchvision"] and ran[2][-1].endswith("requirements.txt"),ran
     if os.name=="nt": assert "already a folder" in refused(go)
     else: assert "already a folder" in go()["error"]
-    shutil.rmtree(HOME/"ComfyUI"); setup.worked,setup.wheels=worked,wheels
+    # updating it: its packages first, then the files; what else is in the folder stays. The engine is a stand-in: the real one may belong to a Slate that runs here
+    class Engine: stop=lambda self: did.append("stop"); wake=lambda self: did.append("wake")
+    app=HOME/"ComfyUI"; did=[]; engine,engines.ALL["comfy"]=engines.ALL["comfy"],Engine(); setup.COMFY_APP=app; assert not setup.built()
+    (app/".venv/bin").mkdir(parents=True); (app/".venv/bin/python").write_bytes(b""); (app/"models").mkdir(); (app/"models/mine").write_bytes(b"x"); assert setup.built()
+    FILES["/Comfy-Org/ComfyUI/archive/refs/tags/v9.tar.gz"]=packed("tar",{"ComfyUI-9/main.py":b"new","ComfyUI-9/comfy/x.py":b"","ComfyUI-9/requirements.txt":b""})
+    def no(*a): raise M.Problem("no internet")
+    setup.worked=no; assert "no internet" in refused(setup.renew_comfy,{}) and (app/"main.py").read_bytes()==b"" and did==["stop","wake"]
+    ran.clear(); setup.worked=lambda command,*a: ran.append([*map(str,command)]) or True; setup.renew_comfy({}); assert (app/"main.py").read_bytes()==b"new" and (app/"models/mine").is_file() and ran[0][0]==str(app/".venv/bin/python") and did==["stop","wake"]*2
+    assert not (HOME/"ComfyUI.new").exists() and not [*config.ENGINE.glob("source*")]; engines.ALL["comfy"]=engine; setup.COMFY_APP=None
+    shutil.rmtree(app); setup.worked,setup.wheels=worked,wheels
     # one step of it for real: how far it is, why it went wrong, and stopping it
     d={"stop":False,"step":""}; seen=set(); say=lambda code: worked([sys.executable,"-I","-c",code],"PyTorch",d,TMP/"tmp")
     watch=threading.Thread(target=lambda: [(seen.add(d["step"]),time.sleep(0.05)) for _ in range(60)]); watch.start()
