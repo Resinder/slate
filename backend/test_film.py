@@ -292,7 +292,13 @@ def test_media():
         for whole in (False,True): own=P.own_clip(white,64,64,TMP/"own.mp4",1.5,24,1,whole); assert not P.sdr(own) and abs(P.ff_dur(own)-1.5)<.1 and P.ff_size(own)==(64,64), whole
         own=P.own_clip(white,64,64,TMP/"own.mp4",0,24); assert all(abs(x-228)<7 for x in rgb(own)), rgb(own)
         r,g,b=rgb(shot("red.mov",620)); assert r-g>85, (curve,r,g,b)
-    assert P.sdr(long)==""
+    assert P.sdr(long)==P.even(long)==""
+    # a camcorder's video: two half pictures in one, and saved narrower than it is. A white square that moves fast has whole edges again, and is square
+    cam=TMP/"cam.mts"; P.ff("-f","lavfi","-i","color=black:s=360x240:d=1:r=50,format=yuv420p","-f","lavfi","-i","color=white:s=60x80:d=1:r=50","-filter_complex","overlay=x='40+t*200':y=80,interlace=lowpass=off,setsar=4/3","-c:v","libx264","-flags","+ilme+ildct","-x264opts","tff=1","-crf","8",cam)
+    assert "bwdif" in P.even(cam) and "sar" in P.even(cam) and P.ff_size(cam)==(480,240), (P.even(cam),P.ff_size(cam))
+    def edges(f): w,h=P.ff_size(f); b=f.read_bytes()[-w*h*3::3]; lines=[[x for x in range(w) if b[y*w+x]>128] for y in range(100,140)]; return {(l[0],l[-1]-l[0]+1) for l in lines}
+    combed=TMP/"combed.ppm"; P.ff("-i",cam,"-ss","0.5","-frames:v","1",combed); spread=lambda f: max(x for x,_ in edges(f))-min(x for x,_ in edges(f)); assert spread(combed)>=3, edges(combed)
+    for f in (P.frame_at(cam,.5,TMP/"clean.ppm"),P.frame_at(P.own_clip(cam,480,240,TMP/"own.mp4",0,25),.5,TMP/"own.ppm")): assert spread(f)<=1 and all(78<=n<=82 for _,n in edges(f)), edges(f)
     text=TMP/"x.txt"; text.write_text("x")
     try: P.ff_dur(text); assert False
     except RuntimeError as e: assert "cannot read" in str(e)

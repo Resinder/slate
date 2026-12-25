@@ -49,7 +49,7 @@ async function fitShape(form){ // what is made takes the shape of the picture or
 function showFile(el){ // what a drop zone holds
   const box=el.closest(".dropzone"), files=[...el.files]; box.classList.toggle("full",!!files.length);
   box.querySelector("span").textContent=files.map(f=>f.name).join(", ")||el.getAttribute("aria-label");
-  box.firstElementChild.outerHTML=/^image\//.test(files[0]?.type)?`<img src="${URL.createObjectURL(files[0])}" alt="">`:icon(files.length?"check":"upload");
+  box.firstElementChild.outerHTML=files[0]&&kindOf(files[0])==="image"?`<img src="${URL.createObjectURL(files[0])}" alt="">`:icon(files.length?"check":"upload");
   if(el.name==="file"&&el.form.id==="quick") fitShape(el.form);
 }
 const songFields=d=>`<div class="pair">${field("Tempo (BPM)",`<input type="number" name="tempo" data-auto="1" min="40" max="220" placeholder="Automatic">`)}${field("Time",`<select name="beat">${beats("4")}</select>`)}</div>${field("Key: major sounds bright, minor sad",`<select name="key">${keys("")}</select>`)}`

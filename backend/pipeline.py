@@ -300,7 +300,7 @@ def frames(clip, fps):
 
 def ff_size(p):
     """(width, height) of a video or picture."""
-    return tuple(map(int,re.findall(r" Video: .*? (\d\d+)x(\d+)",ff("-i",p,"-frames:v","1","-f","null","-"))[-1]))  # the last line is what comes out: a phone's video turned upright
+    return tuple(map(int,re.findall(r" Video: .*? (\d+)x(\d+)[, ]",ff("-i",p,"-vf",even(p)+"null","-frames:v","1","-f","null","-"))[-1]))  # the last line is what comes out: a phone's video turned upright
 
 # ---- the user's own files ----
 def _boxes(b):
@@ -368,6 +368,11 @@ def framed(w, h, whole=False):
     return (f"split[a][b];[a]{fill(w//8*2,h//8*2)},gblur=sigma={w/100:.1f},eq=brightness=-0.08,scale={w}:{h},setsar=1[back];"
             f"[b]scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,setsar=1[whole];[back][whole]overlay=(W-w)/2:(H-h)/2")
 
+def even(src):
+    """What an old or a camcorder's video needs before any other filter, with a comma behind; "" for all others: whole pictures, where each is two halves of different moments, and square dots, where the picture is saved narrower than it is."""
+    said=says(src); line=next((l for l in said.splitlines() if " Video: " in l and "attached pic" not in l),""); dots=re.search(r"\[SAR (\d+):(\d+) ",line)
+    if re.search(r"Input #0, (image2|\w+_pipe)",said): return ""  # the dots of a scan: browsers show them square
+    return ("bwdif=mode=send_frame:deint=interlaced," if re.search(r"(top|bottom)( coded)? first",line) else "")+("scale='trunc(iw*clip(sar,.25,4)/2)*2':ih,setsar=1," if dots and dots[1]!=dots[2] else "")
 def sdr(src):
     """The filter that gives a phone's HDR video the colours of any other video; "" when it is none. Without it the picture is grey and flat."""
     hdr=re.search(r" Video: .*(arib-std-b67|smpte2084)",says(src))
@@ -387,7 +392,7 @@ def own_clip(src, w, h, out, sec=0, fps=32, speed=1, whole=False):
     # shortcut: slow motion shows pictures twice; draw the ones in between with a frame interpolation model when that looks rough
     tone=sdr(src); tone=tone and f"scale={w}:{h}:force_original_aspect_ratio=increase:force_divisible_by=2,{tone},"
     enc=["-an","-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","18",out]
-    vf=(f"setpts=PTS/{speed}," if speed!=1 else "")+f"fps={fps},"+tone+framed(w,h,whole)  # after a scale the fps filter no longer knows how long the last picture lasts and drops it
+    vf=even(src)+(f"setpts=PTS/{speed}," if speed!=1 else "")+f"fps={fps},"+tone+framed(w,h,whole)  # after a scale the fps filter no longer knows how long the last picture lasts and drops it
     ff("-i",src,"-map","0:v:0","-vf",vf,*enc); d=ff_dur(out)
     if sec>d: ff("-i",src,"-map","0:v:0","-vf",vf+f",tpad=stop_mode=clone:stop_duration={sec-d:.3f}",*enc)
     return out
@@ -686,7 +691,9 @@ def follow(start, lead, words, sec, w, h, out, fps):
 
 def frame_at(mp4, t, out_png):
     """Extract the frame at t seconds from mp4 as an image (for QC / thumbnails)."""
-    ff("-ss",f"{max(0,t):.2f}","-i",mp4,"-vf",sdr(mp4) or "null","-frames:v","1",out_png)
+    at=("-ss",f"{max(0,t):.2f}"); out=("-vf",even(mp4)+(sdr(mp4) or "null"),"-frames:v","1",out_png); Path(out_png).unlink(missing_ok=True)
+    ff(*at,"-i",mp4,*out)
+    if not Path(out_png).exists(): ff("-i",mp4,*at,*out)  # a .ts or .mts with few whole pictures: ffmpeg jumps behind the last of them and finds nothing. Slower: from the start
     return out_png
 
 def render_one_scene(prompt, frames, start, w, h, name, status=lambda s:None, fps=32, end=None, before=None, model="auto"):

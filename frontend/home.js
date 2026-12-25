@@ -118,7 +118,11 @@ function unpack(){ // the room is open
   const box=$("#quick [name=restyle]"); if(box&&use.as==="file"){box.checked=!!use.tick; if(use.tick) box.closest("details").open=true;}
   $("#app form :is([name=topic],[name=to])").focus();
 }
-const kindOf=f=>isSound(f)?"sound":/^(video|image)\//.exec(f.type)?.[1]||(/\.hei[cf]$/i.test(f.name)?"image":"");
+// Browsers and Windows know fewer kinds of files than the server can open, so these go by their names. The others go by what the browser says.
+const ENDS={sound:"mp3 wav m4a m4b aac flac ogg oga opus wma amr 3ga aif aiff caf mka weba ac3 mp2",video:"mp4 mov m4v mkv webm avi wmv mpg mpeg mts m2ts 3gp flv ogv",image:"heic heif avif jp2"};
+const kindOf=f=>{const end=f.name.split(".").at(-1).toLowerCase(), [type]=f.type.split("/"); return Object.keys(ENDS).find(k=>ENDS[k].split(" ").includes(end))||{audio:"sound",video:"video",image:"image"}[type]||"";};
+const isSound=f=>kindOf(f)==="sound", isVideo=f=>kindOf(f)==="video";
+const filesOf=kind=>`${kind==="sound"?"audio":kind}/*,.${ENDS[kind].replaceAll(" ",",.")}`;  // for a file field
 let offered=[];                          // the user's own files and what they can be used for, in the dialog that asks
 function offer(files){
   const saved=files.find(isFilm), backup=files.find(isBackup); if(saved) return openFilm(saved); if(backup) return bringBack(backup);

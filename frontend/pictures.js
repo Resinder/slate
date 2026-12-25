@@ -1,7 +1,7 @@
 "use strict";
 // A new film from the user's own pictures and videos: they stand in the brief in the order of the scenes.
 let pics=[];                         // {file,url}
-const picRow=()=>{const off=writing?" disabled":""; return pics.length?`<ol class="pics" aria-label="Your pictures and videos, one scene for each">${pics.map((p,i)=>`<li><div class="pic">${/^video/.test(p.file.type)?`<video src="${p.url}#t=0.1" preload="metadata" muted playsinline aria-label="${esc(p.file.name)}"></video>`:`<img src="${p.url}" alt="${esc(p.file.name)}">`}<span class="badge">${i+1}</span></div>
+const picRow=()=>{const off=writing?" disabled":""; return pics.length?`<ol class="pics" aria-label="Your pictures and videos, one scene for each">${pics.map((p,i)=>`<li><div class="pic">${isVideo(p.file)?`<video src="${p.url}#t=0.1" preload="metadata" muted playsinline aria-label="${esc(p.file.name)}"></video>`:`<img src="${p.url}" alt="${esc(p.file.name)}">`}<span class="badge">${i+1}</span></div>
   <button type="button" class="quiet icon" data-act="earlier" data-i="${i}" title="Move earlier" aria-label="Move file ${i+1} earlier"${i?off:" disabled"}>${icon("left")}</button><button type="button" class="quiet icon" data-act="later" data-i="${i}" title="Move later" aria-label="Move file ${i+1} later"${i<pics.length-1?off:" disabled"}>${icon("right")}</button><button type="button" class="quiet icon" data-act="nopic" data-i="${i}" title="Remove" aria-label="Remove file ${i+1}"${off}>${icon("x")}</button></li>`).join("")}</ol>`:"";};
 function addPics(files){
   const room=O.max_pictures-pics.length; if(files.length>room) toast(`Slate Studio uses at most ${O.max_pictures} files.`);

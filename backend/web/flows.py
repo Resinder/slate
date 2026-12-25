@@ -35,7 +35,7 @@ def flow_file(file, kind, jid, label):
     try: what,sound=P.probe(raw)
     except RuntimeError: raise wrong
     if kind=="picture" and what=="image": out=raw.with_suffix(".png"); P.own_photo(raw,out,clear=True); return out,""
-    if kind=="video" and what=="video" and (tone:=P.sdr(raw)): out=raw.with_name(raw.name+"_sdr.mp4"); P.ff("-i",raw,"-map","0:v:0","-map","0:a:0?","-vf",tone,"-c:v","libx264","-preset","fast","-crf","14","-c:a","aac","-b:a","256k",out); return out,""
+    if kind=="video" and what=="video" and (tone:=P.even(raw)+(P.sdr(raw) or "null"))!="null": out=raw.with_name(raw.name+"_own.mp4"); P.ff("-i",raw,"-map","0:v:0","-map","0:a:0?","-vf",tone,"-c:v","libx264","-preset","fast","-crf","14","-c:a","aac","-b:a","256k",out); return out,""
     if kind=="video" and what=="video" or kind=="sound" and sound: return raw,end if re.fullmatch(r"\.\w{2,5}",end) else ".mp4" if kind=="video" else ".wav"
     raise wrong
 
