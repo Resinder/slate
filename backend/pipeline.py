@@ -1,7 +1,7 @@
 """Slate Studio — media engine: what ComfyUI and the speech engine are asked for, generators (pictures/video/music/SFX/voice),
 ffmpeg helpers, and the chunked frame-chained render. Pure orchestration; no HTTP layer.
 The picture graphs are in draw.py, starting the engines in engines.py, transport in server.py and web/, planning in planner.py, verification in reviewer.py."""
-import base64, json, math, re, uuid, time, random, shutil, subprocess, tempfile, threading, urllib.request, urllib.error
+import base64, json, math, re, uuid, time, random, shutil, subprocess, tempfile, threading, urllib.request, urllib.error, zlib
 import cv2, psutil
 import numpy as np
 from pathlib import Path
@@ -327,9 +327,11 @@ def _heic_main(b):
 
 def _phone_colours(f):
     """The filters that bring a photo from the wider colours of phones (Display P3) to those of a screen, or none. Without them its colours look dull, as nothing after this reads the profile in the file."""
-    # shortcut: the profile of a PNG is packed and not seen here; unpack its iCCP chunk when screenshots from phones look dull
-    with open(f,"rb") as x: wide="Display P3".encode("utf-16-be") in x.read(1<<18)
-    return ["format=gbrp","setparams=color_primaries=smpte432:color_trc=iec61966-2-1:colorspace=gbr:range=pc","zscale=p=bt709","sidedata=mode=delete:type=ICC_PROFILE"] if wide else []
+    with open(f,"rb") as x: head=x.read(1<<18)
+    if head[:4]==b"\x89PNG" and (i:=head.find(b"iCCP"))>0:  # a PNG packs it, behind a name and two zeros
+        try: head=zlib.decompressobj().decompress(head[head.index(b"\0",i)+2:],1<<18)
+        except (ValueError,zlib.error): pass
+    return ["format=gbrp|gbrap","setparams=color_primaries=smpte432:color_trc=iec61966-2-1:colorspace=gbr:range=pc","zscale=p=bt709","sidedata=mode=delete:type=ICC_PROFILE"] if "Display P3".encode("utf-16-be") in head else []
 
 def open_heic(f):
     """Make an ordinary picture of a phone's HEIC photo, in its place. ffmpeg reads only the tiles it is made of, and not how the phone was held. Any other file, or one that cannot be read, stays as it is."""

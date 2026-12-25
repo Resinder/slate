@@ -1,5 +1,5 @@
 """Self-check for film projects through the HTTP API, with fake engines and real ffmpeg clips. Run: python test_film.py"""
-import sys, os, base64, io, json, shutil, socket, subprocess, threading, time, urllib.request, urllib.error, zipfile
+import sys, os, base64, io, json, shutil, socket, subprocess, threading, time, urllib.request, urllib.error, zipfile, zlib
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config, scratch
@@ -337,6 +337,10 @@ def test_photos():
     P.ff("-f","lavfi","-i","color=0xc83c32:s=64x64","-frames:v","1","-q:v","1","-pix_fmt","yuvj444p",TMP/"wide.jpg"); plain=(TMP/"wide.jpg").read_bytes(); name="Display P3".encode("utf-16-be")
     assert near(looks(P.own_photo(TMP/"wide.jpg",TMP/"wide.png"))[9,9],(200,60,50))
     (TMP/"wide.jpg").write_bytes(plain[:2]+b"\xff\xfe"+(len(name)+2).to_bytes(2,"big")+name+plain[2:]); got=looks(P.own_photo(TMP/"wide.jpg",TMP/"wide.png"))[9,9]; assert near(got,(219,41,39)) and got[1]<50, got
+    P.ff("-f","lavfi","-i","color=0xc83c32:s=64x64,format=rgba,colorchannelmixer=aa=0.5","-frames:v","1",TMP/"shot.png"); plain=(TMP/"shot.png").read_bytes(); packed=b"iCCPICC Profile\0\0"+zlib.compress(name)  # as a phone's screenshot
+    for chunk,want in ((packed,(219,41,39)),(b"iCCPx\0\0"+zlib.compress(b"sRGB"),(200,60,50))):
+        (TMP/"shot.png").write_bytes(plain[:33]+(len(chunk)-4).to_bytes(4,"big")+chunk+zlib.crc32(chunk).to_bytes(4,"big")+plain[33:]); got=cv2.imread(str(P.own_photo(TMP/"shot.png",TMP/"wide.png",True)),cv2.IMREAD_UNCHANGED)[9,9]; assert near(got[2::-1],want) and abs(int(got[3])-128)<3, (got,want)
+    f.write_bytes(b"\x89PNG iCCPx\0\0not packed"); assert P._phone_colours(f)==[]
 
 def test_direction():
     """Cast, references, lip sync, frame rate, end pictures, transitions, voices and versions of the music."""

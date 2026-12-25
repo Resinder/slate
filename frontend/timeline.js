@@ -272,8 +272,13 @@ const editStart=()=>`<h1>Put your film together</h1>
   <p class="kind"><button type="button" class="quiet" data-act="blank"${writing?" disabled":""}>Start with an empty timeline</button></p>`;
 function proportion(file){ // width by height of a picture or video; null when the browser cannot read it
   if(!file) return null; const film=/^video/.test(file.type)||/\.(mp4|mov|mkv|webm|avi|m4v)$/i.test(file.name), el=document.createElement(film?"video":"img"), src=URL.createObjectURL(file);
-  return new Promise(done=>{const end=()=>{const w=el.videoWidth||el.naturalWidth, h=el.videoHeight||el.naturalHeight; URL.revokeObjectURL(src); done(w&&h?w/h:null);};
+  return new Promise(done=>{const end=()=>{const w=el.videoWidth||el.naturalWidth, h=el.videoHeight||el.naturalHeight; URL.revokeObjectURL(src); done(w&&h?w/h:/.hei[cf]$/i.test(file.name)?heicShape(file):null);};
     el.onloadedmetadata=el.onload=el.onerror=end; setTimeout(end,4000); el.src=src;});
+}
+async function heicShape(file){ // most browsers cannot open a phone's photo, but it says at its beginning how large it is and how the phone was held
+  const head=await file.slice(0,1<<18).arrayBuffer(), d=new DataView(head), t=new TextDecoder("latin1").decode(head); let w=0, h=0; // shortcut: the largest picture and any turn in the file count; follow its item numbers when a phone turns only a part
+  for(const {index:i} of t.matchAll(/ispe/g)) if(i+16<=head.byteLength&&d.getUint32(i+8)>w) [w,h]=[d.getUint32(i+8),d.getUint32(i+12)];
+  const turn=t.indexOf("irot"), r=w/h; return w&&h?turn>0&&d.getUint8(turn+4)&1?1/r:r:null;
 }
 async function startEdit(files=[]){ // the film takes the format nearest to the first file
   if(writing) return; writing=true; if(page==="films") paintBrief(); let v;
