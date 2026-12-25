@@ -199,12 +199,12 @@ def test_stills():
     """Pictures are drawn larger than the film and kept like that; the film keeps its size, and what was drawn before stays."""
     HAVE.add("references"); v=api("POST","/film",{"synopsis":"a robot","settings":{"sfx":False,"music":False,"narrate":False}}); pics=lambda v: [P.ff_size(OUT/s["image"]) for s in v["scenes"] if s["image"]]
     was,stills.MP=stills.MP,0; v=run(v,"stills"); old=[s["image"] for s in v["scenes"]]; assert v["size"]==[832,480] and set(pics(v))=={(832,480)}, pics(v)  # the switch: as before
-    stills.MP=was; v=run(v,"stills"); assert [s["image"] for s in v["scenes"]]==old and "image" not in CALLS and "klein" not in CALLS, CALLS
+    stills.MP=1.6; v=run(v,"stills"); assert [s["image"] for s in v["scenes"]]==old and "image" not in CALLS and "klein" not in CALLS, CALLS
     s=v["scenes"]; s[0]["visual"]="a cat"; v=run(edit(v,scenes=s),"stills"); assert pics(v)[0]==(1664,960) and v["scenes"][2]["image"]==old[2], pics(v)
     v=edit(v,cast=[{"kind":"person","name":"Ada","look":"red hair"}]); v=run(v,"cast"); c=v["cast"][0]; w,h=P.ff_size(OUT/c["image"]); assert 1e6<w*h<=2e6 and abs(w/h-.75)<.01, (w,h)
     s=v["scenes"]; s[0].update(cast=[c["id"]],ending="she waves"); v=run(edit(v,scenes=s),"take",s[0]["id"]); s=v["scenes"][0]; t=s["takes"][-1]
     assert P.ff_size(OUT/s["image"])==P.ff_size(OUT/s["end"])==(1664,960) and P.ff_size(OUT/t["clip"])==(832,480) and t["image"]==s["image"], (s,CALLS)
-    v=run(v,"retouch",s["id"],"at night"); assert P.ff_size(OUT/v["scenes"][0]["image"])==(1664,960); api("DELETE",f"/item/{v['fid']}"); HAVE.discard("references")
+    v=run(v,"retouch",s["id"],"at night"); assert P.ff_size(OUT/v["scenes"][0]["image"])==(1664,960); api("DELETE",f"/item/{v['fid']}"); HAVE.discard("references"); stills.MP=was
 
 def test_between():
     """A scene made again between two that stay starts where the one before ends and ends where the next one starts."""
@@ -736,4 +736,5 @@ def test_small():
     finally: models.has,P.comfy_run,P.MODELS=has,run_,at
 
 if __name__ == "__main__":
+    stills.MP=0  # the films here are 64 pixels wide, and large pictures for them only take time; test_stills() has them
     test_film(); test_stills(); test_small(); test_later(); test_media(); test_photos(); test_between(); test_uploads(); test_back(); test_direction(); test_talk(); test_called(); test_cut_title(); test_trim(); test_match(); test_same(); test_leftovers(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")
