@@ -14,7 +14,7 @@ addEventListener("DOMContentLoaded",async()=>{
 
 const postPart=()=>fold("post","For the post","Text, cover, poster",`<p class="dust">What people read and see before they press play.</p>
     <div class="btnrow"><button type="button" data-act="${F.post?"showpost":"writepost"}" data-id="${F.fid}">${icon("text")}Title, text and tags</button><button type="button" data-act="cover">${icon("picture")}Cover picture</button>${F.scenes.some(onBill)?`<button type="button" data-act="filmposter">${icon("poster")}Poster</button>`:""}</div>`);
-const onBill=s=>current(s)?.thumb||s.image;   // the picture of a scene that can go on a poster
+const onBill=s=>{const t=current(s); return t?!t.source&&!t.photo&&t.image||t.thumb:s.image;};   // the picture of a scene for a poster or on paper: the one its clip was made from is larger than the clip
 async function writePost(){
   if(thinking) return toast("The writer is still at work.");
   const {fid,title}=F; let got; if($("#dialog").open) await closed(); thinking={fid,text:"The writer is writing the text for the post…"}; paint();

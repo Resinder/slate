@@ -20,6 +20,15 @@ def find(im):
     for x,y,w,h,_ in st[1:]:
         if w>8: r.append((im[y+h//2,x+w//2].astype(float)-128,(float(x),float(y),float(w),float(h))))
     return sorted(r,key=lambda t:-t[1][2])
+# the finder misses faces that fill a large picture, so it looks at a smaller one; what it finds is measured in the large one
+class Net:
+    def setInputSize(self,size): self.size=size
+    def detect(self,im): assert (im.shape[1],im.shape[0])==self.size; return 1,np.array([[self.size[0]*.25,10,self.size[0]*.5,60,*range(100,110),.9]],np.float32)
+    def alignCrop(self,im,row): self.got=(im.shape[1],float(row[4]),float(row[14])); return im
+    def feature(self,im): return np.ones(3)
+net=Net(); faces.nets=lambda: (net,net)
+for w,h,small in ((1664,960,832),(960,1664,480),(832,480,832),(640,640,640)):
+    [(_,box)]=faces.find(np.zeros((h,w,3),np.uint8)); k=w/small; assert net.size[0]==small and np.allclose(box,(w*.25,10*k,w*.5,60*k)) and np.allclose(net.got,(w,100*k,.9)),(w,net.size,box,net.got)
 faces.find=find
 ada,tom=picture("ada_ü",(300,100,150,ADA)),picture("tom",(300,100,150,TOM)); people={"a":ada,"t":tom}
 
