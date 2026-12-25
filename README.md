@@ -63,7 +63,7 @@ Switch on **On your phone** on the setup page and scan the code. The computer do
 The first time it gets Python and its packages into the folder of Slate Studio; nothing is installed in Windows itself. Then it starts Slate Studio
 and its engines, and opens http://127.0.0.1:7860. On the setup page, one button puts Slate Studio on the desktop and in the Start menu.
 
-**Linux and macOS**: `./start-slate.sh` does the same. It needs Python 3.11 or newer. Install ComfyUI yourself and enter its folder on the setup page.
+**Linux and macOS**: `./start-slate.sh` does the same. It needs Python 3.11 or newer. The setup page gets the rest, as on Windows: ComfyUI for NVIDIA and AMD cards on Linux, and for Macs with an Apple chip.
 On a Mac, Slate Studio is started and checked automatically with every change, but nobody has made a whole film on one yet; dubbing is not available there. [Tell us](https://github.com/Resinder/slate-studio/issues) how it goes.
 
 **Elsewhere**
@@ -77,7 +77,7 @@ python backend/server.py --open
 
 - A graphics card from NVIDIA. Slate Studio is tested with 16 GB; the Models page says what fits yours.
 - About 80 GB of disk space for the models that every film needs, about 215 GB for all of them.
-- Windows 10 or 11 for the easy way above. Elsewhere you install ComfyUI and Python 3.11 or newer yourself.
+- Windows 10 or 11 for the easy way above. Elsewhere you install Python 3.11 or newer yourself.
 
 At the first start Slate Studio opens its **setup page**. It shows what is missing and gets it with one button:
 

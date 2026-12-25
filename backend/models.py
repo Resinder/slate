@@ -565,7 +565,7 @@ def work():
 def paused(d): return d["stop"] or hold and not d["how"]  # the next Slate goes on with a model; the parts of a program are finished first
 def transfer(d, place=None):
     """Download, check and put in its folder; or let place(file, d) put it there, when it is not a model.
-    False when the user stopped it or Slate starts again; what arrived is kept for the next try."""
+    False when the user stopped it or Slate starts again, also from place; what arrived is kept for the next try."""
     MODELS.mkdir(parents=True,exist_ok=True); part=MODELS/f"slate_{d['id']}.part"; h=hashlib.sha256(); have=0; tries=0
     if part.is_file():
         with part.open("rb") as f:
@@ -594,7 +594,9 @@ def transfer(d, place=None):
         if tries>=6: raise Problem("The connection keeps failing. Try again later: the download goes on from where it stopped.")
         if tries: time.sleep(min(30,2**tries))
     if d["sha"] and h.hexdigest()!=d["sha"] or part.stat().st_size!=have: part.unlink(); raise Problem("The file arrived damaged and was deleted. Try again.")
-    if place: place(part,d); part.unlink(); return True
+    if place:
+        if place(part,d) is False: return False
+        part.unlink(); return True
     try:
         keys=[] if d["file"].endswith((".onnx",".gguf",".ckpt",".bin")) else header(part)[0]  # these only come from MODEL_SETS
         if keys and not as_long(str(part),have,part.stat().st_mtime_ns): raise ValueError("not as long as it says")
