@@ -45,7 +45,7 @@ if not defined PY (
 :packages
 rem for the Python in data\python, which belongs to Slate alone
 set "PIP_BREAK_SYSTEM_PACKAGES=1"
-"%PY%" -I -c "import cv2,fastapi,imageio_ffmpeg,multipart,numpy,psutil,uharfbuzz,uvicorn,vtracer" 2>nul || "%PY%" -I -m pip install --no-warn-script-location -r requirements.txt
+"%PY%" -I -c "import cv2,fastapi,imageio_ffmpeg,multipart,numpy,psutil,pypdf,uharfbuzz,uvicorn,vtracer" 2>nul || "%PY%" -I -m pip install --no-warn-script-location -r requirements.txt
 if errorlevel 1 (
   echo The packages that Slate Studio needs could not be installed. Check your internet connection and start Slate Studio again.
   pause

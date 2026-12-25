@@ -2,7 +2,7 @@
 import json, re, shutil, uuid
 from urllib.parse import quote
 import cv2
-import brands, export, faces, film, filmfile, library, planner, projects, review, reviewer, screenplay, stars, titles, webpage, writer
+import brands, export, faces, film, filmfile, library, planner, projects, review, reviewer, screenplay, scriptfile, stars, titles, webpage, writer
 import models as M
 import pipeline as P
 from config import LANG_NAMES, MAX_PICTURES, MAX_SCENES, OUTDIR, PLATFORMS
@@ -56,12 +56,16 @@ def script(text):
     except screenplay.Problem as e: raise HTTPException(400,str(e))
 @router.post("/script")
 def script_read(text:str=Body(...,embed=True)):
-    """How a finished script would be divided into scenes: see screenplay.read. Nothing is kept and no model works."""
-    return script(text)
+    """How a finished script would be divided into scenes: see screenplay.read; or into several films, when it is too long for one: see screenplay.parts. Nothing is kept and no model works."""
+    try: return screenplay.read(text)
+    except screenplay.TooLong as e:
+        if parts:=screenplay.parts(text): return {"title":screenplay.opened(text)[0],"scenes":[],"parts":parts}
+        raise HTTPException(400,str(e))
+    except screenplay.Problem as e: raise HTTPException(400,str(e))
 @router.post("/script/file")
 def script_file(file:UploadFile=File(...)):
-    """The words of a script in a file: see screenplay.document."""
-    try: return {"text":screenplay.document(file.file.read(screenplay.FILE_MAX))}
+    """The words of a script in a file: see scriptfile.document."""
+    try: return {"text":scriptfile.document(file.file.read(scriptfile.FILE_MAX))}
     except screenplay.Problem as e: raise HTTPException(400,str(e))
 
 @router.post("/page")
