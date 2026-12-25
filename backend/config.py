@@ -157,7 +157,7 @@ MODEL_SETS = [  # what Slate itself works with. about: the repository that descr
     {"id":"speech","name":"VoxCPM2","job":"Speaks the narration and the dialogue, in a voice you describe or record","about":"openbmb/VoxCPM2","ads":True,"licence":"Apache 2.0","files":[  # in the order engines.py names them
         ("ggml-org/VoxCPM2-GGUF","VoxCPM2-Q8_0.gguf","speech",1565764064),
         ("ggml-org/VoxCPM2-GGUF","mmproj-VoxCPM2-BF16.gguf","speech",2007741504)]},
-    {"id":"steady","name":"ZONOS3-Mini","job":"Speaks the narrator and every calm line, clearer and more natural. It does not act","about":"Zyphra/ZONOS3-Mini","ads":True,"licence":"Apache 2.0","files":[  # the same program runs it
+    {"id":"steady","name":"ZONOS3-Mini","job":"Speaks the calm lines of characters, and the narrator if you choose it under Voice. It does not act","about":"Zyphra/ZONOS3-Mini","ads":True,"licence":"Apache 2.0","files":[  # the same program runs it
         ("ggml-org/ZONOS3-Mini-GGUF","ZONOS3-Mini-BF16.gguf","speech",1605924288),
         ("ggml-org/ZONOS3-Mini-GGUF","mmproj-ZONOS3-Mini-F32.gguf","speech",1142502880)]},
     {"id":"acting","name":"Drama 3","job":"Acts the lines: it sobs, pants, shouts, laughs and coughs as the scene asks. Built with Fish Audio","about":"fishaudio/drama-3","ads":True,"licence":"Fish Audio Community: free below $500,000 yearly revenue, not for a voice service you offer to others","files":[  # and this one too
@@ -277,6 +277,12 @@ ACTING = {  # the same words for the model that acts: how, and the sounds before
     "whispering":("whispering very quietly, only breath, no voice",[],[],[]),"shouting":("shouting at the top of the lungs",[],["shouting"],[]),"excited":("thrilled, bright, fast, bursting with energy",["gasps"],[],["laughs"]),
     "laughing":("laughing so hard they can barely talk",["laughs"],["laughing"],["laughs"]),"sad":("deeply sad, quiet, voice full of grief",["sighs"],["sighs"],[]),
     "angry":("screaming in rage, furious",[],["angry breathing","shouting"],[]),"afraid":("terrified, voice shaking, hyperventilating",["gasps"],["whimpers"],[])}
+SAMPLE = {  # what a narrator made for a film says first, when the film's own lines are too short to hear a melody in
+    "en":"Every evening, just before the lamps are lit, somebody comes down to the quay and waits. Who is it? Nobody in the town has ever dared to ask.",
+    "tr":"Her akşam, lambalar yanmadan hemen önce, biri rıhtıma iner ve bekler. Kim bu? Kasabada kimse sormaya cesaret edemedi.",
+    "de":"Jeden Abend, kurz bevor die Lampen angehen, kommt jemand zum Kai und wartet. Wer ist das? Niemand in der Stadt hat je gewagt zu fragen.",
+    "fr":"Chaque soir, juste avant qu'on allume les lampes, quelqu'un descend sur le quai et attend. Qui est-ce ? Personne en ville n'a jamais osé le demander.",
+    "es":"Cada tarde, justo antes de que se enciendan las lámparas, alguien baja al muelle y espera. ¿Quién es? Nadie en el pueblo se ha atrevido a preguntar."}
 VOICE_EFFECTS = {  # what the recording goes through -> ffmpeg's filters
     "broadcast":"highpass=f=80,equalizer=f=180:t=q:w=1:g=3,equalizer=f=4000:t=q:w=1:g=3,acompressor=threshold=0.1:ratio=4:attack=5:release=80",
     "cinematic":"equalizer=f=110:t=q:w=0.9:g=5,equalizer=f=3000:t=q:w=1:g=-1.5,acompressor=threshold=0.1:ratio=3,aecho=0.9:0.9:40|75:0.12|0.07",

@@ -84,11 +84,11 @@ function paintTries(){ // apart from the fields above it: somebody may be typing
     +(tries.length?`<ul class="tries" aria-label="Voices you tried">${tries.map((t,n)=>`<li>${listen(t.file)}<span><b>${esc(t.title)}</b> ${esc(t.name)}</span>${t.voice?"":`<button type="button" data-act="usevoice" data-n="${n}">Use this voice</button>`}</li>`).join("")}</ul>`:v.way==="design"?`<p class="dust small">The same words give a different voice every time. Ask for more until you hear the right one; it then stays the same in the whole film.</p>`:"");
 }
 async function tryVoice(){
-  if(trying||!voxText.trim()) return; const saved=VOX.way==="saved", words=saved?"":instruct(VOX), about=[...traits(VOX).map(plain),VOX.own.trim()].filter(Boolean).join(", "), voice=saved?VOX.voice:"", from=voxFor, text=voxText, all=saved?1:3; trying=all; paintTries();
+  if(trying||!voxText.trim()) return; const saved=VOX.way==="saved", words=saved?"":instruct(VOX), about=[...traits(VOX).map(plain),VOX.own.trim()].filter(Boolean).join(", "), voice=saved?VOX.voice:"", from=voxFor, d=$("#dialog").dataset.member, text=voxText, all=saved?1:3; trying=all; paintTries();
   const here=()=>from===voxFor&&page==="film"&&$("#dialog").open&&$("#dialog").className==="vox";
   try{
     for(let n=0;n<all&&(!n||here());n++){
-      const file=await jobDone(await api("/voice/try",{text,voice,instruct:words})); trying--;
+      const file=await jobDone(await api("/voice/try",{text,voice,instruct:words,steady:!!d||F.settings.reader==="steady"})); trying--;
       if(from!==voxFor||page!=="film") break;
       tries.splice(n,0,{file,voice,...(saved?{title:M.voices.find(v=>v.id===voice)?.name||"Saved voice",name:""}:{title:"Voice "+ ++tried,name:about})}); tries=tries.slice(0,9);  // the server keeps the last ten
       if(!n&&here()){playing=""; hear(file);} paintTries();

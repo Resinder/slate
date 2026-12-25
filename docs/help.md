@@ -56,7 +56,9 @@ When a scene goes on from the one before without a cut, you can still make eithe
 
 Every render of a scene is kept as a take, and you choose which one is in the film. The writer can change one scene, add a scene, or go through the whole script: say what should be different, for example “make it night”.
 
-“Print or PDF”, beside Storyboard, puts the storyboard on paper: every scene with its picture, its words and its length, the cast, and a line to sign. In the print window, choose “Save as PDF” to send it to somebody who has to approve it.
+Under Voice, “Use my voice” sounds most natural. Or say how the film is told, and Slate Studio makes a narrator for it.
+
+“Print or PDF”, beside Storyboard, puts the storyboard on paper, with a line to sign. Choose “Save as PDF” to send it to a client.
 
 “Try other openings”, under Story, suggests three other first scenes. Each one you choose becomes a film of its own beside this one, and only its first scene is made new. Show them to different people, and keep the one they stay for.
 

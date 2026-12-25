@@ -58,7 +58,7 @@ The short version is in the [README](../README.md). How to do each of these is i
   A copied picture can be pasted with Ctrl+V wherever a file can be dropped.
 - **Sound effects** — made from words: what is heard in each scene, written by the writer or by you, and tried before you render (Stable Audio 3).
 - **Voices** — describe a voice in your own words or copy one from a recording, and give every character their own. Voices follow
-  the story: who is ill, eats, runs or cries sounds like it, and the narrator stays steady. Every line can be set by hand (VoxCPM2, ZONOS3-Mini).
+  the story: who is ill, eats, runs or cries sounds like it, and the narrator tells the film in a voice made for its tone, or in yours, with lines that flow from scene to scene. Every line can be set by hand (VoxCPM2, ZONOS3-Mini).
   With Drama 3 they really sob, gasp, cough, shout and laugh. Built with Fish Audio.
 - **Dubbing** — a video, a podcast or a radio spot in another language. Slate Studio writes down who says what, translates it, and says it in the voices of the same
   people; the music and sounds behind the voices stay. Every line can be corrected and said again. Only with voices you may use.
