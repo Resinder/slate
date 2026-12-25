@@ -109,6 +109,9 @@ SMOOTH = "film_net_fp16.safetensors"  # draws the pictures between two frames
 _WAN_PARTS = [(_WAN,"split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors","text_encoders",6735906897),
     (_WAN,"split_files/vae/wan_2.1_vae.safetensors","vae",253815318),
     ("Comfy-Org/frame_interpolation",f"frame_interpolation/{SMOOTH}","frame_interpolation",68882302)]
+_LTX_PARTS = [(_LTX,"ltx-2-19b-dev-fp8.safetensors","checkpoints",27078716018),
+    (_LTX,"ltx-2-19b-distilled-lora-384.safetensors","loras",7674558424),
+    ("Comfy-Org/ltx-2","split_files/text_encoders/gemma_3_12B_it_fp4_mixed.safetensors","text_encoders",9447702218)]
 _CUT = [("Comfy-Org/BiRefNet","background_removal/birefnet.safetensors","background_removal",444473596),
     ("Comfy-Org/BiRefNet","background_removal/lucida.safetensors","background_removal",884878856)]
 MODEL_SETS = [  # what Slate itself works with. about: the repository that describes it; files: repository, path in it, model folder, bytes
@@ -128,6 +131,8 @@ MODEL_SETS = [  # what Slate itself works with. about: the repository that descr
         (_WAN,"split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors","loras",1226977424),
         (_WAN,"split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors","loras",1226977424),
         *_WAN_PARTS]},
+    {"id":"quick","name":"LTX-2 video","job":"Brings pictures to life in less than half the time, sharp in HD too. It strays more from the picture than Wan 2.2","about":_LTX,"ads":True,"licence":"LTX-2 Community: free below $10 million yearly revenue","files":[
+        (_LTX,"ltx-2-spatial-upscaler-x2-1.0.safetensors","latent_upscale_models",995765578),*_LTX_PARTS]},
     {"id":"change","name":"Bernini-R","job":"Changes a video as you say: its look, its light, or who is in it. The movement stays","about":"ByteDance/Bernini-R","ads":True,"licence":"Apache 2.0","files":[
         ("Comfy-Org/Bernini-R","diffusion_models/wan2.2_bernini_r_high_noise_int8_convrot.safetensors","diffusion_models",14535868680),
         ("Comfy-Org/Bernini-R","diffusion_models/wan2.2_bernini_r_low_noise_int8_convrot.safetensors","diffusion_models",14535868680),
@@ -141,10 +146,7 @@ MODEL_SETS = [  # what Slate itself works with. about: the repository that descr
         ("Comfy-Org/sam3.1","checkpoints/sam3.1_multiplex_fp16.safetensors","checkpoints",1745546848),
         *_WAN_PARTS]},
     {"id":"lips","name":"LTX-2","job":"Makes characters speak: lips that follow the voice","about":_LTX,"ads":True,"licence":"LTX-2 Community: free below $10 million yearly revenue","files":[
-        (_LTX,"ltx-2-19b-dev-fp8.safetensors","checkpoints",27078716018),
-        (_LTX,"ltx-2-19b-distilled-lora-384.safetensors","loras",7674558424),
-        (f"{_LTX}-19b-LoRA-Camera-Control-Static","ltx-2-19b-lora-camera-control-static.safetensors","loras",2214978664),
-        ("Comfy-Org/ltx-2","split_files/text_encoders/gemma_3_12B_it_fp4_mixed.safetensors","text_encoders",9447702218)]},
+        (f"{_LTX}-19b-LoRA-Camera-Control-Static","ltx-2-19b-lora-camera-control-static.safetensors","loras",2214978664),*_LTX_PARTS]},
     {"id":"speech","name":"VoxCPM2","job":"Speaks the narration and the dialogue, in a voice you describe or record","about":"openbmb/VoxCPM2","ads":True,"licence":"Apache 2.0","files":[  # in the order engines.py names them
         ("ggml-org/VoxCPM2-GGUF","VoxCPM2-Q8_0.gguf","speech",1565764064),
         ("ggml-org/VoxCPM2-GGUF","mmproj-VoxCPM2-BF16.gguf","speech",2007741504)]},

@@ -105,6 +105,14 @@ def titles():
     out={n:own.get(n.rsplit("/",1)[-1]) or models.known(n).get("name") or n for n in usable()}; all_=list(out.values())
     return {n:t if all_.count(t)==1 else n for n,t in out.items()}
 
+def told(all_, folders=models.MAIN):
+    """{name: {family, base, image}} for those of all_models() or all_loras(): what people see of them, and by which the page tells what goes together."""
+    own={Path(p).stem:"set:"+s["id"] for s in models.MODEL_SETS for _,p,folder,_ in s["files"] if folder in models.MAIN}; sets=models.stored("models.json"); out={}
+    for n,m in all_.items():
+        i=models.known(n,folders) or sets.get(own.get(n.rsplit("/",1)[-1]),{}); base=i.get("base")
+        out[n]={"family":m["family"],"base":base if OF_BASE.get(base)==m["family"] else FAMILIES[m["family"]]["base"],"image":(i.get("images") or [""])[0]}
+    return out
+
 # ---------------- how to draw ----------------
 def settings(name, family):
     """Steps, cfg, sampler, scheduler and guidance for a model: those of its base model."""

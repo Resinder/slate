@@ -42,12 +42,19 @@ if __name__=="__main__":
     # Auto is Slate's own model while it is there
     assert animate.pick() is None and models.has("video"); (config.MODELS/"diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors").unlink(); assert animate.pick()["high"]; put("diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors")
 
+    # LTX-2 is one of them once its files are here, and the last that Auto takes
+    assert animate.auto()=="Wan 2.2" and animate.QUICK not in animate.usable(); refused("LTX-2 video is not installed",animate.pick,animate.QUICK); real=models.has
+    models.has=lambda sid: sid=="quick" or real(sid)
+    assert animate.usable()[-1]==animate.QUICK==animate.pick(animate.QUICK) and animate.pick() is None and animate.titles()[animate.QUICK]==animate.told()[animate.QUICK]["base"]=="LTX-2"
+    models.has=lambda sid: sid=="quick"; own=animate.usable; animate.usable=lambda: [animate.QUICK]; assert animate.pick()==animate.QUICK and animate.auto()=="LTX-2"; models.has,animate.usable=real,own
+
     # on the Models page both files are one model
     models.start_scan=lambda *a: None; models.has_keys=lambda: {}; asked=[]
     models.remember("diffusion_models/wan2.2_fine_low_noise.safetensors",{"name":"Fine motion","words":[],"images":[],"base":models.ANIMATES,"site":"civitai","url":"u"})
     seen={i["pair"]:i for i in store.models_installed()["items"] if i.get("pair")}
     assert set(seen)==set(all_) and seen[fine]["name"]=="Fine motion" and seen[fine]["size"]==2*len(WHOLE) and len(seen[fine]["halves"])==2 and not seen[fine]["other"] and not seen[fine]["needs"]
     assert seen[alone]["other"].lower()=="wan2.2_i2v_l_nvfp4.safetensors" and animate.titles()[fine]=="Fine motion"
+    assert set(animate.told())==set(animate.titles()) and set(animate.told()[fine])=={"base","image"}
     assert not any(i["path"]=="diffusion_models/wan2.2_fine_low_noise.safetensors" for i in store.models_installed()["items"])
     store.models_fast(fine,True); assert animate.pick(fine)["fast"]; store.models_fast(fine,False); assert not animate.pick(fine)["fast"]; refused("not installed",store.models_fast,"nobody",True)
     # one that lost its other half and came from nowhere we know: say what to look for

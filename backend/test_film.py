@@ -171,6 +171,7 @@ def test_film():
     assert "out of memory" in v["error"] and v["failed"]=={"what":"film","scene":None} and (OUT/v["file"]).is_file(), v
     api("POST",f"/film/{fid}",{"settings":{"vidmodel":"gone"}}); api("POST",f"/film/{fid}/render",{"what":"take","scene":v["scenes"][0]["id"]},fail=400); api("POST",f"/film/{fid}",{"settings":{"vidmodel":"auto"}})
     assert edit(v,title="x")["error"] and not api("POST",f"/film/{fid}",{"error":None})["error"] and not api("GET",f"/film/{fid}")["error"]  # it stays until it is closed
+    c=film.load(fid); s=c["scenes"][0]; c["settings"].update(vidmodel="ltx-2",fmt="YouTube HD 16:9 (1280×720) — heavy"); assert film.cost(c,s)==s["seconds"]*film.QUICK  # LTX-2 draws at one size, so a larger frame takes no longer
     v=run(v); assert v["status"]=="done" and not v["error"], v
 
     # a new picture or take that fails before there is one leaves the scene the picture it had
