@@ -1,5 +1,5 @@
 """Self-check for captions, title, logo and end card, with the fake engines of test_film.py. Run: python test_titles.py"""
-import sys, os
+import re, sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_film import *
 import titles as T
@@ -18,7 +18,8 @@ def test_words():
         assert "".join(w for w,_,_ in flat).strip()==text and flat[0][1]==2 and abs(flat[-1][2]-8)<1e-6 and all(abs(a[2]-b[1])<1e-6 for a,b in zip(flat,flat[1:])), cues
         assert all(q and (not most or len(q)<=most) and sum(len(t[0]) for t in q)<=letters*1.3 for q in cues), cues
     assert T.timed(" ",0,1,40)==[] and len(T.words("明日の朝、海は"))==6 and T.words("สวัสดี")[0]=="ส" and T.timed("Hi.",0,1,40)==[[("Hi. ",0,1)]]
-    assert T.srt([(61.5,2,"Hello.")])=="1\n00:01:01,500 --> 00:01:03,500\nHello.\n" and T.srt([])==""
+    assert T.srt([(61.5,2,"Hello.")])=="1\n00:01:01,500 --> 00:01:03,800\nHello.\n" and T.srt([])==""
+    assert re.findall("--> 00:00:(.*)",T.srt([(0,1,"A."),(1.1,1,"B."),(5,1,"C.")]))==["01,100","02,400","06,300"]  # until the next words, at most
     assert T.capitals("ışık iyi","tr")=="IŞIK İYİ" and T.capitals("hi","en")=="HI"
     st={**T.DEFAULTS,"captions":"Pop","title_text":r"{\b1}x"}; s=T.script(640,360,9,st,"en",[(1,2,r"a {\fs99} b")])
     assert r"(/b1)x" in s and r"(/FS99)" in s and r"{\fs99}" not in s, s   # what is written is text, never a command
