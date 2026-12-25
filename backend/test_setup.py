@@ -5,7 +5,7 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent)); import config, scratch
 TMP=scratch.folder(); HOME=TMP/"slate"; HOME.mkdir()
 config.HERE=HOME/"backend"; config.DATA=HOME/"data"; config.ENGINE=config.DATA/"engine"; config.MODELS=config.DATA/"models"; config.COMFY_APP=None; config.SPEECH=config.DATA/"speech/llama-server.exe"; config.DUB=config.DATA/"dub"; config.SETTINGS.clear()
-import dub, engines, planner, setup
+import dub, engines, pens, planner, reviewer, setup
 import models as M
 
 def packed(kind, files):
@@ -26,12 +26,18 @@ class Site(BaseHTTPRequestHandler):
     def log_message(self,*a): pass
     def do_GET(self):
         if self.path.endswith("/releases/latest"): self.send_response(302); self.send_header("Location",URL+"/Comfy-Org/ComfyUI/releases/tag/v9"); self.send_header("Content-Length","0"); return self.end_headers()
-        b=FILES.get(self.path) or json.dumps({"tag_name":"v9","assets":[{"name":"ComfyUI_windows_portable_nvidia.7z","size":len(COMFY),"digest":"sha256:"+hashlib.sha256(COMFY).hexdigest(),"browser_download_url":"https://github.com/comfy"}]} if self.path=="/release" else {"data":[{"id":m} for m in have]}).encode()
+        b=FILES.get(self.path) or json.dumps({"models":TAGS} if self.path=="/api/tags" else {"tag_name":"v9","assets":[{"name":"ComfyUI_windows_portable_nvidia.7z","size":len(COMFY),"digest":"sha256:"+hashlib.sha256(COMFY).hexdigest(),"browser_download_url":"https://github.com/comfy"}]} if self.path=="/release" else {"data":[{"id":m} for m in have]}).encode()
         self.send_response(200); self.send_header("Content-Length",str(len(b))); self.end_headers(); self.wfile.write(b)
     def do_POST(self):
-        name=json.loads(self.rfile.read(int(self.headers["Content-Length"])))["model"]; pulls.append(name); self.send_response(200); self.end_headers()
+        name=json.loads(self.rfile.read(int(self.headers["Content-Length"])))["model"]
+        if self.path=="/api/chat":
+            b=json.dumps({"error":"unknown model architecture: 'old'"} if name=="old" else {"message":{"content":"yes"},"done":True}).encode(); self.send_response(500 if name=="old" else 200); self.send_header("Content-Length",str(len(b))); self.end_headers(); return self.wfile.write(b)
+        pulls.append(name); self.send_response(200); self.end_headers()
         for x in ({"status":"pulling manifest"},{"digest":"a","total":10,"completed":4},{"digest":"b","total":5},{"digest":"a","total":10,"completed":10},*([{"error":"no such model"}] if len(pulls)==1 else [{"status":"success"}])): self.wfile.write(json.dumps(x).encode()+b"\n")
         if len(pulls)>1: have.append(name)
+    def do_DELETE(self):
+        name=json.loads(self.rfile.read(int(self.headers["Content-Length"])))["model"]; TAGS[:]=[m for m in TAGS if m["name"]!=name]; self.send_response(200); self.send_header("Content-Length","0"); self.end_headers()
+TAGS=[{"name":n,"size":s,"capabilities":c,**more} for n,s,c,more in (("gemma4:e4b",6e9,["completion","vision"],{}),("mine",5e9,["completion","vision"],{}),("old",5e9,["completion","vision"],{}),("blind",5e9,["completion"],{}),("far",1,["completion","vision"],{"remote_host":"https://ollama.com"}))]
 web=ThreadingHTTPServer(("127.0.0.1",0),Site); threading.Thread(target=web.serve_forever,daemon=True).start(); URL=f"http://127.0.0.1:{web.server_port}"
 setup.RELEASE=URL+"/release"; setup.OLLAMA=URL; planner.LLM_BASE=URL+"/v1"; setup.package=lambda: "nvidia"; setup.UNPACKED=0; setup.fast=lambda: (); setup.LLAMA=URL+"/"
 ask=M.ask; M.ask=lambda url,*a,**k: ask(url.replace("https://github.com",URL),*a,**k)
@@ -167,4 +173,32 @@ def main():
     M.store("downloads.json",[{**M.stored("downloads.json")[0],"id":"old","how":"nodes"},*M.stored("downloads.json")])
     M.DOWNLOADS.clear(); M.hold=False; M.resume(); assert "damaged" in finished()["error"] and len(M.DOWNLOADS)==1
     print("ok: what is missing, ComfyUI, speech engine, writer, folders, the list after a restart")
-main()
+
+def test_pens():
+    """Which model writes: what suits the card, what the user chooses, and only what runs."""
+    def advised(vram,ram=32): M.hardware=lambda: {"vram":vram*M.GB,"ram":ram*M.GB}; pens.advised.cache_clear(); return pens.advised()
+    hardware,fixed,env=M.hardware,pens.fixed,os.environ.pop("SLATE_LLM_MODEL",None)
+    try:
+        assert [advised(n) for n in (2,4,6,8,10,12,16,24)]==["gemma4:"+x for x in ("e2b","e2b","e2b","e4b","e4b","12b","12b","12b")]
+        assert advised(0,8)=="gemma4:e2b" and advised(0,32)=="gemma4:e4b" and advised(8)=="gemma4:e4b"
+        # another service, or a model from outside: nothing to choose
+        assert pens.fixed() and "started" in refused(setup.set_writer,"mine") and not setup.status()["writer"]["choices"]
+        planner.LLM_BASE="http://x:11434/v1"; assert not pens.fixed(); os.environ["SLATE_LLM_MODEL"]="x"; assert pens.fixed(); del os.environ["SLATE_LLM_MODEL"]; planner.LLM_BASE=URL+"/v1"; pens.fixed=lambda: False
+        # nobody chose: what is there, and else what suits
+        for there,name in (([],"e4b"),(["gemma4:e2b"],"e2b"),(["gemma4:e2b","gemma4:e4b"],"e4b"),(["gemma4:e4b","gemma4:12b"],"12b")): pens.settle(there); assert planner.LLM_MODEL==reviewer.VLM_MODEL=="gemma4:"+name,(there,planner.LLM_MODEL)
+        have[:]=["gemma4:e4b"]; w=setup.status()["writer"]; c={x["name"]:x for x in w["choices"]}; assert w["model"]=="gemma4:e4b" and w["has"]
+        assert list(c)==["gemma4:e2b","gemma4:e4b","gemma4:12b","gemma4:26b","gemma4:31b","mine","old"] and [n for n in c if c[n]["here"]]==["gemma4:e4b","mine","old"], c
+        assert c["gemma4:e4b"]["used"] and c["gemma4:e4b"]["advised"] and c["gemma4:e4b"]["fit"]=="fits" and c["gemma4:31b"]["fit"]!="fits"
+        # what cannot run is refused with the reason, and nothing changes
+        assert "unknown model architecture: 'old' (500)" in refused(setup.set_writer,"old") and "does not have" in refused(setup.set_writer,"blind") and planner.LLM_MODEL=="gemma4:e4b" and "writer" not in M.stored("settings.json")
+        setup.set_writer("mine"); assert planner.LLM_MODEL==reviewer.VLM_MODEL=="mine" and M.stored("settings.json")["writer"]=="mine"; setup.writer(); assert planner.LLM_MODEL=="mine"
+        assert "writes with" in refused(pens.remove,"mine") and "does not have" in refused(pens.remove,"gemma4:12b"); pens.remove("old"); assert "old" not in [x["name"] for x in pens.choices()]
+        # chosen, and then downloaded; a chosen one that is gone stays in the list
+        setup.set_writer("gemma4:12b"); assert not setup.writer()["has"]; M.DOWNLOADS.clear(); setup.get("writer"); assert finished()["status"]=="done" and pulls[-1]=="gemma4:12b" and setup.writer()["has"]; M.DOWNLOADS.clear()
+        pens.use("gone"); assert [x for x in pens.choices() if x["used"]]==[{"name":"gone","size":0,"here":False,"fit":"unknown","advised":False,"used":True}]
+    finally:
+        M.hardware,pens.fixed=hardware,fixed; pens.advised.cache_clear()
+        if env: os.environ["SLATE_LLM_MODEL"]=env
+    print("pens OK")
+
+main(); test_pens()

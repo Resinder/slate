@@ -3,7 +3,7 @@ engine and the writer's model go through the download list of models.py, like th
 and who may use the API from another computer."""
 import functools, hashlib, hmac, json, os, platform, re, secrets, shutil, socket, subprocess, sys, tarfile, time, urllib.error, urllib.request, uuid, zipfile
 from pathlib import Path
-import animate, config, draw, dub, engines, planner
+import animate, config, draw, dub, engines, pens, planner
 import models as M
 from config import *
 import psutil
@@ -46,7 +46,7 @@ def writer():
         with urllib.request.urlopen(urllib.request.Request(planner.LLM_BASE+"/models",headers={"Authorization":"Bearer "+planner.LLM_KEY}),timeout=3) as r: have=[m["id"] for m in json.loads(r.read())["data"] or []]
     except urllib.error.HTTPError: return {"running":True,"has":True,"model":planner.LLM_MODEL}  # another service, which does not list its models
     except (OSError,ValueError,KeyError,TypeError): return {"running":False,"has":False,"model":planner.LLM_MODEL}
-    return {"running":True,"has":planner.LLM_MODEL in have or planner.LLM_MODEL+":latest" in have,"model":planner.LLM_MODEL}
+    pens.settle(have); return {"running":True,"has":planner.LLM_MODEL in have or planner.LLM_MODEL+":latest" in have,"model":planner.LLM_MODEL}
 def needs():
     """What no film can be made without, and is missing."""
     return [k for k,there in (("comfyui",COMFY_APP),("picture",M.has("picture") or draw.usable()),("video",M.has("video") or animate.usable())) if not there]
@@ -80,7 +80,7 @@ def shortcut(*to):
     except (OSError,subprocess.TimeoutExpired) as e: raise M.Problem(f"The shortcut could not be made: {e}")
     if r.returncode: raise M.Problem("Windows did not let Slate Studio make the shortcut: "+r.stderr.strip()[:200])
 def status():
-    return {"lacks":[{"what":w,"get":g} for w,g in windows()],"windows":os.name=="nt","cannot":"" if COMFY_APP else cannot(),"home":str(HOME),"comfyui":str(COMFY_APP or ""),"models":str(MODELS),"writer":{**writer(),"ollama":OLLAMA.endswith(":11434")},
+    return {"lacks":[{"what":w,"get":g} for w,g in windows()],"windows":os.name=="nt","cannot":"" if COMFY_APP else cannot(),"home":str(HOME),"comfyui":str(COMFY_APP or ""),"models":str(MODELS),"writer":{**(w:=writer()),"ollama":OLLAMA.endswith(":11434"),"choices":pens.choices() if w["running"] and not pens.fixed() else []},
         "found":bool(not COMFY_APP and config.find_comfy()),  # installed since Slate started
         "own":{k:SETTINGS.get(k,"") for k in ("comfyui","models")},"free":disk(MODELS),"disks":disks()}
 
@@ -98,6 +98,7 @@ def set_folders(folders):
     if folders.get("comfyui") and not comfy_in(folders["comfyui"]): raise M.Problem("There is no ComfyUI in this folder. It is the folder that holds main.py, or the one above it.")
     if folders.get("models"): writable(Path(folders["models"]))
     save(**folders); changed()
+def set_writer(name): pens.checked(name); save(writer=name); pens.use(name)
 
 # ---------------- other computers: keys for the API, and phones (phones.py) ----------------
 def listens():
@@ -175,6 +176,7 @@ def get(what):
             if not dub.tool(part): M.add("Dubbing",url,size,sha,"",None,part,"dub")
     elif what=="writer":
         if not writer()["running"]: raise M.Problem("Ollama is not running. Install or open it, and try again.")
+        if not pens.fixed(): save(writer=planner.LLM_MODEL)  # what was downloaded stays the choice, also when this computer gets another card
         M.add("The writer",f"{OLLAMA}/api/pull#{planner.LLM_MODEL}",0,"","",None,planner.LLM_MODEL,"writer")
     else: raise M.Problem("Unknown download.")
 

@@ -37,8 +37,15 @@ function toGet(){
   const w=S.writer, sets=I.sets.filter(s=>wanted.has(s.id)&&lacks(s)), files=new Map(sets.flatMap(s=>s.files).filter(f=>!f.here).map(f=>[f.path,f.size])), list=[];
   if(!S.comfyui&&!S.cannot&&!onWay("comfyui")) list.push(["/setup/get",{what:"comfyui"},S.windows?2.1e9:3e9]);
   for(const s of sets) if(!coming(s)) list.push(["/models/download",{site:"set",id:s.id,file:""},s.files.reduce((a,f)=>{const n=files.get(f.path)||0; files.delete(f.path); return a+n;},0)]);  // sets share files
-  if(w.running&&!w.has&&w.ollama&&!onWay("writer")) list.push(["/setup/get",{what:"writer"},w.model==="gemma4:12b"?8e9:0]);
+  if(w.running&&!w.has&&w.ollama&&!penComing(w.model)) list.push(["/setup/get",{what:"writer"},w.choices.find(c=>c.used)?.size||0]);
   return list;
+}
+// the models that can write: which one does, what fits, and what can go
+const penComing=name=>loads.some(d=>d.how==="writer"&&d.file===name&&(d.status==="waiting"||d.status==="running"));
+let penTry="";  // the model that is being tried
+function pensHtml(w){
+  const row=(c,i)=>`<div class="row pen"><input type="radio" name="pen" id="pen${i}" value="${esc(c.name)}" data-act="setpen" data-k="pen${i}"${(penTry||w.model)===c.name?" checked":""}${penTry?" disabled":""}><label for="pen${i}">${esc(c.name)}<small>${penTry===c.name?"Trying it. This can take a minute.":[c.advised&&"Recommended for this computer",penComing(c.name)&&"On its way"].filter(Boolean).join(". ")}</small></label>${tags(c,c.fit,c.here)}<span class="size small">${c.size?gb(c.size):""}</span>${c.here&&!c.used?`<button type="button" class="icon quiet" data-act="droppen" data-v="${esc(c.name)}" aria-label="Delete ${esc(c.name)}" title="Delete">${icon("trash")}</button>`:"<span></span>"}</div>`;
+  return w.choices.length?`<div class="sets"><details${$("[data-k=pens]")?.parentElement.open?" open":""}><summary data-k="pens">Choose the model</summary><p class="dust small">A larger model usually writes better and takes longer. What you added to Ollama yourself is listed too, if it can also see pictures.</p><div role="radiogroup" aria-label="The writer’s model">${w.choices.map(row).join("")}</div></details></div>`:"";
 }
 function paintSetup(){
   if(!S||!I||!wanted) return; const h=I.hardware, w=S.writer, list=toGet(), sum=list.reduce((a,x)=>a+x[2],0), here=list.reduce((a,x)=>a+(x[1].what==="writer"?0:x[2]),0);
@@ -54,7 +61,7 @@ function paintSetup(){
     +row(1,!!S.comfyui,"Picture engine","ComfyUI runs the models for pictures, video, music and effects.",S.comfyui?esc(S.comfyui):S.cannot?`${esc(S.cannot)} If you have ComfyUI already, enter its folder below.`:"Slate Studio installs it in its own folder.",onWay("comfyui")?way:!S.cannot?"Needed":link("https://docs.comfy.org/installation/manual_install","How to install"))
     +row(2,!need.length,"Models",got.length<sets.length?"What suits your graphics card is ticked."+(first?` No film is made without the first ${first===1?"one":first}; the others add what they say.`:""):"All the model sets that Slate Studio recommends for its work are here.","",need.length?"Needed":"",`<div class="sets">${sets.filter(lacks).map(set).join("")}${got.length?`<details><summary data-k="gotsets">${got.length===1?"1 set is":got.length+" sets are"} installed</summary>${got.map(set).join("")}</details>`:""}</div>`)
     +row(3,w.has,"Writer","Ollama writes storyboards and compares the pictures with your script.",w.has?esc(w.model):w.running?w.ollama?`Ollama is running. Its model ${esc(w.model)} is missing.`:`The service you chose does not offer the model ${esc(w.model)}.`:"Install it and leave this page open: Slate Studio notices. If it is installed, open it.",
-      w.running?onWay("writer")?way:"Recommended":link("https://ollama.com/download","Get Ollama"))
+      w.running?penComing(w.model)?way:"Recommended":link("https://ollama.com/download","Get Ollama"),pensHtml(w))
     +`</ol><div class="total">${list.length?`<div><b>${gb(sum)} to download</b><p class="dust small">Models go to ${esc(S.models)}, where ${gb(S.free)} are free.</p>${here+5e9>S.free?`<p class="err small">That is not enough space. Untick something, or choose another folder below.</p>`:""}</div><button class="primary" data-act="getall" data-k="getall"${adding||here+5e9>S.free?" disabled":""}>${icon("download")}${adding?"Adding to the list…":"Download"}</button>`
       :`<div><b>${active()?"Everything else is on its way":H?.needs.length?"Something is still missing":"You can make films"}</b><p class="dust small">${active()?"You can write a storyboard in the meantime.":H?.needs.length?"See the steps above.":got.length<sets.length?"Whatever you left out can be added here at any time.":"Nothing is missing."}</p></div><a class="btn${H?.needs.length?"":" primary"}" href="#/">Start making something</a>`}</div>`);
 }
@@ -77,5 +84,10 @@ Object.assign(acts,together(acts,{
   renew:async b=>{if(!await ask("Update Slate Studio?","It gets the new version and starts again. You cannot render for a few minutes.","Update")) return; b.disabled=true;
     try{const j=await api("/setup/version",{}); toast("The update has started."); await jobDone(j);}catch(e){oops(e); b.disabled=false;} health();},
   shortcut:async b=>{b.disabled=true; try{await api("/setup/shortcut",{}); toast("Slate Studio is on your desktop and in the Start menu.");}catch(e){oops(e);} b.disabled=false;},
+  setpen:async b=>{const name=b.value; if(name===S.writer.model) return; penTry=name; paintSetup();
+    try{S=await api("/setup/writer",{model:name}); toast(S.writer.has?`${name} writes from now on.`:`${name} is chosen. Press Download to get it.`);}catch(e){oops(e);} penTry=""; paintSetup(); $("[name=pen]:checked")?.focus(); health();},
+  droppen:async b=>{const name=b.dataset.v, c=S.writer.choices.find(c=>c.name===name);
+    if(!await ask(`Delete ${name}?`,`That frees up to ${gb(c.size)}. Other programs that use Ollama lose this model too, and only a new download brings it back.`,"Delete")) return;
+    try{S=await api("/setup/writer?model="+encodeURIComponent(name),undefined,"DELETE"); toast(`${name} is deleted.`);}catch(e){oops(e);} paintSetup();},
   drive:b=>{$("#places [name=models]").value=b.dataset.v;},
 }));

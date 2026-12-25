@@ -45,6 +45,7 @@ The short version is in the [README](../README.md). How to do each of these is i
 - **Models** — get what suits your graphics card with one button. Find picture models and style add-ons from Civitai and Hugging Face, see what each one is for and whether it
   fits your graphics card, and download them in the app; the address of a model page leads straight to it. Slate Studio suggests what is popular and fits, marks what you already have, and says when a newer version of a model is out.
   “Free up space” lists everything in the model folder by size and deletes what you choose.
+  The writer suits the computer too: a card with 6 GB gets a smaller model than one with 16 GB, and on the Setup page you can take another one that Ollama has.
 - **Help on every page** — a short guide shows what is where the first time you open a page, and the "?" brings it back. Ask a question
   there in your language: the local writer answers from Slate Studio's own help and links to the page.
 - **What is being made** — on every page the menu shows what runs and what waits, with the time left for a film. A sound or a message tells you when it is ready.

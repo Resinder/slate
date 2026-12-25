@@ -1,12 +1,12 @@
 """Writes the storyboard: synopsis -> scenes.
 Any OpenAI-compatible chat API works (local Ollama by default, others through SLATE_LLM_*)."""
-import os, re, json, queue, threading, uuid, urllib.request
+import os, re, json, queue, threading, uuid, urllib.error, urllib.request
 import draw, stage
 from config import VOICE_HOW, MOTION_EN, SHOTS, ANGLES, LENSES, LIGHTS, TRANSITIONS, LANG_NAMES
 
 SAME = "the language of the text above"  # instead of the name of a language
 LLM_BASE  = os.getenv("SLATE_LLM_BASE", "http://127.0.0.1:11434/v1")
-LLM_MODEL = os.getenv("SLATE_LLM_MODEL", "gemma4:12b")  # also checks the scenes (reviewer.py), so one download does both
+LLM_MODEL = os.getenv("SLATE_LLM_MODEL", "gemma4:12b")  # also checks the scenes (reviewer.py), so one download does both. pens.py changes it to what suits this computer
 LLM_CONTEXT = 16384  # tokens for the question and the answer together; 24 scenes need about 5000, and gemma4 takes hardly more memory for it
 LLM_KEY   = os.getenv("SLATE_LLM_KEY", "")
 
@@ -35,6 +35,12 @@ def _line(dialogue, narration, lang):
             f'"replies":[{{"speaker":"who answers, a name from the cast","how":"how THIS person sounds, as above","narration":"the answer in {lang}, 3-12 spoken words"}}] with 1 to 3 more lines, only when people talk to each other in this scene, and then all of them are in its cast; else []')
 
 meanwhile = lambda words=0: None  # called while an answer is on its way, with its length so far; web/jobs.py ends a job here that was stopped
+def why(e):
+    """The reason in the answer of a service that refused; the error itself holds only a number."""
+    said=e.read(2000).decode(errors="replace")
+    try: said=json.loads(said)["error"]; said=said["message"] if isinstance(said,dict) else str(said)
+    except (ValueError,KeyError,TypeError): pass
+    return f"{said[:300]} ({e.code})"
 def _lines(url, body, timeout, key=""):
     """What a service answers, line by line as it comes. timeout: seconds of silence. Read in a thread of its own: before the first word there is nothing to wake up on, and that can take minutes."""
     h={"Content-Type":"application/json"}|({"Authorization":"Bearer "+key} if key else {}); got=queue.SimpleQueue(); left=threading.Event()
@@ -45,6 +51,7 @@ def _lines(url, body, timeout, key=""):
                     if left.is_set(): return  # Ollama stops writing when nobody listens
                     got.put(line)
             got.put(None)
+        except urllib.error.HTTPError as e: got.put(OSError(why(e)))
         except Exception as e: got.put(e)
     threading.Thread(target=read,daemon=True).start()
     try:

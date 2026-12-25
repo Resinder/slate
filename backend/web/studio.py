@@ -1,6 +1,6 @@
 """Slate Studio — HTTP: Slate Studio itself: setup, updates, engines, health, help."""
 import os, uuid, threading, time
-import api, dub, engines, film, fresh, help, phones, place, report, setup, trash
+import api, dub, engines, film, fresh, help, pens, phones, place, report, setup, trash
 import models as M
 import pipeline as P
 from config import FRONTEND, HERE, OUTDIR, broken
@@ -51,6 +51,11 @@ def setup_show(): return setup.status()
 def setup_get(what:str=Body(...,embed=True)): ask_site(setup.get,what); return M.downloads()
 @router.post("/setup/folders")
 def setup_folders(folders:dict=Body(...)): ask_site(setup.set_folders,folders); return health()
+@router.post("/setup/writer")
+def setup_writer(model:str=Body(...,embed=True)):
+    no_job("Choose another writer"); ask_site(setup.set_writer,model); return setup.status()
+@router.delete("/setup/writer")
+def setup_writer_remove(model:str): no_job("Delete the model"); ask_site(pens.remove,model); return setup.status()
 @router.get("/setup/films")
 def setup_films(): return place.status(running)
 @router.post("/setup/films")
