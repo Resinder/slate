@@ -56,7 +56,9 @@ def drop(id): shutil.rmtree(at(id),ignore_errors=True)
 def kind(id): return next((k for n,k in KEPT.items() if (at(id)/n).is_file()),"")
 
 def folders(): return [d for x in {DIR,KEPT_DIR} if x.is_dir() for d in x.iterdir() if d.is_dir()]  # one and the same while the disk with the films is away
-def size(d): return sum(f.stat().st_size for f in d.rglob("*") if f.is_file())
+def size(d):
+    d.stat()  # rglob finds nothing in a folder that is gone, and does not say so
+    return sum(f.stat().st_size for f in d.rglob("*") if f.is_file())
 def sized(d):
     """Its size; None when it was brought back or deleted for good a moment ago."""
     try: return size(d)
