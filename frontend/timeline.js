@@ -270,7 +270,6 @@ let waiting=null;                                           // the files for the
 const editStart=()=>`<h1>Put your film together</h1>
   <button type="button" class="droparea" data-act="startedit"${writing?" disabled":""}><span class="reel" aria-hidden="true">${[3,2,5,2,4].map(n=>`<i style="flex-grow:${n}"></i>`).join("")}</span><b>${writing?"Opening…":"Drop your videos, photos and music here"}</b><span>or click to choose them. They come in order on a timeline, ready to move, trim and split.</span></button>
   <p class="kind"><button type="button" class="quiet" data-act="blank"${writing?" disabled":""}>Start with an empty timeline</button></p>`;
-const isVideo=f=>/^video/.test(f.type)||/\.(mp4|mov|mkv|webm|avi|m4v)$/i.test(f.name);
 const nearest=(list,r)=>{const off=f=>Math.abs(Math.log(f.w/f.h/r)); return [...list].sort((a,b)=>off(a)-off(b)||b.w*b.h-a.w*a.h)[0];};  // of these formats the one most like r, width by height; the larger of two alike
 function proportion(file){ // width by height of a picture or video; null when the browser cannot read it
   if(!file) return null; const el=document.createElement(isVideo(file)?"video":"img"), src=URL.createObjectURL(file);

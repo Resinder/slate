@@ -32,7 +32,7 @@ Posters, a 3D model, a drawing and a product photo, all from a sentence or two e
 | **Voices** | Describe a voice or copy your own. Characters speak with moving lips, whisper, laugh and shout. |
 | **Music and sound** | A score that follows the film, songs with your lyrics, sound effects from words. |
 | **Pictures, posters, logos, 3D** | Social posts in every size, print PDFs, logos as real SVG shapes, objects to turn around. |
-| **Editing** | A real timeline for your own footage too: trim, split, blend, caption, match colours. HEIC photos and HDR videos from phones just work. |
+| **Editing** | A real timeline for your own footage too: trim, split, blend, caption, match colours. HEIC photos and HDR videos from phones, voice messages and camcorder videos just work. |
 | **Dubbing** | A video in another language, in the voices of the same people. |
 | **Brands and clients** | Logo, colours, lettering, voice and music in one place. Clients write notes on the film in their browser. |
 | **Automation** | An open API for n8n, Make and scripts, and MCP for Claude, Cursor and other assistants. |

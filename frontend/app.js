@@ -475,10 +475,9 @@ for(const [name,on] of [["pointerover",true],["pointerout",false]]) document.add
   if(on) v.play().catch(()=>{}); else{v.pause(); if(v.poster) v.load(); else v.currentTime=.5;}
 });
 // ---- the user's own files: from a file dialog, or dropped on the viewer or the timeline ----
-const PHOTO="image/*,.heic,.heif";   // Windows does not count a phone's photos among the pictures
-const ACCEPT={image:PHOTO,end:PHOTO,follow:"video/*",cast:PHOTO,picture:PHOTO+",video/*",clips:PHOTO+",video/*,audio/*",recording:"audio/*,video/*",sound:"audio/*,video/*",logo:PHOTO,music:"audio/*,video/*",voice:"audio/*,video/*"};
-const isSound=f=>/^audio\//.test(f.type)||/\.(mp3|wav|m4a|aac|flac|ogg|opus|wma)$/i.test(f.name);
-document.addEventListener("error",e=>{if(e.target.matches?.('img[src^="blob:"]')) e.target.outerHTML=icon("picture");},true);  // a chosen file that only the server can open, as HEIC in most browsers
+const PHOTO=filesOf("image"), FILM=filesOf("video"), HEARD=filesOf("sound")+","+FILM;
+const ACCEPT={image:PHOTO,end:PHOTO,follow:FILM,cast:PHOTO,picture:PHOTO+","+FILM,clips:PHOTO+","+HEARD,recording:HEARD,sound:HEARD,logo:PHOTO,music:HEARD,voice:HEARD};
+document.addEventListener("error",e=>{if(e.target.matches?.('img[src^="blob:"],dialog.offer :is(video,audio),.pic video')) e.target.outerHTML=icon({VIDEO:"motion",AUDIO:"sound"}[e.target.tagName]||"picture");},true);  // a chosen file that only the server can open, as HEIC in most browsers
 let use="", whose="";                // what the chosen file is for, and the cast member it belongs to
 function choose(u,id=""){use=u; whose=id; const f=$("#file"); f.accept=ACCEPT[u]; f.multiple=u==="clips"||u==="sound"||u==="picture"&&!sel; f.click();}
 async function upload(files,use,id="",at=-1){ // files: or {of, frame, name}, a picture of a scene that is there. at: a place in the film; there every file becomes a scene of its own. A sound: the second where it begins, the next one behind it
