@@ -500,6 +500,9 @@ def test_trim():
     v=cut(v,0,0,0); s=v["scenes"]; s[0]["narration"]="x"*30; v=run(edit(v,scenes=s)); assert v["scenes"][0]["line"]["sec"]==2 and v["scenes"][0]["lost"]==0      # 15 letters a second
     v=cut(v,0,0,0.8); assert v["scenes"][0]["lost"]==0; v=cut(v,0,0,1.5); assert v["scenes"][0]["lost"]==0.5, v
     v=run(v); assert not CALLS and abs(film.load(fid)["said"][0][1]-1.5)<0.05, film.load(fid)["said"]
+    # the words of the captions come with the voice: the silence around it does not count, nor a click
+    f=TMP/"late.wav"; P.ff("-f","lavfi","-i","aevalsrc='if(between(t,1,2.5),sin(2000*t)/3,if(between(t,.3,.32),.3*sin(3000*t),0))':d=4:s=16000",f)
+    for at,sec,want in ((0,4,(1,2.5)),(1.2,2,(1.2,2.5)),(2.8,1,(2.8,3.8))): assert all(abs(x-y)<.03 for x,y in zip(P.voiced(f,at,sec),want)),(at,P.voiced(f,at,sec))
     # moving lips keep their voice: it starts earlier, or loses its start
     t={"lead":0.3,"sec":4,"trim":[0.2,0]}; assert film.placed(t,2,3.8,False)==(0.1,0) and film.placed({**t,"trim":[1,0]},2,3,False)==(0,0.7)
     assert api("DELETE",f"/item/{fid}")["ok"]
@@ -673,7 +676,7 @@ def test_talk():
     n=narr(); a,b,c=n["parts"]; assert LIKE==[None,None,a["wav"],None], LIKE  # her second line copies her first one; Tom has not spoken yet
     assert [p["at"] for p in n["parts"]]==[0,round(a["sec"]+film.ANSWER,3),round(a["sec"]+b["sec"]+2*film.ANSWER,3)] and abs(n["sec"]-c["at"]-c["sec"])<.05 and v["scenes"][0]["line"]["parts"][1]=={"at":b["at"],"sec":b["sec"]}, n
     assert loud(n["wav"],b["at"]-.25,b["at"]-.1)<-60<-30<loud(n["wav"],b["at"]+.1,b["at"]+b["sec"]-.1), n
-    lines=film.load(v["fid"])["said"]; at=lines[0][0]; assert [x[2] for x in lines]==["Where were you?","At the harbour.","All the night?","Nobody knew."] and all(abs(x[0]-at-p["at"])<.01 and x[1]==p["sec"] for x,p in zip(lines,n["parts"])), lines
+    lines=film.load(v["fid"])["said"]; at=lines[0][0]; assert [x[2] for x in lines]==["Where were you?","At the harbour.","All the night?","Nobody knew."] and all(abs(x[0]-at-p["at"])<.03 and abs(x[1]-p["sec"])<.03 for x,p in zip(lines,n["parts"])), lines
     # only the line that changed is said again
     s=v["scenes"]; s[0]["replies"][1]["narration"]="The whole night?"; v=edit(v,scenes=s); assert v["status"]=="changed" and states(v)==["ok","ok"] and not v["scenes"][0]["line"]["fresh"], v
     v=run(v); assert said()==["The whole night?"] and v["status"]=="done" and not any((OUT/f).exists() for f in (n["wav"],c["wav"])) and all((OUT/f).is_file() for f in (a["wav"],b["wav"],b["plain"],narr()["wav"])), ASKED

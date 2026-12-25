@@ -125,6 +125,14 @@ def peaks(f, n=90):
     p=[float(np.abs(a).max()) if len(a) else 0.0 for a in np.array_split(np.frombuffer(raw,np.float32),n)]
     return [x/(max(p) or 1) for x in p]
 
+def voiced(f, at, sec):
+    """(from, to) in seconds: where somebody speaks in this part of a recording, without the silence around it. All of the part when it is never quiet."""
+    raw=subprocess.run([FFMPEG,"-v","error","-ss",f"{at:.3f}","-t",f"{sec:.3f}","-i",str(f),"-ac","1","-ar","16000","-f","f32le","-"],capture_output=True).stdout
+    a=np.frombuffer(raw,np.float32); a=a[:len(a)//160*160].reshape(-1,160)  # hundredths of a second, with the s and f that end a word
+    if len(a)<5: return at,at+sec
+    db=10*np.log10((a**2).mean(1)+1e-9); on=np.flatnonzero(np.convolve(db>np.percentile(db,95)-30,np.ones(4),"valid")>3)  # four in a row: a click is no voice
+    return (at+on[0]/100,min(at+sec,at+on[-1]/100+.04)) if len(on) else (at,at+sec)
+
 def pause(f):
     """The longest time in seconds that a piece is almost silent. One at its end counts double: the film would end without music."""
     raw=subprocess.run([FFMPEG,"-v","error","-i",str(f),"-ac","1","-ar","8000","-f","f32le","-"],capture_output=True).stdout

@@ -68,11 +68,13 @@ def timed(text, start, sec, letters, most=0):
         for i,t in enumerate(p): pieces[int(i*n/len(p)) if most else min(n-1,int((done+len(t[0])/2)*n/total))].append(t); done+=len(t[0])
         cues+=[x for x in pieces if x]
     return cues
+HOLD = .3  # seconds that words stay after they are spoken, when no others come
 def srt(said):
     """said: [(start, seconds, text)] of the film, as a subtitle file."""
     def clock(t): ms=round(t*1000); return f"{ms//3600000:02}:{ms//60000%60:02}:{ms//1000%60:02},{ms%1000:03}"
     cues=[c for at,sec,text in said for c in timed(text,at,sec,80)]
-    return "\n".join(f"{n}\n{clock(c[0][1])} --> {clock(c[-1][2])}\n{''.join(w for w,_,_ in c).strip()}\n" for n,c in enumerate(cues,1))
+    ends=[min(c[-1][2]+HOLD,max(c[-1][2],nxt[0][1])) for c,nxt in zip(cues,cues[1:])]+[c[-1][2]+HOLD for c in cues[-1:]]
+    return "\n".join(f"{n}\n{clock(c[0][1])} --> {clock(end)}\n{''.join(w for w,_,_ in c).strip()}\n" for n,(c,end) in enumerate(zip(cues,ends),1))
 
 # ---------------- the script ----------------
 def plain(text): return text.translate({123:"(",125:")",92:"/"})  # { } \ are commands in ASS
@@ -97,7 +99,7 @@ def script(w, h, dur, st, lang, said, logo=False, words=()):
               box=c.get("box",0),align={"bottom":2,"middle":5,"top":8}[st["captions_at"]],margin=h*(.2 if h>w and st["captions_at"]=="bottom" else .1 if h>w else .07))
         cues=[q for at,sec,text in said for q in timed(plain(capitals(text,lang) if c.get("upper") else text),at,sec,letters,most)]
         for n,q in enumerate(cues):
-            stop=min(q[-1][2]+.3, end, cues[n+1][0][1] if n+1<len(cues) else end); joined="".join(x for x,_,_ in q).strip()
+            stop=min(q[-1][2]+HOLD, end, cues[n+1][0][1] if n+1<len(cues) else end); joined="".join(x for x,_,_ in q).strip()
             if re.search("[֐-ࣿ]",joined): event("Caption",q[0][1],stop,joined)  # right to left: colours inside a line would break it up
             elif c.get("sweep"): event("Caption",q[0][1],stop,"".join(rf"{{\kf{round((b-a)*100)}}}{x}" for x,a,b in q).strip())
             elif most:
