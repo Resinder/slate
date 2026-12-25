@@ -52,7 +52,7 @@ class Engine:
         """files: what it cannot start without. idle: seconds after its last job until it is stopped; such an engine starts with a job, not with Slate."""
         self.name,self.app,self.url,self.command,self.home,self.files,self.idle=name,app,url,command,home,files,idle; self.used=0
         self.proc=None; self.want=False; self.state="stopped"; self.error=""; self.began=self.seen=0; self.falls=0; self.lock=threading.RLock(); self.log=ENGINE/f"{name}.log"
-        self.worked=False; self.old=self.log.with_suffix(".old.log"); self.fell=(None,"")  # fell: the last run that ended by itself, and its last words
+        self.worked=self.busy=False; self.old=self.log.with_suffix(".old.log"); self.fell=(None,"")  # fell: the last run that ended by itself, and its last words
     def there(self): return bool(self.app) and all(f.exists() for f in (self.app,*self.files))
     def alive(self): return bool(self.proc) and self.proc.poll() is None
     def launch(self):
@@ -161,19 +161,24 @@ def fell(id, p):
     e=ALL[id]; code=None; said=""
     if p:
         try: code=p.wait(3)  # the connection breaks a moment before the program has ended
-        except subprocess.TimeoutExpired: pass
+        except subprocess.TimeoutExpired: e.proc is p and (e.keep(),e.stop())  # it hangs: only a new start helps
         with e.lock:
             if code is not None and e.proc is p: e.keep()
             said=e.fell[1] if e.fell[0] is p else ""
-    return Fell(f"{e.name} stopped while it was working{'' if code is None else f' (exit code {code})'}. Close other programs that use the graphics card, then try again. If it happens again, click the engine lights, then “Make a report”: it holds the engine's log."+(f" Its last words: {said[-250:]}" if said else ""))
+    return Fell(f"{e.name} {'did not answer any more' if p and code is None else 'stopped while it was working'}{'' if code is None else f' (exit code {code})'}. Close other programs that use the graphics card, then try again. If it happens again, click the engine lights, then “Make a report”: it holds the engine's log."+(f" Its last words: {said[-250:]}" if said else ""))
 @contextlib.contextmanager
 def asked(id):
-    """Around a request to an engine: Fell when it breaks off."""
-    p=ALL[id].proc
+    """Around a request to an engine: Fell when it breaks off, or when no answer comes."""
+    p=ALL[id].proc; ALL[id].busy=True
     try: yield
     except (OSError,http.client.HTTPException) as x:
-        if not isinstance(getattr(x,"reason",x),(ConnectionError,http.client.HTTPException)): raise  # too slow, for example
+        if not isinstance(getattr(x,"reason",x),(ConnectionError,TimeoutError,http.client.HTTPException)): raise
         print("engines:",ALL[id].name,repr(x)[:200]); raise fell(id,p) from x
+    finally: ALL[id].busy=False
+def hush():
+    """The user stopped the job: a voice that is speaking ends, instead of the user waiting for the end of its line. It is back within seconds."""
+    for v in VOICES:
+        if ALL[v].busy and ALL[v].alive(): ALL[v].stop()
 
 def states():
     """{engine: {name, state, error}}. state: ready, starting, stopped, resting (it starts with the next job), missing or failed."""

@@ -27,12 +27,13 @@ SCENE=('"visual":"what the camera sees in THIS scene, English, present tense. Be
        f'"shot":"one of: {_one(SHOTS)}","angle":"one of: {_one(ANGLES)}","light":"one of: {_one(LIGHTS)}","motion":"one of: {_one(MOTION_EN)}",'
        '"sound":"what can be HEARD in this scene besides voices and music, English, 10-25 words: each thing that makes a sound and how it sounds, near or far, indoors or outdoors"')
 
+ALOUD="written to be said aloud: natural spoken sentences, with a comma or full stop where a speaker takes a breath"  # the voices rest at the marks, see pipeline.breathe
 def _line(dialogue, narration, lang):
-    if not dialogue: return f'"narration":"{narration}","how":"empty in nearly every scene. Only where the story turns: 1-4 English words how the narrator says this one line differently, such as slower and darker"'
+    if not dialogue: return f'"narration":"{narration}, {ALOUD}","how":"empty in nearly every scene. Only where the story turns: 1-4 English words how the narrator says this one line differently, such as slower and darker"'
     return ('"speaker":"the name from the cast of the one person who speaks in this scene, seen from the front in a medium shot or close-up; empty when a narrator tells it",'
             f'"how":"how THIS speaker sounds right now. First what their own body does to the voice, one or more, only if the story says it of this very person at this moment: {_one(VOICE_HOW["body"])}. Never take it over from another person or from the scene before: who nurses an ill person is not ill, who has recovered is not ill any more. '
             f'Then the feeling: {_one(VOICE_HOW["mood"])}, or 1-4 English words of your own. With commas between, such as: ill, eating, afraid. Empty when it is said normally; for the narrator nearly always",'
-            f'"narration":"what the speaker says in this scene in {lang}, 5-14 spoken words that move the story on or answer the line before, without quotation marks or name; or the narrator\'s line when there is no speaker",'
+            f'"narration":"what the speaker says in this scene in {lang}, 5-14 spoken words that move the story on or answer the line before, {ALOUD}, without quotation marks or name; or the narrator\'s line when there is no speaker",'
             f'"replies":[{{"speaker":"who answers, a name from the cast","how":"how THIS person sounds, as above","narration":"the answer in {lang}, 3-12 spoken words"}}] with 1 to 3 more lines, only when people talk to each other in this scene, and then all of them are in its cast; else []')
 
 meanwhile = lambda words=0: None  # called while an answer is on its way, with its length so far; web/jobs.py ends a job here that was stopped

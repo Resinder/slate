@@ -104,7 +104,7 @@ def test_writer():
     assert [s["how"] for s in plan(scene(),scene("sad"),scene())["scenes"]]==["","",""]  # those words are for people who act
     assert [s["how"] for s in plan(scene("softly"),scene("darker"),scene())["scenes"]]==["","",""]  # everywhere is nowhere
     real=planner._plan; seen=[]; planner._plan=lambda sys,usr,*a: seen.append(usr)
-    try: planner.plan_film("x",3,"Turkish"); assert '"manner"' in seen[0] and '"how"' in seen[0]
+    try: planner.plan_film("x",3,"Turkish"); assert '"manner"' in seen[0] and '"how"' in seen[0] and planner.ALOUD in seen[0]; planner.plan_ad("x",3,"Turkish",dialogue=True); assert planner.ALOUD in seen[1]
     finally: planner._plan=real
     ctx=film.create("x","film","",{},plan(scene(),manner="dry documentary")); assert ctx["settings"]["manner"]=="dry documentary"
     assert film.create("x","film","",{"manner":"mine"},plan(scene(),manner="dry documentary"))["settings"]["manner"]=="mine"

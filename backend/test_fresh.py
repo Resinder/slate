@@ -90,7 +90,7 @@ def main():
     # shutting down from the page: not in the middle of a render, and only after the answer
     studio.SERVER=type("S",(),{"should_exit":False})(); end=threading.Event(); jobs.start_job("busy",lambda j: end.wait(20)); api("POST","/quit",fail=409); end.set()
     while jobs.JOBS["busy"]["status"]=="running": time.sleep(.05)
-    api("POST","/quit"); assert not studio.SERVER.should_exit; time.sleep(1); assert studio.SERVER.should_exit; studio.SERVER=None
+    api("POST","/quit"); assert not studio.SERVER.should_exit; time.sleep(1); assert studio.SERVER.should_exit; studio.SERVER=None; studio.M.leaving=False
     def broken(step): raise M.Problem("No space")
     fresh.get=broken; j=api("POST","/setup/version")["job_id"]; time.sleep(.5); s=api("GET","/status/"+j); assert s["error"]=="No space" and starts==[1],s
 

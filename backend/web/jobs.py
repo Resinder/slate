@@ -1,6 +1,7 @@
 """Slate Studio — HTTP: the job queue: one at a time, because there is one graphics card; and the memory it may use."""
-import contextlib, os, re, threading, time, traceback
-import engines
+import contextlib, errno, json, os, re, subprocess, threading, time, traceback
+from pathlib import Path
+import engines, place
 import models as M
 import pipeline as P
 import planner
@@ -39,6 +40,22 @@ def hungry():
     top=[f"{n[:1].upper()+n[1:]} ({b/2**30:.0f} GB)" for n,b in sorted(use.items(),key=lambda x:-x[1])[:2] if b>2**30]
     return f" Most of the rest is used by {' and '.join(top)}." if top else ""
 
+KEPT=" What is finished is kept."
+def told(e):
+    """What went wrong, for the user: what a system or a library says gets a sentence, with what to do."""
+    said=str(e)[:600] or repr(e); n=getattr(e,"errno",None); win=getattr(e,"winerror",None); has=lambda *w: any(x.lower() in said.lower() for x in w); f=getattr(e,"filename",None); f=f"“{Path(os.fsdecode(f)).name}”" if isinstance(f,(str,bytes,os.PathLike)) else "a file"
+    system=n is not None or has("ffmpeg:","os error")
+    if system and place.gone(): return "The disk with your films is not connected any more. Connect it, then try again."+KEPT
+    if n==errno.ENOSPC or has(P.FULL,"os error 112","not enough space on the disk"): return "The disk is full. Make room, then try again."+KEPT
+    if isinstance(e,MemoryError) or win==1455 or has("os error 1455","paging file","cannot allocate memory","insufficient memory"): return "This computer ran out of memory. Close other programs, then try again. If it happens again, let Windows choose the size of its paging file, or choose a smaller model."+KEPT
+    if has("deserializing header","incomplete metadata","safetensorerror"): return "A model file is damaged. The Models page says which one, and gets it again."
+    if isinstance(e,PermissionError): return f"Slate Studio may not change {f}: another program has it open. Close that program, then try again."+KEPT
+    if isinstance(e,FileNotFoundError): return f"Slate Studio does not find {f} any more. Try again."
+    if isinstance(e,subprocess.TimeoutExpired): return "A program that Slate Studio needs for this did not come to its end. Try again; if it happens again, restart the computer."
+    if isinstance(e,json.JSONDecodeError) or said in ("timed out","The read operation timed out") or has("<urlopen error"): return "An engine did not answer as it should. Click the engine lights, stop the engines, then try again."+KEPT
+    if isinstance(e,(TypeError,AttributeError,LookupError,AssertionError,NameError)): return f"Something went wrong in Slate Studio itself ({type(e).__name__}: {said[:200]}). Click the engine lights, then “Make a report”."+KEPT
+    return said
+
 mine = threading.local()  # .j: the job that this thread does
 def meanwhile(words=0):
     j=getattr(mine,"j",None)
@@ -51,6 +68,7 @@ def start_job(jid, fn, failed=lambda msg:None, done=lambda:None, beside=False, *
     """beside: it only writes, so it does not wait until the graphics card is free."""
     with begin:
         if running(jid): raise HTTPException(409,"This is being worked on.")  # a double click
+        if M.leaving: raise HTTPException(409,"Slate Studio is about to end or to start again. Try again in a minute.")
         j=JOBS[jid]={"status":"running","step":"Waiting for the current job to finish","result":None,"error":None,"active":False,"cancel":False,"beside":beside,"at":time.time(),**extra}
     name=(j.get("kind") or "").capitalize()  # only what takes long has one
     def work():
@@ -67,7 +85,9 @@ def start_job(jid, fn, failed=lambda msg:None, done=lambda:None, beside=False, *
                     failed(j["error"])
                 end="error" if j["error"] else "cancelled"
             except Exception as e:
-                traceback.print_exc(); j["error"]=str(e)[:600] or repr(e); failed(j["error"])
+                traceback.print_exc()
+                if j["cancel"]: end="cancelled"  # what the stop broke off is no error
+                else: j["error"]=told(e); failed(j["error"])
             finally:
                 try:
                     if j["error"]: report.say(f"{name or 'A task'}: failed. {j['error']}")
@@ -84,7 +104,7 @@ def cancel(jid:str):
     j=running(jid)
     if j:
         j["cancel"]=True; j["step"]="Stopping"
-        if j["active"] and not j["beside"]: P.STOP.set()
+        if j["active"] and not j["beside"]: P.STOP.set(); engines.hush()
     return {"ok":bool(j)}
 
 @router.get("/status/{jid}")

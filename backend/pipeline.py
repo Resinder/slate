@@ -92,7 +92,7 @@ def comfy_run(graph, timeout=1200, every=False):
 
 def run_graph(graph, timeout, every):
     engines.ready("comfy",check_stop); program=engines.ALL["comfy"].proc
-    with engines.asked("comfy"): pid = jpost(COMFY+"/prompt", {"prompt":graph})["prompt_id"]
+    with engines.asked("comfy"): pid = jpost(COMFY+"/prompt", {"prompt":graph}, timeout=120)["prompt_id"]
     log=engines.ALL["comfy"].log; size=quiet=lost=0; last=time.monotonic()
     while True:
         now=time.monotonic(); quiet+=min(10,now-last); last=now  # a night asleep is no work
@@ -319,12 +319,12 @@ def g_voice(text, like=None, instruct="", how="", speed=0, effect_preset="", see
         save(files,chain+(","+effect if effect else ""),out)
         if plain: save([like],"[0:a]anull",plain) if acts else save(files,chain,plain)  # nobody copies a voice from its sobs
     finally:
-        for f in (*files,design): f and f.unlink(missing_ok=True)
+        for f in (*files,design): f and rid(f)
     return out
 def g_lines(texts, like, lang="", **more):
     """These lines, spoken in one breath so that the melody goes on from one to the next: a wav for each, or None when nobody can tell where one ends."""
     lang=lang or language(" ".join(texts)); ended=[t if MARK.search(t.rstrip()[-2:]) else t.rstrip()+"." for t in texts]; said=[aloud(t,lang) for t in ended]
-    f=g_voice(" ".join(ended),like,lang=lang,**more); a=read_wav(f); f.unlink(); found=rests(a," ".join(said)); ends=np.cumsum([len(t)+1 for t in said])-1
+    f=g_voice(" ".join(ended),like,lang=lang,**more); a=read_wav(f); rid(f); found=rests(a," ".join(said)); ends=np.cumsum([len(t)+1 for t in said])-1
     cuts=[next((r for r,m in found if m and m.end()==end),None) for end in ends[:-1]]
     if not all(cuts) or any(not m and e-s>STRAY for (s,e),m in found): return None
     first,last,_=_rests(a); spans=[(b,e) for b,e in zip([first,*(e for _,e in cuts)],[*(s for s,_ in cuts),last])]; pace=sum(e-b for b,e in spans)/sum(map(len,said))
@@ -332,6 +332,7 @@ def g_lines(texts, like, lang="", **more):
     out=[OUTDIR/f"voice_{uuid.uuid4().hex}.wav" for _ in texts]
     for f,(b,e) in zip(out,spans): write_wav(f,a[round(max(0,b-.08)*48000):round((e+.08)*48000)])
     return out
+SAY = 300  # seconds for one line; a voice that needs longer hangs
 def _say(said, letters, like, seed, out, me="voice", lang="", text=""):
     """One request to one of engines.VOICES. Now and then the engine repeats itself, stops early, or rests where the text (when it is given) has no mark: then another try with the next seed; the best one stays."""
     url={"voice":VOICE,"steady":STEADY,"acting":ACTED}[me]; most=letters/6+5 if me=="acting" else letters/3+2  # seconds. Acted lines took up to 15 for 84 letters; beyond that it only made noises
@@ -343,7 +344,7 @@ def _say(said, letters, like, seed, out, me="voice", lang="", text=""):
         for again in (True,False):
             check_stop(); engines.ready(me,check_stop)
             try:
-                with engines.asked(me): out.write_bytes(post(url+"/tts",{**body,"seed":seed+n},300)); break
+                with engines.asked(me): out.write_bytes(post(url+"/tts",{**body,"seed":seed+n},SAY)); break
             except engines.Fell as e:
                 if not again: raise
                 print("once more:",e)
@@ -355,15 +356,23 @@ def _say(said, letters, like, seed, out, me="voice", lang="", text=""):
     out.write_bytes(min(tries)[-1])
 
 # ---- ffmpeg helpers ----
+FULL="No space left on device"
 def ff(*args):
     """Run ffmpeg (overwriting the output) and return what it says; raise with its message when it fails."""
     args=[*map(str,args)]; plan=None
     if sum(map(len,args))>20000 and "-filter_complex" in args:  # Windows takes 32767 letters. shortcut: the names of the files alone are that many from about 400 on; join those in groups when somebody makes such a film
         n=args.index("-filter_complex"); plan=Path(tempfile.gettempdir())/f"slate_{uuid.uuid4().hex}.txt"; plan.write_text(args[n+1],encoding="utf-8"); args[n:n+2]=["-/filter_complex",str(plan)]
-    try: r=subprocess.run([FFMPEG,"-nostdin","-y",*args],capture_output=True)
-    finally: plan and plan.unlink(missing_ok=True)
-    said=r.stderr.decode("utf-8","replace")
-    if r.returncode: raise RuntimeError("ffmpeg: "+said[-300:])
+    new=None if args[-1]=="-" or Path(args[-1]).exists() else Path(args[-1]); done=False
+    p=subprocess.Popen([FFMPEG,"-nostdin","-y",*args],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+    try:
+        while not done:
+            try: said=p.communicate(timeout=.5)[1].decode("utf-8","replace"); done=not p.returncode
+            except subprocess.TimeoutExpired: planner.meanwhile(); continue  # a long film takes minutes: Stop does not wait for them
+            if not done: raise RuntimeError("ffmpeg: "+(FULL if FULL in said else said[-300:]))  # the encoder's numbers come after it
+    finally:
+        if p.poll() is None: p.kill(); p.communicate()
+        plan and rid(plan)
+        if new and not done: rid(new)  # half a file; on a full disk it takes the last of the room
     return said
 
 def loudest(f):
@@ -606,7 +615,7 @@ def talk(start, wav, prompt, sec, w, h, out, fps=32):
         if cut: raise Wandered("The speaker is too small in this picture for moving lips. Choose a closer shot, or switch the moving lips off.")
         return Path(out)
     finally:
-        for f in (level,voice): f.unlink(missing_ok=True)
+        for f in (level,voice): rid(f)
 
 def smooth(g, images, times):
     """Add to a graph what draws the pictures between its frames: times as many of them -> the link to take instead."""
@@ -777,7 +786,7 @@ def change(src, words, out, fps, refs=(), status=lambda s:None):
         part=filmed(g,["d",0],fps)
         if parts: even=part.with_name(part.stem+"_e.mp4"); ff("-i",part,"-vf",grade.like(part,COMFY_IN/seen[-1]),"-c:v","libx264","-pix_fmt","yuv420p","-crf","14",even); part=even
         parts.append(part)
-    joined=out.with_name(out.stem+"_j.mp4"); concat_clips(parts,joined,fps); ff("-i",joined,"-vf",fill(w,h),"-frames:v",n,"-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","16",out); joined.unlink()
+    joined=out.with_name(out.stem+"_j.mp4"); concat_clips(parts,joined,fps); ff("-i",joined,"-vf",fill(w,h),"-frames:v",n,"-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","16",out); rid(joined)
     return out
 
 FOLLOW_AREA, FOLLOW_PIECE, FOLLOW_LAP = 832*480, 81, 5  # pixels SCAIL-2 draws; frames of one piece and how many of them the next one starts from, as it was trained
@@ -829,7 +838,7 @@ def render_one_scene(prompt, frames, start, w, h, name, status=lambda s:None, fp
         last=ci==len(lens)-1
         shutil.copy(comfy_i2v(start, (prompt if last else before or prompt)+", cinematic, smooth motion, highly detailed", f, w, h, fps, end if last else None, model), loc); chunks.append(loc)
     clip=OUTDIR/f"{name}.mp4"; concat_clips(chunks, clip, fps)
-    for c in chunks: c.unlink(missing_ok=True)
+    for c in chunks: rid(c)
     return clip
 
 def frames_in(clip): return int(re.findall(r"frame=\s*(\d+)",ff("-i",clip,"-map","0:v","-f","null","-"))[-1])
@@ -842,14 +851,14 @@ def handheld(clip, after=False, before=False):
     l=f"(W*{m}*(0.5+0.28*sin(2.1*{t})+0.14*sin(5.3*{t}+1)+0.05*sin(13*{t})))"; o=f"(H*{m}*(0.5+0.26*sin(2.9*{t})+0.16*sin(6.1*{t}+2)+0.05*sin(15*{t})))"; r,b=f"{l}+W*(1-{m})",f"{o}+H*(1-{m})"
     ff("-i",clip,"-vf",f"perspective=x0='{l}':y0='{o}':x1='{r}':y1='{o}':x2='{l}':y2='{b}':x3='{r}':y3='{b}':interpolation=cubic:eval=frame",
        "-c:v","libx264","-pix_fmt","yuv420p","-crf","15","-c:a","copy",out)
-    out.replace(clip); return clip
+    swap(out,clip); return clip
 
 def glide(clip, move):
     """The camera moves of TALK_MOVES, in place, on a clip that was filmed standing still."""
     if move not in TALK_MOVES: return clip
     n=float(frames_in(clip)); out=clip.with_name(clip.stem+"_g.mp4")
     ff("-i",clip,"-vf",moving(move,n),"-c:v","libx264","-pix_fmt","yuv420p","-crf","15","-c:a","copy",out)
-    out.replace(clip); return clip
+    swap(out,clip); return clip
 
 def moving(move, n):
     """The filter for a camera move over n frames. perspective, unlike crop, does not jump from pixel to pixel."""

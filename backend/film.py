@@ -782,8 +782,7 @@ def narration(j, ctx, s):
     return OUTDIR/n["wav"], n["sec"]
 
 def discard(name):
-    try: (OUTDIR/name).unlink(missing_ok=True)
-    except OSError: pass  # still open in a player; removed with the film
+    rid(OUTDIR/name)  # still open in a player: removed with the film
 
 def narrations(j, ctx, scenes):
     """narration() of several scenes; the voice engine leaves the memory once they are recorded."""
@@ -817,7 +816,7 @@ def stills(j, ctx, scenes, vet=False):
             q=look(j,ctx,s,name,"Checking the picture before animating it",more=s is not new[-1],still=True); m=q["match"] if q else -1 if n else 100
             drop=name
             if not n or m>score[s["id"]]: drop=s["image"]; s["image"]=name; score[s["id"]]=m; save(ctx)
-            if drop!=s["image"]: (OUTDIR/drop).unlink(missing_ok=True)
+            if drop!=s["image"]: discard(drop)  # the page may be showing it
         new=[s for s in new if score[s["id"]]<st["qc_threshold"]]
 
 def member(ctx, cid):
@@ -861,7 +860,7 @@ def draw(j, ctx, s):
         for c in here if s["shot"] not in ("extreme wide","wide","full") else []:  # there a close-up makes the person appear twice
             if len(refs)<5 and c["id"] in people and c["id"] not in turned and (up:=faces.close_up(people[c["id"]])): refs.append(up); who+=f"Image {len(refs)} shows the face of {c['name']} up close. "
         try: pic,like=faces.likest(lambda: _retry(lambda: P.klein(who+prompt(ctx,s,still=True),refs,*frame_size(ctx))),people)
-        finally: plan and plan.unlink(missing_ok=True)
+        finally: plan and rid(plan)
         img=keep_picture(ctx,s["id"],pic); s["likeness"]={"image":img,"who":like}; return img
     st=ctx["settings"]; mdl=st["imgmodel"]; lora=st.get("lora",""); fits=P.image_models(lora) if lora or not ctx.get("auto_model") else [ctx["auto_model"]]
     if mdl=="auto":
@@ -904,7 +903,7 @@ def one_by_one(ctx, s, start, there, here):
         share=[cv2.GaussianBlur((whose==n).astype(np.float32),(0,0),W*.008)[...,None] for n in range(len(layers))]; whole=sum(im*m for (_,im),m in zip(layers,share))/sum(share)
         return keep_picture(ctx,s["id"],keep(np.rint(whole).astype(np.uint8)))
     finally:
-        for f in files: f.unlink(missing_ok=True)
+        for f in files: rid(f)
 
 def end_picture(j, ctx, s, start, new=False):
     """The picture the scene arrives at (its file), or None. Drawn from the actual first picture, so that it is the same place and people."""
@@ -922,7 +921,7 @@ def end_picture(j, ctx, s, start, new=False):
             plan,who=sketch(ctx,s,here,3,end=True)
             now=who+now+stage.words(*stage.setting(s,*frame_size(ctx),end=True),names(ctx))+". "; refs=[plan,start]+[OUTDIR/c["image"] for c in here]
         try: s["end"]=keep_picture(ctx,s["id"],_retry(lambda: P.klein(now+(f"Now: {s['ending'].rstrip(' .')}." if s["ending"] else ""),refs,*frame_size(ctx))))
-        finally: plan and plan.unlink(missing_ok=True)
+        finally: plan and rid(plan)
         s["endkey"]=key; save(ctx)
     return OUTDIR/s["end"]
 
@@ -983,7 +982,7 @@ def alter(j, ctx, s, text, who):
     P.check_stop(); cut=OUTDIR/f"{name}_cut.mp4"; part=["-ss",f"{a:.4f}","-i",OUTDIR/t["clip"],"-t",f"{sec:.4f}"]
     P.ff(*part,"-an","-vf",f"fps={fps}","-c:v","libx264","-pix_fmt","yuv420p","-crf","12",cut)
     try: clip=P.change(cut,words,OUTDIR/f"{name}.mp4",fps,[OUTDIR/c["image"] for c in cast],lambda part: j.__setitem__("step","Changing the video"+(f", {part}" if part else "")))
-    finally: cut.unlink()
+    finally: rid(cut)
     new={k:t.get(k) for k in ("image","said","small")}|{"clip":clip.name,"source":clip.name,"changed":text or words,"follows":None,"qc":None,"size":[w,h],"sec":P.ff_dur(clip),"fps":fps,"lead":round((t.get("lead") or 0)-a,3) if t.get("lead") else 0,"sound":None}
     new["length"]=new["sec"]; new["thumb"]=P.frame_at(clip,new["sec"]/2,OUTDIR/f"{name}.jpg").name
     if t.get("sound"): P.ff("-ss",f"{a:.4f}","-i",OUTDIR/t["sound"],"-t",f"{sec:.4f}",OUTDIR/f"{name}_sound.wav"); new["sound"]=f"{name}_sound.wav"
@@ -1106,7 +1105,7 @@ def compose(j, ctx, dur):
         if not song or change: src=P.g_music(music_prompt(ctx), dur, *([src,change] if song else []), **music_options(ctx))
         dst=OUTDIR/f"{ctx['fid']}_{uuid.uuid4().hex[:6]}_score{src.suffix}"; shutil.copy(src,dst)
     finally:
-        if cut: cut.unlink(missing_ok=True)
+        if cut: rid(cut)
     m=ctx["score"]={"tags":music_key(ctx),"wav":dst.name,"sec":P.ff_dur(dst)}; ctx["tunes"].append(m)
     while len(ctx["tunes"])>8: discard(ctx["tunes"].pop(0)["wav"])
     save(ctx); return m
@@ -1137,7 +1136,7 @@ def sample(ctx, part):
     pic=next((OUTDIR/p for p in pics if p and (OUTDIR/p).is_file()),None); own=logo(ctx); text=next((x["narration"] for x in turns(s)),"")
     f=OUTDIR/f"{ctx['fid']}_{uuid.uuid4().hex[:6]}_sample.jpg"
     try: return titles.sample(part,pic,f,w,h,st,lang,ctx.get("translated",{}).get(lang,{}).get(text,text),own and OUTDIR/own).read_bytes()
-    finally: f.unlink(missing_ok=True)
+    finally: rid(f)
 
 def voice_start(said, room, blend):
     """Seconds into the scene at which a voice from off starts: a moment after the cut, or after the transition, if there is room."""
