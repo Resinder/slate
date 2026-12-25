@@ -7,6 +7,7 @@ import cv2, numpy as np
 import planner, poster, projects, writer
 from test_library import fetch
 from test_logo import at, done, picture
+from web import posters
 
 def cup(clear=False, side=900):
     """What a model would draw: a red cup on pale blue; clear: cut out."""
