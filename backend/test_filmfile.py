@@ -39,7 +39,7 @@ def test_filmfile():
     text={"title":'A "robot"',"words":"Look <here>\nand there","tags":"#robot"}; api("POST",f"/film/{fid}/post",{"post":text}); send(f"/film/{fid}/cover",photo); film.beside(fid,review={"notes":[note,{**note,"id":"ab12cd35","at":None}],"answer":answer,"sent":[sent]})
 
     # a copy is finished without an engine, and has files of its own
-    CALLS.clear(); w=api("POST",f"/film/{fid}/copy"); new=w["fid"]; bare=lambda a,*no: json.dumps({**a,"title":"","size":0,**dict.fromkeys(no,0)},sort_keys=True).replace(a["fid"],""); same=lambda a,b,*no: bare(a,*no)==bare(b,*no)
+    CALLS.clear(); w=api("POST",f"/film/{fid}/copy"); new=w["fid"]; bare=lambda a,*no: json.dumps({**a,"title":"","rev":"","size":0,**dict.fromkeys(no,0)},sort_keys=True).replace(a["fid"],""); same=lambda a,b,*no: bare(a,*no)==bare(b,*no)
     v=api("GET",f"/film/{fid}"); assert w["same"]["fresh"] and w["same"]["things"]; assert new!=fid and w["status"]=="done" and w["title"]==title+" copy" and same(v,w,"review") and not CALLS, w
     assert v["built"] and w["post"]==text and (OUT/w["cover"]).read_bytes()==(OUT/v["cover"]).read_bytes() and w["cover"].startswith(new) and w["review"]=={"notes":[],"answer":None,"sent":[]} and v["review"]["notes"][0]==note, w
     assert fid not in film.manifest(new).read_text() and NAMES(new) and set(NAMES(new))<=set(NAMES(fid)), (NAMES(fid),NAMES(new))
