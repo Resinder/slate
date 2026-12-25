@@ -13,7 +13,7 @@ const dubShown=()=>`<section id="dubshown"><div class="shelf"><h2>Hear an exampl
 function dubsPage(){
   page="dubs"; document.title="Dubbing · Slate Studio";
   app.innerHTML=`<div class="page quick"><form id="dubform"><h1>Dub a video or a recording</h1>${can("dub")?"":needs("Listening","the Dubbing models")}${can("speech")?"":needs("Speaking","VoxCPM2")}
-    <div class="field"><span class="lab">Your file</span>${drop("file","A video, a podcast, a radio spot: drop it here or click",ACCEPT.sound+",.mkv"," required")}</div>
+    <div class="field"><span class="lab">Your file</span>${drop("file","A video, a podcast, a radio spot: drop or paste it, or click",ACCEPT.sound+",.mkv"," required")}</div>
     ${field("New language",`<select name="to" required>${tongues("","Choose a language")}</select>`)}
     <div class="pair">${field("Spoken now",`<select name="lang">${tongues("","Find out")}</select>`)}${field("How many people speak",headcount(0))}</div>
     ${check(`name="sure" value="true" required`,false,"I may use these voices","They are copied to say the new words. Ask the people who speak.")}

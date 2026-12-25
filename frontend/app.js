@@ -508,11 +508,20 @@ document.addEventListener("dragover",e=>{
   if(page==="film"&&e.target.closest?.("#strip")){const to=e.target.closest(".score,.tones"); if(busy()) return; if(!to) mark(slot(e.clientX)); else{to.classList.add("drop"); const t=place2(e); if(t>=0) mark(0,t);}} else e.target.closest?.("#screen,.droparea")?.classList.add("drop");
 });
 document.addEventListener("dragleave",e=>{if(!e.relatedTarget) undrop();});
+function arrive(files,e){ // files that were dropped, or pasted: then without e
+  const saved=files.find(isFilm), backup=files.find(isBackup); if(saved) return openFilm(saved); if(backup) return bringBack(backup);
+  if(page==="film"){if(e?.target.closest?.("#strip")) addClips(files,slot(e.clientX),place2(e)); else if(!e||e.target.closest?.("#screen")) dropped(files);}
+  else if(page==="films"){if(writing) return; DRAFT.mode==="edit"?startEdit(files):isScript(files[0])?scriptTake(files[0]):addPics(files.filter(f=>!isSound(f)));} else if(page==="flows") flowTake(files[0]); else if(["home","work","quick","library"].includes(page)) offer(files);
+}
 document.addEventListener("drop",e=>{
-  undrop(); if(e.target.matches?.("input[type=file]")||!e.dataTransfer.files.length) return; e.preventDefault(); const files=[...e.dataTransfer.files], saved=files.find(isFilm), backup=files.find(isBackup);
-  if(saved) return openFilm(saved); if(backup) return bringBack(backup);
-  if(page==="film"){if(e.target.closest?.("#strip")) addClips(files,slot(e.clientX),place2(e)); else if(e.target.closest?.("#screen")) dropped(files);}
-  else if(page==="films"){if(writing) return; DRAFT.mode==="edit"?startEdit(files):isScript(files[0])?scriptTake(files[0]):addPics(files.filter(f=>!isSound(f)));} else if(page==="flows") flowTake(files[0]); else if(["home","work","quick"].includes(page)) offer(files);
+  undrop(); if(e.target.matches?.("input[type=file]")||!e.dataTransfer.files.length) return; e.preventDefault(); arrive([...e.dataTransfer.files],e);
+});
+document.addEventListener("paste",e=>{
+  const c=e.clipboardData; if(!c?.files.length||c.types.includes("text/plain")) return;  // words from an office program bring a picture of themselves along
+  const files=[...c.files].map(f=>f.name==="image.png"?new File([f],"Pasted picture.png",{type:f.type}):f), d=$("#dialog"), fits=el=>files.every(f=>el.accept.split(",").some(a=>a.endsWith("/*")?f.type.startsWith(a.slice(0,-1)):f.name.toLowerCase().endsWith(a)));
+  const free=[...(d.open?d:app).querySelectorAll(".dropzone input")].filter(el=>el.checkVisibility()&&fits(el)&&(el.multiple||!el.files.length&&files.length===1)), to=free.includes(e.target)?e.target:free.length===1&&free[0];
+  e.preventDefault(); if(!to) return d.open||arrive(files);
+  const t=new DataTransfer(); for(const f of [...(to.multiple?to.files:[]),...files]) t.items.add(f); to.files=t.files; to.dispatchEvent(new Event("change",{bubbles:true}));
 });
 window.addEventListener("beforeunload",e=>{if(pending||saving){settle().catch(()=>{}); e.preventDefault();}});
 
