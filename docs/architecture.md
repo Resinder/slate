@@ -413,6 +413,8 @@ a mistake of the separation is heard nowhere else. The picture is not touched.
 
 whisper.cpp, sherpa-onnx and their two small models come with the model set "Dubbing" (`setup.DUB_BUILDS`, `DUB_PARTS`) and run on the
 processor. The separation, the writer and the voice need the graphics card one after the other.
+On Windows both read names in the system's code page, so they run in the folder of their models and get only plain names (`lent()`); llama.cpp's server takes any path.
+`tools/check_letters.py` starts all three in a folder named `Şükrü 日本`; CI runs it when they change.
 
 Limits: singing counts as a voice, so it goes under the dubbed lines. Two people who talk at the same time become separate lines at best.
 Somebody who says only a few words gets a voice that is less like theirs. The sound becomes stereo. Lips do not follow the new words.
