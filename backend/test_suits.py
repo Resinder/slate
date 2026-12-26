@@ -48,15 +48,15 @@ def test_paid():
 
 def test_unused():
     """Why Slate cannot use a model, for somebody who knows no model names."""
-    for kind,base,name,want in (("video","MiniMax H3","any","MiniMax H3"),("video","","dasiwa_minimax_h3_ref2va_int4.safetensors","MiniMax H3"),("lora","MiniMax H3","camera","MiniMax H3"),("video","MiniMaxAI/MiniMax-H3","x","MiniMax H3"),
+    for kind,base,name,want in (("video","MiniMax H3","any","MiniMax H3"),("video","","dasiwa_minimax_h3_ref2va_int4.safetensors","MiniMax H3"),("lora","MiniMax H3","camera","MiniMax H3"),("video","MiniMaxAI/MiniMax-H3","x","MiniMax H3"),("video","Hunyuan Video","any","Hunyuan Video"),("video","","hunyuan_video_t2v_720p.safetensors","Hunyuan Video"),("lora","Hunyuan Video","4 steps","Hunyuan Video"),
         ("picture","Krea 2","Krea 2 Turbo","Other kinds of picture models"),("picture","","anima_v1.safetensors","Other kinds of picture models"),("picture","","mystery.safetensors","Nobody says what these are"),
         ("video","Wan Video 2.2 T2V-A14B","x","Videos from words alone"),("video","","wan2.2_t2v_high_noise.safetensors","Videos from words alone"),("video","Wan Video 2.2 TI2V-5B","x","Other kinds of video models"),("video","LTXV 2.3","x","Other kinds of video models"),
         ("video","Wan Video 2.2 I2V-A14B","x","Half a model"),("music","","ace_step_v1_3.5b.safetensors","Slate Studio has its own"),("picture","","stable-audio-open-1.0.safetensors","Slate Studio has its own"),("picture","","seedvr2_3b_fp16.safetensors","Slate Studio has its own"),
         ("lora","Wan Video 2.2 I2V-A14B","lightx2v 4 steps","Add-ons for speed"),("lora","Wan Video 14B t2v","film grain","Add-ons for videos"),("lora","","wan22-orbit.safetensors","Add-ons for videos"),("lora","Pony","ink","Add-ons that wait for a model"),
         ("lora","Krea 2","ink","Add-ons for other kinds of models"),("lora","","ink","Nobody says what these are"),("picture","ZImageTurbo","x","The kind is right, the file is not")):
         got=S.unused(kind,base,name); assert got["title"]==want and got["text"].endswith("."),(kind,base,name,got)
-    assert S.unused("video","MiniMax H3","")["url"].endswith("/LICENSE") and "url" not in S.unused("picture","Krea 2","")
-    through=lambda *a: S.unused(*a).get("flow",False); assert through("picture","Krea 2","") and through("lora","Krea 2","") and through("video","Hunyuan Video","") and not any(through(*a) for a in (("video","MiniMax H3",""),("picture","MiniMax H3",""),("lora","Wan Video 2.2 I2V-A14B","lightning"),("video","Wan Video 2.2 T2V-A14B",""),("picture","","who knows")))
+    assert all(S.unused("video",b,"")["url"].endswith("/LICENSE") for b in ("MiniMax H3","Hunyuan Video")) and "url" not in S.unused("picture","Krea 2","")
+    through=lambda *a: S.unused(*a).get("flow",False); assert through("picture","Krea 2","") and through("lora","Krea 2","") and through("video","CogVideoX","") and not any(through(*a) for a in (("video","MiniMax H3",""),("video","Hunyuan Video",""),("picture","MiniMax H3",""),("lora","Wan Video 2.2 I2V-A14B","lightning"),("video","Wan Video 2.2 T2V-A14B",""),("picture","","who knows")))
     assert [S.base_of(b,n) for b,n in (("Pony","anima"),("","anima_v1"),("","panorama"),("","dasiwa_minimax_h3_x"),("","my_krea2_fp8"),("","wan2.2_t2v_low"),("","thing"))]==["Pony","Anima","","MiniMax H3","Krea 2","Wan Video 2.2 T2V-A14B",""]
 
 test_grades(); test_files(); test_versions(); test_paid(); test_unused(); print("ok: grades, the best file, the best version, what is sold, why something cannot be used")
