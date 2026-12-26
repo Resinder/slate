@@ -4,7 +4,7 @@ import library, planner, series
 import pipeline as P
 from fastapi import APIRouter, Body, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
-from web.common import from_library, receive
+from web.common import from_library, no_room, receive
 from web.jobs import GPU, running, start_job
 
 router=APIRouter()
@@ -44,7 +44,7 @@ def series_theme(name:str=Form(...), file:UploadFile=File(None)):
         try:
             if not P.probe(raw)[1]: raise ValueError("There is no sound in this file.")
             P.own_sound(raw,wav); new=series.theme(wav,library.text(file.filename or "Theme",120),P.ff_dur(wav))
-        except (ValueError,RuntimeError) as e: raise HTTPException(400,str(e) if isinstance(e,ValueError) else "Slate Studio cannot read this file.")
+        except (ValueError,RuntimeError) as e: no_room(e); raise HTTPException(400,str(e) if isinstance(e,ValueError) else "Slate Studio cannot read this file.")
         finally: raw.unlink(missing_ok=True); wav.unlink(missing_ok=True)
     with series.lock: from_library(series.get,name); series.put(name,theme=new)
     return series.show(name)

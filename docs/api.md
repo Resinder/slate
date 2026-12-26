@@ -230,5 +230,6 @@ Every error has this shape, with a fitting HTTP status:
 | 413 | `too_large` | more than 2 GB for a file, or 1 MB for anything else |
 | 422 | `invalid` | a field is missing, has the wrong type or does not exist |
 | 500 | `internal` | a mistake in Slate Studio; `data/slate.log` says more |
+| 507 | `disk_full` | the disk is full |
 
 A job that was accepted and fails later is not an HTTP error: its `status` is `failed`.

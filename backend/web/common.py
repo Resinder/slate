@@ -7,16 +7,20 @@ import pipeline as P
 from config import OUTDIR, read_note, rid
 from fastapi import HTTPException
 from fastapi.responses import JSONResponse
+from web.jobs import full, told
 
 class Answer(JSONResponse):
     """All that the app says in JSON. Half a character (an emoji that was cut) becomes "?": one in a title would else keep the whole list from being shown."""
     def render(self, content): return json.dumps(content,ensure_ascii=False,allow_nan=False,separators=(",",":")).encode("utf-8","replace")
 
+def no_room(e):
+    """A full disk is not the file's fault: raise that (507) before a route says it cannot read the file."""
+    if full(e): raise HTTPException(507,told(e))
 def receive(file, tag):
     raw=OUTDIR/f"{tag}_{uuid.uuid4().hex[:6]}_upload"
     try:
         with raw.open("wb") as f: shutil.copyfileobj(file.file,f)
-    except OSError as e: raw.unlink(missing_ok=True); raise HTTPException(507,f"This file could not be saved: {e.strerror or 'the disk may be full'}.")
+    except OSError as e: raw.unlink(missing_ok=True); no_room(e); raise HTTPException(507,f"This file could not be saved: {e.strerror or 'the disk may be full'}.")
     return P.open_heic(raw)
 PLAIN={".opus":".mp3",".mov":".mp4"}  # what not every browser plays -> what it becomes
 def picture_in(file, jid, tag):
@@ -24,7 +28,7 @@ def picture_in(file, jid, tag):
     raw=receive(file,jid)
     try:
         if P.probe(raw)[0]=="image": return P.own_photo(raw,OUTDIR/f"{jid}_{tag}.png",clear=tag in ("logo","thing"))
-    except RuntimeError: pass
+    except RuntimeError as e: no_room(e)
     finally: raw.unlink(missing_ok=True)
     raise HTTPException(400,"This file is not a picture Slate Studio can read.")
 def swept(id):
