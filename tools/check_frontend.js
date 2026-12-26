@@ -6,7 +6,7 @@ const any=new Proxy(function(){},{get:(_,k)=>k===Symbol.toPrimitive?()=>"":k===S
 const heard=[], hear=(kind,f)=>{heard.push([kind,f]);}, doc=new Proxy(any,{get:(_,k)=>k==="addEventListener"?hear:any[k]});
 const page=vm.createContext({console,URL,Intl,document:doc,location:{hash:"",search:"",origin:"",pathname:"/"},history:any,localStorage:any,sessionStorage:any,navigator:any,addEventListener:hear,matchMedia:()=>any,
   setTimeout:()=>0,clearTimeout(){},setInterval:()=>0,clearInterval(){},requestAnimationFrame:()=>0,fetch:()=>new Promise(()=>{}),Audio:any,Image:any,ResizeObserver:any,IntersectionObserver:any,MutationObserver:any});
-page.window=page.self=page;
+page.window=page.self=page; vm.runInContext(`const SPEAKS={lang:"en",own:false,all:["en"],words:{}};`,page);  // words.py puts it into the page
 const all=fs.readdirSync(dir).filter(n=>n.endsWith(".js")), lost=all.filter(n=>!names.includes(n));
 if(lost.length) throw new Error("not in index.html: "+lost);
 // what may happen while the rest still loads: the window changes its size (a phone does at nearly every start), a key, another tab

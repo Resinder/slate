@@ -4,27 +4,27 @@
 <link rel="icon" type="image/svg+xml" href="/static/mark.svg">
 <link rel="stylesheet" href="/static/app.css">
 </head><body>
-<button type="button" class="skip" data-act="skip">Skip to the page</button>
-<nav class="menu" aria-label="Main">
+<button type="button" class="skip" data-act="skip">{{Skip to the page}}</button>
+<nav class="menu" aria-label="{{Main}}">
   <a class="brand" href="#/"><i class="mark" aria-hidden="true"></i><span>Slate Studio</span></a>
   <div id="rooms"></div>
   <button type="button" class="atjobs" data-act="jobs" hidden></button>
-  <button class="lights" data-act="settings" title="Engines and models">Engines</button>
+  <button class="lights" data-act="settings" title="{{Engines and models}}">{{Engines}}</button>
 </nav>
 <header class="top">
   <a class="brand" href="#/"><i class="mark" aria-hidden="true"></i>Slate Studio</a>
   <div id="slot"></div>
   <button type="button" class="atjobs" data-act="jobs" hidden></button>
-  <button type="button" id="lookup" class="icon quiet" data-act="lookup" title="Search (Ctrl+K)" aria-label="Search"></button>
-  <button class="lights" data-act="settings" title="Engines and models">Engines</button>
+  <button type="button" id="lookup" class="icon quiet" data-act="lookup" title="{{Search (Ctrl+K)}}" aria-label="{{Search}}"></button>
+  <button class="lights" data-act="settings" title="{{Engines and models}}">{{Engines}}</button>
 </header>
-<button id="helpme" data-act="helpme" title="Help" aria-label="Help" aria-controls="guide" aria-expanded="false">?</button>
+<button id="helpme" data-act="helpme" title="{{Help}}" aria-label="{{Help}}" aria-controls="guide" aria-expanded="false">?</button>
 <aside id="guide" aria-labelledby="guidename" tabindex="-1" hidden>
-  <div class="shead"><h2 id="guidename">Help</h2><button type="button" class="icon quiet" data-act="helpme" aria-label="Close the help">✕</button></div>
+  <div class="shead"><h2 id="guidename">{{Help}}</h2><button type="button" class="icon quiet" data-act="helpme" aria-label="{{Close the help}}">✕</button></div>
   <div id="guidestep" aria-live="polite"></div>
-  <form id="helpform"><label for="question">Ask Slate, in your language</label><div><input type="text" id="question" name="question" maxlength="500" autocomplete="off" placeholder="How do I put my logo in a film?"><button>Ask</button></div></form>
+  <form id="helpform"><label for="question">{{Ask Slate, in your language}}</label><div><input type="text" id="question" name="question" maxlength="500" autocomplete="off" placeholder="{{How do I put my logo in a film?}}"><button>{{Ask}}</button></div></form>
   <div id="guidereply" aria-live="polite"></div>
-  <label class="check"><input type="checkbox" id="guideauto" data-act="helpauto"><span>Show guides by themselves<small>Once on every page. This button always opens them.</small></span></label>
+  <label class="check"><input type="checkbox" id="guideauto" data-act="helpauto"><span>{{Show guides by themselves}}<small>{{Once on every page. This button always opens them.}}</small></span></label>
 </aside>
 <div id="spot" aria-hidden="true" hidden></div>
 <div id="banner" role="status" aria-live="polite" hidden></div>
@@ -32,9 +32,11 @@
 <main id="app" tabindex="-1"></main>
 <div id="toast" popover="manual" role="status" aria-live="polite" hidden></div>
 <dialog id="dialog"></dialog>
-<div id="deeds" popover role="menu" aria-label="What to do with it"></div>
+<div id="deeds" popover role="menu" aria-label="{{What to do with it}}"></div>
 <input type="file" id="file" hidden>
-<noscript>Slate Studio needs JavaScript.</noscript>
+<noscript>{{Slate Studio needs JavaScript.}}</noscript>
+<!--words-->
+<script src="/static/lang.js"></script>
 <script src="/static/icons.js"></script>
 <script src="/static/craft.js"></script>
 <script src="/static/brushes.js"></script>

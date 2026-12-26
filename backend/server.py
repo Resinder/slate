@@ -16,12 +16,12 @@ def serve(args):
 if __name__=="__main__" and "--served" not in sys.argv: sys.exit(serve(sys.orig_argv[1:]))
 os.environ.setdefault("OPENBLAS_NUM_THREADS","1")  # numpy reserves about 25 MB for each thread, 800 MB on a big processor; ComfyUI gets this too
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I/embedded python: script dir not on sys.path
-import api, engines, mcp, phones, place, report, setup, trash
+import api, engines, mcp, phones, place, report, setup, trash, words
 import models as M
 import psutil
 from config import DATA, FRONTEND, INDEX_HTML
 from web import dubs, files, films, flows, jobs, kept, logos, objects, packages, posters, quick, serials, stages, store, studio
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -52,7 +52,7 @@ app.add_middleware(api.Gate)  # the last one added is the first that sees a requ
 app.mount("/static", StaticFiles(directory=FRONTEND))
 
 @app.get("/", response_class=HTMLResponse)
-def index(): return INDEX_HTML.read_text(encoding="utf-8")
+def index(request:Request): return words.page(INDEX_HTML,request)
 
 for m in (jobs,quick,logos,objects,flows,posters,files,dubs,films,packages,kept,serials,stages,store,studio,api,mcp): app.include_router(m.router)
 for e in (StarletteHTTPException,RequestValidationError,Exception): app.add_exception_handler(e,api.failed)

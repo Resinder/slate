@@ -13,4 +13,4 @@ Local film and ad studio: synopsis → storyboard → narrated, scored film. Fas
 - `film.py` owns the manifest: hold `film.lock` around load → change → save.
 - Source files use CRLF in the working tree.
 - PotionUI and Video Producer are GPL-3.0: take ideas, never code. SwarmUI is MIT: keep its notice.
-- UI, code and docs are in English.
+- Code and docs are in English. The UI is written in English, as `tr("…")` with its translation in `frontend/lang/tr.json` (`backend/test_words.py` checks both).
