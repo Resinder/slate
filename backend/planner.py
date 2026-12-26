@@ -22,6 +22,7 @@ LOOK=STYLE+","+CAST
 MANNER='"manner":"how a narrator tells this story, for a voice actor, English, 2 to 6 words, such as warm storyteller or dry documentary, whatever suits THIS one"'
 _one=lambda table: ", ".join(k for k in table)
 SCENE=('"visual":"what the camera sees in THIS scene, English, present tense. Begin with the place, the time of day and the weather, and say them again in every scene, because each picture is drawn on its own; then who is there and one clear action. Do NOT repeat the style or the looks, they are added automatically",'
+       '"action":"what MOVES from the first second of this scene to its last, for a video model that already sees the picture: who does what and how fast, then hair, cloth, water, smoke or light. English, 15-40 words, only what can happen in these few seconds. Say who by what is seen, such as the old man, never by name. No place, looks, style or camera",'
        '"cast":["names from the cast above that are visible in this scene; whatever is named here must have an entry with a look above"],'
        '"blocking":"where each one is in the frame and which way they face, under 15 words",'
        f'"shot":"one of: {_one(SHOTS)}","angle":"one of: {_one(ANGLES)}","light":"one of: {_one(LIGHTS)}","motion":"one of: {_one(MOTION_EN)}",'
@@ -90,7 +91,7 @@ NO_MOOD = re.compile(r"(?:none|no music|silence|silent|n/?a|null|-*)\.?",re.I)  
 def normalize_scene(s):
     photo=s.get("photo") is True; sec=float(s.get("seconds") or 5)
     pick=lambda k,table,none="": v if (v:=str(s.get(k) or "").lower().strip()) in table else none
-    return {"visual":str(s.get("visual","")).strip(),"motion":pick("motion",MOTION_EN,"static"),"shot":pick("shot",SHOTS),"angle":pick("angle",ANGLES),
+    return {"visual":str(s.get("visual","")).strip(),"action":str(s.get("action") or "").strip()[:1000],"motion":pick("motion",MOTION_EN,"static"),"shot":pick("shot",SHOTS),"angle":pick("angle",ANGLES),
         "lens":pick("lens",LENSES),"light":pick("light",LIGHTS),"enter":pick("enter",TRANSITIONS),"enter_sec":round(max(0.2,min(3,float(s.get("enter_sec") or 0.6))),2),"blocking":str(s.get("blocking") or "").strip()[:500],"ending":str(s.get("ending") or "").strip()[:1000],
         "cast":list(dict.fromkeys(str(c) for c in s.get("cast") or [] if isinstance(c,str)))[:8],"wears":{str(k):v for k,v in w.items() if isinstance(v,str)} if isinstance(w:=s.get("wears"),dict) else {},"speaker":str(s.get("speaker") or ""),"lips":s.get("lips") is not False,
         "photo":photo,"seconds":round(max(0.5,min(60,sec)),2) if photo else max(2,min(30,int(sec))),  # photo: a still picture, no video model
@@ -255,7 +256,7 @@ def plan_script(shots, ad=False, known=()):
         if not answered: return None
     scenes=[]
     for n,s in enumerate(shots,1):
-        x=got.get(n,{}); line,*replies=s["lines"] or [{}]; keep={k:x[k] for k in ("cast","blocking","shot","angle","light","motion","continues") if x.get(k)}
+        x=got.get(n,{}); line,*replies=s["lines"] or [{}]; keep={k:x[k] for k in ("action","cast","blocking","shot","angle","light","motion","continues") if x.get(k)}
         scenes.append({**keep,"visual":x.get("visual") or s["seen"] or "The same place, a moment later","sound":x.get("sound") or s["sound"],"music_mood":x.get("music_mood") or s["music"],"text":s["text"],"seconds":s["seconds"] or 4,
             **({"continues":False} if s["cut"] else {}),**{k:line.get(k,"") for k in ("speaker","how","narration")},"replies":replies,"lips":not line.get("off")})
     plan=_with(known,{**plan,"cast":cast+[{"name":n,"kind":"person","look":n} for n in speakers],"scenes":scenes}); ids={known_as(c["name"]):c for c in plan["cast"]}

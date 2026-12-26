@@ -163,6 +163,9 @@ const ownMove=s=>(s.photo?asPhoto(s)+field("Seconds",`<input type="number" data-
     +`<span class="lab">Camera over the photo</span><div class="chips" role="group" aria-label="Camera over the photo">${["static",...Object.keys(O.glides)].map(m=>`<button type="button" class="chip" data-act="glide" data-v="${m}" data-k="g${m}" aria-pressed="${s.motion===m}">${m==="static"?"Still":nameOf("motion",m)}</button>`).join("")}</div>`
     :paceOf(s)+`<p class="note small">Pull the edges of the clip on the timeline to trim it, or press S to split it at the play head.</p>`)
   +inFrame(s.fit?s.fit==="whole":s.whole)+begins(s);
+// what the video model is told. paint() keeps the note under it: only the server knows that the words are older than the description
+const agedWords=s=>s?.action&&(s.acted??s.visual)!==s.visual?`<p class="note small">Not used now: the description has changed since this was written. Change it too, or keep it.<br><button type="button" data-act="fits" data-k="fits">It still fits</button></p>`:"";
+const moving=s=>field("What moves",`<textarea data-f="action" placeholder="Optional. For example: the old man turns his head slowly, his coat moves in the wind">${esc(s.action)}</textarea>`)+`<div id="aged" role="status">${agedWords(s)}</div>`;
 // a video of somebody who shows how to move
 const leadCard=s=>!s.follow&&!can("follow")?needs("Taking the movement from a video","SCAIL-2"):`<span class="lab">Movement from a video</span><div class="ending">${s.follow?`<video src="${url(s.follow.clip)}" poster="${url(s.follow.thumb)}" muted loop playsinline controls preload="none" aria-label="The video that shows the movement"></video>`:`<span class="ex">${icon("motion")}</span>`}<div class="tools"><button type="button" data-act="upload" data-use="follow">${icon("upload")}${s.follow?"Another video":"Choose a video"}</button>${s.follow?`<button type="button" data-act="unlead">${icon("x")}Remove</button>`:""}</div></div>
   <p class="note small">${s.follow?"Slate Studio takes only the movement. Who we see, and where, stays as in the first picture."+(s.speaker&&s.narration?" The lips do not follow the voice in this scene.":"")+(s.continues?" At the start of this scene the people jump into the first pose of the video.":"")+(s.still?" The camera cannot make this move here. It can move closer, back, sideways, up or down.":""):"Film yourself, or anybody, doing it. The people in this scene move the same way, up to 30 seconds."}</p>`;
@@ -183,6 +186,7 @@ const sides={
     +`<span class="lab">Lettering, for the whole film</span>`+chips("lettering","Lettering",O.lettering.map(l=>[l,l]),F.settings.lettering)
     +`<p class="note small">They are there as long as the clip. A title over the opening and captions of what is said are among the settings of the whole film, under Text.</p>`,
   move:s=>joint(s)||s.photo?ownMove(s):(s.state!=="new"&&current(s)?.source?paceOf(s)+inFrame(s.whole):s.image&&s.own?asPhoto(s):"")+choice("motion",s.motion).replace(`class="choice"`,`class="choice big"`)
+    +(s.follow||s.talks?"":moving(s))
     +(s.talks&&s.still?`<p class="note small">The camera stands still here, because somebody speaks. ${s.continues?"In a scene that continues the previous shot it can only move closer.":"It can move closer, back, sideways, up or down."}</p>`:"")
     +(F.scenes[0]===s?"":check(`data-f="continues"`,s.continues,"Continue the previous shot","No cut: this scene starts from the last frame of the one before."))
     +(s.continues?"":begins(s))
@@ -251,7 +255,7 @@ const panelActs={
     change(()=>{s.replies.push({speaker:who,narration:"",how:""}); if(who&&!s.cast.includes(who)) s.cast.push(who);}); $(`#fields [data-k=an${s.replies.length-1}]`)?.focus();},
   unanswer:b=>{change(()=>scene().replies.splice(+b.dataset.n,1)); $("#fields [data-act=answer]")?.focus();},
   speaker:b=>change(()=>{const s=scene(), id=b.dataset.id; s.speaker=id; if(id&&!s.cast.includes(id)) s.cast.push(id);}),
-  speak:()=>change(()=>F.settings.narrate=true), record:()=>render("voice",sel), noise:()=>render("sound",sel), ending:()=>render("end",sel), unlead:()=>change(()=>{const s=scene(); s.follow=null; s.unlead=true;}), unend:()=>change(()=>{const s=scene(); s.end_own=false; s.end=null; s.unend=true;}),
+  speak:()=>change(()=>F.settings.narrate=true), record:()=>render("voice",sel), noise:()=>render("sound",sel), ending:()=>render("end",sel), fits:()=>{change(()=>{const s=scene(); delete s.acted; s.fits=true;}); $("#fields [data-f=action]").focus();}, unlead:()=>change(()=>{const s=scene(); s.follow=null; s.unlead=true;}), unend:()=>change(()=>{const s=scene(); s.end_own=false; s.end=null; s.unend=true;}),
   caption:b=>change(()=>F.settings.captions=b.dataset.v), lettering:b=>change(()=>F.settings.lettering=b.dataset.v),
   score:()=>render("score"), tune:b=>change(()=>{F.tune=b.dataset.v; F.tunes.forEach(t=>t.used=t.wav===F.tune);}),
   genre:b=>{if(page==="quick"){const t=$("#quick [name=topic]"); Q.topic=t.value=withGenre(t.value,b.dataset.v); b.setAttribute("aria-pressed",t.value.includes(b.dataset.v));} else change(()=>F.settings.musicstyle=withGenre(F.settings.musicstyle,b.dataset.v));},

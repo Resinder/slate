@@ -5,7 +5,7 @@
 backend/    (one short group per line: add a file to its group, so that two branches seldom meet on a line)
             config.py, engines.py, draw.py, stills.py, animate.py, pipeline.py
             planner.py, pens.py, writer.py, reviewer.py
-            film.py, stage.py, posed.py
+            film.py, motion.py, stage.py, posed.py
             titles.py, grade.py, export.py, review.py (with review.html)
             logo.py, poster.py, brands.py
             solid.py
@@ -83,6 +83,11 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
 - **writer.py**: works on a storyboard that exists: changes one scene, adds one, or goes through the whole script. Each field of
   the answer is checked like one from a user, a field that only repeats the old words is dropped, and a scene the model forgot
   stays. An answer without use gets one more try. It changes nothing itself: it returns `[{id, set}]`, without `id` for a new scene.
+- **motion.py**: what the video model is told. It sees the first picture, so a scene with an `action` (what moves, written by the writer, changeable under
+  Movement) sends only the camera's move, the action and the ending, without the words that `pipeline.render_one_scene` adds otherwise. LTX-2 makes
+  things up when it is told little: it gets the action first and the whole description after it. An empty `action` is as before, so older films stay as
+  they are. When the description changes and the action does not, `acted` keeps the description it was written for, and the action is not used until it
+  is changed, confirmed (`fits`), or the description comes back. `SLATE_MOTION_WORDS=0` is the old way; `tools/compare_motion.py` makes both with the same seeds.
 - **reviewer.py**: scores a frame against its description (`verify_scene`) and decides about retries (`improve`). `describe` puts a picture into words.
   `notes` says who and what is in a picture, and `compare` finds in the notes of all scenes who has to look the same and where they do not. The
   model sees one picture at a time and only describes; whether a difference counts is decided in code (`_apart`), because the model calls the same
