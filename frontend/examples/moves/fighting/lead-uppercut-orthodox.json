@@ -1,0 +1,23 @@
+{
+ "name": "lead uppercut, orthodox",
+ "words": "drives a left uppercut up under the chin and returns to the guard",
+ "stance": "orthodox",
+ "tags": ["boxing", "punch", "boks", "yumruk", "vur", "aparkat", "ön el", "sol"],
+ "source": "Angles: see the poses. How fast the fist is as it lands: Dinu and Louis 2020, 15 elite boxers, rear hand, cross 8.1 ± 2.1, hook 11.2 ± 2.0, uppercut 10.2 ± 1.8 m/s; the times follow from it. Estimates: the same speeds for the lead hand, how long the load, the way to full reach and the return take, and how the head moves.",
+ "roles": [
+  {"role": "strikes", "at": [0, 0, 0], "keys": [
+   {"t": 0, "moment": "guard", "pose": "high guard, orthodox"},
+   {"t": 0.12, "moment": "load", "pose": "high guard, orthodox", "limbs": {"twist": -24, "hips": -18}, "plant": "r"},
+   {"t": 0.144, "moment": "drive", "limbs": {"hips": -40}, "plant": "r", "ease": "in", "way": 0.1},
+   {"t": 0.18, "moment": "contact", "pose": "lead uppercut, orthodox", "plant": "r", "ease": "on"},
+   {"t": 0.2, "moment": "full reach", "plant": "r", "ease": "out", "pose": "lead uppercut, orthodox", "limbs": {"twist": -70, "hips": -52}},
+   {"t": 0.47, "moment": "return", "pose": "high guard, orthodox", "plant": "r"},
+   {"t": 0.59, "moment": "guard", "pose": "high guard, orthodox"}]},
+  {"role": "is hit", "at": [-0.052, 0.755, 180], "keys": [
+   {"t": 0, "moment": "guard", "pose": "high guard, orthodox"},
+   {"t": 0.18, "moment": "hit", "pose": "high guard, orthodox"},
+   {"t": 0.205, "moment": "the head goes along", "pose": "high guard, orthodox", "plant": "r", "ease": "even", "limbs": {"spine": [0, 1, 0], "nod": [0, 0.3, 0]}},
+   {"t": 0.32, "moment": "gives way", "plant": "r", "ease": "out", "pose": "hit in the face, orthodox", "limbs": {"nod": [0, 0.3, 0], "spine": [0, 1, -0.2]}},
+   {"t": 0.72, "moment": "guard again", "pose": "high guard, orthodox", "plant": "r"}]}],
+ "blows": [{"from": 0, "to": 1, "by": "lhan", "at": "chin", "t": 0.18, "delay": 0}]
+}

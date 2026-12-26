@@ -61,6 +61,7 @@ def mirrored(p):
 POSES |= {q["name"]:q for p in list(POSES.values()) if p.get("stance") for q in [mirrored(p)]}  # stance: "orthodox" in a file
 def posture(who):
     """The pose of somebody with the limbs that were moved. A hand goes along with its forearm."""
+    if "body" in who: return who["body"]  # out of a move, see choreo.py
     p,limbs=POSES[who["pose"]],who.get("limbs") or {}; return {k:v for k,v in p.items() if k[1:]!="hand" or k[0]+"fore" not in limbs}|limbs
 def rest(k): s=1 if k[0]=="l" else -1; return {"spine":(0,1,0),"arm":(s*.18,-1,0),"fore":(s*.05,-1,.15),"thigh":(s*.08,-1,.02),"shin":(s*.02,-1,-.02)}[k if k=="spine" else k[1:]]
 def apart(a, b, k): x,y=(unit(V(*p.get(k,rest(k)))) for p in (a,b)); return math.degrees(math.acos(max(-1,min(1,x@y))))  # degrees between two poses
