@@ -402,6 +402,8 @@ Everything else has a download button under its result, and it is also under You
 
 The three dots beside the film's title have “Copy or save”. “Make a copy” gives a second film with the same scenes, takes, voices and music, for example for another format; the first one stays as it is. Choose a language there and the writer translates what is said and what is written on the picture. Read the lines of the copy, then press “Update film”: only the voices and the words are made again, and a scene is animated again only when its new line is longer than its take, or when lips move in it. Lines you recorded yourself stay in the old language. “Save the file” puts the whole film in one .slate file, as a backup or for another computer. To open such a file, drop it on any page or choose “Start from a file” on the first page. The models are not in it.
 
+Before a render, Slate Studio looks whether the disk has room for it, and says how much is missing instead of stopping half-way. “Free up space” under the same three dots deletes the takes that this film does not show, the scenes you took out, and larger copies of clips that it does not need; you see first how much that frees. The film stays as it is, but these takes are gone for good, and what you changed before cannot be undone any more.
+
 ## Client notes and approval
 <!-- review #/work -->
 <!-- words: client customer approve feedback comment note müşteri onay yorum geri bildirim not -->

@@ -415,7 +415,7 @@ const compared=()=>odd().length?`Something looks different in ${inScenes(odd())}
 async function render(what,id="",text="",who=[]){
   const recut=what==="speed"||what==="fit";
   try{await settle(); const v=await api(`/film/${F.fid}/render`,{what,scene:id,text,who}); turned(v); rewritten.clear(); stopping=false; goal=what; old=false; F=v; if(what==="film"||what==="stills"){still(); sel=null; also.clear(); board=F.mode!=="edit"; watching=!board;} else if(sel&&!recut) watching=false; ahead||=recut; paint(); paintFields(); poll();}
-  catch(e){oops(e);}
+  catch(e){if(e.status===507) Object.assign(e,{act:"clearfilm",label:"Free up space"}); oops(e);}
 }
 function poll(){
   clearTimeout(pollTimer); if(page!=="film"||F.status!=="running") return;

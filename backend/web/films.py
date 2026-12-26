@@ -20,7 +20,7 @@ def get_film(fid):
     if not ctx: raise HTTPException(404,"This film does not exist any more.")
     return ctx
 def show(ctx): return film.view(ctx, running(ctx["fid"]))
-BACK={}  # {name: (film, film.snapshot)}: how films were before the server changed them, for undo. shortcut: gone after a restart, the page says so
+BACK={}  # {name: (film, film.snapshot)}: how films were before the server changed them, for undo. shortcut: gone after a restart and after film_clear_out, the page says so
 def shown(ctx, was):
     """The changed film for the page, with a name under which it can go back to what it was."""
     name=uuid.uuid4().hex[:12]; BACK[name]=(ctx["fid"],was)
@@ -247,7 +247,7 @@ def film_back(fid:str, to:str=Body(...,embed=True)):
     """Undo or redo a change that the server made. to: what the answer to that change called was."""
     with film.lock:
         idle(fid); ctx=get_film(fid); of,snap=BACK.get(to,("",""))
-        if of!=fid: raise HTTPException(410,"This cannot be undone any more: Slate Studio has started again since then.")
+        if of!=fid: raise HTTPException(410,"This cannot be undone any more: Slate Studio has started again since then, or takes were deleted to free up space.")
         was=film.snapshot(ctx); film.go_back(ctx,snap); film.save(ctx)
     return shown(ctx,was)
 
@@ -285,10 +285,25 @@ def film_render(fid:str, what:str=Body("film"), scene:str=Body(""), text:str=Bod
         if not todo and not (what in ("voice","sound","score","cast","same","alike") or someone): raise HTTPException(400,"There is no scene to render.")
         for i,s in enumerate(ctx["scenes"]):
             if s in todo and not (s["visual"] or s["own"] and what!="image" or what in ("retouch","change") or what in ("film","stills") and (film.own_take(s) or film.take(ctx,s))): raise HTTPException(400,f"Scene {i+1} has no description yet.")
+        if what in ("film","take","animate","rest","change"):  # said now, not when the disk is full half-way
+            try: filmfile.room(film.need(ctx,[s["id"] for s in todo] if what!="film" else ()))
+            except filmfile.Problem as e: raise HTTPException(507,str(e))
         was=film.snapshot(ctx)
         if what=="alike" and not scene: from_library(library.base_to_film,ctx,next(x["id"] for x in film.compared(ctx)["things"] if x["name"]==text)); film.save(ctx)  # the picture in the library counts
         film_job(ctx, lambda j: film.render(j,ctx,what,scene,text.strip()[:1000],who), what=what, scene=scene or None)
     return shown(ctx,was)
+
+@router.get("/film/{fid}/unused")
+def film_unused(fid:str):
+    """What of this film can be deleted because the film does not show it: {takes, own: how many videos that the user uploaded are among it, size in bytes}. See film.unused."""
+    _,files,takes=film.unused(get_film(fid)); return {"takes":takes,"own":sum(f.name.endswith("_source") for f in files),"size":sum(f.stat().st_size for f in files)}
+@router.delete("/film/{fid}/unused")
+def film_clear_out(fid:str):
+    """Delete that for good. The film stays as it is; what was changed before cannot be undone any more, because undo would need these files. freed in the answer: the bytes."""
+    with film.lock:
+        idle(fid); ctx,freed=film.clear_out(get_film(fid))
+        for name in [n for n,(of,_) in BACK.items() if of==fid]: del BACK[name]
+    return {**show(ctx),"freed":freed}
 
 @router.post("/film/{fid}/export")
 def film_export(fid:str, to:str|list[str]=Body(...), look:str=Body("fill")):
