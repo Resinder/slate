@@ -1,5 +1,5 @@
 """Self-check of what the writer's answer is turned into; needs no model. Run: python test_planner.py"""
-import sys, os
+import json, sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import planner
 
@@ -72,6 +72,10 @@ def test_poster():
         assert ask(3,json.dumps({"head":"a","picture":"b","pages":"none"}),json.dumps({"head":"a","picture":"b","pages":["x",{},page]}))[0]["pages"]==[{"head":"A reason","text":"It is so.","call":""}]
     finally: planner._llm_chat=old
 
+def test_sorted_out():
+    old=planner._llm_chat; planner._llm_chat=lambda *a,**k: json.dumps({"who":"old man","height":"short","hair":"short white beard","marks":"old man"})
+    try: assert planner.sorted_out("x","person",("who","height","hair","marks","rest"))=={"who":"old man","hair":"short white beard"}  # what is made of the words of another field is dropped
+    finally: planner._llm_chat=old
 def test_mood():
     assert [planner.normalize_scene({"music_mood":m})["music_mood"] for m in ("None","no music.","N/A",None," quiet, no music at first ")]==["","","","","quiet, no music at first"]
 
@@ -106,4 +110,4 @@ def test_ask():
     assert v=="https://example.com/v1/chat/completions" and s["response_format"] and not {"options","think","format"}&set(s), s
 
 if __name__ == "__main__":
-    test_ask(); test_mood(); test_poster(); test_parse()
+    test_ask(); test_mood(); test_sorted_out(); test_poster(); test_parse()

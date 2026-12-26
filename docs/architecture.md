@@ -2,8 +2,8 @@
 
 ## Layout
 ```
-backend/    config.py, engines.py, draw.py, animate.py, pipeline.py, planner.py, pens.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, posed.py, logo.py, poster.py, brands.py, solid.py, filmfile.py, review.py (with review.html), backup.py, dub.py, split.py, spoken.py, trash.py, stars.py, projects.py, report.py, awake.py, fresh.py, library.py, webpage.py, screenplay.py, scriptfile.py, presets.py, models.py, suits.py, room.py, finds.py, setup.py, place.py, help.py, flow.py, api.py, phones.py, mcp.py, server.py, web/ (the endpoints), fonts/, test_*.py (with scratch.py for their folders)
-frontend/   index.html, pair.html, app.js, home.js, works.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, brushes.js, vector.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, flow.js, library.js, writer.js, presets.js, names.js, pictures.js, cast.js, script.js, export.js, review.js, post.js, filmfile.js, parcel.js, print.js, stage.js, tell.js, trash.js, kept.js, models.js, freeing.js, finds.js, accounts.js, setup.js, place.js, backup.js, phone.js, connect.js, help.js, search.js, icons.js, app.css, fonts/, examples/, viewer/ (model-viewer)
+backend/    config.py, engines.py, draw.py, animate.py, pipeline.py, planner.py, pens.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, posed.py, logo.py, poster.py, brands.py, solid.py, filmfile.py, review.py (with review.html), backup.py, dub.py, split.py, spoken.py, trash.py, stars.py, projects.py, report.py, awake.py, fresh.py, library.py, looks.py, webpage.py, screenplay.py, scriptfile.py, presets.py, models.py, suits.py, room.py, finds.py, setup.py, place.py, help.py, flow.py, api.py, phones.py, mcp.py, server.py, web/ (the endpoints), fonts/, test_*.py (with scratch.py for their folders)
+frontend/   index.html, pair.html, app.js, home.js, works.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, brushes.js, vector.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, flow.js, library.js, looks.js, writer.js, presets.js, names.js, pictures.js, cast.js, script.js, export.js, review.js, post.js, filmfile.js, parcel.js, print.js, stage.js, tell.js, trash.js, kept.js, models.js, freeing.js, finds.js, accounts.js, setup.js, place.js, backup.js, phone.js, connect.js, help.js, search.js, icons.js, app.css, fonts/, examples/, viewer/ (model-viewer)
             (plain JavaScript, no build step)
 docs/       roadmap, needs analysis and design docs; help.md, which the program shows to its users
 ```
@@ -105,11 +105,13 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   (`/object_info`): inputs that come from another node are left out, and words, files, models and sizes stand first (`main`). `fill()` puts the values in, checked
   against that description, with a new seed and output names of our own (`slate_flow…`, so `engines.tidy` finds them). Each file of a run becomes a work of its own;
   its note has `asked: {flow, values}`. shortcut: it reads the API format only; the editor's own format would need ComfyUI's page to convert it.
+- **looks.py**: other looks of a person in the library, always drawn from the base picture. `draw` tries up to three times: the close-up of the face joins in when it was somebody else,
+  stronger words when nothing changed (`STILL`, measured in a trial). `library.mark` says what the page tells about it.
 - **library.py** (what it grows into: [library.md](library.md)): people, places, things and voices for every film, one folder each in `data/library/`, shaped like cast
   members. A film gets copies (`to_film`), so the library can change without changing a film. `lib:<id>` is a voice id
   wherever a voice can be chosen, except in a film's manifest.
   `image`, `look` and `sample` are the base. `looks`, `pictures`, `samples` (with files in `more/`, which older versions leave alone), `facts` and `tags`
-  come on top; no page writes the first three yet. `facts` make the `look` that films read; a look written by a film wins over them (`get`). `small/` is a cache.
+  come on top; no page writes `pictures` and `samples` yet. `facts` make the `look` that films read; a look written by a film wins over them (`get`). `small/` is a cache.
   A new film can start with some of them (`cast`): `planner` tells the writer their names, puts them first in the cast, so nothing the writer
   says of them counts, and adds them to every scene whose words name them.
 - **webpage.py**: what a page on the internet says about a product, for the brief of an ad (`read`), and whose page it is, for a brand (`owner`). The page is a stranger's: only addresses that were
@@ -368,6 +370,7 @@ Somebody who says only a few words gets a voice that is less like theirs. The so
   also draws `<id>.view.png`, which stands for it in lists; `yaw` in its note is the side it is first seen from. What goes on into another room is the view on the screen (`solidSeen`).
 - `dub.js`: the dubbing room: `#/make/dub` starts one and lists them, `#/make/dub/<id>` is its video and the lines to correct.
 - `flow.js`: the workflow room: `#/make/flow` adds and lists them, `#/make/flow/<id>` is the form of one, or a work it made with the settings of that work.
+- `looks.js`: the looks of a person, above the form of an entry; kept at once, without its Save button.
 - `library.js`: `#/library`, recording a voice, and saving to and adding from the library.
   `models.js`: `#/models`. `freeing.js`: deleting models, one or many (room.py counts the same way). `finds.js`: what fits the card and newer versions, on that page. `accounts.js`: the keys of the two sites, on the Setup page. `setup.js`: `#/setup`, where a new user begins. `place.js`: its part about the folder of the films. `phone.js`: its section about phones and other devices, and what those see instead of the Setup page. `connect.js`: its section about the API, other computers and keys.
 - `help.js`: the "?" at the top right of every page. A guide opens by itself once on each page (`slate.guide.seen` in the browser) and frames the parts of

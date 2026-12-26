@@ -1,6 +1,6 @@
 """Slate Studio — HTTP: what is kept for every film: the library, brands, presets and how names are said, and all of it as one file."""
 import json, re, time, uuid
-import backup, brands, film, library, logo, planner, poster, presets, reviewer, spoken, webpage
+import backup, brands, film, library, logo, looks, planner, poster, presets, reviewer, spoken, webpage
 import pipeline as P
 from config import OUTDIR
 import cv2, numpy as np
@@ -48,6 +48,35 @@ def library_sort(look:str=Body(...), kind:str=Body("person")):
     if kind not in library.FACTS or not look.strip(): raise HTTPException(400,"There is nothing to sort.")
     def work(j): j["step"]="Sorting"; P.release("comfy"); return library.facts(planner.sorted_out(look[:1000],kind,library.FACTS[kind]),kind)
     return start_job(uuid.uuid4().hex[:12],work)
+
+@router.post("/library/{id}/looks")
+def look_draw(id:str, ideas:list[str]=Body([]), words:str=Body(""), name:str=Body(""), look:str=Body("")):
+    """Draw a new look of a person from ready ideas (GET /options: look_ideas) and words, or draw one (look) again. A job; its result is the entry."""
+    words=" ".join(words.split())[:500]; from_library(looks.checked,id,look)
+    if any(i not in looks.IDEAS for i in ideas): raise HTTPException(400,"unknown choice")
+    if not (ideas or words or look): raise HTTPException(400,"Say first what is different.")
+    def work(j):
+        if words: P.release("comfy")  # the writer reads them first
+        try: return library.show(looks.make(j,id,ideas,words,name.strip(),look))
+        except KeyError: raise RuntimeError("This is not there any more.")
+    return start_job(uuid.uuid4().hex[:12],work)
+@router.post("/library/{id}/looks/{look}")
+def look_change(id:str, look:str, change:dict=Body(...)):
+    """Its name, how the voice changes, or agreed: the user says that this is them."""
+    from_library(lambda: looks.one(library.get(id),look)); return library.show(from_library(looks.keep,id,look,**{k:v for k,v in change.items() if k in ("name","how","agreed")}))
+@router.post("/library/{id}/looks/{look}/photo")
+def look_photo(id:str, look:str, file:UploadFile=File(...)):
+    tag=f"lib_{uuid.uuid4().hex[:12]}"; from_library(lambda: looks.one(library.get(id),look))
+    try:
+        raw=receive(file,tag)
+        if P.probe(raw)[0]!="image": raise ValueError("There is no picture in this file.")
+        return library.show(from_library(looks.photo,id,look,P.own_photo(raw,OUTDIR/f"{tag}.png")))
+    except ValueError as e: raise HTTPException(400,str(e))
+    except RuntimeError as e: print("look:",e); raise HTTPException(400,"Slate Studio cannot read this file. Save it as JPG or PNG and try again.")
+    finally:
+        for f in OUTDIR.glob(f"{tag}*"): f.unlink(missing_ok=True)
+@router.delete("/library/{id}/looks/{look}")
+def look_drop(id:str, look:str): return library.show(from_library(looks.drop,id,look))
 
 @router.get("/library/{id}/{name:path}")
 def library_file(id:str, name:str, small:bool=False):

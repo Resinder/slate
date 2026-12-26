@@ -218,7 +218,7 @@ What you delete can be brought back for 30 days: press Undo at once, or open “
 People, places, things and voices to use again, in any film.
 
 1. **Add someone or something.** A photo and a description; for a voice, a recording. You can record 29 seconds here. <!-- [data-act=entry] -->
-2. **Use it again.** Open an entry to change it. “Sort this into fields” lets you change only the hair. Tags help to find it. Choose “From your library” when you start a film. In an open film: “Add from the library” under Cast. The three dots rename, copy, delete or mark it, or choose several. <!-- #kept -->
+2. **Use it again.** Open an entry to change it. “Sort this into fields” lets you change only the hair. “Another look” draws the same person with short hair, in a coat, ill or older. Choose “From your library” when you start a film. In an open film: “Add from the library” under Cast. The three dots rename, copy, delete or mark it, or choose several. <!-- #kept -->
 
 One large, clear face works best. For a recorded voice you need permission. A film gets a copy, so a change here never changes it.
 
@@ -232,7 +232,7 @@ A brand keeps a logo, colours, a lettering, a line, a voice and a kind of music 
 
 Give it a voice too: choose one from your library, and it becomes the narrator of every film and ad in this brand. “Music in words” says what their music should sound like.
 
-Open a brand to change it. You see at once how an end card and a poster look in it, and everything is saved by itself. A logo from the Logo room becomes a brand with “Make a brand of it”.
+Open a brand to change it. Everything is saved by itself. A logo from the Logo room becomes a brand with “Make a brand of it”.
 
 To use a brand, choose it when you start a film, an ad or a poster. In an open film the brands are under Text, in an open poster above the layout. The film gets the logo, the colours and the lettering of its titles, the line on its end card, the narrator’s voice and the kind of music, and its writer knows the brand. A voice you choose for a new film yourself comes first. Films and posters get copies: when you change or delete a brand, they stay as they are until you choose the brand again.
 

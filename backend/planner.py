@@ -288,14 +288,28 @@ def poster(brief, lang=SAME, pages=1):
 
 def sorted_out(look, kind, fields):
     """One text about somebody or something as {field: words}, of which nothing is lost or made up. The last field takes what fits nowhere else."""
-    ask=(f"Sort this description of a {kind} into the fields {', '.join(fields)}. Use only words of the description, in its own language. Leave a field out when the description does not say it. "
+    ask=(f"Sort this description of a {kind} into the fields {', '.join(fields)}. Use only words of the description, in its own language. Leave a field out when the description does not say it. {fields[0]} is a noun with what belongs to it, such as {'old fisherman' if fields[0]=='who' else 'brass lamp'}. "
          f"Everything it says stands in exactly one field; what fits no other goes to {fields[-1]}. Output ONLY JSON: {{\"field\": \"words\"}}.\n\n{look}")
     for _ in range(2):
         try:
             got=json.loads(re.search(r"\{.*\}",_llm_chat([{"role":"system","content":"You sort descriptions into fields. Output ONLY valid JSON."},{"role":"user","content":ask}],as_json=True),re.S).group(0))
-            if out:={k:v for k in fields if (v:=", ".join(map(str,x)) if isinstance(x:=got.get(k),list) else str(x or "").strip())}: return out
+            if out:={k:v for k in fields if (v:=", ".join(map(str,x)) if isinstance(x:=got.get(k),list) else str(x or "").strip())}:
+                bag={k:set(re.findall(r"\w+",v.casefold())) for k,v in out.items()}  # "short white beard" is no height: what stands in another field already is made up
+                return {k:v for n,(k,v) in enumerate(out.items()) if not any(bag[k]<bag[o] or bag[k]==bag[o] and m<n for m,o in enumerate(out) if o!=k)}
         except Exception as e: print("sorted_out:", repr(e)[:200])
     raise RuntimeError("The writer did not answer. Is Ollama running? You can also fill in the fields yourself.")
+
+def look_change(words, who="person"):
+    """What a user says is different about somebody -> ({hair, build, clothes, state, age}, how they speak now), in English and as things that can be seen; None when the writer does not answer."""
+    ask=(f"A picture model draws the same {who} again, but: {words}\nSay what is to be seen, in English, in these fields: hair, build, clothes, state, age. Leave out what does not change, and never describe the face itself. "
+         "build: name the parts, such as round full cheeks, double chin, broad waist. state: illness, tiredness or a wound shown by the skin, the eyes and the hair, such as pale skin, dark circles under the eyes, sweaty forehead; never a red nose. "
+         "age: the age and its signs, such as at 50, first grey hairs, fine lines round the eyes. how: how the voice sounds then, in at most five words of the language of the user, or empty when it stays the same. "
+         "Output ONLY JSON: {\"hair\":\"\",\"build\":\"\",\"clothes\":\"\",\"state\":\"\",\"age\":\"\",\"how\":\"\"}")
+    try:
+        got=json.loads(re.search(r"\{.*\}",_llm_chat([{"role":"system","content":"You describe pictures of people. Output ONLY valid JSON."},{"role":"user","content":ask}],as_json=True),re.S).group(0))
+        say=lambda k: v if (v:=" ".join(str(got.get(k) or "").split()))[:200] and not NO_MOOD.fullmatch(v) else ""
+        out={k:v[:200] for k in ("hair","build","clothes","state","age") if (v:=say(k))}; return (out,say("how")[:120]) if out else None
+    except Exception as e: print("look_change:", repr(e)[:200])
 
 def in_english(words):
     """A description of a voice, of how somebody speaks, of sounds or of a change to a video, in English. None when the writer does not answer."""

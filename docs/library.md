@@ -60,7 +60,14 @@ These stand in the app, in the place where they matter:
 - **Large changes**: much heavier, thinner or older changes the face as well. The likeness is a measurement, not a proof: the eye decides.
 - **Voices**: a voice stays recognisable when it whispers or is ill, but less so when it screams.
 
-None of the numbers for looks has been measured yet. Before the looks are built, one trial on a real card is needed: six people, six looks each, and how many reach 0.363 and 0.2.
+The trial on a real card (26 December 2026, FLUX.2 klein 4B, six drawn people with six looks each, one try, 6 seconds a picture): 34 of 36 reached 0.363 and one stayed under 0.2. What it changed:
+
+- **Hair and clothes work**, with the same person every time.
+- **Heavier and thinner came back unchanged**, and so with the highest numbers (0.886 to 0.954; what did change had 0.946 at most, and nearly always under 0.83). So a very high number is no success: from 0.88 on (`looks.STILL`) a look that is not only clothes counts as "Hardly changed" and is drawn again with stronger words and without the close-up of the face, which holds the weight too.
+- **"20 years older" made everybody 70.** Older is asked by the age itself, from the age in the facts. Low numbers are normal here.
+- **A "red nose" became a clown's.** Illness is described by skin, eyes and hair.
+
+Not measured: whether the stronger words are enough, several tries, a face from the side.
 
 ## How it is kept
 
@@ -70,7 +77,7 @@ One folder per entry, as now. `entry.json` gets fields; none is renamed or taken
 facts     {age, face, eyes, skin, height, build, hair, marks, clothes, rest}   short texts, all optional; others for places and things (library.FACTS)
 said      the look that the facts make
 pictures  [{id, file, role}]            role: face, front, side, back, body; for places and things: a side or view
-looks     [{id, name, words, changes: {hair, build, clothes, state, age, ...}, file, of, alike, agreed, how}]     of: the base picture it was drawn from
+looks     [{id, name, words, changes: {hair, build, clothes, state, age, ...}, file, of, alike, agreed, still, how}]     still: hardly changed; of: the base picture it was drawn from
 samples   [{id, mood, wav, name, sec}]  more recordings of the same voice
 tags      [text]      liked  true/false      from  {fid, title}   only when a film made it
 ```
@@ -96,7 +103,7 @@ Three things to mind in the code of today:
 ## Order of building
 
 1. **The shape**: new fields, files, backup, small pictures. Nothing new on the page yet. All the others need it.
-2. **Looks**, after the trial on a card. Then the scene says which one.
+2. **Looks** in the library (done). Then the scene says which one.
 3. **Kept by themselves**: what a film makes goes to the library.
 4. **Places and things**: light, views, ambience.
 5. **Series**: cast, state, story so far.

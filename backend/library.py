@@ -11,8 +11,8 @@ import cv2, numpy as np
 import config, faces, film, planner, trash
 
 KINDS = (*planner.KINDS,"voice")
-FACTS = {"person":("age","face","eyes","skin","height","build","hair","marks","clothes","rest"), "place":("building","colours","light","around","rest"),
-         "object":("material","colour","shape","size","marks","rest")}  # rest: what fits nowhere else
+FACTS = {"person":("who","age","face","eyes","skin","height","build","hair","marks","clothes","rest"), "place":("what","building","colours","light","around","rest"),
+         "object":("what","material","colour","shape","size","marks","rest")}  # who, what: a noun, which the picture model needs first. rest: what fits nowhere else
 MORE = {"facts":{},"said":None,"looks":[],"pictures":[],"samples":[],"tags":[],"liked":False,"from":None}  # what an older entry does not have. said: the look that the facts make
 LISTS = {"looks":("file",40),"pictures":("file",20),"samples":("wav",12)}  # where the name of their file is, and how many there can be
 ROLES = ("","face","front","side","back","body")
@@ -26,7 +26,7 @@ def text(x, most):
 def facts(given, kind, *more): return {k:v for k in (*FACTS.get(kind,()),*more) if (v:=text(given.get(k) or "",200))}
 def said(facts):
     """The fields as the one text that films and older versions know."""
-    return ", ".join((v if k=="rest" else f"{k} {v}").strip(" .,") for k,v in facts.items())
+    return ", ".join((v if k in ("who","what","rest") else f"{k} {v}").strip(" .,") for k,v in facts.items())
 def tags(given): return list({t.casefold():t for x in given if (t:=text(x,30))}.values())[:12]
 def one(what, x, kind):
     """A look, a picture or a sample, with nothing but what belongs there. Its file is checked by the caller."""
@@ -35,7 +35,7 @@ def one(what, x, kind):
     if what=="samples": return {**e,"mood":text(x.get("mood") or "",60),"name":text(x.get("name") or "",200),"sec":max(0,min(1e5,float(x.get("sec") or 0)))}
     alike=x.get("alike")  # to the base picture; of: the base picture it was drawn from, so that a newer one can be told
     return {**e,"name":text(x["name"],60),"words":text(x.get("words") or "",500),"changes":facts(x.get("changes") or {},kind,"state"),"how":text(x.get("how") or "",120),"of":text(x.get("of") or "",40),
-            "alike":None if alike is None else max(-1,min(1,float(alike))),"agreed":x.get("agreed") is True}
+            "alike":None if alike is None else max(-1,min(1,float(alike))),"agreed":x.get("agreed") is True,"still":x.get("still") is True}
 def extras(e): return [x[key] for k,(key,_) in LISTS.items() for x in e.get(k) or [] if x.get(key)]
 
 def folder(eid):
@@ -91,7 +91,7 @@ def put(eid="", image=None, sample=None, **more):
         e.update(more,at=time.time())
         e["face"]=faces.known(d/e["image"]) is not None if e["image"] and e["kind"]=="person" and faces.ready() else None
         config.put(d/"entry.json",json.dumps(e).encode())
-        used={"entry.json",e["image"],(e["sample"] or {}).get("wav"),*extras(e),"small/"+Path(e["image"] or "").stem+".webp"}
+        used={"entry.json",e["image"],(e["sample"] or {}).get("wav"),*extras(e),*("small/"+Path(n).stem+".webp" for n in (e["image"],*extras(e)) if n)}
         for f in (*d.iterdir(),*d.glob("more/*"),*d.glob("small/*")):
             if f.is_file() and f.relative_to(d).as_posix() not in used:
                 try: f.unlink()
@@ -122,9 +122,17 @@ def small(eid, name):
         to.parent.mkdir(exist_ok=True); tmp=to.with_name(uuid.uuid4().hex+".tmp"); tmp.write_bytes(data); config.swap(tmp,to); return to  # two lists may ask at once
     except Exception as ex: print("library: no small picture",repr(ex)[:200]); return src
 
+def mark(look, image):
+    """What to say about the picture of a look: old (drawn from an earlier base picture), agreed (the user said it is them), still (hardly anything changed), same, close, other (somebody else), or "" when nobody can tell."""
+    if not look["file"]: return "none"
+    if look["of"] and look["of"]!=image: return "old"
+    if look["agreed"]: return "agreed"
+    if look["still"]: return "still"
+    return "" if (n:=look["alike"]) is None else "same" if n>=faces.SAME else "close" if n>=faces.STRANGER else "other"
+
 def show(e):
     at=lambda name: name and f"/library/{e['id']}/{name}"
-    return {**e,"image":at(e["image"]),"small":e["image"] and at(e["image"])+"?small=1","sample":e["sample"] and {**e["sample"],"wav":at(e["sample"]["wav"])},**{k:[{**x,key:at(x[key])} for x in e[k]] for k,(key,_) in LISTS.items()}}
+    return {**e,"image":at(e["image"]),"small":e["image"] and at(e["image"])+"?small=1","sample":e["sample"] and {**e["sample"],"wav":at(e["sample"]["wav"])},**{k:[{**x,key:at(x[key]),**({"mark":mark(x,e["image"]),"small":x[key] and at(x[key])+"?small=1"} if k=="looks" else {})} for x in e[k]] for k,(key,_) in LISTS.items()}}
 
 def voices(): return [{"id":"lib:"+e["id"],"name":e["name"]} for e in entries() if e["sample"]]
 
