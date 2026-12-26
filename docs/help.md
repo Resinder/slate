@@ -224,7 +224,9 @@ The settings of one workflow, and what it made.
 3. **Go on with the result.** Download it, or choose “Go on with it” to take it into another room or a film. The pen gives it a name. “Reuse settings” puts its settings back into the form. <!-- #result -->
 4. **Use it as a model.** Say whether the workflow draws pictures or animates a picture. Slate Studio finds the fields for the words, the pictures, the size and the length; correct what is wrong. “Try it” makes one picture or a clip of about two seconds and shows what came out. Only what worked is kept. <!-- #flowrig -->
 
-One of the next updates lets you choose such a workflow in films, and under Picture and Video. The licence of the model in it is yours to read before you use the result for paid work. A workflow with a field that leads to a folder outside ComfyUI's own does not run.
+From then on it stands under “Your workflows” wherever a picture or video model is chosen: for a film (Look), for one scene (Picture, Movement), and under Picture and Video. Slate Studio never picks one by itself. A long scene is made in parts, each from the last picture of the one before. When the workflow makes sound, the scene has it, and Sound can mute it. If a model file or a node is missing, the film says so by name before it draws anything.
+
+The licence of the model in it is yours to read before you use the result for paid work. A workflow with a field that leads to a folder outside ComfyUI's own does not run.
 
 ## Your work
 <!-- work #/work -->
@@ -339,6 +341,8 @@ Picture is ComfyUI, which makes pictures, videos, music and effects. Voice speak
 
 “Slate Studio has stopped”: start it again with `start-slate.bat` or its shortcut. The page connects again and saves what you typed. The window that opens with it belongs to Slate Studio: closing it ends the program.
 
+“Another program already uses the address”, in that window: Stable Diffusion WebUI and similar programs want the same port, 7860. Close the other one, or give Slate Studio another port to use both: on Windows press Windows+R, enter `setx SLATE_PORT 7980`, close the window of Slate Studio and start it again. On Linux and Mac start it with `SLATE_PORT=7980 ./start-slate.sh`. Phones and other tools then need the new address, which Setup shows.
+
 “Low on memory: making room, then going on”: Slate Studio empties the memory of its picture and video models and starts the step it was at once more. You do not have to do anything.
 
 “ComfyUI lost the graphics card”: this can happen after sleep or when the driver of the card starts again. Slate Studio has already started ComfyUI again and tried once more. Try again; if it stays, stop the engines with a click on the engine lights, then restart the computer.
@@ -406,6 +410,15 @@ Under Subtitles you get what is said as a file (SRT) for YouTube or a player. Ch
 Everything else has a download button under its result, and it is also under Your work.
 
 The three dots beside the film's title have “Copy or save”. “Make a copy” gives a second film with the same scenes, takes, voices and music, for example for another format; the first one stays as it is. Choose a language there and the writer translates what is said and what is written on the picture. Read the lines of the copy, then press “Update film”: only the voices and the words are made again, and a scene is animated again only when its new line is longer than its take, or when lips move in it. Lines you recorded yourself stay in the old language. “Save the file” puts the whole film in one .slate file, as a backup or for another computer. To open such a file, drop it on any page or choose “Start from a file” on the first page. The models are not in it.
+
+## Room on the disk
+<!-- space #/work -->
+<!-- words: disk full space free takes delete clean old storage gigabyte yer aç doldu dolu sil temizle eski çekim depolama -->
+Before a render, Slate Studio looks whether the disk has room for it, and says how much it needs instead of stopping half-way.
+
+“Free up space” under the three dots beside a film's title deletes the takes that this film does not show, the scenes you took out, and larger copies of clips that it does not need. You see first how much that frees. The film stays as it is, but these takes are gone for good, and what you changed before cannot be undone any more.
+
+Whole films that you deleted take space for 30 days, until you empty “Recently deleted” under Your work. Models are the largest files: “Free up space” on the Models page deletes those you do not need.
 
 ## Client notes and approval
 <!-- review #/work -->

@@ -546,7 +546,8 @@ def to_input(src, tag):
     dst=COMFY_IN/f"film_{tag}_{uuid.uuid4().hex[:6]}{Path(src).suffix}"; shutil.copy(src,dst); return dst.name
 
 def picture(prompt, model, w, h, lora="", weight=0.8, src=None, change=1.0, seed=None):
-    """Draw a picture -> file. src: a picture to redraw; change (0-1): how far to move away from it."""
+    """Draw a picture -> file. src: a picture to redraw; change (0-1): how far to move away from it. model: also a workflow of the user, see rig.py."""
+    if model.startswith("flow:"): import rig; return rig.picture(prompt,model,w,h)  # here, because rig.py needs this module
     return comfy_run(draw.graph(model,prompt+trigger(lora),w,h,lora,weight,src and to_input(src,"redraw"),change,seed))
 def first_frame(prompt, model, w, h, tag, lora="", weight=0.8):
     """Draw the picture a clip of w×h starts with, larger than the clip (stills.py) -> its name in ComfyUI's input folder."""
@@ -870,6 +871,7 @@ def frame_at(mp4, t, out_png):
 def render_one_scene(prompt, frames, start, w, h, name, status=lambda s:None, fps=32, end=None, before=None, model="auto", tail=motion.TAIL):
     """Animate from the start image (a file in ComfyUI input, like end, the picture to arrive at) for any length: chunked, each
     chunk continues from the previous one's last frame. before: the words for all chunks but the last, so that what happens in the end happens once. tail: what is added to them. frames: at base_rate(fps). Returns the clip OUTDIR/name.mp4."""
+    if model.startswith("flow:"): import rig; return rig.clip(prompt+tail,(frames-1)/base_rate(fps),start,w,h,name,status,fps,end,before and before+tail,model)
     lens=chunk_frames(frames); chunks=[]
     for ci,f in enumerate(lens):
         status(f"part {ci+1} of {len(lens)}" if len(lens)>1 else "")

@@ -23,6 +23,15 @@ let copied="";  // the last copy, for the button in the message
 const fileActs={
   opencopy:()=>go("#/film/"+copied),
   copydialog:copyDialog,
+  clearfilm:async()=>{ // the takes that the film does not show; they go for good, or nothing would be freed
+    $("#toast").hidden=true; let x; const f=F;
+    try{await settle(); x=await api(`/film/${f.fid}/unused`);}catch(e){return oops(e);} if(page!=="film"||F.fid!==f.fid) return;
+    if(!x.size) return toast("There is nothing to delete here: the film needs all of its files.");
+    const takes=x.takes?`${x.takes===1?"One take":`${x.takes} takes`} that the film does not show, and larger copies of clips that it does not need`:"Larger copies of clips that the film does not need";
+    if(!await ask("Free up space?",`${takes} will be deleted for good${x.own?`, with ${x.own===1?"a video":`${x.own} videos`} you uploaded`:""}. That frees ${gb(x.size)}. The film stays as it is, but what you changed until now cannot be undone after this, and scenes you took out cannot come back.`,`Delete, ${gb(x.size)}`)) return;
+    lasting("Deleting…");
+    try{letGoOf(f.fid); const v=await api(`/film/${f.fid}/unused`,undefined,"DELETE"); toast(`${gb(v.freed)} freed.${v.freed<x.size?" Some files are open in another program and are still there.":""}`);}catch(e){oops(e);}
+    if(page==="film"&&F.fid===f.fid) route();},
   copyfilm:async b=>{
     const lang=$("#copylang").value, d=$("#dialog"); b.disabled=true; lasting(lang?"Translating the film. You can go on meanwhile…":"Copying the film…");
     try{let v=await api(`/film/${F.fid}/copy`,{lang}); if(lang) v=await jobDone(v); copied=v.fid;
