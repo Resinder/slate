@@ -27,7 +27,7 @@ ALONE = ("close-up","extreme close-up","insert")  # shots of one person: of who 
 ROUND = ("profile","from behind","three-quarter")  # angles that say how somebody is turned: on a stage that is told for each person
 
 V = lambda *a: np.array(a,float)
-unit = lambda v: v/(np.linalg.norm(v)+1e-9)
+unit = lambda v: v/(math.sqrt(v@v)+1e-9)
 def ry(degrees): a=math.radians(degrees); c,s=math.cos(a),math.sin(a); return np.array([[c,0,s],[0,1,0],[-s,0,c]])
 
 real = lambda v: isinstance(v,(int,float)) and abs(v)<1e6  # a number, neither NaN nor endless
