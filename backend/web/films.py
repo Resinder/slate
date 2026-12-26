@@ -8,8 +8,8 @@ import pipeline as P
 from config import LANG_NAMES, MAX_PICTURES, MAX_SCENES, OUTDIR, PLATFORMS
 from fastapi import APIRouter, Form, Body, File, UploadFile, HTTPException
 from fastapi.responses import Response, StreamingResponse
-from web.common import from_library, receive
-from web.jobs import GPU, running, start_job
+from web.common import from_library, no_room, receive
+from web.jobs import GPU, full, running, start_job
 from web.quick import NO_CHANGE, NO_DETAIL, can_animate
 
 router=APIRouter()
@@ -163,7 +163,10 @@ def film_pictures(refs:list[UploadFile]=File(...), synopsis:str=Form(""), mode:s
                 sec=max(.04,P.ff_dur(raw,seen=True)); looks=[P.frame_at(raw,sec*k,raw.with_name(f"{raw.name}{i}.png")) for i,k in enumerate((0,.5,.9))]
                 if looks:=[f for f in looks if f.is_file()]: pics.append((raw,sec,looks))
             else: pics.append((None,0,[OUTDIR/film.prepare({"fid":fid},"end",raw,file.filename)["image"]])); raw.unlink()  # end: pictures only
-        except (ValueError,RuntimeError) as e: print("pictures:",e)
+        except (ValueError,RuntimeError,OSError) as e:
+            print("pictures:",e)
+            if full(e): clean(); no_room(e)
+            if isinstance(e,OSError): raise
         if len(pics)<n: clean(); raise HTTPException(400,f"Slate Studio cannot read file {n}. Save it as JPG, PNG or MP4 and try again.")
     def work(j):
         P.release("comfy"); seen=[]
@@ -393,7 +396,7 @@ def film_upload(fid:str, file:UploadFile|None=File(None), use:str=Form("picture"
         if kept: new["still"]=kept
     except KeyError: raise HTTPException(404,"This scene does not exist any more.")
     except ValueError as e: raise HTTPException(400,str(e))
-    except RuntimeError as e: print("upload:",e); raise HTTPException(400,"Slate Studio cannot read this file. Save it as JPG, PNG, MP4, MP3 or WAV and try again.")
+    except RuntimeError as e: print("upload:",e); no_room(e); raise HTTPException(400,"Slate Studio cannot read this file. Save it as JPG, PNG, MP4, MP3 or WAV and try again.")
     finally: raw.unlink(missing_ok=True)
     with film.lock:
         idle(fid); ctx=get_film(fid); was=film.snapshot(ctx)

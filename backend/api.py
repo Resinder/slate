@@ -17,7 +17,7 @@ from fastapi.openapi.utils import get_openapi
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 from starlette.datastructures import Headers
-from web import store
+from web import jobs as J, store
 from web.common import Answer, KINDS, about, inside, receive
 from web.jobs import JOBS, cancel, running, start_job
 from web.dubs import dub_job, dub_words, new_dub
@@ -34,7 +34,7 @@ DAY = 86400; MAX_FILE = 2*2**30; MAX_JSON = 2**20  # bytes
 PAUSES = (5,30,120)  # seconds between the tries of a callback
 
 # ================= ERRORS =================
-CODES = {400:"bad_request",403:"forbidden",404:"not_found",405:"method_not_allowed",409:"conflict",413:"too_large",422:"invalid",500:"internal",502:"no_answer"}
+CODES = {400:"bad_request",403:"forbidden",404:"not_found",405:"method_not_allowed",409:"conflict",413:"too_large",422:"invalid",500:"internal",502:"no_answer",507:"disk_full"}
 def problem(status, message): return Answer({"error":{"code":CODES.get(status,"error"),"message":str(message)}},status_code=status)
 
 async def failed(request, e):
@@ -43,6 +43,7 @@ async def failed(request, e):
     if isinstance(e,RequestValidationError):
         return problem(422,"; ".join(f"{'.'.join(map(str,x['loc'][1:]))}: {x['msg']}" for x in e.errors())) if ours else Answer({"detail":[{k:x[k] for k in ("type","loc","msg")} for x in e.errors()]},422)  # not what was sent: NaN cannot be sent back
     if hasattr(e,"status_code"): return problem(e.status_code,e.detail) if ours else await http_exception_handler(request,e)
+    if J.full(e): return problem(507,J.told(e)) if ours else Answer({"detail":J.told(e)},507)
     return problem(500,"Something went wrong in Slate Studio. Its window says what.") if ours else PlainTextResponse("Internal Server Error",500)
 
 # ================= WHO GETS IN =================
