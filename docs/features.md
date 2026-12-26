@@ -65,7 +65,7 @@ The short version is in the [README](../README.md). How to do each of these is i
 - **Brands** — a logo, colours, lettering, a line, a voice and a kind of music in one place; films, ads and posters wear them. The colours come from your logo, and the name and logo from your website if you like. An SVG works wherever a picture does.
 - **Your own ComfyUI workflows** — export one from ComfyUI and Slate Studio makes a simple form of it, with the models under the names you know. What it makes goes on into films, posters and the other rooms.
 - **Leave it alone** — the computer does not go to sleep by itself while something is made or downloaded; afterwards it may again. The screen can go dark.
-- **On your phone** — scan a code on the Setup page, and everything opens on a phone, a tablet or another computer in your network: write, order, watch, download. Off until you switch it on.
+- **On other devices** — scan or type a code from the Setup page, and everything opens on a phone, a tablet or another computer in your network: write, order, watch, download. You choose which device may delete. Off until you switch it on.
 - **API** — n8n, Make, scripts and other apps can order all of this, up to a whole film in one call: [docs/api.md](api.md).
 - **AI assistants** — Claude, Cursor and others that speak MCP can use Slate Studio while you talk with them.
 - Final mux of video + SFX + music + narration via ffmpeg.
