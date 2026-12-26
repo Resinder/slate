@@ -544,8 +544,8 @@ def download(site, id, file=""):
     if site=="set":
         s=next((s for s in MODEL_SETS if s["id"]==id),None)
         if not s: raise Problem("Unknown model.")
+        if not program(id): WITH[id][1]()  # first: it says when this computer cannot run it
         fetch(s["name"],s["files"])
-        if not program(id): WITH[id][1]()
     elif site=="civitai":
         if not str(id).isdigit(): raise Problem("Unknown model.")
         v,_=fetch_json(f"{CIVITAI}/api/v1/model-versions/{id}")
@@ -631,10 +631,10 @@ def transfer(d, place=None):
         if place(part,d) is False: return False
         part.unlink(); return True
     try:
-        keys=[] if d["file"].endswith((".onnx",".gguf",".ckpt",".bin")) else header(part)[0]  # these only come from MODEL_SETS
+        keys=[] if d["file"].endswith((".onnx",".gguf",".ckpt",".bin",".json")) else header(part)[0]  # these only come from MODEL_SETS
         if keys and not as_long(str(part),have,part.stat().st_mtime_ns): raise ValueError("not as long as it says")
     except ValueError: part.unlink(); raise Problem("This is not a valid safetensors file. It was deleted.")
-    folder=d["folder"] or folder_of(keys); to=MODELS/folder/d["file"]; to.parent.mkdir(exist_ok=True)
+    folder=d["folder"] or folder_of(keys); to=MODELS/folder/d["file"]; to.parent.mkdir(parents=True,exist_ok=True)
     if there(to): to=to.with_name(f"{to.stem}-{d['id'][:6]}{to.suffix}")  # another model with the same file name; a damaged file makes room for the new one
     for n in range(60):  # Windows: a virus scanner reads a large new file for a while
         try: os.replace(part,to); break
