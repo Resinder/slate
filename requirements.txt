@@ -3,7 +3,9 @@
 fastapi>=0.115,<1
 uvicorn>=0.30,<1
 python-multipart>=0.0.18,<1
-imageio-ffmpeg>=0.6,<1
+# on Linux the ffmpeg of 0.6 and 0.7 falls over at every .ts and .mts file, where the system has the converters of glibc (Ubuntu, Debian)
+imageio-ffmpeg>=0.8,<1; sys_platform == "linux"
+imageio-ffmpeg>=0.6,<1; sys_platform != "linux"
 numpy>=2,<3
 opencv-python-headless>=4.10,<6
 psutil>=6,<8
