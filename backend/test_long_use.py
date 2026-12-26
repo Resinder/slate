@@ -73,6 +73,15 @@ def test_stop():
     kept=out.read_bytes()
     try: P.ff("-i",TMP/"nothing",out); assert False
     except RuntimeError: assert out.read_bytes()==kept  # what was there before is not half a file
+
+def test_crash():
+    """When ffmpeg itself crashes, its last words are only its version: the user hears that it crashed."""
+    assert [P.crash(c) for c in (0,1,234,-11,0xC0000005,0xFFFFFFFE,0xCFCFCB08)]==["","","","signal 11","0xC0000005","",""]  # the last two are ffmpeg's own numbers on Windows: no such file, HTTP 400
+    if os.name=="nt": return
+    fake=TMP/"ffmpeg"; fake.write_text("#!/bin/sh\necho 'ffmpeg version 7' >&2; kill -SEGV $$\n"); fake.chmod(0o755); was,P.FFMPEG=P.FFMPEG,str(fake)
+    try: P.ff("-i","cam.mts","-"); assert False
+    except RuntimeError as e: assert "crashed" in jobs.told(e) and "signal 11" in jobs.told(e) and "version" not in jobs.told(e),e
+    finally: P.FFMPEG=was
     def broken(j):
         while not P.STOP.is_set(): time.sleep(.01)
         raise ConnectionResetError("the engine was stopped")
@@ -134,4 +143,4 @@ def test_leaving():
     finally: jobs.M.leaving=jobs.M.hold=studio.restart.on=False; studio.SERVER=real
 
 if __name__=="__main__":
-    for t in (test_names,test_leaving,test_port,test_words,test_stop,test_hangs,test_open_elsewhere): t(); print(t.__name__,"OK",flush=True)
+    for t in (test_names,test_leaving,test_port,test_words,test_stop,test_crash,test_hangs,test_open_elsewhere): t(); print(t.__name__,"OK",flush=True)
