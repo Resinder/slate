@@ -42,7 +42,8 @@ def mend(words, talk):
         n=bisect.bisect_right(ends,a-.3); near=[]
         while n<len(talk) and talk[n][0]<b+.3: near.append(talk[n]); n+=1
         if not near: continue
-        x,y=max(near,key=lambda t:min(b,t[1])-max(a,t[0]))
+        over=lambda t:min(b,t[1])-max(a,t[0])
+        x,y=next((t for t in reversed(near) if over(t)>.06),None) or max(near,key=over)  # the last one: before it are the end of the word before and the rest
         if min(b,y)-max(a,x)>.03: a,b=max(a,x),min(b,y)
         out.append([w,round(a,3),round(max(a,b),3)])
     return out

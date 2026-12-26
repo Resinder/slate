@@ -20,6 +20,7 @@ def test_align():
 
 def test_mend():
     assert C.mend([["a",0,2],["b",2,2.5],["ghost",9,9.4]],[(1.5,2),(2,2.6)])==[["a",1.5,2],["b",2,2.5]], "a rest is not a part of the next word, and nobody speaks at 9"
+    assert C.mend([["friend",1.6,1.96],["the",1.96,3.02],["rain",3.02,3.26]],[(1.17,2.10),(2.92,4.46)])==[["friend",1.6,1.96],["the",2.92,3.02],["rain",3.02,3.26]], "the first word after a rest begins after it, also when it holds more of the sound before"
     assert C.mend([["a",0,1]],[])==[]
 
 def test_drawn():

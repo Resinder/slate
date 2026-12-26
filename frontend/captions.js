@@ -21,23 +21,23 @@ const anyHeard=()=>F.scenes.some(s=>s.written), silentClips=()=>F.scenes.filter(
 const captionButton=(s,run)=>tidyAble(s)?`<button class="wide" data-act="captions" data-k="captions"${run} title="${s.written?"Read and correct what was heard":"Slate Studio writes down what is said, word by word"}">${icon("text")}${s.written?"Correct the captions":"Captions"}</button>`:"";
 const captionAll=()=>{const n=silentClips(); return n?`<button type="button" class="full" data-act="captionsall" data-k="captionsall">${icon("text")}${n===1?"Captions for your video":`Captions for your ${n} videos`}</button>`:"";};
 const listenIn=label=>field(label,`<select data-heardin>${opt("","Find out","")}${langs("")}</select>`);
-function captionsAsk(id){ // id: a clip, "" for every video that nobody listened to yet
+function captionsAsk(id,back){ // id: a clip, "" for every video that nobody listened to yet; back: it was heard before, and this opens its lines again as they were typed
   if(busy()) return; const d=$("#dialog"), ok=can("dub"); d.className="tidy"; d._html=null;
-  d.innerHTML=`<h2>${id?"Captions for this clip":"Captions for your videos"}</h2><p class="dust">Slate Studio listens and writes down what is said. Each word lights up when it is spoken, and you can correct every line afterwards.</p>
-    <form method="dialog">${ok?listenIn("They speak"):needs("Writing down what is said","Dubbing")}<div class="end"><button value="">Cancel</button>${ok?`<button class="primary" value="yes">Write captions</button>`:""}</div></form>`;
-  d.returnValue=""; d.onclose=()=>{d.className=""; if(d.returnValue==="yes") render("hear",id,$("[data-heardin]").value);}; d.showModal();
+  d.innerHTML=`<h2>${back?"Listen again?":id?"Captions for this clip":"Captions for your videos"}</h2><p class="dust">${back?"All that is said in this video is written down anew. Your corrections are lost, also those you have not saved.":"Slate Studio listens and writes down what is said. Each word lights up when it is spoken, and you can correct every line afterwards."}</p>
+    <form method="dialog">${ok?listenIn("They speak"):needs("Writing down what is said","Dubbing")}<div class="end"><button value="">Cancel</button>${ok?`<button class="primary" value="yes">${back?"Listen again":"Write captions"}</button>`:""}</div></form>`;
+  d.returnValue=""; d.onclose=()=>{d.className=""; if(d.returnValue==="yes") render("hear",id,$("[data-heardin]").value); else back?.();}; d.showModal();
 }
 let hearing=null;                                           // {id, got} while the words of a clip are open
-async function captions(){
+async function captions(typed){ // typed: the lines as they were left for “Listen again”
   const s=scene(); if(!s||busy()) return; if(!s.written) return captionsAsk(s.id); const {fid}=F; let got;
   try{await settle(); got=await api(`/film/${fid}/heard/${s.id}`);}catch(e){return oops(e);}
   if(page!=="film"||F.fid!==fid||sel!==s.id||$("#dialog").open) return;
   hearing={id:s.id,got}; const d=$("#dialog"), begin=ends(current(s))[0], speed=current(s).speed||1; d.className="tidy heard"; d._html=null;
   d.innerHTML=`<h2>What is said</h2><p class="dust">Correct what was misheard. The times stay with the words. An empty line is not shown.</p><form method="dialog">
-    ${got.lines.length?`<ul>${got.lines.map((l,n)=>{const at=clock(Math.max(0,l.start/speed-begin)); return `<li><button type="button" class="quiet icon" data-act="heardplay" data-n="${n}" title="Listen" aria-label="Listen at ${at}">${icon("play")}</button><textarea rows="${Math.min(4,Math.ceil(l.text.length/42))}" maxlength="2000" lang="${esc(got.language)}" dir="auto" data-heard="${n}" aria-label="Said at ${at}">${esc(l.text)}</textarea></li>`;}).join("")}</ul>`:`<p class="note small">Nothing is said in this part of the video.</p>`}
+    ${got.lines.length?`<ul>${got.lines.map((l,n)=>{const at=clock(Math.max(0,l.start/speed-begin)); return `<li><button type="button" class="quiet icon" data-act="heardplay" data-n="${n}" title="Listen" aria-label="Listen at ${at}">${icon("play")}</button><textarea rows="${Math.min(4,Math.ceil(l.text.length/42))}" maxlength="2000" lang="${esc(got.language)}" dir="auto" data-heard="${n}" aria-label="Said at ${at}">${esc(typed?.[n]??l.text)}</textarea></li>`;}).join("")}</ul>`:`<p class="note small">Nothing is said in this part of the video.</p>`}
     <div class="end"><button value="again" class="quiet">Listen again</button><button value="">Cancel</button><button class="primary" value="yes">Save</button></div></form>`;
   d.returnValue=""; d.onclose=()=>{d.className=""; tidyEar.pause(); const {id,got}=hearing, all=[...d.querySelectorAll("[data-heard]")]; hearing=null;
-    if(d.returnValue==="again") return captionsAsk(id);
+    if(d.returnValue==="again"){const typed=all.map(x=>x.value); return captionsAsk(id,()=>captions(typed));}
     const lines=got.lines.flatMap((l,n)=>all[n].value.trim()===l.text?[]:[{from:l.from,to:l.to,was:l.text,text:all[n].value.trim()}]); if(d.returnValue==="yes"&&lines.length) captionsSave(id,lines);}; d.showModal();
 }
 async function captionsSave(id,lines){
@@ -45,4 +45,4 @@ async function captionsSave(id,lines){
   if(page!=="film"||F.fid!==fid) return; ahead=true; drawn++; took(v,"The captions are corrected.");
 }
 function heardPlay(n){const l=hearing?.got.lines[n], src=l&&url(hearing.got.sound); if(!l) return; if(tidyEar.getAttribute("src")!==src) tidyEar.src=src; tidySkip={from:l.start,to:l.end-1,cut:false}; tidyEar.currentTime=Math.max(0,l.start-.15); tidyEar.play().catch(oops);}
-const captionActs={captions,captionsall:()=>captionsAsk(""),heardplay:b=>heardPlay(+b.dataset.n),zone:b=>{zone=b.dataset.v; try{localStorage.setItem("slate.zone",zone);}catch{} paintFields(); seeZone();}};
+const captionActs={captions:()=>captions(),captionsall:()=>captionsAsk(""),heardplay:b=>heardPlay(+b.dataset.n),zone:b=>{zone=b.dataset.v; try{localStorage.setItem("slate.zone",zone);}catch{} paintFields(); seeZone();}};
