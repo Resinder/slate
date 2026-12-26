@@ -21,10 +21,10 @@ const namedNow=()=>new Map(F.scenes.map(s=>[s.id,named(shownWords(s),F.cast)]));
 // To be called before the words of a scene, or who is in the cast, change. A little later, those who are named since then are put in.
 // A scene that has a picture already is left alone, unless it is the one that is written: a new person in it means drawing it again.
 function readNames(){
-  const f=F, at=scene(); NAMING.was??={f,m:namedNow()}; clearTimeout(NAMING.timer);
+  const fid=F.fid, at=scene()?.id; NAMING.was??={fid,m:namedNow()}; clearTimeout(NAMING.timer);
   NAMING.timer=setTimeout(()=>{
-    const was=NAMING.was; NAMING.was=null; if(page!=="film"||F!==was.f||busy()) return;
-    const now=namedNow(), add=F.scenes.map(s=>[s,s===at||!s.takes.length&&!s.image?now.get(s.id).filter(id=>!(was.m.get(s.id)||[]).includes(id)&&!s.cast.includes(id)&&!s.off?.includes(id)).slice(0,Math.max(0,CAST_MAX-s.cast.length)):[]]).filter(([,ids])=>ids.length);
+    const was=NAMING.was; NAMING.was=null; if(page!=="film"||F?.fid!==was.fid||busy()) return;
+    const now=namedNow(), add=F.scenes.map(s=>[s,s.id===at||!s.takes.length&&!s.image?now.get(s.id).filter(id=>!(was.m.get(s.id)||[]).includes(id)&&!s.cast.includes(id)&&!s.off?.includes(id)).slice(0,Math.max(0,CAST_MAX-s.cast.length)):[]]).filter(([,ids])=>ids.length);
     if(!add.length) return; snap(); typedLast=""; add.forEach(([s,ids])=>s.cast.push(...ids));
     const who=[...new Set(add.flatMap(([,ids])=>ids))].map(id=>nameless(F.cast.find(c=>c.id===id))).join(" and "), here=scene();
     if(here) here.cast.forEach(id=>document.querySelector(`#fields [data-act=inscene][data-id="${id}"]`)?.setAttribute("aria-pressed","true"));  // in place: somebody is typing

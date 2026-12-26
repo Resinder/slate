@@ -237,6 +237,13 @@ def film_get(fid:str):
     j=running(fid)  # before the film is read: a job that ends in between would show the film from before its last step
     return film.view(get_film(fid), j)
 
+@router.get("/film/{fid}/told/{sid}")
+def film_told(fid:str, sid:str):
+    """What the picture model and the video model are told about a scene, in parts. A part can be said differently with the scene's `reworded`."""
+    ctx=get_film(fid); i=next((i for i,s in enumerate(ctx["scenes"]) if s["id"]==sid),None)
+    if i is None: raise HTTPException(404,"This scene is not in the film any more.")
+    return film.tells(ctx,i)
+
 @router.post("/film/{fid}")
 def film_edit(fid:str, edit:dict=Body(...)):
     with film.lock:

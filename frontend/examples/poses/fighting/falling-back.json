@@ -1,0 +1,20 @@
+{
+ "name": "falling back",
+ "words": "is knocked off balance and falls backward, the arms flung up",
+ "spine": [-0.08, 0.72, -0.7],
+ "nod": [0.0, 0.1, -0.3],
+ "twist": 10,
+ "hips": 0,
+ "lthigh": [0.15, -0.18, 0.97],
+ "lshin": [0.03, -0.98, 0.19],
+ "lfoot": [0.1, 0.75, 0.65],
+ "rthigh": [-0.3, -0.38, 0.87],
+ "rshin": [0.15, -0.92, -0.36],
+ "rfoot": [-0.47, -0.24, 0.85],
+ "larm": [0.5, 0.35, 0.8],
+ "lfore": [0.2, 0.76, 0.61],
+ "rarm": [-0.78, 0.1, 0.62],
+ "rfore": [-0.35, 0.61, 0.71],
+ "view": 70,
+ "tags": ["boxing", "hit", "struck", "hurt", "boks", "darbe", "vurul", "fall", "knockout", "düş", "nakavt"]
+}

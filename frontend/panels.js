@@ -186,7 +186,7 @@ const sides={
     +(!goesOn(s)&&s.stage.length?"":field(can("references")?"Or in words":"Where everyone is",`<input type="text" data-f="blocking" value="${esc(s.blocking)}" placeholder="for example: Ada left, the door behind her">`))
     +`<div class="choices4">${["shot","angle","lens","light"].map(k=>choice(k,s[k])).join("")}</div>`
     +(s.own||s.continues&&F.scenes[0]!==s?"":onStage(s)&&can("references")?(s.imgmodel?`<p class="note small">FLUX.2 klein draws this scene, because only that can place people exactly.</p>`:""):ownModel("imgmodel",s)+(s.imgmodel&&s.imgmodel!=="auto"&&F.settings.consistent&&s.cast.length&&can("references")?`<p class="note small">With a model of its own, only the words say how the people and places here look.</p>`:"")+(F.settings.lora&&s.imgmodel&&!matches(brushNow("lora",F.settings.lora),brushNow("imgmodel",s.imgmodel))?`<p class="note small">The style add-on of the film does not work with this model, so it is left out here.</p>`:""))
-    +(s.continues&&F.scenes[0]!==s?`<p class="note small">This scene goes on where the last one ends, so the first picture is already there. These words guide its movement.</p>`:""),
+    +(s.continues&&F.scenes[0]!==s?`<p class="note small">This scene goes on where the last one ends, so the first picture is already there. These words guide its movement.</p>`:"")+getsPart(s),
   text:s=>field("Words on the picture",`<textarea data-f="text" maxlength="300" placeholder="For example: Istanbul, 1987">${esc(s.text)}</textarea>`)
     +`<span class="lab">Where</span>`+chips("textat","Where",[["top","Top"],["middle","Middle"],["bottom","Bottom"]],s.text_at)
     +`<span class="lab">Size</span>`+chips("textsize","Size",[["small","Small"],["medium","Medium"],["large","Large"]],s.text_size)
@@ -201,7 +201,7 @@ const sides={
     +leadCard(s)
     +(s.follow?"":(can("references")||s.stage_end.length?stageCard(s,true):"")
     +(!can("references")?needs("Choosing how a scene ends","FLUX.2 klein"):field("How it ends",`<textarea data-f="ending" placeholder="Optional. What has changed at the end: the door is open, she holds the letter">${esc(s.ending)}</textarea>`))
-    +(can("references")||s.end?`<div class="ending">${s.end?`<img src="${url(s.end)}" alt="Last picture of this scene">`:`<span class="ex">${icon("picture")}</span>`}<div class="tools">${s.end_own||!can("references")?"":`<button type="button" data-act="ending"${s.stage_end.length?"":` data-with="ending"${s.ending?"":" disabled"}`}>${icon(s.end?"redo":"picture")}${s.end?"Draw again":"Draw the last picture"}</button>`}<button type="button" data-act="upload" data-use="end">${icon("upload")}Use a picture</button>${s.end_own?`<button type="button" data-act="unend">${icon("x")}Remove mine</button>`:""}</div></div>`:mine("end","","Use my own last picture"))),
+    +(can("references")||s.end?`<div class="ending">${s.end?`<img src="${url(s.end)}" alt="Last picture of this scene">`:`<span class="ex">${icon("picture")}</span>`}<div class="tools">${s.end_own||!can("references")?"":`<button type="button" data-act="ending"${s.stage_end.length?"":` data-with="ending"${s.ending?"":" disabled"}`}>${icon(s.end?"redo":"picture")}${s.end?"Draw again":"Draw the last picture"}</button>`}<button type="button" data-act="upload" data-use="end">${icon("upload")}Use a picture</button>${s.end_own?`<button type="button" data-act="unend">${icon("x")}Remove mine</button>`:""}</div></div>`:mine("end","","Use my own last picture")))+getsPart(s),
   sound:s=>{const st=F.settings, people=F.cast.filter(c=>c.kind==="person"), c=people.find(c=>c.id===s.speaker), l=s.line;
     if(!st.narrate) return `<p class="note">Spoken words are off for this film.<br><button type="button" data-act="speak">Turn them on</button></p>`+mood(s)+noises(s);
     return `<span class="lab">Who speaks</span><div class="chips" role="group" aria-label="Who speaks">${chip("speaker","",!c,"","Narrator")}${hereFirst(s,people).map(p=>chip("speaker",p.id,p===c,mini(p),nameless(p))).join("")}</div>`
@@ -226,7 +226,7 @@ const noises=s=>(s.state!=="new"&&current(s)?.sound?`<h3>The sound of ${current(
 const mood=s=>F.settings.music&&!F.song?field("Mood of the music here",`<input type="text" data-f="music_mood" value="${esc(s.music_mood)}" placeholder="for example: hopeful piano">`):"";
 function paintFields(){
   if(page!=="film"||!F) return; const s=scene(), el=$("#fields"), sheet=onSheet(); el.disabled=$("#first").disabled=busy(); el.hidden=sheet&&!sheetMore; $("#first").innerHTML=sheet&&!joint(s)?weSee(s):"";
-  const x=heldTone(), b=heldBlock(); el.innerHTML=x?toneFields(x):b?blockFields(b):s?sides[sideOf(s)](s):filmPanels[panel](); samples(); stageThumbs();
+  const x=heldTone(), b=heldBlock(); el.innerHTML=x?toneFields(x):b?blockFields(b):s?sides[sideOf(s)](s):filmPanels[panel](); samples(); stageThumbs(); showGets();
 }
 const someone=b=>F.cast.find(c=>c.id===b.dataset.id);
 const WISHES=[["Night","Make it a clear night with cold moonlight."],["Winter","Make it deep winter: snow on everything and a pale grey sky."],["Rain","Make it a rainy day: wet ground, dark clouds and falling rain."],["Golden hour","Give it the low, warm light just before sunset."],

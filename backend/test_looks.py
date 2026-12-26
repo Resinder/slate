@@ -80,6 +80,8 @@ def test_worn():
     one_.update(takes=[{"clip":"x.mp4","thumb":"x.jpg","image":None,"follows":None,"size":[64,64],"sec":1}],take=0); send=lambda **k: film.edit(ctx,{"scenes":[{**s,**(k if s["id"]==one_["id"] else {})} for s in map(dict,ctx["scenes"])]})["scenes"][0]
     assert not send()["stale"] and send(wears={cid:short})["stale"] and send(wears={cid:"ffffff"})["wears"]=={} and send(wears={cid:ill})["wears"]=={cid:ill}
     old={k:v for k,v in ctx["scenes"][0].items() if k!="wears"}; film.edit(ctx,{"scenes":[old,*ctx["scenes"][1:]]}); assert ctx["scenes"][0]["wears"]=={cid:ill}; assert send(cast=[],speaker="")["wears"]=={}; send(cast=[cid],wears={cid:ill})
+    # whom the user took off a scene stays off, also when a page from before it sends the film
+    assert send(off=[cid,cid,7,"gone"])["off"]==[cid,"gone"]; old={k:v for k,v in ctx["scenes"][0].items() if k!="off"}; assert film.edit(ctx,{"scenes":[old,*ctx["scenes"][1:]]})["scenes"][0]["off"]==[cid,"gone"] and send(off=[])["off"]==[]
     # the library has other looks now: what is new comes, what is the same stays the same file, what a scene still shows is not lost
     files={l["id"]:l["file"] for l in ada["looks"]}; ls=library.get(eid)["looks"]; library.put(eid,looks=[{**ls[1],"file":pic("short2")},ls[3],look("Coat")]); ada["saved"]=eid; ctx["scenes"][0]["stale"]=False
     library.looks_to_film(ctx,cid); now={l["id"]:l for l in ada["looks"]}; assert {ill,short,fine}<set(now) and odd not in now and len(now)==4 and now[ill]["file"]==files[ill] and now[fine]["file"]==files[fine] and now[short]["file"]!=files[short] and not ctx["scenes"][0]["stale"],now

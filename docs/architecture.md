@@ -23,7 +23,7 @@ backend/    (one short group per line: add a file to its group, so that two bran
 frontend/   (plain JavaScript, no build step)
             index.html, pair.html, app.css, app.js, icons.js
             home.js, works.js, search.js, trash.js, kept.js
-            channels.js, timeline.js, insert.js, rough.js, finish.js, trim.js, tones.js, stretch.js, enhance.js, improve.js
+            mentions.js, channels.js, timeline.js, insert.js, rough.js, finish.js, trim.js, tones.js, stretch.js, enhance.js, improve.js
             panels.js, craft.js, stage.js, cast.js
             quick.js, pictures.js, brushes.js, vector.js
             logo.js, poster.js, brands.js, print.js
@@ -358,7 +358,7 @@ memory.
 
 ## The stage
 Seven folders of `examples/` say how a scene is filmed: cameras, angles, shots, lenses, lights, looks and transitions. The eighth,
-`poses/`, says what the people in it do: `standing`, `sitting`, `ground`, `moving`, `gestures`, `things` (a table, a car) and `actions`.
+`poses/`, says what the people in it do: `standing`, `sitting`, `ground`, `moving`, `gestures`, `fighting`, `things` (a table, a car) and `actions`.
 A pose is one JSON file and the picture `python backend/stage.py` draws of it:
 
 ```json
@@ -367,7 +367,22 @@ A pose is one JSON file and the picture `python backend/stage.py` draws of it:
 
 A limb is a direction as the person feels it: to their left, up, ahead. What a file leaves out hangs down or stands straight, and the bone lengths are in `stage.py`
 (`BONES`, for 1.75 m, scaled with `tall`), so no pose can stretch an arm, and one file serves every camera and every height. Things have `thing` (width and depth, as shares of the
-height) instead; an action has `from` and `to` (two poses) and `path` (metres to their left, metres ahead, degrees turned). A new file in the folder is a new pose; `test_stage.py` checks it.
+height) instead; an action has `from` and `to` (two poses) and `path` (metres to their left, metres ahead, degrees turned). A new file in the folder is a new pose, a new folder is a new group; `test_stage.py` checks it.
+`head` turns, tilts and bows the head, in degrees: to their left, to their left shoulder, down (`stage.NECK` holds how far a neck goes). Without it the head goes where `gaze` looks; with it only the eyes do, up to 35 degrees away.
+`twist` turns the chest and `hips` the hips, in degrees: below zero the left side comes forward. Tags are what people search for, in English and Turkish.
+A pose with a `stance` (`orthodox`) also exists the other way round: `stage.mirrored` makes the southpaw from it, words and tags too, so only its preview is a file. `holds` says what was measured on people
+(`elbow` of the arm that strikes, both `knees`, percent of the weight on the `front` foot: from, to) and its `source`; `test_stage.py` refuses a pose outside of it.
+
+**Moves.** `choreo.py`: how a body goes from pose to pose, and when. A move is a file, `frontend/examples/moves/<group>/<name>.json`, for one person or for up to four who belong together:
+
+- `name`, `words` (what happens, for the models), `tags`, `source` (where angles and times come from, and which are estimates), and `stance` when the mirrored move exists too, as with poses.
+- `roles`: for each person `at` (metres to the left, metres ahead, degrees turned) and `keys`, the moments: `t` in seconds from 0, `moment` (its name) and any of: `pose` (a pose of the stage), `limbs` (what differs from it:
+  directions of limbs, `head`, `nod`, `twist`, `hips`), `plant` (`l` or `r`: the foot that carries on the way there and stays where it stands), `go` (metres to the left and ahead), `turn` (degrees), `ease` (`in` faster and faster, `on` faster still after an `in`, `out` slower and slower, `even`; else softly).
+  A moment without a `pose` lies on the way between two that have one; `way` says how far on it, 0 to 1, else its second does.
+- `blows`: who (`from`, a number in `roles`) hits whom (`to`), `by` which hand, `at` the `face`, the `chin` or the `body`, at which second (`t`), and the `delay` until it is felt.
+
+Between two moments limbs turn, so no arm gets shorter. `choreo.wrong` says in words what keeps a file from being a move; a blow that misses by more than 6 cm is one of these. `choreo.frames` draws a move with the mannequins, `test_choreo.py` checks every file.
+A blow is fastest as it lands: the test holds the fist to the speeds measured on boxers. A file is written for two people of 1.75 m; that it fits any two people is still to come, and so is the page.
 
 A scene keeps only this, for up to four people or things, at its beginning (`stage`) and its end (`stage_end`):
 `{"id", "who", "pose", "x", "z", "turn", "gaze", "tall"}`. `gaze` is a direction, the camera, or the `id` of somebody else.
@@ -397,6 +412,10 @@ else it happens twice.
 - A photo. `posed.py` reads it with two small models on the processor (MediaPipe's person and pose models, Apache 2.0) and keeps only the limbs that are in the picture. The photo is not kept.
 
 `stage.held` says in words only what was moved well away from the pose, so the text and the mannequin agree here too.
+
+**What the models are told.** `film.prompt` (and `film.spoken`, when lips move) sends every part through `film.wording`, which puts in what the user wants to say instead: `reworded` on a scene,
+`{part: {"text", "of"}}`. An empty `text` leaves the part out; `of` is what it stood in for, so the page can say when that has changed. `film.tells` runs the same functions and collects their parts for
+`GET /film/<id>/told/<scene>`, so the page (`gets.js`) cannot show anything else than what is sent. A new part needs its name in `planner.PART`, and in `film.STILL` when the picture is drawn from it.
 
 **Movement from a video.** A scene may have `follow`: a silent copy of the user's video, at most 30 s. `film.led` says whether it counts: not in a photo, and only with SCAIL-2 installed. `pipeline.follow`
 then makes the clip instead of the usual video model: SAM 3.1 finds the people in the video and in the first picture, both from left to right, and SCAIL-2 moves the second like the first, in pieces of 81 frames.
@@ -457,6 +476,8 @@ Somebody who says only a few words gets a voice that is less like theirs. The so
 - `cast.js`: who and what a new film is about (`DRAFT.cast`, ids of the library), products read from their web pages (`POST /page`), and one ad for each product.
 - `script.js`: a finished script in the brief (`DRAFT.exact`): how it is divided into scenes, shown while it is typed (`POST /script`, `/script/file`).
 - `export.js`: the Export dialog; what is not the film or a platform is a `fold`. `review.js`: the notes, in the panel Notes, in the scene and as marks above the timeline (`/film/{fid}/notes`). `post.js`: title, text and tags for the place where a film is put online (`POST /film/{fid}/post`), a picture taken out of a video, in the browser, and the poster of a film: `POST /film/{fid}/poster` in `web/posters.py` takes everything from the finished film (`writer.poster` for the words), so that both say the same. The text and the cover are kept in `<id>_post.json` beside the manifest, because a running job saves the manifest as it was. `parcel.js`: everything of a film in one zip; `web/packages.py` finds the versions by `root` in their manifests, which a copy with a name of its own gets. `filmfile.js`: copying a film, saving it as a file and opening one. `print.js`: the storyboard on paper, laid out only while the browser prints.
+- `mentions.js`: whom the words of a scene name, also with Turkish endings: they are put into the scene while somebody types. `off` in a scene holds those the user took off.
+- `gets.js`: what the models are told about a scene, part by part.
 - `stage.js`: placing people: what the camera sees, a plan from above to drag them on, and the poses. The server draws and calculates (`POST /stage`, `/stage/pull`, `/stage/photo`).
 - `home.js`: `#/`, the doors to the rooms. `works.js`: `#/work`, everything that was made: filter, order, and one thing done with many (`handful`: the chosen ids, marked in place). `ROOMS` lists the kinds of work: the menu, the doors, the filters
   and the addresses `#/make/<room>` come from it. `USES` says what a file can be used for. The same list serves a result ("Make it move") and the user's own
