@@ -456,9 +456,6 @@ function paintEngines(){
 // ================= events =================
 const together=(...parts)=>parts.reduce((all,p)=>{for(const k in p){if(k in all) throw new Error(`Two buttons are called ${k}`); all[k]=p[k];} return all;},{});
 const acts=together(finishActs,craftActs,brushActs,panelActs,homeActs,worksActs,keptActs,quickActs,logoActs,posterActs,brandActs,solidActs,dubActs,flowActs,libraryActs,lookActs,trimActs,toneActs,timelineActs,insertActs,stretchActs,tidyActs,writerActs,presetActs,namesActs,pictureActs,castActs,scriptActs,exportActs,reviewActs,postActs,fileActs,parcelActs,stageActs,tellActs,trashActs,{
-=======
-const acts=together(finishActs,craftActs,brushActs,panelActs,homeActs,worksActs,keptActs,quickActs,logoActs,posterActs,brandActs,solidActs,dubActs,flowActs,libraryActs,lookActs,trimActs,toneActs,timelineActs,writerActs,presetActs,namesActs,pictureActs,castActs,scriptActs,exportActs,reviewActs,postActs,fileActs,parcelActs,stageActs,tellActs,trashActs,{
->>>>>>> 85740c5
   skip:intoPage, tryagain:()=>route(), example:b=>{DRAFT.synopsis=b.textContent.trim(); paintBrief(); $("#synopsis").focus();}, 
   penstop:b=>{b.disabled=true; if(pen) api("/cancel/"+pen,{}).catch(oops);},
   blank:()=>DRAFT.mode==="edit"?startEdit([]):newFilm(true),
