@@ -81,6 +81,13 @@ def test_joining():
     late=_mk(["-f","lavfi","-i","color=black:s=64x64:r=24:d=2,drawbox=c=white:t=fill:enable='gte(t,1)'","-pix_fmt","yuv420p"],OUT/"_t_late.mp4"); clips.append(late)
     f=server.concat_clips([late,clips[2]],OUT/"_t_all.mp4",24,("","fade"),cuts=[(0,1),(0,0)],long=(0,1)); assert abs(server.ff_dur(f)-(3-1/24))<.03 and colour(.9)[0]<30 and colour(1.25)[0]>150 and colour(2.2)[0]<30
     f=server.concat_clips([clips[0],clips[2]],OUT/"_t_all.mp4",24,("","fade"),long=(0,1)); assert colour(1.25)[0]>150 and colour(1.75)[0]<100
+    # a long film is joined in parts: the same pictures at the same times as from one ffmpeg, black only at its two ends, and nothing left behind
+    clips.append(_mk(["-f","lavfi","-i","testsrc2=s=64x64:r=24:d=1.5","-pix_fmt","yuv420p"],OUT/"_t_moving.mp4")); many=[clips[(0,4,2)[i%3]] for i in range(8)]; group,encode=server.GROUP,server.finish.encode; server.finish.encode=lambda *a: ["-c:v","libx264","-pix_fmt","yuv420p","-preset","ultrafast","-qp","0"]
+    def seen(size,**more):  # brightness only: a transition rounds the colours of every picture that goes through it
+        server.GROUP=size; f=server.concat_clips(many,OUT/"_t_all.mp4",24,**more); server.ff("-i",f,"-vf","extractplanes=y","-f","framemd5",OUT/"_t.md5"); assert not list(OUT.glob("_t_all_part*")); return (OUT/"_t.md5").read_text()
+    try:
+        for more in ({},{"enter":["","fade"]+["wipeleft"]*6,"fade":True},{"enter":["","","fade",""]*2,"cuts":[(.25,.125)]*8,"hold":1,"fade":True}): assert seen(99,**more)==seen(3,**more),more
+    finally: server.GROUP,server.finish.encode=group,encode; (OUT/"_t.md5").unlink()
     for x in clips+[f,OUT/"_t.ppm"]: x.unlink()
     assert server.FPS.keys()>=server.FPS_ABOUT.keys() and [server.base_rate(n) for n in (24,25,30,60)]==[16,25*2/3,15,15]
 

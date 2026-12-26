@@ -33,7 +33,7 @@ function paintJobs(){
     b.setAttribute("aria-label",`${some.length} being made: ${jobName(first)}. ${say}`); put(b,`<i${first.active?` class="run"`:""}></i><span><b>${esc(jobName(first))}</b><small>${esc(say)}</small></span><em>${some.length}</em>`);});
   if(!jobsOpen()) return;
   const row=j=>{const room=jobRoom(j), name=esc(jobName(j)), ends=j.step==="Stopping", say=ends?"Stopping":j.active?j.step+(j.left>30?`, ${about(j.left)} left`:""):"Waits for its turn";
-    return `<li${j.active?` class="run"`:""}>${icon(room?.pic||"spark")}<div>${room?`<a href="${jobPlace(j)}" data-act="tojob" data-k="to${j.id}">${name}</a>`:`<b>${name}</b>`}<small class="dust">${esc(say)}</small></div>${room||j.title?`<button type="button" class="stop" data-act="dropjob" data-id="${j.id}" data-k="stop${j.id}" aria-label="Stop ${name}"${ends?" disabled":""}>Stop</button>`:""}</li>`;};
+    return `<li${j.active?` class="run"`:""}>${icon(room?.pic||"spark")}<div>${room?`<a href="${jobPlace(j)}" data-act="tojob" data-k="to${j.id}">${name}</a>`:`<b>${name}</b>`}<small class="dust">${esc(say)}${j.from?`<br>Ordered on ${esc(j.from)}`:""}</small></div>${room||j.title?`<button type="button" class="stop" data-act="dropjob" data-id="${j.id}" data-k="stop${j.id}" aria-label="Stop ${name}"${ends?" disabled":""}>Stop</button>`:""}</li>`;};
   put($("#dialog"),`<div class="shead"><h2>Being made</h2><form method="dialog"><button class="icon quiet" data-k="close" aria-label="Close" autofocus>${icon("x")}</button></form></div>
     ${all.length?`<p class="dust">One thing at a time, because there is one graphics card. You can go on working, or close this page: Slate Studio itself must keep running.</p><ul>${all.map(row).join("")}</ul>${tellButton()}`
     :`<p>Nothing is being made right now. What is ready is in <a href="#/work" data-act="tojob">Your work</a>.</p>`}`);
@@ -54,7 +54,7 @@ const tellActs={
       <form method="dialog" class="btnrow" style="margin-top:14px">${FAR?"":`<button type="button" data-act="tobackup">Bring back a backup</button>`}<button class="${FAR?"":"quiet"}" value="ok">Do not tell me again</button></form>`; d.showModal();},
   jobs:async()=>{const d=$("#dialog"); if(d.open) await closed(); d.className="jobs"; d.onclose=()=>{d.className="";}; d.innerHTML=""; d._html=null; d.showModal(); paintJobs(); d.querySelector("[data-k=close]").focus(); health();},
   tojob:(b,e)=>{e.preventDefault(); $("#dialog").close(); go(b.getAttribute("href"));},
-  dropjob:async b=>{b.disabled=true; try{await api("/cancel/"+b.dataset.id,{}); if(F?.fid===b.dataset.id) stopping=true; health();}catch(e){b.disabled=false; oops(e);}},
+  dropjob:async b=>{b.disabled=true; const {id}=b.dataset; try{const stops=await stopJob(id); if(stops&&F?.fid===id) stopping=true; if(!jobsOpen()) acts.jobs(); else health();}catch(e){b.disabled=false; oops(e);}},
   tellme:async b=>{
     if(b.dataset.v==="off") localStorage.setItem("slate.tell","off");
     else{localStorage.removeItem("slate.tell"); toast(await Notification.requestPermission()==="granted"?"Slate Studio tells you when a long job is done.":"Your browser did not allow it.");}

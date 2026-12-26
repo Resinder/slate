@@ -58,6 +58,12 @@ function ask(title,text,yes,no="Cancel",look="stop"){
     d.innerHTML=`<h2>${esc(title)}</h2><p>${esc(text)}</p><form method="dialog" class="end"><button value="">${no}</button><button class="${look}" value="yes">${esc(yes)}</button></form>`;
     d.returnValue=""; d.onclose=()=>ok(d.returnValue==="yes"); d.showModal();});
 }
+async function stopJob(id){ // false: another device ordered it, and it goes on
+  const {from}=await api("/cancel/"+id,{}); if(!from) return true;
+  if($("#dialog").open) await closed();
+  if(!await ask("Stop it?",`This was ordered on ${from}. Whoever waits for it has to order it again. What is finished is kept.`,"Stop it","Let it go on")) return false;
+  await api("/cancel/"+id,{sure:true}); return true;
+}
 function askText(title,text,yes,free=false,was){ // -> what was typed, or null when cancelled; free: it may be nothing; was: a name to change ("" for a new one), in one line
   return new Promise(ok=>{const d=$("#dialog"); d.className="";
     d.innerHTML=`<h2>${esc(title)}</h2><form method="dialog"><p id="hint"${text?"":" hidden"}>${esc(text)}</p>${was===undefined?`<textarea${free?"":" required"}`:`<input type="text" maxlength="120" required value="${esc(was)}"`} aria-label="${esc(title)}" aria-describedby="hint">${was===undefined?"</textarea>":""}<div class="end"><button type="button" onclick="this.closest('dialog').close()">Cancel</button><button class="primary" value="yes">${esc(yes)}</button></div></form>`;
@@ -382,7 +388,7 @@ for(const [on,when] of [[window,"focus"],[document,"visibilitychange"]]) on.addE
 });
 // ---- undo: a removed scene stays on the server with its takes, so sending an older list brings it back ----
 let past=[], future=[];
-const asnow=()=>JSON.stringify({scenes:F.scenes,sounds:F.sounds,settings:F.settings,cast:F.cast,style:F.style,narrator:F.narrator,narrator_file:F.narrator_file,song:F.song,logo:F.logo,tunes:F.tunes});
+const asnow=()=>JSON.stringify({title:F.title,synopsis:F.synopsis,scenes:F.scenes,sounds:F.sounds,settings:F.settings,cast:F.cast,style:F.style,narrator:F.narrator,narrator_file:F.narrator_file,song:F.song,logo:F.logo,tunes:F.tunes});
 const stepped=was=>{past.push(was); past=past.slice(-60); future=[]; if($("#toast [data-act=undo]")) $("#toast").hidden=true;}, snap=()=>stepped(asnow()), forget=()=>{past=[]; future=[];};
 const turned=v=>{if(v.was) stepped(JSON.stringify({at:v.was}));};  // the server changed the film here (a file, a brand, a new take) and knows how it was
 const undo=()=>step(past,future), redo=()=>step(future,past);
@@ -409,7 +415,7 @@ function step(from,to){
   fetchBack("film",F,had); for(const kind of ["cast","scenes"]) for(const x of F[kind]) fetchBack(kind,x,had[kind].find(y=>y.id===x.id));
   if(tune(F)!==tune(had)) F.tune=tune(F); rechoose(had);
   if(spoke!==F.narrator_file){if(F.narrator_file) F.again=F.narrator_file; else F.narrator=false;}
-  if(!scene()) sel=null; also.clear(); rewritten.clear(); $("#toast").hidden=true; paint(); paintFields(); dirty();
+  $("#title").value=F.title; if(!scene()) sel=null; also.clear(); rewritten.clear(); $("#toast").hidden=true; paint(); paintFields(); dirty();
 }
 function change(fn){snap(); const was=anchors(); fn(); carryTones(was); ahead=true; paint(); paintFields(); dirty();}
 
@@ -470,7 +476,7 @@ const acts=together(finishActs,craftActs,brushActs,panelActs,mentionActs,getsAct
   retake:()=>render("take",sel), animate:()=>render("animate",sel), image:()=>render("image",sel), upload:b=>choose(b.dataset.use,b.dataset.id),
   unuse:b=>{const u=b.dataset.use; change(()=>{if(u==="recording") scene().recording=false; else F[{music:"song",logo:"logo"}[u]]=false;});},
   briefmore:()=>{briefMore=!briefMore; $("#extras").hidden=!briefMore; $("[data-act=briefmore]").setAttribute("aria-expanded",briefMore);},
-  stop:async()=>{stopping=true; paint(); try{await api("/cancel/"+F.fid,{});}catch(e){stopping=false; paint(); oops(e);}},
+  stop:async()=>{stopping=true; paint(); try{if(!await stopJob(F.fid)){stopping=false; paint();}}catch(e){stopping=false; paint(); oops(e);}},
   link:b=>{const find=()=>F.scenes.find(s=>s.id===b.dataset.id), s=find(); if(joint(s)) chooser("enter",s.enter,v=>change(()=>{find().enter=v;})); else change(()=>{s.continues=!s.continues;});},
   take:b=>{const n=+b.dataset.n; old=true; watching=false; n===scene().take?paint():change(()=>{scene().take=n;});}, next:()=>{old=watching=false; paint();}, keep:()=>change(()=>{scene().keep=true;}), fine:()=>change(()=>{scene().fine=true;}), looks:()=>{board=false; panel="cast"; pick(null); $("#looks")?.scrollIntoView({block:"start"});}, disown:()=>change(()=>{scene().drop=true;}),
   hush:async()=>{try{await api("/film/"+F.fid,{error:null}); F.error=F.interrupted=null; paint();}catch(e){oops(e);}},

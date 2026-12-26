@@ -86,6 +86,10 @@ def test_stop():
     kept=out.read_bytes()
     try: P.ff("-i",TMP/"nothing",out); assert False
     except RuntimeError: assert out.read_bytes()==kept  # what was there before is not half a file
+    def broken(j):
+        while not P.STOP.is_set(): time.sleep(.01)
+        raise ConnectionResetError("the engine was stopped")
+    jobs.start_job("s",broken); time.sleep(.1); jobs.cancel("s"); j=ended("s"); assert j["status"]=="cancelled" and not j["error"],j
 
 def test_crash():
     """When ffmpeg itself crashes, its last words are only its version: the user hears that it crashed."""
@@ -95,10 +99,6 @@ def test_crash():
     try: P.ff("-i","cam.mts","-"); assert False
     except RuntimeError as e: assert "crashed" in jobs.told(e) and "signal 11" in jobs.told(e) and "version" not in jobs.told(e),e
     finally: P.FFMPEG=was
-    def broken(j):
-        while not P.STOP.is_set(): time.sleep(.01)
-        raise ConnectionResetError("the engine was stopped")
-    jobs.start_job("s",broken); time.sleep(.1); jobs.cancel("s"); j=ended("s"); assert j["status"]=="cancelled" and not j["error"],j
 
 HANGS="""import http.server as h, socketserver as s, sys, time
 from pathlib import Path

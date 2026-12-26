@@ -40,6 +40,12 @@ async function walk(name){
     await press(".card"); const words=page.locator("#side textarea:visible").first(), was=await words.inputValue(), kept=async v=>JSON.stringify((await get("film/"+fid)).scenes[0]).includes(v);
     await words.fill("Çağrı ışığı görür"); await until("saved",()=>kept("Çağrı ışığı görür")); await press("[data-k=bundo]"); await until("taken back",()=>kept(was)); assert.equal(await words.inputValue(),was);
   });
+  await does("keeps the title typed here when another device changed the film first",async()=>{
+    await open("film/"+fid); const was=await page.locator("#title").inputValue(), title=async v=>(await get("film/"+fid)).title===v;
+    await page.evaluate(async id=>{await api("/film/"+id,{rev:F.rev,style:"chalk"}); const t=$("#title"); t.value="Mine"; t.dispatchEvent(new Event("input",{bubbles:true}));},fid);  // at once: a page that gets the focus looks for the newest film first
+    const mine=page.locator("#toast [data-act=undo]"); await mine.waitFor(); assert(await title(was),"written over what the other one did");
+    await (look.hasTouch?mine.tap():mine.click()); await until("mine instead",()=>title("Mine")); assert.equal(await page.locator("#title").inputValue(),"Mine"); await page.locator("#title").fill(was); await until("the title is back",()=>title(was));
+  });
   await does("moves scenes on the storyboard, which stays open",async()=>{
     await open("film/"+fid); if(!await page.locator(".board").isVisible()) await press("#vtabs [data-k=board]"); const order=()=>page.evaluate(()=>F.scenes.map(s=>s.id)), [a,b,c]=await order(), card=id=>page.locator(`.card[data-id="${id}"]`);
     await card(a).click(); await page.locator("#info .shead h2").filter({hasText:"Scene 1"}).waitFor(); assert(await page.locator(".board").isVisible(),"the board closed");

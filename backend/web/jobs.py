@@ -3,13 +3,14 @@ import contextlib, errno, json, os, re, subprocess, threading, time, traceback
 from pathlib import Path
 import engines, place
 import models as M
+import phones
 import pipeline as P
 import planner
 import report
 from awake import awake
 from config import MIN_FREE_RAM
 import psutil
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Body, HTTPException
 
 router=APIRouter()
 JOBS={}
@@ -72,7 +73,7 @@ def start_job(jid, fn, failed=lambda msg:None, done=lambda:None, beside=False, *
     with begin:
         if running(jid): raise HTTPException(409,"This is being worked on.")  # a double click
         if M.leaving: raise HTTPException(409,"Slate Studio is about to end or to start again. Try again in a minute.")
-        j=JOBS[jid]={"status":"running","step":"Waiting for the current job to finish","result":None,"error":None,"active":False,"cancel":False,"beside":beside,"at":time.time(),**extra}
+        j=JOBS[jid]={"status":"running","step":"Waiting for the current job to finish","result":None,"error":None,"active":False,"cancel":False,"beside":beside,"at":time.time(),"by":phones.asking(),**extra}
     name=(j.get("kind") or "").capitalize()  # only what takes long has one
     def work():
         end="error"
@@ -103,7 +104,11 @@ def start_job(jid, fn, failed=lambda msg:None, done=lambda:None, beside=False, *
     return {"job_id":jid}
 
 @router.post("/cancel/{jid}")
-def cancel(jid:str):
+def stop(jid:str, sure:bool=Body(False,embed=True)):
+    """Another device's job goes on until the user is sure: "from" says whose it is, and the page asks."""
+    j=running(jid); whose="" if sure or not j else phones.other(j.get("by"))
+    return {**({"ok":False} if whose else cancel(jid)),"from":whose}
+def cancel(jid):
     j=running(jid)
     if j:
         j["cancel"]=True; j["step"]="Stopping"

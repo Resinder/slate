@@ -380,7 +380,7 @@ def crash(code):
 def ff(*args):
     """Run ffmpeg (overwriting the output) and return what it says; raise with its message when it fails."""
     args=[*map(str,args)]; plan=None
-    if sum(map(len,args))>20000 and "-filter_complex" in args:  # Windows takes 32767 letters. shortcut: the names of the files alone are that many from about 400 on; join those in groups when somebody makes such a film
+    if sum(map(len,args))>20000 and "-filter_complex" in args:  # Windows takes 32767 letters
         n=args.index("-filter_complex"); plan=Path(tempfile.gettempdir())/f"slate_{uuid.uuid4().hex}.txt"; plan.write_text(args[n+1],encoding="utf-8"); args[n:n+2]=["-/filter_complex",str(plan)]
     new=None if args[-1]=="-" or Path(args[-1]).exists() else Path(args[-1]); done=False
     p=subprocess.Popen([FFMPEG,"-nostdin","-y",*args],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
@@ -734,31 +734,46 @@ def tint(gain):
     """The filter that multiplies red, green and blue, and then sets contrast and black when gain has them (see grade.gains). setpts: the change to RGB loses how long the last frame lasts, and a later fps would drop that frame."""
     return "format=gbrp10le,colorchannelmixer=rr={:.4f}:gg={:.4f}:bb={:.4f}".format(*gain)+(",lutrgb="+":".join(f"{c}='clip(val*{gain[3]:.4f}+{gain[4]:.4f}*maxval,0,maxval)'" for c in "rgb") if len(gain)>3 else "")+",format=yuv420p,setpts=N/FR/TB"
 def nearer(clip, by): w,h=ff_size(clip); W,H=(round(x*(1+by/100)/2)*2 for x in (w,h)); return f",scale={W}:{H}:flags=lanczos,crop={w}:{h}:{(W-w)//2}:{round((H-h)*.4)},setsar=1"
-def concat_clips(clips, out, fps=32, enter=(), fade=False, hold=0, cuts=(), gains=(), long=(), look="none", last=False, closer=()):
+GROUP = 6  # clips one ffmpeg joins: it decodes ahead in all of them at once. 12 in 4K took over 5 GB, and 7 GB with 16 threads for each, as many as a large processor would start
+def concat_clips(clips, out, fps=32, enter=(), fade=False, hold=0, cuts=(), gains=(), long=(), look="none", last=False, closer=(), late=0):
     """Concat clips; drop the first (shared/duplicate) frame of every clip after the first. enter: per clip the xfade transition it
     comes in with, or "", and long: the seconds it takes. Meanwhile the clip before it goes on with what was cut off its end, and then holds its last
-    frame: so a transition never changes how long the film is, and the sound stays in step. fade: from and to black. hold: seconds the
+    frame: so a transition never changes how long the film is, and the sound stays in step. fade: from and to black, or (from, to). hold: seconds the
     last picture stays (the end card is drawn on it, and then fades instead). cuts: per clip the seconds to leave out at its start and end.
     gains: per clip what its red, green and blue are multiplied with. look: one of finish.LOOKS, over all of it. last: nothing is encoded after this.
-    closer: per clip by how many per cent it is seen larger, a little above the middle, where faces are."""
-    closer=closer or [0]*len(clips); cuts=cuts or [(0,0)]*len(clips); gains=gains or [(1,1,1)]*len(clips)
-    if len(clips)==1 and not fade and not hold and not any(cuts[0]) and set(gains[0])=={1} and not closer[0] and not finish.graph(look,2,2): shutil.copy(clips[0],out); return out
+    closer: per clip by how many per cent it is seen larger, a little above the middle, where faces are.
+    More than GROUP clips are joined in parts, which are then put together as they are, without encoding them again. late: for such a part, by how many seconds the film before it is too long, so that the next transition is in step again."""
+    fade=fade if isinstance(fade,tuple) else (fade,fade); closer=closer or [0]*len(clips); cuts=cuts or [(0,0)]*len(clips); gains=gains or [(1,1,1)]*len(clips)
+    if len(clips)==1 and not any(fade) and not hold and not any(cuts[0]) and set(gains[0])=={1} and not closer[0] and not finish.graph(look,2,2): shutil.copy(clips[0],out); return out
     cmd=[]; parts=[]; groups=[]; same=f"fps={fps},settb=1/{fps},format=yuv420p"  # groups: clips joined by cuts, [transition, labels, seconds, how long the transition takes]
     durs=[ff_dur(c) for c in clips]; secs=[d-a-b-(1/fps if i else 0) for i,(d,(a,b)) in enumerate(zip(durs,cuts))]
     mix=[min(long[i] if long else BLEND,max(0.1,sec-0.1)) if i and i<len(enter) and enter[i] else 0 for i,sec in enumerate(secs)]+[0]
+    if (n:=len(clips))>GROUP:
+        count=-(-(n-1)//(GROUP-1)); made=[]; a=0; enter=[*enter,*[""]*n]; cuts=list(cuts); names=out.with_name(out.stem+"_parts.txt")
+        try:
+            for k in range(1,count+1):
+                b=1+(n-1)*k//count; i=b-1; some=cuts[a:b]; off=sum(map(ff_dur,made))-(sum(secs[:a])+at-start if made else 0)
+                if k<count:  # the last clip of a part goes on in the next one, from a picture in the middle of what no transition covers
+                    start=cuts[i][0]+1/fps; at=(round((durs[i]-cuts[i][1])*fps)-max(1,int((secs[i]-mix[i])*fps/2)))/fps; some[-1]=(some[-1][0],durs[i]-at); cuts[i]=(at,cuts[i][1])
+                made.append(out.with_name(f"{out.stem}_part{k}.mp4"))
+                concat_clips(clips[a:b],made[-1],fps,enter[a:b],(fade[0] and k==1,fade[1] and k==count),hold if k==count else 0,some,gains[a:b],long[a:b],look,last,closer[a:b],off); a=i
+            names.write_text("".join(f"file '{p.name}'\n" for p in made),encoding="utf-8"); ff("-f","concat","-safe","0","-i",names,"-c","copy",out)
+        finally:
+            for p in (*made,names): rid(p)
+        return out
     for i,(c,d,(a,b),gain) in enumerate(zip(clips,durs,cuts,gains)):
         first=bool(i)+round(a*fps); stop=f":end_frame={round((d-b+min(b,mix[i+1]))*fps)}" if b else ""
-        cmd+=["-i",c]; parts.append(f"[{i}:v]{f'fps={fps},trim=start_frame={first}{stop},' if first or stop else ''}setpts=PTS-STARTPTS,{same}"
+        cmd+=["-threads",2,"-i",c]; parts.append(f"[{i}:v]{f'fps={fps},trim=start_frame={first}{stop},' if first or stop else ''}setpts=PTS-STARTPTS,{same}"
             +(nearer(c,closer[i]) if closer[i] else "")+(","+tint(gain) if set(gain)!={1} else "")+f"[v{i}]")
         if mix[i] or not i: groups.append([enter[i] if i else "","",0.0,mix[i]])
         groups[-1][1]+=f"[v{i}]"; groups[-1][2]+=secs[i]
-    now=""; end=0.0
+    now=""; end=-late
     for n,(blend,labels,sec,took) in enumerate(groups):
         parts.append(labels+f"concat=n={labels.count('[')}:v=1,{same}"+(f",tpad=stop_mode=clone:stop_duration={groups[n+1][3]+0.2:.3f}" if n+1<len(groups) else "")+f"[g{n}]")
-        if n: parts.append(f"{now}[g{n}]xfade=transition={blend}:duration={took:.3f}:offset={end:.3f}[x{n}]")
+        if n: parts.append(f"{now}[g{n}]xfade=transition={blend}:duration={took:.3f}:offset={max(0,end):.3f}[x{n}]")
         now=f"[{'x' if n else 'g'}{n}]"; end+=sec
     if graded:=finish.graph(look,*ff_size(clips[0]),now,"[look]"): parts.append(graded+f";[look]{same}[seen]"); now="[seen]"  # same: setpts forgets the frame rate in some ffmpegs, and tpad then adds nothing
-    parts.append(now+",".join([f"tpad=stop_mode=clone:stop_duration={hold}"]*bool(hold)+["fade=t=in:d=0.8"]*fade+[f"fade=t=out:st={max(0,end-1):.3f}:d=1"]*(fade and not hold) or ["null"])+"[o]")
+    parts.append(now+",".join([f"tpad=stop_mode=clone:stop_duration={hold}"]*bool(hold)+["fade=t=in:d=0.8"]*bool(fade[0])+[f"fade=t=out:st={max(0,end-1):.3f}:d=1"]*bool(fade[1] and not hold) or ["null"])+"[o]")
     ff(*cmd,"-filter_complex",";".join(parts),"-map","[o]",*finish.encode(last),"-r",fps,out)
     return out
 
