@@ -11,7 +11,7 @@ import pipeline as P
 from config import *
 
 DEFAULTS = {"fmt":"YouTube 16:9 (832×480)","cw":832,"ch":480,"imgmodel":"auto","vidmodel":"auto","lora":"","lora_weight":0.8,"upscale":"None","detail":False,"lang":"en",
-    "fps":24,"consistent":True,"dialogue":False,"narrate":True,"voice":"","manner":"","reader":"","speed":1.0,"voice_effect":"","sfx":False,
+    "fps":24,"consistent":True,"dialogue":False,"narrate":True,"voice":"","manner":"","told_by":"","reader":"","speed":1.0,"voice_effect":"","sfx":False,
     "music":True,"musicstyle":"","remix":0.0,"tempo":0,"key":"","beat":"4","lyrics":"","lyrics_lang":"en",
     "vol_voice":100,"vol_music":100,"vol_sfx":100,"fade":False,"match":True,"match_by":70,"match_tone":True,"finish":finish.BEST,
     "qc_check":True,"autofix":True,"qc_threshold":QC_REGEN_THRESHOLD,"qc_retries":1, **titles.DEFAULTS}
@@ -55,6 +55,7 @@ def complete(ctx):
     if len(t)==60 and (s:=" ".join(s.split())).startswith(t) and s[60:61].strip(): ctx["title"]=called(s)
     x=ctx.pop("export",None); ctx.setdefault("exports",[x] if x else [])  # before 2026-12-24 a film kept one
     ctx.setdefault("cast",[]); ctx.setdefault("tunes",[ctx["score"]] if ctx.get("score") else [])
+    for c in ctx["cast"]: c.setdefault("manner","")
     for s in ctx["scenes"]+ctx.get("removed",[]):
         for k,v in new_scene().items(): s.setdefault(k,v)
         if s["motion"] not in MOTION_EN: s["motion"]="static"
@@ -93,8 +94,8 @@ def ramps(x):
 
 CAST_MAX = 40
 def new_member(cid=None, **fields):
-    """Someone or something the film shows more than once. sample: the voice to copy when no saved voice is chosen."""
-    return {"id":cid or uuid.uuid4().hex[:6], "kind":"person", "name":"", "look":"", **fields, "image":None, "own":False, "voice":"", "sample":None, "speed":1.0}
+    """Someone or something the film shows more than once. sample: the voice to copy when no saved voice is chosen. manner: how their voice sounds, for the first line when there is nothing to copy."""
+    return {"id":cid or uuid.uuid4().hex[:6], "kind":"person", "name":"", "look":"", "manner":"", **fields, "image":None, "own":False, "voice":"", "sample":None, "speed":1.0}
 
 def twin(s, sid):
     """A copy of a scene with its takes. A new recording replaces the old file, so the copy has sound files of its own."""
@@ -201,7 +202,7 @@ def edit(ctx, e):
             cid=str(x.get("id","")); cid=cid if re.fullmatch("[0-9a-f]{6}",cid) and all(c["id"]!=cid for c in cast) else uuid.uuid4().hex[:6]
             c=old.pop(cid,None) or new_member(cid); was=(c["kind"],c["look"],c["own"])
             c.update(kind=x["kind"] if x.get("kind") in planner.KINDS else "person", name=str(x.get("name") or "").strip()[:60], look=str(x.get("look") or "").strip()[:1000],
-                     voice=str(x.get("voice") or ""), speed=max(0.5,min(1.5,float(x.get("speed") or 1))))
+                     manner=" ".join(str(x.get("manner",c.get("manner")) or "").split())[:120], voice=str(x.get("voice") or ""), speed=max(0.5,min(1.5,float(x.get("speed") or 1))))
             if x.get("own") is False and c["own"]: lay_by(ctx,"cast",c["image"],c["image"]); c["own"]=False
             elif not c["own"] and (p:=put_back(ctx,"cast",x.get("own"))): c.update(own=True,image=p)
             if x.get("sample") is False and c["sample"]: lay_by(ctx,"sample",c["sample"]["wav"],c["sample"]); c["sample"]=None
@@ -411,6 +412,9 @@ def acted(ctx, s):
     c=speaker(ctx,s); l=worn(s,c) if c else None; return ", ".join(x for x in ((l or {}).get("how"),s.get("how")) if x)
 def members(ctx, s): return [dressed(s,c) for i in s["cast"] for c in ctx["cast"] if c["id"]==i]
 def speaker(ctx, s): return next((c for c in ctx["cast"] if c["id"]==s["speaker"]),None)
+def says(ctx, s):
+    """Whose voice says the line: the cast member who speaks, or who tells the film. None: a narrator who is nobody in it."""
+    return speaker(ctx,s) or next((c for c in ctx["cast"] if c["id"]==ctx["settings"]["told_by"]),None)
 def led(s):
     """The user's video whose people show the people of this scene how to move, or None."""
     f=s.get("follow"); return f if f and not s["photo"] and (OUTDIR/f["clip"]).is_file() and models.has("follow") else None
@@ -580,22 +584,25 @@ def to_render(ctx, s): return s["stale"] or not take(ctx,s) and not own_take(s) 
 def voice_of(ctx, s):
     """Who says the scene's line: (sample to copy, what stands for this voice, engine options). "voice" of a film or a cast member
     is a voice of an engine from before: it has no sample, so it goes on like its first recording in the film."""
-    st=ctx["settings"]; c=speaker(ctx,s); more={k:v for k,v in (("speed",round(st["speed"]*(c["speed"] if c else 1),2)),("effect_preset",st["voice_effect"]),("how",acted(ctx,s))) if v not in (1,"",None)}
+    st=ctx["settings"]; c=says(ctx,s); more={k:v for k,v in (("speed",round(st["speed"]*(c["speed"] if c else 1),2)),("effect_preset",st["voice_effect"]),("how",acted(ctx,s))) if v not in (1,"",None)}
     if not c: return None if st["voice"] else ctx.get("narrator") or teller(ctx), voice_key(ctx), more
     x=None if (c["sample"] or {}).get("air") else c["sample"]  # the sound of a place is no voice
-    return None if c["voice"] else x, c["voice"] or (x or {}).get("wav") or "cast:"+c["id"], more
+    return None if c["voice"] else x, c["voice"] or (x or {}).get("wav") or ":".join(["cast",c["id"],*filter(None,[c.get("manner")])]), more  # a voice described in other words is another voice
 def narr_key(ctx, s):
     said=turns(s); lang=ctx["settings"]["lang"]
     if len(said)>1: return ["",lang,"",{"turns":[narr_key(ctx,x) for x in said]}]
     s=said[0] if said else s; _,voice,more=voice_of(ctx,s); aloud=P.as_said(s["narration"],lang)
     if aloud!=s["narration"]: more={**more,"said":aloud}  # a line is spoken again when a name in it sounds different now
-    if ctx["settings"]["reader"] and not speaker(ctx,s): more={**more,"reader":ctx["settings"]["reader"]}
+    if ctx["settings"]["reader"] and not says(ctx,s): more={**more,"reader":ctx["settings"]["reader"]}
     return [s["narration"],lang,voice]+([more] if more else [])
 def first_voice(look):
     """A fitting voice for a character nobody chose one for."""
     has=lambda words: re.search(rf"\b({words})\b",look,re.I)
-    sex="female" if has("woman|girl|lady|female|mother|grandmother|queen|princess|actress|she|her") else "male" if has("man|boy|gentleman|male|father|grandfather|king|prince|actor|he|his|bearded") else ""
-    age="child" if has("child|boy|girl|kid|toddler") else "teenager" if has("teenager|teenage|teen") else "elderly" if has("old (?:man|woman|lady|gentleman)|elderly|grandmother|grandfather|wrinkled|(?:his|her|their)(?: early| mid| late)?[ -][6-9]0s|(?<!the )[6-9]0s(?=[,.;)]|$)") else ""
+    sex="female" if has(r"\w*woman|girl|lady|female|mother|grandmother|queen|princess|actress|she|her") else "male" if has(r"(?!human|german|roman|norman|ottoman|talisman)\w*man|boy|gentleman|male|father|grandfather|king|prince|actor|he|his|beard|bearded|moustache|mustache") else ""
+    years=has(r"(\d{1,3})[ -]years?[ -]old"); n=int(years[2]) if years else 40
+    age="child" if n<13 or has("child|boy|girl|kid|toddler") else "teenager" if n<20 or has("teenager|teenage|teen") else "elderly" if n>=60 or has(r"old (?:\w*man|\w*woman|lady|gentleman)|elderly|grandmother|grandfather|wrinkled|(?:his|her|their)(?: early| mid| late)?[ -][6-9]0s|(?<!the )[6-9]0s(?=[,.;)]|$)") else ""
+    robot=has("robot|android|machine"); beast=robot or has("animal|creature|monster|dragon|bear|wolf|lion|horse|dog|cat|fox|rabbit|mouse|bird|owl")
+    if beast and not sex and not age: return ", ".join(filter(None,("a robot, clear and even" if robot else "","small and bright" if has("small|little|tiny") else "large and deep" if has("big|large|huge|giant") else "")))
     return ", ".join(x for x in (sex,age) if x)
 def estimate(ctx):
     """Seconds until the film is finished. Animating is calculated; the short steps are typical times on an RTX 5070 Ti.
@@ -680,7 +687,7 @@ def view(ctx, job=None, brief=False):
     built=bool(f and set(states)<={"ok"} and ctx.get("built")==signature(ctx))  # the file has every change in it, also while a job makes something from it
     status=("running" if job else "done" if built else "changed" if f else "partial" if set(states)-{"new"} else "draft")
     return {**{k:ctx.get(k) for k in ("fid","title","synopsis","mode","cta","style","settings","error","failed","brand")},"sounds":ctx.get("sounds",[]),**{k:(ctx.get(k) or {}).get("name") for k in ("song","narrator")},"narrator_file":(ctx.get("narrator") or {}).get("wav"),"teller":None if ctx["settings"]["voice"] or ctx.get("narrator") else (teller(ctx) or {}).get("wav"),"logo":ctx.get("logo"),"music":(m if (m:=ctx.get("score")) and m["tags"]==music_key(ctx) else None) or ctx.get("song"),"subtitles":list(subtitles(ctx)) if f else [],**{k:kept.get(k) for k in ("post","cover","review")},"file":f,"built":built,"exports":[x for x in ctx.get("exports",[]) if x["film"]==f],"status":status,
-            "cast":ctx["cast"],"tunes":[{"wav":t["wav"],"sec":t["sec"],"used":t["wav"]==(ctx.get("score") or {}).get("wav")} for t in ctx["tunes"]],"references":with_klein(ctx),"same":compared(ctx),
+            "cast":[{**c,"fits":first_voice(c["look"])} for c in ctx["cast"]],"tunes":[{"wav":t["wav"],"sec":t["sec"],"used":t["wav"]==(ctx.get("score") or {}).get("wav")} for t in ctx["tunes"]],"references":with_klein(ctx),"same":compared(ctx),
             "size":frame_size(ctx),**({} if brief else {"change_time":round(change_time(ctx)),"estimate":round(estimate(ctx)),"rev":mark(ctx)}),"scenes":scenes,
             "job":job and {"what":job.get("what"),"part":job.get("part"),"step":job["step"],"scene":job.get("scene"),"eta":left(ctx,job)}}
 def left(ctx, job):
@@ -904,7 +911,7 @@ def in_one_breath(j, ctx, all_, new):
     key=narr_key(ctx,new[0]); sample,_,more=voice_of(ctx,new[0]); like=sample or first_said(ctx,key)
     if not like: return
     P.check_stop(); j["scene"]=new[0]["id"]; j["step"]="Recording narration"
-    for s,f in zip(all_,_retry(lambda: P.g_lines([turns(s)[0]["narration"] for s in all_],OUTDIR/like["wav"],**more,steady=steady(ctx),lang=ctx["settings"]["lang"])) or ()):
+    for s,f in zip(all_,_retry(lambda: P.g_lines([turns(s)[0]["narration"] for s in all_],OUTDIR/like["wav"],**more,steady=steady(ctx) or bool(says(ctx,new[0])),lang=ctx["settings"]["lang"])) or ()):
         if not any(s is x for x in new): discard(f.name); continue
         wav=voice_file(ctx,s); os.replace(f,wav); put_voice(ctx,s,{"key":narr_key(ctx,s),"wav":wav.name,"sec":P.ff_dur(wav)})
 def record(j, ctx, s, just):
@@ -912,8 +919,8 @@ def record(j, ctx, s, just):
     P.check_stop(); j["step"]="Recording narration"; key=narr_key(ctx,s); sample,_,more=voice_of(ctx,s)
     # speak like the sample, or keep the voice of the film's first recording of this person
     like=(x:=sample or first_said(ctx,key,just)) and OUTDIR/x["wav"]
-    if not speaker(ctx,s): more={**more,"steady":steady(ctx)}
-    elif not like and (new:=first_voice(speaker(ctx,s)["look"])): more={**more,"instruct":new}
+    if not (c:=says(ctx,s)): more={**more,"steady":steady(ctx)}
+    elif not like and (new:=c.get("manner") or first_voice(c["look"])): more={**more,"instruct":new}
     wav=voice_file(ctx,s); plain={}
     if "effect_preset" in more or "how" in more: plain={"plain":wav.with_suffix(".plain.wav")}
     os.replace(_retry(lambda: P.g_voice(s["narration"],like,**more,**plain,lang=ctx["settings"]["lang"])), wav)
@@ -955,8 +962,14 @@ def discard(name):
 def narrations(j, ctx, scenes, again=()):
     """narration() of several scenes; the voice engine leaves the memory once they are recorded."""
     old=[s.get("narr") for s in scenes]; out={}; st=ctx["settings"]
+    for s in scenes if st["narrate"] else []:  # who speaks for the first time, and whose look does not say what voice fits: the writer says it, once and before any line
+        for x in turns(s) if not recording(s) and not current(ctx,s) else []:
+            c=says(ctx,x)
+            if not c or c.get("manner") or c["voice"] or voice_of(ctx,x)[0] or first_said(ctx,narr_key(ctx,x)) or re.search("male",first_voice(c["look"])): continue
+            P.check_stop(); j["scene"]=s["id"]; j["step"]="Finding a voice that fits"; P.release("voice"); P.release("comfy")
+            if new:=planner.voice_for(c["name"],c["look"],x["narration"]): c["manner"]=new; save(ctx)
     first=next((s for s in scenes if st["narrate"] and not recording(s) and not current(ctx,s) and any(not x["speaker"] for x in turns(s))),None)
-    if first and not (st["voice"] or ctx.get("narrator") or teller(ctx) or first_said(ctx,narr_key(ctx,{**first,"speaker":"","replies":[]}))): tell(j,ctx,first)
+    if first and not (says(ctx,{"speaker":""}) or st["voice"] or ctx.get("narrator") or teller(ctx) or first_said(ctx,narr_key(ctx,{**first,"speaker":"","replies":[]}))): tell(j,ctx,first)
     for all_,new in list(breaths(ctx,scenes)): in_one_breath(j,ctx,all_,new)
     for s in sorted(scenes,key=lambda s: any(acted(ctx,x) for x in turns(s))): j["scene"]=s["id"]; out[s["id"]]=narration(j,ctx,s,again)  # the acted lines last: they may need the other voice engine, and copy the calm ones
     if any(s.get("narr") is not o for s,o in zip(scenes,old)): P.release("voice")

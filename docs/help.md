@@ -62,7 +62,7 @@ When a scene goes on from the one before without a cut, you can still make eithe
 
 Every render of a scene is kept as a take, and you choose which one is in the film. The writer can change one scene, add a scene, or go through the whole script: say what should be different, for example “make it night”.
 
-Under Voice, “Use my voice” sounds most natural. Or say how the film is told, and Slate Studio makes a narrator for it.
+Under Voice, “Use my voice” sounds most natural. Or say how the film is told, and Slate Studio makes a narrator for it. “Who tells the film” gives the narration to somebody of the cast, in the voice of their own lines. How a character sounds, for example “male, elderly, deep and hoarse”, stands under Cast: change the words, and their lines get another voice.
 
 “Print or PDF”, beside Storyboard, puts the storyboard on paper: every scene with its picture, its words and its length, the cast, and a line to sign. In the print window, choose “Save as PDF” to send it to somebody who has to approve it.
 

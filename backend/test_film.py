@@ -40,7 +40,7 @@ def fake_engines():
         return f
     P.g_voice=say; P.g_lines=lambda *a,**k: None  # each line alone; test_voice.py has several in one breath
     P.g_music=lambda tags,sec,song=None,change=None,**more: ASKED.append((tags,more)) or MUSIC.append((song and round(P.ff_dur(song)),change)) or tone("music",sec); P.g_sfx=lambda words,sec: ASKED.append((words,sec)) or tone("sfx",sec+1)
-    film.props.look=lambda *a,**k: ""; reviewer.verify_scene=lambda *a: {"match":SCORES.pop(0) if SCORES else 90,"depicts":"x","issues":"none"}; reviewer.notes=lambda pic,more=False: []; reviewer.compare=lambda scenes,cast=(),more=False: []
+    planner.voice_for=lambda *a: ""; film.props.look=lambda *a,**k: ""; reviewer.verify_scene=lambda *a: {"match":SCORES.pop(0) if SCORES else 90,"depicts":"x","issues":"none"}; reviewer.notes=lambda pic,more=False: []; reviewer.compare=lambda scenes,cast=(),more=False: []
     plan={"title":"Robot","style":"ink","scenes":[{"visual":"a robot","seconds":2,"narration":"Hello there."},
         {"visual":"it walks","seconds":2,"narration":"","continues":True},{"visual":"a flower","seconds":2,"narration":""}]}
     planner.plan_film=lambda *a,**k: planner.normalize_plan(plan)
@@ -339,7 +339,9 @@ def test_media():
     try: P.concat_clips([bit]*150,TMP/"all.mp4",32,cuts=[(.1,.1)]*150,gains=[(1.01,.99,1)]*150)
     finally: subprocess.run=real
     assert max(given)<32000 and P.ff_dur(TMP/"all.mp4")>40, given
-    assert [film.first_voice(x) for x in ("a young woman in an 80s jacket","a man in his late 80s","a woman, 70s, grey hair","a girl")]==["female","male, elderly","female, elderly","female, child"]
+    for look,voice in {"a young woman in an 80s jacket":"female","a man in his late 80s":"male, elderly","a woman, 70s, grey hair":"female, elderly","a girl":"female, child","an old man in a blue coat":"male, elderly",
+        "70 years old, weathered face, thick grey beard":"male, elderly","a 16-year-old with a skateboard, she smiles":"female, teenager","9 years old, freckles, his cap too large":"male, child","black moustache, leather jacket":"male","an old fisherman, yellow raincoat":"male, elderly",
+        "a policewoman, 41 years old":"female","a German tourist, human":"","a small rusty robot":"a robot, clear and even, small and bright","a huge brown bear":"large and deep","a tiny grey mouse":"small and bright","a lamp":""}.items(): assert film.first_voice(look)==voice,(look,film.first_voice(look))
 
 def heic(tiles, w, h, side, turn=0):
     """A photo as phones save it: tiles of one size that together are larger than the picture, and how the phone was held. ffmpeg cannot write one."""
@@ -818,6 +820,25 @@ def test_disk_full():
             send(f"/film/{fid}/upload",photo,507); send("/film/pictures",None,507,refs=[photo]); send("/library",photo,507,_field="photo",name="Ada")
         finally: P.own_photo,film.prepare=real
 
+def test_fitting_voice():
+    """A character's first voice fits who they are, it can be described, and a character can be the narrator."""
+    real=planner.plan_film,planner.voice_for; asked=[]; told=lambda text: next(m for t,m in ASKED if t==text and isinstance(m,dict)); small={"fmt":"Custom","cw":64,"ch":64,"dialogue":True,"qc_check":False,"music":False}
+    plan={"style":"ink","cast":[{"name":"Keeper","look":"weathered face","manner":"male, elderly, deep and hoarse"},{"name":"Hasan","look":"ya\u015fl\u0131, sakall\u0131"},{"name":"Lamp","kind":"object","look":"brass","manner":"male"}],"scenes":[
+        {"visual":"the sea","seconds":2,"cast":["Keeper"],"speaker":"Keeper","narration":"The light is out."},{"visual":"the pier","seconds":2,"cast":["Hasan"],"speaker":"Hasan","narration":"Who goes there?"},{"visual":"fog","seconds":2,"narration":"Nobody answered."}]}
+    planner.plan_film=lambda *a,**k: planner.normalize_plan(plan); planner.voice_for=lambda *a: asked.append(a) or "male, elderly, rough"
+    try:
+        v=api("POST","/film",{"synopsis":"x","settings":small}); keeper,hasan,lamp=v["cast"]; assert [c["manner"] for c in v["cast"]]==["male, elderly, deep and hoarse","",""],v["cast"]
+        v=run(v); assert told("The light is out.")=={"instruct":"male, elderly, deep and hoarse"} and told("Who goes there?")=={"instruct":"male, elderly, rough"},ASKED
+        assert asked==[("Hasan",hasan["look"],"Who goes there?")] and v["cast"][1]["manner"]=="male, elderly, rough" and v["status"]=="done",(asked,v["cast"])  # the writer is asked once, and only when the look does not say it
+        # other words: another voice for their lines, and only for theirs
+        cast=v["cast"]; was=[s["line"]["wav"] for s in v["scenes"]]; cast[0]["manner"]="male,  elderly, high"; v=edit(v,cast=cast); assert v["cast"][0]["manner"]=="male, elderly, high" and [s["line"]["fresh"] for s in v["scenes"]]==[False,True,True],v
+        LIKE.clear(); v=run(v); assert CALLS==["voice"] and LIKE==[None] and told("The light is out.")=={"instruct":"male, elderly, high"} and v["status"]=="done",(CALLS,LIKE,ASKED)
+        assert edit(v,cast=[{k:x for k,x in c.items() if k!="manner"} for c in cast])["cast"][0]["manner"]=="male, elderly, high"  # who does not know the field leaves it alone
+        # the keeper tells the film: the voice of his own lines
+        LIKE.clear(); v=run(edit(v,settings={"told_by":keeper["id"]})); assert CALLS==["voice"] and LIKE==[v["scenes"][0]["line"]["wav"]] and "steady" not in told("Nobody answered.") and v["status"]=="done",(CALLS,LIKE,ASKED)
+        v=run(edit(v,cast=v["cast"][1:])); assert v["teller"] and v["status"]=="done",v  # he left the film: it has a narrator of its own
+    finally: planner.plan_film,planner.voice_for=real
+
 if __name__ == "__main__":
     stills.MP=0  # the films here are 64 pixels wide, and large pictures for them only take time; test_stills() has them
-    test_film(); test_stills(); test_small(); test_later(); test_media(); test_photos(); test_between(); test_uploads(); test_back(); test_direction(); test_talk(); test_again(); test_versions(); test_called(); test_cut_title(); test_trim(); test_motion(); test_match(); test_same(); test_leftovers(); test_quick(); test_migrate(); test_disk_full(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")
+    test_film(); test_stills(); test_small(); test_later(); test_media(); test_photos(); test_between(); test_uploads(); test_back(); test_direction(); test_talk(); test_again(); test_versions(); test_called(); test_cut_title(); test_trim(); test_motion(); test_match(); test_same(); test_leftovers(); test_quick(); test_migrate(); test_disk_full(); test_fitting_voice(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")
