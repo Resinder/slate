@@ -271,6 +271,9 @@ memory.
   notices (`Wandered`), and the film then uses a clip without moving lips.
 - **Takes**: every render of a scene is kept, and `take` says which one is in the film. Changing the picture, camera,
   length or look of a rendered scene marks it *stale*.
+- **Disk**: `need` says roughly how many bytes a render writes; `POST /film/{id}/render` answers 507 when they do not fit and 1 GB would not stay free. `DENSE` was measured with
+  x264 on a generated film. `unused` finds what the film does not show: other takes, removed scenes, `_large`/`_1080`/`_2160` clips it is not made from. A file goes only when nothing that stays
+  names it (`shows`). `DELETE /film/{id}/unused` deletes it for good and ends undo for the film; `number` never gives a new take the file name of a deleted one.
 - **Status** is derived, never stored. `signature` lists what the finished file depends on; if it differs from the one
   saved with the file, the film is out of date.
 - **Render** (`POST /film/{id}/render`) brings the film up to date and redoes only stale scenes. Work is done in stages
