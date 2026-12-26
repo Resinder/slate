@@ -2,7 +2,7 @@
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_film import *
-import io, urllib.parse
+import io, re, urllib.parse
 import backup, filmfile, library, planner, presets, projects, series
 from fastapi import UploadFile
 from web import serials
@@ -32,6 +32,21 @@ def test_series():
     w=make(); c=next(c for c in w["cast"] if c["saved"]==eid); assert [x["wears"] for x in w["scenes"]]==[{c["id"]:cut},{}] and w["song"]=="Theme" and one()["episodes"]==[fid,w["fid"]] and projects.all_()[w["fid"]]==N,([(x["cast"],x["wears"]) for x in w["scenes"]],w["cast"],w["song"],one())
     make(404,series="nobody"); make(looks={eid:"gone"},series=N)
 
+    # the story so far: told once, told again when the episode changed, never over the user's words
+    asked=[]; talk=planner._llm_chat; planner._llm_chat=lambda m,**k: (asked.append(m[1]["content"]),json.dumps({"text":f"Told {len(asked)}."}))[1]; tell=lambda: series.tell(N); text=lambda i=0: one()["told"][i]["text"]
+    assert [x["fresh"] for x in one()["told"]][0] is False; tell(); assert text()=="Told 1." and all(x["fresh"] for x in one()["told"]) and "in English" in asked[0]; n=len(asked); tell(); assert len(asked)==n
+    ctx=film.load(fid); ctx["scenes"][0]["visual"]="Ada burns the letter"; film.save(ctx); assert not one()["told"][0]["fresh"]; tell(); assert len(asked)==n+1 and "burns the letter" in asked[-1]
+    say=lambda t,fail=None,f=fid: api("POST","/series/story",{"name":N,"fid":f,"text":t},fail); say(" My words "); ctx["scenes"][0]["visual"]="Something else"; film.save(ctx); tell(); assert text()=="My words" and len(asked)==n+1; say("x",404,"0"*12)
+    job=api("POST","/series/tell",{"name":N}); assert re.fullmatch("[0-9a-f]{12}",job["job_id"])
+    # the writer of a new episode knows it, and how she looks now; the film's own synopsis does not have it
+    got={}; plans=planner.plan_film; planner.plan_film=lambda a,*x,**k: (got.update(asked=a,known=k["known"]),plans())[1]; y=make(); planner.plan_film=plans
+    assert "My words" in got["asked"] and "Ada: short hair" in got["asked"] and got["asked"].endswith("What happens in it: on") and "short hair" in got["known"][0]["look"] and y["synopsis"]=="on",got
+    assert "short hair" not in library.get(eid)["look"]
+    # at most 400 words, the newest whole; pulled together once; a silent writer costs nothing
+    api("DELETE","/item/"+y["fid"]); assert one()["told"][-1]["fid"]!=y["fid"]; f2=w["fid"]; say("past "*300); say("new "*200,f=f2); n=len(asked); b=series.before(N); assert len(asked)==n+1 and b.count("new")==200 and "past" not in b and "Told" in b and series.before(N)==b and len(asked)==n+1
+    def silent(*a,**k): raise OSError("no writer")
+    planner._llm_chat=silent; say("other "*300); b=series.before(N); assert len(b.split())<=400 and "other" in b and "new" in b; ctx=film.load(f2); say("",f=f2); assert series.writers(N,[],{})[0] and api("POST","/series/tell",{"name":N}); planner._llm_chat=talk; say("My words")
+
     # what the user says counts until an episode shows something else; whom they take out stays out
     say=lambda fail=None,**b: api("POST","/series/change",{"name":N,**b},fail); look=lambda: next((c["look"] for c in one()["cast"] if c["id"]==eid),None)
     say(looks={eid:cut}); assert look()==cut; say(looks={eid:""}); assert look()==""; x=make(); assert look()==cut and x["fid"]==one()["episodes"][-1]
@@ -41,12 +56,12 @@ def test_series():
 
     # another name, and Undo of "Remove the project"; a series stays without an episode
     api("POST","/projects/name",{"was":N,"name":"Ferry"}); assert names()==["Ferry"]; was=one("Ferry"); gone=api("DELETE","/projects?name=Ferry"); assert names()==[]
-    api("POST","/projects",{"ids":gone["ids"],"name":"Ferry","was":gone["was"]}); assert one("Ferry")==was; api("POST","/projects",{"ids":gone["ids"][:1],"name":"Other","was":{"cast":5}},400)
+    api("POST","/projects",{"ids":gone["ids"],"name":"Ferry","was":gone["was"]}); assert one("Ferry")=={**was,"older":None}; api("POST","/projects",{"ids":gone["ids"][:1],"name":"Other","was":{"cast":5}},400)
     projects.drop("Other"); assert serials.series_theme_file(was["theme"]["wav"]).status_code==200; api("GET","/series/theme/..%2Fseries.json",fail=404)
     # the backup has it whole, also the theme; an older backup has none
     raw=b"".join(backup.pack(backup.kept())); config.DATA=TMP/"second"; assert backup.unpack(io.BytesIO(raw))["series"]==[1,0]; s=series.get("Ferry"); assert (series.folder()/s["theme"]["wav"]).is_file() and eid in [c["id"] for c in s["cast"]] and backup.unpack(io.BytesIO(raw))["series"]==[0,1]
     (series.folder()/"0000aaaa.html").write_text("<script>"); api("GET","/series/theme/0000aaaa.html",fail=404); assert series.clean({**s,"theme":{"wav":"0000aaaa.html","name":"x","sec":1}})["theme"] is None
-    projects.save({}); assert one("Ferry")["episodes"]==[] and next(c["look"] for c in one("Ferry")["cast"] if c["id"]==eid)==cut
+    projects.save({}); assert one("Ferry")["episodes"]==[] and one("Ferry")["told"][0]["text"]=="My words" and not one("Ferry")["told"][0]["here"] and next(c["look"] for c in one("Ferry")["cast"] if c["id"]==eid)==cut
     got=serials.series_theme("Ferry",None); assert got["theme"] is None; planner.plan_film=old
 
 if __name__=="__main__":

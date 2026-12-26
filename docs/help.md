@@ -228,7 +228,7 @@ Everything you made, in one place.
 
 A project keeps together what belongs together, like the film, poster and music of one client. Put things in from their three dots. Open the project here to rename it, download it, or “Make something for it”: until you press Stop, all you make goes in.
 
-**A series.** Open a project and press “Make this a series”. It keeps who is in it, how each one looks now, the places and things, a preset and theme music. Whoever an episode shows comes in by itself, and into your library. “Episode 2” begins with all of that: hair that was cut in the last scene is still short.
+**A series.** Open a project and press “Make this a series”. It keeps who is in it, how each one looks now, the places and things, a preset and theme music. Whoever an episode shows comes in by itself, and into your library. “Episode 2” begins with all of that: hair that was cut in the last scene is still short. “What has happened so far” holds a few sentences for each episode. The writer adds them and reads them before the next one. What you write there yourself is never written over.
 
 To do one thing with many, click the round mark at the top left of a tile, then the others. Hold Shift to choose everything in between. The bar at the bottom works on all of them. Esc ends it.
 

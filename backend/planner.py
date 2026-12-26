@@ -207,6 +207,24 @@ def for_brand(brief, b):
     return (f'for the brand "{b["name"]}".\n'+(f'[Background, only for true facts and for the way the brand talks: {b["about"]}]\n' if b.get("about") else "")
         +f"What is asked for: {brief or NO_WORDS}")
 
+def for_series(brief, before, now):
+    """The brief of a new episode, and above it what has happened so far and how people look by now (now: [(name, words)]). Like for_brand, it is for the writer only."""
+    return ((f"[What happened in the episodes before, only so that this one goes on from there; do not tell it again: {before}]\n" if before else "")
+        +(f"[How they look now, also in every \"visual\": {'; '.join(f'{n}: {w}' for n,w in now)}]\n" if now else "")+f"This is a new episode of a series. What happens in it: {brief or NO_WORDS}")
+def _text(ask):
+    """An answer that is one text, or ValueError, URLError and the like."""
+    got=json.loads(re.search(r"\{.*\}",_llm_chat([{"role":"system","content":"You keep the story of a series. Output ONLY valid JSON."},{"role":"user","content":ask+'\n\nReturn {"text":"..."}'}],as_json=True),re.S).group(0))["text"]
+    if not isinstance(got,str) or not got.strip(): raise ValueError("no text")
+    return " ".join(got.split())
+def recap(title, scenes, lang):
+    """What happened in an episode, in two or three sentences. scenes: [(what is seen, [(who, what they say)])]."""
+    return _text(f'The episode "{title}":\n'+"\n".join(f"{n}. {seen}"+"".join(f' | {who or "The narrator"}: {said}' for who,said in lines) for n,(seen,lines) in enumerate(scenes,1))[:12000]
+        +f"\n\nTell what happened in it, in two or three sentences in {lang}, at most 60 words, for somebody who writes the next episode: what is different at the end, what is still open, and what has changed about somebody for good. Use the names as they stand. Add nothing that is not there, and say nothing about pictures or cameras.")[:STORY]
+def shorter(text, words):
+    """Older episodes pulled together."""
+    return _text(f"What happened in the first episodes of a series:\n{text}\n\nPull this together into one text of at most {words} words, in the same language. Keep who is who, what changed for good and what is still open. Add nothing.")
+STORY = 1500  # characters for one episode
+
 def tongue(text):
     """The language a text is written in, as a key of LANG_NAMES. "" when it is none of them, or the writer does not answer."""
     if not text.strip(): return ""

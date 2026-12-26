@@ -1,12 +1,12 @@
 "use strict";
 // Series (series.py): a project whose episodes have the same cast. Its part of "Your work", and a new episode on the page where films begin.
-let serials=[], SER=null, serAll=false;   // the names of all; the one that is open, as GET /series/one says it; are all its people shown?
+let serials=[], SER=null, serAll=false, serTyped={}, serTelling="";   // the names of all; the one that is open, as GET /series/one says it; are all its people shown?; words about an episode that are not saved yet; how far the writer is
 const isSerial=name=>serials.includes(name), keptOf=id=>kept.find(e=>e.id===id);
 const serCast=()=>SER.cast.map(c=>({...c,e:keptOf(c.id)})).filter(c=>c.e);
 const looksOf=(e,cur)=>opt("","The usual look",cur)+e.looks.filter(l=>l.file).map(l=>opt(l.id,l.name||l.words,cur)).join("");
 async function loadSerials(){serials=(await api("/series")).names;}
 async function openSerial(){ // what the open project is as a series; painted when it is here
-  const name=inProject; if(!isSerial(name)){SER=null; return;} if(SER?.name!==name){SER=null; serAll=false;}
+  const name=inProject; if(!isSerial(name)){SER=null; return;} if(SER?.name!==name){SER=null; serAll=false; serTyped={};}
   try{const [s,p]=await Promise.all([api("/series/one?name="+encodeURIComponent(name)),api("/presets"),loadKept()]); if(page==="work"&&inProject===name){SER=s; presets=p.items; paintAll();}}catch(e){oops(e);}
 }
 function serialPart(){
@@ -20,12 +20,21 @@ function serialPart(){
     <section><h3>What stays the same</h3><p class="dust small">Every new episode begins with it.</p><ul class="castrows">${some(rest).map(row).join("")}
       ${extra("music",t?esc(t.name):"No theme music",t?`Theme music, ${clock(t.sec)}`:"Then each episode gets music of its own",(t?listen("/series/theme/"+t.wav,"Hear the theme"):"")+`<button type="button" class="quiet" data-act="sertheme" data-k="sertheme">${t?"Change":"Choose a file"}</button>`+(t?`<button type="button" class="quiet icon" data-act="sernotheme" title="No theme music" aria-label="No theme music">${icon("x")}</button>`:""))}
       ${extra("look","Preset","Look, format, narrator, music style",`<select data-serpreset data-k="serpreset" aria-label="Preset of the series">${opt("","None",SER.preset)}${presets.map(p=>opt(p.id,p.name,SER.preset)).join("")}</select>`)}</ul></section></div>
-    ${hidden>0?`<button type="button" class="quiet" data-act="serall" data-k="serall">Show all ${all.length}</button>`:""}<h3 class="serworks">Episodes and everything else in it</h3>`;
+    ${hidden>0?`<button type="button" class="quiet" data-act="serall" data-k="serall">Show all ${all.length}</button>`:""}${storyPart()}<h3 class="serworks">Episodes and everything else in it</h3>`;
 }
-const serialHead=()=>isSerial(inProject)?`<button type="button" class="primary" data-act="newepisode" data-k="newepisode"${SER?.name===inProject?"":" disabled"}>${icon("plus")}Episode ${(SER?.name===inProject?SER.episodes.length:0)+1}</button>`
+function storyPart(){
+  const all=SER.told, from=serAll?0:Math.max(0,all.length-4), late=all.some(x=>!x.fresh); if(!all.length) return "";
+  return `<section class="sofar"><h3>What has happened so far</h3><p class="dust small">The writer reads this before each new episode. Change what you like: your words are never written over.</p>
+    ${from?`<button type="button" class="quiet" data-act="serall" data-k="serearlier">Show the first ${from} too</button>`:""}
+    <div class="tellings">${all.slice(from).map((x,i)=>`<div class="field"><label for="told${x.fid}">Episode ${from+i+1}${x.title?`, ${esc(x.title)}`:""}</label><textarea id="told${x.fid}" data-told="${x.fid}" data-k="told${x.fid}" maxlength="1500" placeholder="Nobody has told it yet">${esc(serTyped[x.fid]??x.text)}</textarea><p class="dust small">${x.by==="user"?"Your words. Empty it, and the writer tells it again.":!x.fresh?x.text?"The episode has changed since. The writer tells it again before the next one.":"The writer tells it before the next episode.":x.text?"Told by the writer.":"There is nothing in this episode yet."}${x.here?"":" The film is not here any more."}</p></div>`).join("")}</div>
+    ${late||serTelling?`<button type="button" data-act="sertell" data-k="sertell"${serTelling?" disabled":""}>${icon("spark")}${serTelling?esc(serTelling):"Let the writer tell it now"}</button>`:""}</section>`;
+}
+const serialHead=()=>isSerial(inProject)?`<button type="button" class="primary" data-act="newepisode" data-k="newepisode"${SER?.name===inProject?"":" disabled"}>${icon("plus")}Episode ${(SER?.name===inProject?SER.told.length:0)+1}</button>`
   :`<button type="button" data-act="toseries" data-k="toseries" title="Every new film in it begins with the same people, places, voices and settings">${icon("copy")}Make this a series</button>`;
 async function serSay(more){const name=SER.name; try{const s=await api("/series/change",{name,...more}); if(SER?.name===name) SER=s;}catch(e){oops(e);} if(page==="work") paintAll();}
-document.addEventListener("change",e=>{const d=e.target.dataset; if(d.now) serSay({looks:{[d.now]:e.target.value}}); else if("serpreset" in d) serSay({preset:e.target.value}); else if(d.starts){DRAFT.looks={...DRAFT.looks,[d.starts]:e.target.value};}});
+async function serTold(fid,text){const name=SER.name; try{const s=await api("/series/story",{name,fid,text}); if(serTyped[fid]===text) delete serTyped[fid]; if(SER?.name===name) SER=s;}catch(e){oops(e);} if(page==="work") paintAll();}
+document.addEventListener("input",e=>{if(e.target.dataset.told) serTyped[e.target.dataset.told]=e.target.value;});
+document.addEventListener("change",e=>{const d=e.target.dataset; if(d.told) return serTold(d.told,e.target.value); if(d.now) serSay({looks:{[d.now]:e.target.value}}); else if("serpreset" in d) serSay({preset:e.target.value}); else if(d.starts){DRAFT.looks={...DRAFT.looks,[d.starts]:e.target.value};}});
 async function serTheme(file){
   const fd=new FormData(); fd.set("name",SER.name); if(file) fd.set("file",file); if(file) lasting(`Reading “${file.name}”…`);
   try{SER=await api("/series/theme",fd); toast(file?"Every new episode begins with this music.":"No theme music any more. The episodes that have it keep it.");}catch(e){oops(e);} if(page==="work") paintAll();
@@ -40,13 +49,14 @@ function serialBrief(){ // which series the new film belongs to, and how its peo
 function noSerial(){Object.assign(DRAFT,{series:"",episode:0,looks:{}});}
 function newEpisode(){
   const all=serCast(), last=all.filter(c=>SER.last.includes(c.id)), p=presets.find(p=>p.id===SER.preset), cast=[...last,...all.filter(c=>!last.includes(c))].slice(0,CAST_MAX);
-  Object.assign(DRAFT,{mode:"film",scenes:4,synopsis:"",cta:"",exact:false,each:false,brand:"",series:SER.name,episode:SER.episodes.length+1,cast:cast.map(c=>c.id),looks:Object.fromEntries(all.map(c=>[c.id,c.look]))}); brief(p); Object.assign(DRAFT.settings,SER.speaks);
+  Object.assign(DRAFT,{mode:"film",scenes:4,synopsis:"",cta:"",exact:false,each:false,brand:"",series:SER.name,episode:SER.told.length+1,cast:cast.map(c=>c.id),looks:Object.fromEntries(all.map(c=>[c.id,c.look]))}); brief(p); Object.assign(DRAFT.settings,SER.speaks);
   go("#/make/film"); if(all.length>cast.length) toast(`${cast.length} of ${all.length} are chosen. “From your library” changes who is in it.`);
 }
 Object.assign(worksActs,{
   toseries:async()=>{const name=inProject; try{lasting("Making it a series…"); SER=await api("/series",{name}); await loadSerials(); toast(`“${name}” is a series now. What its people look and sound like is in your library.`); await openSerial();}catch(e){oops(e);}},
   newepisode:newEpisode, serall:()=>{serAll=true; paintAll();}, noserial:()=>{noSerial(); paintBrief(); $("#synopsis").focus();},
   serout:async b=>{const {id}=b.dataset, e=keptOf(id); await serSay({out:[id]}); toast(`${e.name} is not in the series any more. The episodes and the library keep them.`,"serback","Undo"); serBack=id;},
+  sertell:async()=>{const {name}=SER; serTelling="The writer reads…"; paintAll(); try{await jobDone(await api("/series/tell",{name}),j=>{if(j.step&&j.step!==serTelling){serTelling=j.step; if(page==="work") paintAll();}});}catch(e){oops(e);} serTelling=""; if(page==="work"&&inProject===name) await openSerial(); if(page==="work") paintAll();},
   serback:()=>{$("#toast").hidden=true; if(SER) serSay({add:[serBack]});},
   sertheme:()=>{const f=document.createElement("input"); Object.assign(f,{type:"file",accept:"audio/*,video/*",onchange:()=>serTheme(f.files[0])}); f.click();}, sernotheme:()=>serTheme(null),
   seradd:()=>{
