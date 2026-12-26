@@ -233,6 +233,7 @@ def guest_and_typed(is_, far, ask):
     # it works, but does not delete, whatever the address looks like; a note is not a deletion
     assert is_(200,"GET","/device",**guest)=={"name":"Windows computer","own":False} and is_(200,"GET","/device")=={"name":"","own":True}; is_(200,"GET","/films",**guest)
     for how,path in (("DELETE","/item/000000000000"),("DELETE","//item/000000000000"),("DELETE","/deleted"),("DELETE","/%64eleted"),("DELETE","/library/x"),("DELETE","/film/x/notes/../../item/x"),("POST","/models/delete"),("POST","/models/delete/")): assert "may not delete" in is_(403,how,path,{},**guest)["error"],path
+    for how,path in (("POST","/models/delete%0A"),("POST","/models/keys%0A"),("DELETE","/film/x/notes/y%0A"),("GET","/films%00")): assert "no address" in is_(400,how,path,{} if how!="GET" else None,**guest)["error"],path  # some servers end a path before a new line
     assert "may not delete" not in str(ask("DELETE","/film/000000000000/notes/x",**guest))
     # the computer allows it, or takes it back, and that counts at once; it can also give it a name
     id=show()["phones"][-1]["id"]; d=is_(200,"POST","/setup/phones/"+id,{"own":True,"name":" Desk "}); assert d["phones"][-1]["own"] and d["phones"][-1]["name"]=="Desk"
