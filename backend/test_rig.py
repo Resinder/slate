@@ -33,6 +33,9 @@ def test_fill():
 
 def test_nodes_that_hold_a_value():
     """Words, a size and the seconds that stand in nodes of their own; one text for two encoders."""
+    d=moving(**{"5":node("Fit",image=["3",0],**{"how.width":["50",0],"how.height":["51",0]}),"50":node("PrimitiveInt",value=1280),"51":node("PrimitiveInt",value=720)}); a=d["6"]["inputs"]; a["width"]=["52",0]; a["height"]=["52",1]; d["52"]=node("Math",a=["50",0])
+    MODEL["Fit"]={"input":{"required":{"image":["IMAGE"],"how":["COMFY_DYNAMICCOMBO_V3",{"options":[{"key":"size","inputs":{"required":{"width":INT(),"height":INT()}}}]}]}}}; del d["15"],d["4"],a["end_image"]; d["5"]["inputs"]["how"]="size"
+    g,said=parsed(d); at=rig.find(g,said)["video"]; assert (at["width"],at["height"])==("50.value","51.value"),at
     d=moving(**{"1":node("Double",clip_l="x",t5xxl=["20",0]),"20":node("Words",value="a boat"),"21":node("PrimitiveInt","Duration",value=5),"22":node("PrimitiveInt",value=640),"23":node("Math",a=["21",0]),
         "5":node("Scale",image=["3",0],width=["22",0],height=360),
         "6":node("Animate",positive=["1",0],negative=["2",0],width=["22",0],height=360,length=["23",0],start_image=["5",0])}); del d["4"],d["15"]
@@ -40,11 +43,19 @@ def test_nodes_that_hold_a_value():
     c,asked=rig.filled(g,said,{"as":"video","at":{**found,"words":"1.clip_l"},"values":{}},"W",{"first":"f.png"},(720,1280),2)
     assert asked["length"]==2==c["21"]["inputs"]["value"] and c["22"]["inputs"]["value"]==asked["width"]<asked["height"]==c["6"]["inputs"]["height"]==c["5"]["inputs"]["height"] and c["1"]["inputs"]["clip_l"]=="W",asked
 
+def test_words():
+    """A formula, a pattern and the orders for a language model are text too, but not the words of a scene."""
+    more={"Calc":{"input":{"required":{"expression":TEXT}}},"Join":{"input":{"required":{"string_a":TEXT,"string_b":TEXT,"find":TEXT}}}}; MODEL.update(more)
+    d=moving(**{"1":node("Encode",text=["20",0],clip=["9",0]),"20":node("Join",string_a=["21",0],string_b=["22",0],find="{prompt}"),"21":node("Words","System Prompt",value="Write a prompt."),"22":node("Words",value=""),"23":node("Calc",expression="a * b + 1")}); d["6"]["inputs"]["length"]=["23",0]
+    g,said=parsed(d); assert rig.find(g,said)["video"]["words"]=="22.value"; d["21"]=node("Words",value="You are an artist."); g,said=parsed(d); assert rig.find(g,said)["video"]["words"]=="22.value"
+
 def test_picture():
     """A picture that no scene could give is left out where that is possible; else the workflow is refused by the name of the field."""
     g,said=parsed(drawing(**{"1":node("Loader",ckpt_name="toon.safetensors"),"4":node("Sampler",positive=["2",0],negative=["3",0],latent_image=["5",0],seed=7,steps=20)})); at=rig.find(g,said)["picture"]
     assert at=={"words":"2.text","width":"12:6.value","height":"5.height"} and "7" not in rig.filled(g,said,{"as":"picture","at":at,"values":{}},"W",{},(1280,720))[0],at
     d=moving(**{"30":node("LoadImage","A pose",image="c.png"),"31":node("Guide",image=["30",0],positive=["6",0])}); d["7"]["inputs"]["positive"]=["31",0]; g,said=parsed(d); assert "A pose" in wrong(rig.checked,g,said,"video",{"words":"1.text","first":"3.image"})
+    d=moving(**{"40":node("LoadImage",image="s.png"),"41":node("Count",image=["40",0],duration=5)}); d["6"]["inputs"]["end_image"]=["41",0]; MODEL["Count"]={"input":{"required":{"image":["IMAGE"],"duration":INT()}}}
+    g,said=parsed(d); assert "Duration" in wrong(rig.checked,g,said,"video",{"words":"1.text","first":"3.image","length":"41.duration"})
     d=moving(); d["6"]["class_type"]="Both"; g,said=parsed(d); at=rig.checked(g,said,"video",rig.find(g,said)["video"]); assert rig.needs_last(g,said,at)
 
 def test_checked():
@@ -89,5 +100,5 @@ def test_trial():
 
 if __name__=="__main__":
     P.jget=lambda url,*a: {k:MODEL[k]} if (k:=url.rsplit("/",1)[1]) in MODEL else {}
-    test_fill(); test_nodes_that_hold_a_value(); test_picture(); test_checked(); test_places(); test_trial()
+    test_fill(); test_nodes_that_hold_a_value(); test_words(); test_picture(); test_checked(); test_places(); test_trial()
     print("ok: workflows as models",flush=True); P.STOP.set(); shutil.rmtree(TMP,ignore_errors=True); os._exit(0)

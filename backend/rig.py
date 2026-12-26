@@ -12,6 +12,8 @@ KINDS={"words":("words","text"),"first":("picture",),"last":("picture",),"width"
 CALLED={"words":"the words","first":"the first picture","last":"the last picture","width":"the width","height":"the height","length":"the length"}
 LENGTH=re.compile(r"length|num_?frames|frames(_number)?|video_length|duration|seconds",re.I); SECONDS=re.compile(r"duration|second",re.I)
 
+NOWORDS=re.compile(r"expression|sigmas|find|delimiter|regex\w*|pattern",re.I); ORDERS=re.compile(r"system.?prompt|^\W*you are ",re.I)  # text that is a formula or a pattern; orders for a language model inside the workflow
+
 # ================= WHAT IS WHAT =================
 def source(graph, id, name):
     """The key of the field that an input gets its value from: its own, or that of the node that is there to hold one value."""
@@ -44,8 +46,8 @@ def sizes(graph, form):
     """[(key of the width, key of the height)] of every node that has both, those on the way to the sampler's latent and near the end first."""
     drawn=flow.reached(graph,"latent"); order=behind(graph,[k for k,n in graph.items() if "filename_prefix" in n["inputs"] or n["class_type"] in flow.SHOWS]); out=[]
     for k in sorted(order,key=lambda k: k not in drawn):  # sorted keeps the order otherwise
-        if {"width","height"}<=set(graph[k]["inputs"]):
-            pair=source(graph,k,"width"),source(graph,k,"height")
+        for w in [n for n in graph[k]["inputs"] if n.rsplit(".",1)[-1]=="width" and n[:-5]+"height" in graph[k]["inputs"]]:  # also "resize_type.width", a part of a choice
+            pair=source(graph,k,w),source(graph,k,w[:-5]+"height")
             if pair[0]!=pair[1] and all(form.get(x,{}).get("kind")=="number" for x in pair) and pair not in out: out.append(pair)
     return out
 
@@ -63,7 +65,7 @@ def lengths(graph, form):
 def find(graph, said):
     """{as: {role: key}}: what the fields of a workflow seem to be, for each use that what it makes allows."""
     form={f["key"]:f for f in flow.fields(graph,said)}; at={}; made=flow.makes(graph,said)
-    says=[k for k,f in form.items() if f["kind"] in KINDS["words"] and f["label"]!="What it should avoid"]; good=flow.reached(graph,"positive")|flow.reached(graph,"conditioning")
+    says=[k for k,f in form.items() if f["kind"] in KINDS["words"] and f["label"]!="What it should avoid" and not NOWORDS.fullmatch(k.rsplit(".",1)[-1])]; says.sort(key=lambda k: bool(ORDERS.search(form[k]["label"]) or ORDERS.search(str(form[k]["value"])))); good=flow.reached(graph,"positive")|flow.reached(graph,"conditioning")
     if words:=[k for k in says if k.split(".",1)[0] in good and (form[k]["kind"]=="words" or k.endswith(".value"))] or [k for k in says if form[k]["kind"]=="words"]: at["words"]=words[0]
     pics={k:goes(graph,k.split(".",1)[0]) for k,f in form.items() if f["kind"]=="picture"}
     if first:=[k for k,r in pics.items() if r=="first"] or [k for k,r in pics.items() if r!="last"]: at["first"]=first[0]
@@ -83,7 +85,9 @@ def checked(graph, said, as_, at):
     if lack:=[CALLED[r] for r in NEEDS[as_] if r not in at]: raise ValueError(f"Say which field takes {' and '.join(lack)}. Without that Slate Studio cannot use it as a {as_} model.")
     if ("width" in at)!=("height" in at): raise ValueError("Choose both, the width and the height, or none of them.")
     if len(set(at.values()))<len(at): raise ValueError("Every field can stand for one thing only.")
-    spare(graph,said,as_,at,last=True); return at
+    for left in [spare(graph,said,as_,at,last=True)]+([] if needs_last(graph,said,at) else [spare(graph,said,as_,at)]):
+        if away:=[form[k]["label"] for r,k in at.items() if r!="last" and k.split(".",1)[0] not in left]: raise ValueError(f"“{'”, “'.join(away)}” goes away together with a file that a film does not have. Choose another field for it, or none.")
+    return at
 
 # ================= FILLING IT IN =================
 def spare(graph, said, as_, at, last=False):
