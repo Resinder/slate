@@ -69,7 +69,8 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   missing everywhere, because ComfyUI would load it without a word. `renew` gets it again. `MODEL_SETS` in `config.py` lists what Slate itself needs.
   The download list is kept in `data/downloads.json` and goes on after a restart; the process that ends lets go of its download first. An entry with `how` is not a model:
   `GET[how]` gets it. An API key is checked when it is saved; downloads that failed for want of one (`needs`) then start again.
-- **help.py**: reads `docs/help.md`, the one text behind the guides and "Ask Slate". `answer` gives the writer the whole text and the question, and
+- **help.py**: reads `docs/help.md`, the one text behind the guides and "Ask Slate". `answer` gives the writer the parts that fit the question (`matching`, `SENT`) and the part of the open page, so the help can grow; one part holds 3000 characters.
+  Every part lists the words people use for it, also in Turkish. For other languages, or when the answer is not in these parts, the writer gives English search words first. It
   takes only an answer, whether the help knew it, and the id of a part from it: the link on the page never comes from the model. While a job runs or
   without a writer, `matching` finds the parts with the same words instead, so a question never takes the graphics card from a render.
 - **fresh.py**: updates of Slate itself, with git or, in a copy from a ZIP file, by replacing the files. `/health` says which commit runs (an open page of another version offers to reload) and whether the files are newer.

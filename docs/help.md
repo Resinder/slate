@@ -1,10 +1,12 @@
 # Help
 
 One text for the guides on the pages and for “Ask Slate”; `backend/help.py` reads it. A heading starts a part, and the comment under it
-holds its id and address. A numbered line is a step of the guide on that page; the comment at its end says which element it points at.
+holds its id and address; the one after it has words people use for this part that are not in its text, also in Turkish, so that a question finds it.
+Each part holds at most 3000 characters: the writer gets only the parts that fit the question. A numbered line is a step of the guide on that page; the comment at its end says which element it points at.
 
 ## Home
 <!-- home #/ -->
+<!-- words: start begin first anasayfa ana sayfa başla nereden arama bul -->
 The first page. Every kind of thing Slate Studio makes has a room of its own, and this page leads to all of them.
 
 1. **Choose what to make.** Each door opens a room: a film, an ad, your own clips on a timeline, a video, a picture, a logo, a poster, a 3D model, music, a voice, a video in another language, or what your own ComfyUI workflow makes. <!-- #doors -->
@@ -15,6 +17,7 @@ The first page. Every kind of thing Slate Studio makes has a room of its own, an
 
 ## Film
 <!-- film #/make/film -->
+<!-- words: movie story idea create hikaye senaryo öykü film yap fikir sahne sayısı yatay dikey -->
 An idea becomes a storyboard: scenes with pictures, words and sounds that you can change. Nothing is rendered until you press the render button.
 
 1. **Say what it is about.** A few sentences are enough, in any language. The writer turns them into scenes. <!-- #synopsis -->
@@ -25,6 +28,7 @@ An idea becomes a storyboard: scenes with pictures, words and sounds that you ca
 
 ## Ad
 <!-- ad #/make/ad -->
+<!-- words: advert commercial promo spot product customer reklam tanıtım ürün satış müşteri -->
 A short spot for a product. It works like a film, with a call to action and an end card.
 
 1. **Describe the product.** What it is, who it is for, and the feeling it should leave. <!-- #synopsis -->
@@ -36,6 +40,7 @@ Some models may not be used for ads or other paid work, or only below a yearly r
 
 ## Edit
 <!-- edit #/make/edit -->
+<!-- words: cut montage join kurgu montaj birleştir kes klip kendi videolarım -->
 Your own videos, photos and music on a timeline. No model is needed.
 
 1. **Drop your files here.** Videos, photos and music. They come in order on a timeline, which opens. <!-- [data-act=startedit] -->
@@ -43,6 +48,7 @@ Your own videos, photos and music on a timeline. No model is needed.
 
 ## The open film
 <!-- storyboard #/make/film -->
+<!-- words: undo redo scene take print character cast consistent same geri al sahne çekim yazdır karakter oyuncu kadro aynı görün tutarlı açılış yeniden çiz kendiliğinden kaydet -->
 The storyboard and the timeline of a film or an ad. What you change is saved by itself, and undo takes it back (Ctrl+Z).
 
 1. **Watch and read.** Switch between the film and its storyboard. <!-- #vtabs -->
@@ -58,7 +64,7 @@ Every render of a scene is kept as a take, and you choose which one is in the fi
 
 Under Voice, “Use my voice” sounds most natural. Or say how the film is told, and Slate Studio makes a narrator for it.
 
-“Print or PDF”, beside Storyboard, puts the storyboard on paper, with a line to sign. Choose “Save as PDF” to send it to a client.
+“Print or PDF”, beside Storyboard, puts the storyboard on paper: every scene with its picture, its words and its length, the cast, and a line to sign. In the print window, choose “Save as PDF” to send it to somebody who has to approve it.
 
 “Try other openings”, under Story, suggests three other first scenes. Each one you choose becomes a film of its own beside this one, and only its first scene is made new. Show them to different people, and keep the one they stay for.
 
@@ -68,6 +74,7 @@ The cast holds people, places and things that come back. Slate Studio draws each
 
 ## An open edit
 <!-- timeline #/make/edit -->
+<!-- words: split trim freeze speed clip photo zaman çizelge böl kırp dondur hızlandır yavaşlat klip kısalt -->
 The timeline of the Edit room.
 
 1. **Arrange your clips.** Drag to move, pull the edges to trim. Slide a clip a little over the one beside it, and the two blend. <!-- #time -->
@@ -79,6 +86,7 @@ A right click on a clip or a sound opens a menu with what you can do to it. Drop
 
 ## Video
 <!-- video #/make/video -->
+<!-- words: clip animate camera canlandır hareketlendir kamera video yap fotoğrafı -->
 One clip from words, from a picture that starts to move, or from a video of your own.
 
 1. **Say what you want to see.** Who does what, and where. <!-- [name=topic] -->
@@ -90,6 +98,7 @@ One clip from words, from a picture that starts to move, or from a video of your
 
 ## Picture
 <!-- picture #/make/picture -->
+<!-- words: image photo background transparent draw resim görsel fotoğraf arka plan şeffaf saydam çiz -->
 Draw a picture, or change one you have.
 
 1. **Say what you want to see.** Or say what should be different when you bring a picture of your own. <!-- [name=topic] -->
@@ -100,6 +109,7 @@ For a picture without a background, switch on the transparent background. With a
 
 ## Logo
 <!-- logo #/make/logo -->
+<!-- words: icon mark symbol svg logo amblem simge işaret -->
 A mark and a name that stay sharp at any size.
 
 1. **Write the name.** A second line is possible. <!-- [name=name] -->
@@ -110,6 +120,7 @@ The download is a zip with SVG and PNG, in colour, white and black. A film can t
 
 ## Poster
 <!-- poster #/make/poster -->
+<!-- words: flyer social post carousel print afiş poster broşür gönderi kaydırmalı sosyal medya instagram -->
 Posters and pictures for social media: words, picture and layout as one design in six sizes.
 
 1. **Say what it is for.** The writer finds the words and the picture. Or write the words yourself. <!-- [name=topic] -->
@@ -123,6 +134,7 @@ Downloads are a PNG for each size, a PDF for printing, or everything as a zip. I
 
 ## 3D
 <!-- object #/make/object -->
+<!-- words: 3d model glb blender turntable print label üç boyutlu nesne döndür etiket -->
 An object you can turn around, from a description or from a photo of it.
 
 1. **Say what the object is.** One single thing: a chair, a bottle, a toy. Slate Studio draws it first. <!-- [name=topic] -->
@@ -139,6 +151,7 @@ things do, print on it is garbled. A flat drawing stays flat. This needs the mod
 
 ## Music
 <!-- music #/make/music -->
+<!-- words: song lyrics tempo background instrument müzi şarkı beste söz enstrüman melodi -->
 A song or a background for a film, from 5 to 240 seconds.
 
 1. **Say what it should sound like.** A style, instruments, a mood. <!-- [name=topic] -->
@@ -148,6 +161,7 @@ A song or a background for a film, from 5 to 240 seconds.
 
 ## Voice
 <!-- voice #/make/voice -->
+<!-- words: speak speech read aloud record clone pronounce ses seslendir konuş oku kayıt kaydet telaffuz söyleniş klon -->
 A text, spoken in a voice you describe or keep in your library.
 
 1. **Write what should be said.** <!-- [name=topic] -->
@@ -161,6 +175,7 @@ Is a name read wrongly? Open “How names are said” and write it the way it so
 
 ## Dubbing
 <!-- dub #/make/dub -->
+<!-- words: translate language dubbing foreign dublaj çevir çeviri yabancı dil almanca ingilizce türkçe -->
 A video or a recording in another language, in the voices of the people who speak in it: a film, a podcast, a radio spot.
 
 1. **Choose the file.** It needs speech that can be understood. Music and sounds behind the voices stay. <!-- #dubform .dropzone -->
@@ -172,6 +187,7 @@ Singing counts as a voice and is lost under the new lines. The lips do not follo
 
 ## An open dub
 <!-- lines #/make/dub -->
+<!-- words: translation correct line speaker dublaj satır düzelt çeviri yanlış konuşmacı -->
 The lines of one video or recording, with their translation.
 
 1. **Read the lines.** Correct the translation where it is wrong. An empty translation keeps the original voice. <!-- #dublines -->
@@ -183,6 +199,7 @@ Under Subtitles you get what is said as an SRT file, in both languages. When a n
 
 ## Workflow
 <!-- flow #/make/flow -->
+<!-- words: comfyui workflow node json iş akışı akış düğüm -->
 A workflow that you built or found for ComfyUI becomes a simple form here, and what it makes lands in Your work.
 
 1. **Bring the file.** In ComfyUI choose File → Export Workflow (API), and drop that .json file here. A PNG that ComfyUI made with the workflow works too. <!-- #flowadd .dropzone -->
@@ -193,6 +210,7 @@ A workflow may use all nodes that come with ComfyUI. Add-ons (custom nodes) and 
 
 ## An open workflow
 <!-- form #/make/flow -->
+<!-- words: workflow settings seed run iş akışı ayar form çalıştır tohum -->
 The settings of one workflow, and what it made.
 
 1. **Fill in the form.** What matters most stands first: words, pictures, models, sizes. “All settings” has the rest. When a model of the workflow is not on this computer, choose another one or get it on the Models page. <!-- #flowform -->
@@ -201,6 +219,7 @@ The settings of one workflow, and what it made.
 
 ## Your work
 <!-- work #/work -->
+<!-- words: delete deleted restore trash bin recover project favourite folder sil çöp geri getir kurtar proje klasör sırala ara bul favori yaptıklarım işlerim -->
 Everything you made, in one place.
 
 1. **Find something.** Search in the names, and in what you asked for or what a film is about. <!-- #seek -->
@@ -215,15 +234,17 @@ What you delete can be brought back for 30 days: press Undo at once, or open “
 
 ## Library
 <!-- library #/library -->
-People, places, things and voices to use again.
+<!-- words: character person people place clothes hair older ill look reuse series karakter kişi insan mekan yer eşya kıyafet elbise saç yaşlı hasta görünüm kütüphane tekrar kullan dizi -->
+People, places, things and voices to use again, in any film.
 
-1. **Add someone or something.** A photo and a description; for a voice, a recording. Record 29 seconds here. <!-- [data-act=entry] -->
-2. **Use it again.** Open an entry to change it. “Sort this into fields” lets you change only the hair. “Another look” draws the same person with short hair, in a coat, ill or older; each scene says which. Choose “From your library” when you start a film. In an open film: “Add from the library” under Cast. The three dots rename, copy, delete or mark it, or choose several. <!-- #kept -->
+1. **Add someone or something.** A photo and a description; for a voice, a recording. You can record up to 29 seconds here. <!-- [data-act=entry] -->
+2. **Use it again.** Open an entry to change it. “Sort this into fields” lets you change only the hair. “Another look” draws the same person with short hair, in a coat, ill or older; each scene says which. Tags help to find it. Choose “From your library” when you start a film or an ad. In an open film, choose “Add from the library” under Cast. The three dots rename, copy, delete or mark it, or choose several. <!-- #kept -->
 
-One large, clear face works best. For a recorded voice you need permission. A film gets a copy, so a change here never changes it.
+One large, clear face works best. For a recorded voice you confirm that you have permission. Films get a copy, so a change here does not change films you already made.
 
 ## Brands
 <!-- brands #/brands -->
+<!-- words: brand company colours corporate font website marka şirket firma renk kurumsal yazı tipi -->
 A brand keeps a logo, colours, a lettering, a line, a voice and a kind of music together, so that all your films, ads and posters match.
 
 1. **Make a brand.** Give it a name, then add the logo. Slate Studio takes the colours from the logo, and you can change them. <!-- [data-act=brandnew] -->
@@ -232,12 +253,13 @@ A brand keeps a logo, colours, a lettering, a line, a voice and a kind of music 
 
 Give it a voice too: choose one from your library, and it becomes the narrator of every film and ad in this brand. “Music in words” says what their music should sound like.
 
-Open a brand to change it. Everything is saved by itself. A logo from the Logo room becomes a brand with “Make a brand of it”.
+Open a brand to change it. You see at once how an end card and a poster look in it, and everything is saved by itself. A logo from the Logo room becomes a brand with “Make a brand of it”.
 
 To use a brand, choose it when you start a film, an ad or a poster. In an open film the brands are under Text, in an open poster above the layout. The film gets the logo, the colours and the lettering of its titles, the line on its end card, the narrator’s voice and the kind of music, and its writer knows the brand. A voice you choose for a new film yourself comes first. Films and posters get copies: when you change or delete a brand, they stay as they are until you choose the brand again.
 
 ## Models
 <!-- models #/models -->
+<!-- words: download checkpoint lora civitai hugging disk space wan model indir yer aç yükle hesap anahtar -->
 Models are the files that draw, film, speak and compose. They stay on your disk and work without the internet.
 
 1. **Get what suits your computer.** This button downloads the models that fit your graphics card. <!-- #rig -->
@@ -255,6 +277,7 @@ A download goes on after a restart.
 
 ## Setup
 <!-- setup #/setup -->
+<!-- words: install begin backup phone mobile desktop shortcut disk move key api connect kur kurulum yedek telefon cep masaüstü kısayol taşı bağla hesap -->
 What Slate Studio needs to work: the picture engine (ComfyUI), models, and the writer (Ollama).
 
 1. **Choose what to download.** “For my first film” is about 72 GB, “Everything” that suits your card up to 215 GB. <!-- #start -->
@@ -271,12 +294,14 @@ If Windows lacks something that the engines need, such as Microsoft’s C++ runt
 
 ## Updating Slate Studio
 <!-- renew #/setup -->
+<!-- words: update version new upgrade güncelle sürüm yeni versiyon yükselt -->
 Open Setup. When there is a new version, a yellow frame at the top says what has changed: press “Update Slate Studio”. It gets the new version from GitHub and starts again. Films, files, models and settings stay as they are. While something renders, it waits: update when it is done. Slate Studio asks GitHub only when you open Setup.
 
 If a line says “Slate Studio was updated. It has to start again”, press “Start again”.
 
 ## How long it takes, and waiting
 <!-- waiting #/work -->
+<!-- words: slow long time takes queue wait faster hurry notify yavaş uzun sür bekle süre hızlı kaç dakika sıra bildir haber -->
 The graphics card does one job at a time. You can order several things: they run one after another. The menu shows on every page what is being made; click it to see what waits, or to stop it. Slate Studio itself must keep running.
 
 “Tell me” beside a running job lets Slate Studio tell you when a long job is done, also when you are in another program. A page of Slate Studio must stay open. You can turn it off again: click the engine lights (at the bottom of the menu; on a phone and in an open film at the top).
@@ -285,6 +310,7 @@ A film takes much longer than a picture. A shorter film, a smaller format and fe
 
 ## The engines and their lights
 <!-- engines -->
+<!-- words: light lights stop close quit exit shut gpu ışık kapat durdur motor çıkış ekran kartı -->
 The lights Picture, Voice and Writer show the three engines. Click them to see their state, to stop them when another program needs the memory of the graphics card, or to update ComfyUI. A stopped engine starts again with the next job that needs it.
 
 “Shut down Slate Studio” in the same window ends the program, its engines and the window they run in. It is the same as closing that window. Everything is saved, and downloads go on the next time.
@@ -293,6 +319,7 @@ Picture is ComfyUI, which makes pictures, videos, music and effects. Voice speak
 
 ## When something goes wrong
 <!-- trouble #/setup -->
+<!-- words: error crash problem broken fail wrong memory bug hata sorun çalışmıyor çöktü bozuk bellek dondu olmuyor kötü rapor -->
 “The writer (Ollama) is not running”: start Ollama, or install it from ollama.com. Then this message goes away by itself.
 
 “Slate Studio has stopped”: start it again with `start-slate.bat` or its shortcut. The page connects again and saves what you typed. The window that opens with it belongs to Slate Studio: closing it ends the program.
@@ -309,6 +336,7 @@ A weak scene: change its description and render it again, or choose an earlier t
 
 ## Position, pose and movement of people
 <!-- stage #/make/film -->
+<!-- words: pose stand position arm place gesture poz duruş konum yerleştir kol bacak dur oturt ayakta hareket -->
 Open a film and choose a scene. Under Picture, the button “Position and pose” opens the stage: what the camera sees, and a plan from above. Up to four people and things can stand on it.
 
 To place somebody, drag them on the plan. “Turned” and “Looks” set where the body and the eyes point. To choose a pose, click the picture of the pose and search, for example for “phone”. To move one arm, one leg or the upper body, drag its dot in the picture; “Nearer” and “Farther” move it toward the camera or away from it. “Take the pose from a photo” reads how somebody in a photo holds their body. This needs the pose reader from the Models page, a small download.
@@ -319,10 +347,12 @@ To show the movement yourself, open Movement in the scene and choose a video und
 
 ## Text, captions, title and end card
 <!-- text #/make/film -->
+<!-- words: subtitle caption title logo end card credits altyazı alt yazı başlık yazı kapanış jenerik -->
 Open a film, choose no scene, and open Text among the settings. There are captions in several styles and languages, an opening title, your logo and an end card. For subtitles as files (SRT), press Export. Words on one scene are set in the scene itself, under Text.
 
 ## Voices and moving lips in a film
 <!-- lips #/make/film -->
+<!-- words: narrator dialogue speak talk lip mouth emotion pronounce own voice dudak ağız anlatıcı diyalog konuş replik duygu telaffuz ses -->
 A scene is spoken by the narrator or by someone from the cast. Under Voice you choose the narrator and the language, under Cast the voice of every person, and in the scene, under Sound, the words and how they are said. In a film with dialogue the writer sets this from the story: who is ill, eats, runs or cries sounds like it, and a narrator stays steady. Click a word to change it, and press play below the words to hear an example. You can also use your own recording. With Drama 3 from the Models page they really sob, gasp, cough, shout and laugh; every recording is a little different, so record a line again if you do not like it. With ZONOS3-Mini, the narrator and every line without such a word sound clearer. If a voice sample in another language sounds slow or unclear, choose a word for how the line is said: then the other voice model speaks it.
 
 When people talk to each other in one scene, press Add an answer under the first line. Every line has its own speaker, words and way of being said, and only a line you change is recorded again. A scene holds up to eight lines. Lips do not move yet in such a scene; for moving lips, give every speaker a scene of their own.
@@ -333,10 +363,12 @@ The lips of a person follow the words when the model LTX-2 is installed. The per
 
 ## Music and sound effects in a film
 <!-- score #/make/film -->
-Under Music, Slate Studio composes fitting music, or you upload your own. For sound effects, open a scene, choose Sound and say what is heard. A scene that continues the shot also continues its sound. Set how loud each is under Finish.
+<!-- words: soundtrack effect volume loud quiet noise mute müzi efekt ses düzey gürültü kıs sustur fon -->
+Under Music, Slate Studio composes music that fits the scenes, or you upload your own. For sound effects, open a scene, choose Sound and say what is heard. When a scene continues the shot before it, its sound goes on too, and “Another version” changes it in all of these scenes. At a cut to another place the sound changes with the picture. Set how loud voices, music and effects are under Finish.
 
 ## Exporting and downloading
 <!-- export #/work -->
+<!-- words: download save send share upload youtube tiktok reels instagram square short subtitle srt cover premiere resolve copy format dışa aktar indir paylaş gönder kare dikey kısa kapak altyazı kopya sürüm -->
 Open a finished film and press Export. Download the film as it is, or make versions for TikTok, Reels, Shorts, Instagram, a square or YouTube, several at once. Everything else is a line below that opens, such as the zip for DaVinci Resolve and Premiere Pro. A film with changes must be updated first.
 
 “Shorter versions” makes the film fit into 6, 15, 30 or 60 seconds. The writer chooses the scenes that matter and shortens the words; you see each version before it is made. Each one you choose becomes a film of its own beside this one, with the takes it already has. A scene in which lips move, or which you spoke yourself, keeps its words.
@@ -353,10 +385,12 @@ The three dots beside the film's title have “Copy or save”. “Make a copy�
 
 ## Client notes and approval
 <!-- review #/work -->
+<!-- words: client customer approve feedback comment note müşteri onay yorum geri bildirim not -->
 Open a finished film, choose no scene, and open Notes. “Make the page” gives one file with the film in it. Your client opens it in a browser, writes notes at the right second, approves or asks for changes, and sends you the answer as text. “Paste an answer” puts every note on its scene; a message with times in it works too. Tick what is done.
 
 ## Privacy, licences and costs
 <!-- private #/models -->
+<!-- words: privacy private data internet cloud cost price free licence commercial sell paid paying gizli internet bulut veri ücret bedava lisans ticari para satabil yüklen -->
 Slate Studio works on your computer. Your films, pictures, voices and questions are not sent to a server, unless you set up a writer that runs somewhere else. The internet is used to download models and programs, and to search for models.
 
 Slate Studio is free (MIT licence). The models have licences of their own. LTX-2 is free below 10 million US dollars of yearly revenue, and Stable Audio 3 (sound effects) below 1 million. The Models page shows the licence of each model.
