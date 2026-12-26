@@ -1,5 +1,5 @@
 """Self-check for the sound around a cut: effects go on where the picture does. Made-up tones and real ffmpeg, no model. Run: python test_cuts.py"""
-import sys, os, json, wave
+import sys, os, json, re, wave
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config, scratch
@@ -104,6 +104,29 @@ def test_older_film():
     a,b=tone("a.wav",300),tone("b.wav",1130); cut=made({"wav":a},{"wav":b}); assert "goes_on" not in json.dumps(film.signature(cut))
     ctx=made({"wav":a},{"wav":b}); was=film.signature(ctx); ctx["scenes"][1]["continues"]=True; assert film.signature(ctx)!=was, "the sound of the cut is different"
     ctx["settings"]["sfx"]=False; was=film.signature(ctx); ctx["scenes"][1]["continues"]=False; assert film.signature(ctx)==was, "without effects nothing is"
+
+def test_place():
+    """The sound of a place runs on under all scenes there, round and round, and goes on after a scene elsewhere; it is no voice, and nothing is guessed from the picture beside it."""
+    tone("room.wav",440,7); P.looped(OUT/"room.wav",OUT/"loop.flac"); sec=P.ff_dur(OUT/"loop.flac"); assert abs(sec-5)<.01,sec
+    ctx=made(*[{"words":"","visual":"a kiosk"}]*4); room=film.new_member(kind="place",name="Kiosk"); room["sample"]={"wav":"loop.flac","name":"hum","sec":sec,"air":True}; ctx["cast"]=[room]
+    for i in (0,1,3): ctx["scenes"][i]["cast"]=[room["id"]]
+    old=film.signature(ctx); x,at=heard(ctx); full=level(x,1,2); assert .008<full<.03 and level(x,8.1,11.9)<.0002, "heard where it is not"  # half as loud as an effect
+    assert min(levels(x,.1,7.9))>.85*full and clicks(x,.1,7.9)<2*clicks(x,1,2), "the seam or the cut is heard"  # 5 s long, in 8 s of film
+    assert not any(film.sounds(ctx,ctx["scenes"][i]) for i in (0,1,3)) and film.sounds(ctx,ctx["scenes"][2]) and film.view(ctx)["scenes"][0]["air"]=={"wav":"loop.flac","sec":sec,"name":"hum"} and film.view(ctx)["scenes"][2]["air"] is None
+    ctx["scenes"][0]["speaker"]=room["id"]; assert film.voice_of(ctx,ctx["scenes"][0])[:2]==(None,"cast:"+room["id"])
+    # it goes on where it stopped: one that grows is at the same second after the scene elsewhere
+    tone("grows.wav",300,20,True); room["sample"].update(wav="grows.wav",sec=20); assert film.signature(ctx)!=old; x,at=heard(ctx); full=.5*.4/2**.5
+    assert all(abs(level(x,t,t+.05)-full*s/20)<.004 for t,s in ((2,2),(6,6),(12.5,8.5),(15,11))), [level(x,t,t+.05) for t in (2,6,12.5,15)]
+    # an effect that somebody described lies over it; a video with a sound of its own has its place in it
+    ctx["scenes"][0].update(sound="a bell",sfx={"of":"a bell","wav":tone("bell.wav",1130),"sec":12}); x,_=heard(ctx); assert part(x,1130,1,2)>.3 and part(x,300,3,3.5)>.02
+    # loud or quiet, even or with a bang: every place comes out alike, without the bang
+    lufs=lambda f: float(re.findall(r"I:\s+(-?[\d.]+) LUFS",P.ff("-i",f,"-af","ebur128","-f","null","-"))[-1]); got=[]
+    for n,vol in (("soft",.02),("loud",.6)): P.ff("-f","lavfi","-i",f"anoisesrc=d=20:c=pink:a={vol}:seed=1","-f","lavfi","-i","sine=900:d=0.1","-filter_complex","[1]volume=8,adelay=9000[b];[0][b]amix=2:duration=first:normalize=0",OUT/f"{n}.wav"); f=P.looped(OUT/f"{n}.wav",OUT/f"{n}.flac"); got.append((lufs(f),P.loudest(f)))
+    assert all(-33<l<-27 and top<=-11.5 for l,top in got), got; assert not list(OUT.glob("*_even.wav"))
+    ctx["scenes"][0]["takes"][0]["sound"]="bell.wav"; assert film.air(ctx,ctx["scenes"][0]) is None
+    for bad,why in ((tone("short.wav",300,3),"four seconds"),):
+        try: P.looped(OUT/bad,OUT/"no.flac"); assert 0
+        except ValueError as e: assert why in str(e)
 
 if __name__=="__main__":
     for name,test in list(globals().items()):

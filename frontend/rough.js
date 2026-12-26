@@ -5,7 +5,7 @@ let T=0;                                                    // the play head, in
 let watching=false;                                         // the viewer shows the film although a scene is selected
 let haste=1, rewind=0;                                         // how fast it plays; how fast backwards
 let rolling=false, ahead=false, ticked=0, looped=0, spot=0, viewer="";  // ahead: changed since the server last said what is rendered; spot: the time on show
-const deck={line:new Audio(),own:new Audio(),tail:new Audio(),music:new Audio()}, laid=new Map();  // laid: a player for each sound of tones.js
+const deck={line:new Audio(),own:new Audio(),tail:new Audio(),air:new Audio(),music:new Audio()}, laid=new Map();  // laid: a player for each sound of tones.js
 const ROUGH=`<div class="rough" data-act="roll"><video muted playsinline preload="auto"></video><video muted playsinline preload="auto"></video>${`<div class="photo"><div><img alt="" hidden><img alt=""></div></div>`.repeat(2)}<p class="txt" hidden></p><p class="said" hidden></p><p class="put" hidden></p></div>`;
 
 const bare=s=>s.state==="new"&&!s.image&&!s.visual&&!linesOf(s).length&&!s.recording;                 // nothing in it yet
@@ -34,7 +34,7 @@ function moved(s,p){ // the camera move over a photo at p (0–1), as the render
 }
 function mixed(name,p){ // how a transition looks at p (0-1): the new picture, the one before under it, what is behind both
   const q=p*100, ease=x=>{x=Math.max(0,Math.min(1,x)); return x*x*(3-2*x);}, late=p*(1-ease(1-p/.8)), gone=`opacity:${1-ease(5*p)}`;  // the paces are those of ffmpeg's xfade
-  return {"through black":[`opacity:${late}`,gone],"through white":[`opacity:${late}`,gone,"#fff"],"blur":[`opacity:${p};filter:blur(${3-3*p}cqw)`,`filter:blur(${3*p}cqw)`],
+  return {"through black":[`opacity:${late}`,gone],"through white":[`opacity:${late}`,gone,"#fff"],"blur":[`opacity:${p};filter:blur(${3-3*p}cqw) var(--look,)`,`filter:blur(${3*p}cqw) var(--look,)`],
     "smooth":[`mask-image:linear-gradient(to left,#000 ${q*1.4-40}%,transparent ${q*1.4}%)`],"wipe":[`clip-path:inset(0 0 0 ${100-q}%)`],"slide":[`translate:${100-q}%`,`translate:${-q}%`],"push up":[`translate:0 ${100-q}%`,`translate:0 ${-q}%`],
     "circle":[`mask-image:radial-gradient(circle,#000 ${3*q-150}%,transparent ${3*q-50}%)`],"zoom":[`opacity:${1-ease(2-2*p)}`,`scale:${1/Math.max(.05,ease(1-2*p))}`]}[name]||[`opacity:${p}`];
 }
@@ -95,6 +95,7 @@ function sounds(){ // what is heard at the play head
   if(t?.sound&&!s.mute&&s.speech) talk=true;
   const [now,old]=around(i,o); if(old&&deck.own.dataset.f===old.wav&&deck.tail.dataset.f!==old.wav) [deck.own,deck.tail]=[deck.tail,deck.own];  // it plays on where it is
   hold(deck.own,now?.wav,now?.at,now?.vol); hold(deck.tail,old?.wav,old?.at,old?.vol);
+  const x=!(t?.sound&&!s.mute)&&s.air; hold(deck.air,x&&x.wav,x?(F.scenes.slice(0,i).reduce((sum,y,n)=>sum+(y.air?.wav===x.wav&&!(plays(y)?.sound&&!y.mute)?span(y,n):0),0)+o)%x.sec:0,s.vol/100*.35*part(st.vol_sfx));  // the sound of the place goes on where it stopped, as in tracks() of film.py
   for(const [id,a] of laid) if(!F.sounds.some(x=>x.id===id)){a.pause(); laid.delete(id);}
   for(const x of F.sounds){
     const p=T-x.at, on=p>=0&&p<x.len, come=ramp(x,"fade_in"), away=ramp(x,"fade_out"); if(on&&x.talk) talk=true; if(!on&&!laid.has(x.id)) continue; if(!laid.has(x.id)) laid.set(x.id,new Audio());

@@ -2,7 +2,7 @@
 import json, re, shutil, uuid
 from urllib.parse import quote
 import cv2
-import brands, enhance, export, faces, film, filmfile, library, planner, projects, review, reviewer, screenplay, scriptfile, stars, stretch, titles, webpage, writer
+import brands, enhance, export, faces, film, filmfile, library, planner, projects, review, reviewer, screenplay, scriptfile, series as serial, stars, stretch, titles, webpage, writer
 import models as M
 import pipeline as P
 from config import LANG_NAMES, MAX_PICTURES, MAX_SCENES, OUTDIR, PLATFORMS
@@ -45,21 +45,27 @@ def films():
     return {"items":out}
 
 @router.post("/film")
-def film_create(synopsis:str=Body(""), mode:str=Body("film"), cta:str=Body(""), scenes:int=Body(4), settings:dict=Body({}), style:str=Body(""), blank:bool=Body(False), brand:str=Body(""), cast:list[str]=Body([]), exact:bool=Body(False), later:bool=Body(False)):
+def film_create(synopsis:str=Body(""), mode:str=Body("film"), cta:str=Body(""), scenes:int=Body(4), settings:dict=Body({}), style:str=Body(""), blank:bool=Body(False), brand:str=Body(""), cast:list[str]=Body([]), exact:bool=Body(False), later:bool=Body(False), series:str=Body(""), looks:dict[str,str]=Body({})):
     """Start a film project: the AI writes the storyboard from the synopsis, or it starts with one empty scene. style: the look, when the user chose one. brand: the id of the brand it is for. cast: ids of the library, who and what it is about; when something is written about them there, the synopsis may be empty. exact: the synopsis is a finished script; it decides the scenes, and its words stay as they are. later: answer at once with a job whose result is the film's id; a slow computer writes longer than a browser waits."""
     known=chosen(cast)
     if not (blank or synopsis.strip() or not exact and any(e["about"] for e in known)): raise HTTPException(400,"Describe the film first.")
-    write=lambda fid="": new_film(synopsis,mode,cta,scenes,settings,style,blank,fid=fid,brand=brand,known=known,exact=exact and not blank)
-    if blank or not later: ctx=write(); film.save(ctx); return show(ctx)
+    write=lambda fid="": new_film(synopsis,mode,cta,scenes,settings,style,blank,fid=fid,brand=brand,known=known,exact=exact and not blank,series=series,looks=looks)
+    if series: from_library(serial.get,series)
+    if blank or not later: ctx=write(); film.save(ctx); joined(series,ctx["fid"]); return show(ctx)
     fid=uuid.uuid4().hex[:12]
     def work(j):
         if not GPU.locked(): P.release("comfy")
         j["step"]="Writing the storyboard"
         try: ctx=write(fid)
         except HTTPException as e: raise RuntimeError(e.detail)
-        planner.meanwhile(); film.save(ctx); return fid
+        planner.meanwhile(); film.save(ctx); joined(series,fid); return fid
     return start_job(fid,work,beside=True,title="A new storyboard",what="write")
 
+def joined(name, fid):
+    """A new episode is in its series, unless that is gone by now: then the film is there all the same."""
+    if name:
+        try: serial.add(name,fid,running)
+        except KeyError: print("series: gone:",fid)
 def script(text):
     try: return screenplay.read(text)
     except screenplay.Problem as e: raise HTTPException(400,str(e))
@@ -98,25 +104,29 @@ def look_at(e):
     try: return library.put(e["id"],look=reviewer.describe(library.folder(e["id"])/e["image"],e["kind"]))
     except (OSError,ValueError,KeyError) as err: print("describe:",repr(err)); return e  # the writer gets only the name
 
-def new_film(synopsis, mode, cta, scenes, settings, style, blank=False, seen=(), fid="", brand="", known=(), exact=False):
-    """A film that is not saved yet. seen: what the user's pictures and videos show, see planner.plan_film. fid: its id, when it has files already. known: see chosen(). exact: see film_create."""
+def new_film(synopsis, mode, cta, scenes, settings, style, blank=False, seen=(), fid="", brand="", known=(), exact=False, series="", looks={}):
+    """A film that is not saved yet. series, looks: see series.begin. seen: what the user's pictures and videos show, see planner.plan_film. fid: its id, when it has files already. known: see chosen(). exact: see film_create."""
     lang=settings.get("lang"); voice=str(settings.get("voice") or ""); ours=voice.startswith("lib:")
     if ours: from_library(library.get,voice[4:])  # before the writer works for minutes
     own=synopsis.strip()  # what the user wrote for this film; what is true about the chosen ones comes after it and stays with the film, for the writer's later work
     if not (blank or exact): synopsis="\n\n".join([own]*bool(own)+[f"About {e['name']}: {e['about']}" for e in known if e["about"]])
-    b=from_library(brands.get,brand) if brand else None; asked=planner.for_brand(synopsis.strip(),b) if b else synopsis
+    b=from_library(brands.get,brand) if brand else None; asked=planner.for_brand(synopsis.strip(),b) if b else synopsis; now=()
     lines=script(synopsis) if exact else None
     if blank: plan={"scenes":[{}]}
     else:
         if not synopsis.strip() and lang not in LANG_NAMES: lang="en"  # there are no words whose language it could follow
-        if (b and b["about"] or own and own!=synopsis.strip()) and not exact and lang not in LANG_NAMES: lang=planner.tongue(own or synopsis)
+        if (b and b["about"] or series or own and own!=synopsis.strip()) and not exact and lang not in LANG_NAMES: lang=planner.tongue(own or synopsis)
         ln=LANG_NAMES.get(lang,planner.SAME); n=max(1,min(MAX_SCENES,scenes))
         known=[look_at(e) for e in known]
-        talk=settings.get("dialogue") is True
+        known=[{**e,"looks":[l for l in e["looks"] if library.mark(l,e) in ("same","close","agreed","made","")]} for e in known]  # the writer takes none that looks like somebody else
+        talk=settings.get("dialogue") is True; told=known
+        if series:
+            before,now,told=from_library(serial.writers,series,known,looks); asked=planner.for_series(asked,before,now)
         if exact:
-            plan=planner.plan_script(lines["scenes"],mode=="ad",known); settings={**settings,"dialogue":any(l["speaker"] for s in lines["scenes"] for l in s["lines"])}
+            plan=planner.plan_script(lines["scenes"],mode=="ad",told); settings={**settings,"dialogue":any(l["speaker"] for s in lines["scenes"] for l in s["lines"])}
             if plan: plan["title"]=lines["title"] or plan["title"]
-        else: plan=planner.plan_ad(asked,n,ln,cta,talk,seen=seen,known=known) if mode=="ad" else planner.plan_film(asked,n,ln,talk,seen=seen,known=known)
+        else: plan=planner.plan_ad(asked,n,ln,cta,talk,seen=seen,known=told) if mode=="ad" else planner.plan_film(asked,n,ln,talk,seen=seen,known=told)
+        if plan: planner.who_wears(plan,known,own)
         if not plan: raise HTTPException(502,"The writer (Ollama) did not answer with a storyboard. Check that Ollama is running, or start with a blank storyboard.")
     if lang not in LANG_NAMES: lang=plan.get("lang") or "en"
     settings={"lyrics_lang":lang,**settings,"lang":lang}
@@ -126,19 +136,22 @@ def new_film(synopsis, mode, cta, scenes, settings, style, blank=False, seen=(),
     ctx["fid"]=fid or ctx["fid"]
     if ours: from_library(library.to_film,ctx,voice[4:],voice=True)
     for e in known: from_library(library.to_film,ctx,e["id"],next((c["id"] for c in ctx["cast"] if planner.known_as(c["name"])==planner.known_as(e["name"])),""))
+    for s,p in zip(ctx["scenes"],plan["scenes"]): s["wears"]=film.fitting(ctx,{**s,"wears":p.get("wears")})  # only now they have their looks
+    if series: from_library(serial.begin,ctx,series,looks)
     if brand:
         if mode=="ad": ctx["settings"]["card"]=settings.get("card",True)
         from_library(lambda: brands.on_film(ctx,brands.get(brand),new=True))
     return ctx
 
 @router.post("/film/pictures")
-def film_pictures(refs:list[UploadFile]=File(...), synopsis:str=Form(""), mode:str=Form("film"), cta:str=Form(""), settings:str=Form("{}"), style:str=Form(""), brand:str=Form(""), cast:list[str]=Form([])):
+def film_pictures(refs:list[UploadFile]=File(...), synopsis:str=Form(""), mode:str=Form("film"), cta:str=Form(""), settings:str=Form("{}"), style:str=Form(""), brand:str=Form(""), cast:list[str]=Form([]), series:str=Form(""), looks:str=Form("{}")):
     """Start a film from the user's own pictures and videos: a job that writes one scene for each, in this order. A video is its scene as it is. The synopsis may be empty. The result is the film's id."""
-    try: settings=json.loads(settings)
+    try: settings,looks=json.loads(settings),json.loads(looks)
     except ValueError: settings=None
-    if not isinstance(settings,dict): raise HTTPException(400,"bad settings")
+    if not (isinstance(settings,dict) and isinstance(looks,dict)): raise HTTPException(400,"bad settings")
     if len(refs)>MAX_PICTURES: raise HTTPException(400,f"Use at most {MAX_PICTURES} pictures and videos.")
     if brand: from_library(brands.get,brand)
+    if series: from_library(serial.get,series)
     known=chosen(cast); fid=uuid.uuid4().hex[:12]; pics=[]
     def clean():
         if film.manifest(fid).is_file(): return
@@ -160,14 +173,14 @@ def film_pictures(refs:list[UploadFile]=File(...), synopsis:str=Form(""), mode:s
                 try: seen.append((reviewer.describe(looks if sec else looks[0],"scene",True),sec))
                 except OSError as e: print("describe:",e); raise RuntimeError("The scene checker (Ollama) did not answer. Check that it is running.")
             j["step"]="Writing the storyboard"
-            try: ctx=new_film(synopsis.strip(),mode,cta,len(pics),settings,style,seen=seen,fid=fid,brand=brand,known=known)
+            try: ctx=new_film(synopsis.strip(),mode,cta,len(pics),settings,style,seen=seen,fid=fid,brand=brand,known=known,series=series,looks=looks)
             except HTTPException as e: raise RuntimeError(e.detail)
         finally: reviewer.unload()
         for n,(s,(raw,_,looks)) in enumerate(zip(ctx["scenes"],pics),1):
             if raw: P.check_stop(); j["step"]=f"Preparing video {n}"; new=film.prepare(ctx,"picture",raw,""); [f.unlink() for f in looks]
             else: new={"image":looks[0].name}
             film.attach(ctx,"picture",s["id"],new)
-        P.check_stop(); film.save(ctx); return fid
+        P.check_stop(); film.save(ctx); joined(series,fid); return fid
     return start_job(fid,work,done=clean,title="A new storyboard",what="write")
 
 @router.post("/film/open")
@@ -241,7 +254,7 @@ def film_back(fid:str, to:str=Body(...,embed=True)):
 @router.post("/film/{fid}/render")
 def film_render(fid:str, what:str=Body("film"), scene:str=Body(""), text:str=Body(""), who:list[str]=Body([])):
     """what: film (everything missing or edited, then the mix), take / animate / image (one scene), rest (it and the scenes that continue its shot), stills (preview images);
-    end / voice / sound / score / cast / retouch / change / same / alike: see film.render. scene: also the id of a cast member, for cast and retouch. who: the cast members change puts in the video."""
+    end / voice / sound / score / cast / retouch / change / same / alike: see film.render. alike without a scene: as the library shows it. scene: also the id of a cast member, for cast and retouch. who: the cast members change puts in the video."""
     with film.lock:
         idle(fid); ctx=get_film(fid)
         if what not in ("film","stills","take","animate","image","rest","end","voice","sound","score","cast","retouch","change","speed","fit","same","alike"): raise HTTPException(400,"unknown render")
@@ -257,7 +270,7 @@ def film_render(fid:str, what:str=Body("film"), scene:str=Body(""), text:str=Bod
             if not (one and film.own_take(one)): raise HTTPException(400,"This works with videos of your own.")
             if not (text in ("fill","whole") if what=="fit" else re.fullmatch(r"\d(\.\d+)?",text) and .25<=float(text)<=8): raise HTTPException(400,"unknown choice")
         if what=="same" and sum(bool(film.take(ctx,s)) for s in ctx["scenes"])<2: raise HTTPException(400,"Render at least two scenes first.")
-        if what=="alike" and not any(x["name"]==text and any(q["id"]==scene and q["state"]=="same" for q in x["scenes"]) and any(q["state"]=="other" for q in x["scenes"]) for x in (film.compared(ctx) or {"things":[]})["things"]): raise HTTPException(400,"Check the scenes again first.")
+        if what=="alike" and not any(x["name"]==text and (any(q["id"]==scene and q["state"]=="same" for q in x["scenes"]) or not scene and x["id"]) and any(q["state"]=="other" for q in x["scenes"]) for x in (film.compared(ctx) or {"things":[]})["things"]): raise HTTPException(400,"Check the scenes again first.")
         if what=="voice" and not (one and film.turns(one)): raise HTTPException(400,"There is no line to say yet.")
         if what=="sound" and not (one and film.sounds(ctx,one)): raise HTTPException(400,"Say first what is heard in this scene.")
         if (what=="sound" or ctx["settings"]["sfx"] and what in ("film","take","animate","rest")) and not M.has("effects"):  # said now, not after an hour of work
@@ -273,6 +286,7 @@ def film_render(fid:str, what:str=Body("film"), scene:str=Body(""), text:str=Bod
         for i,s in enumerate(ctx["scenes"]):
             if s in todo and not (s["visual"] or s["own"] and what!="image" or what in ("retouch","change") or what in ("film","stills") and (film.own_take(s) or film.take(ctx,s))): raise HTTPException(400,f"Scene {i+1} has no description yet.")
         was=film.snapshot(ctx)
+        if what=="alike" and not scene: from_library(library.base_to_film,ctx,next(x["id"] for x in film.compared(ctx)["things"] if x["name"]==text)); film.save(ctx)  # the picture in the library counts
         film_job(ctx, lambda j: film.render(j,ctx,what,scene,text.strip()[:1000],who), what=what, scene=scene or None)
     return shown(ctx,was)
 
@@ -478,6 +492,13 @@ def film_bring(fid:str, entry:str=Body(...), member:str=Body(""), voice:bool=Bod
     """Put someone or something from the library in the film; see library.to_film."""
     with film.lock:
         idle(fid); ctx=get_film(fid); was=film.snapshot(ctx); from_library(library.to_film,ctx,entry,member,voice); film.save(ctx)
+    return shown(ctx,was)
+
+@router.post("/film/{fid}/looks")
+def film_looks(fid:str, member:str=Body(...,embed=True)):
+    """Take over the looks that a cast member has in the library now; see library.looks_to_film."""
+    with film.lock:
+        idle(fid); ctx=get_film(fid); was=film.snapshot(ctx); from_library(library.looks_to_film,ctx,member); film.save(ctx)
     return shown(ctx,was)
 
 @router.post("/film/{fid}/brand")

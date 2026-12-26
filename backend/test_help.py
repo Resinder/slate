@@ -33,13 +33,29 @@ for p in ps:
     ats=[s["at"] for s in p["steps"]]; assert len(set(ats))==len(ats), f"two steps of {p['id']} point at the same element"  # help.js knows a step by its element
     for s in p["steps"]: assert there(s["at"]), f"{p['id']}: nothing on the pages is {s['at']}"
 assert not there("#nothinglikeit") and not there("[data-act=nothinglikeit]")
-assert sum(len(p["text"]) for p in ps)<32000, "too long for the writer to read at once"  # about 8000 tokens, half of planner.LLM_CONTEXT
+for p in ps:
+    assert len(p["text"])<=3000, f"{p['id']} is too long: make two parts of it, the writer gets {help.SENT} at once"
+    assert p["words"], f"{p['id']} has no list of words"
 
 # ---- the parts that fit a question ----
 assert help.matching("How do I put my logo on something?")[0]=="logo"
 assert "export" in help.matching("Can I export for TikTok?")
 assert help.matching("Is this private?")[0]=="private"
 assert help.matching("xyzzy")==[]
+QUESTIONS = [  # (what somebody asks, the parts that answer it)
+ ("How do I put subtitles on my film?","text export"), ("Can I use my own voice as the narrator?","voice lips storyboard"), ("Why is it so slow?","waiting"),
+ ("I deleted a film by mistake, can I get it back?","work"), ("How do I make a version for TikTok?","export"), ("My character looks different in the next scene","storyboard"),
+ ("Can I use this for a paying client?","private models ad"), ("The program ran out of memory","trouble"), ("How can I open it on my phone?","setup"), ("How do I translate a video into German?","dub"),
+ ("Filme altyazı nasıl eklerim?","text export"), ("Kendi sesimi kullanabilir miyim?","voice lips storyboard"), ("Film neden bu kadar uzun sürüyor?","waiting"),
+ ("Yanlışlıkla sildiğim filmi geri getirebilir miyim?","work"), ("Müşteriden nasıl onay alırım?","review"), ("Videolarım internete yükleniyor mu?","private"),
+ ("Karakterin saçını nasıl değiştiririm?","library"), ("Arka planı nasıl silerim?","picture"), ("Yeni sürüme nasıl geçerim?","renew"), ("Marka renklerimi nereye girerim?","brands"),
+ # these came after the lists of words were written
+ ("Bir şarkıya söz yazabilir miyim?","music"), ("Şişemi 3 boyutlu gösterebilir miyim?","object"), ("Eski bilgisayarımdaki filmleri yenisine nasıl taşırım?","export setup"),
+ ("Ekran kartım boşta kalsın istiyorum","engines"), ("Dudaklar sesle uyuşmuyor","lips"), ("Civitai anahtarını nereye yazacağım?","models setup"),
+ ("Müzik çok yüksek, nasıl kısarım?","score"), ("Can two people talk in one scene?","lips"), ("Where do I change the bottle's label?","object"),
+ ("How much space do the models need?","setup models"), ("The voice says my name wrong","voice lips lines"), ("Can I make a post with several pictures?","poster")]
+for q,right in QUESTIONS: assert set(right.split())&set(help.matching(q)), (q,right,help.matching(q))  # also without the writer, which shows three
+assert help.matching("MUZIK")[0]==help.matching("müziğim")[0]=="music"
 
 # ---- the answer of the writer, which is not trusted ----
 said=[]; heard=[]
@@ -51,9 +67,17 @@ planner._llm_chat=writer
 said[:]=[json.dumps({"answer":" Müzik odasını aç. ","known":True,"part":"music"})]
 assert help.answer("Nasıl müzik yaparım?","home")=={"answer":"Müzik odasını aç.","known":True,"id":"music"}
 assert "[music] Music" in heard[0][0]["content"] and heard[0][1]["content"].endswith("Nasıl müzik yaparım?") and "[home]" in heard[0][1]["content"]
-said[:]=["no idea",'Sure: {"answer":"Yes.","known":"yes","part":"javascript:alert(1)"}']
+sent=lambda m: re.findall(r"(?m)^\[(\w+)\] ",m[0]["content"]); assert len(heard)==1 and 1<len(sent(heard[0]))<=help.SENT+1 and "home" in sent(heard[0]) and "setup" not in sent(heard[0])  # only what fits, and the page
+said[:]=[json.dumps({"answer":"Müzik odasını aç.","known":True})]; assert help.answer("Nasıl müzik yaparım?","home")["id"]==help.matching("Nasıl müzik yaparım?")[0]  # no part named: the best fit
+heard.clear(); said[:]=['{"words":["music","song"]}',json.dumps({"answer":"Öffne Music.","known":True,"part":"music"})]
+assert help.answer("Wie komponiere ich?")["id"]=="music" and len(heard)==2 and sent(heard[1])[0]=="music"  # another language: the writer finds the words first
+heard.clear(); said[:]=['{"answer":"Not covered.","known":false}','{"words":["phone"]}','{"answer":"Scan the code.","known":true,"part":"setup"}']
+assert help.answer("Is there music in my pocket?")["id"]=="setup" and "setup" in sent(heard[2])  # the wrong parts: once more
+said[:]=['{"answer":"Not covered.","known":false}','{"words":["xyzzy"]}']
+assert help.answer("Is this private?")=={"answer":"Not covered.","known":False,"id":""} and not said  # nothing else fits: it says so
+said[:]=["no words",'no idea','Sure: {"answer":"Yes.","known":"yes","part":"javascript:alert(1)"}']
 assert help.answer("Hm?","<b>")=={"answer":"Yes.","known":False,"id":""} and "<b>" not in heard[-1][1]["content"]  # an unknown page and part do not count
-said[:]=['{"answer":""}','[1]']
+said[:]=['{}','{"answer":""}','[1]']
 assert help.answer("Hm?") is None
 
 # ---- the server: never beside a render, and with an answer in every case ----
