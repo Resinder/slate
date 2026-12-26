@@ -83,7 +83,7 @@ To move a scene, drag its card; on a phone, hold it first. With the keyboard, Al
 
 ## An open edit
 <!-- timeline #/make/edit -->
-<!-- words: split trim freeze speed clip photo zaman çizelge böl kırp dondur hızlandır yavaşlat klip kısalt -->
+<!-- words: split trim freeze speed clip photo zaman çizelge böl kırp dondur hızlandır yavaşlat klip kısalt noise hum echo loud dark shaky better gürültü uğultu yankı karanlık titrek iyileştir -->
 The timeline of the Edit room.
 
 1. **Arrange your clips.** Drag to move, pull the edges to trim. Slide a clip a little over the one beside it, and the two blend. <!-- #time -->
@@ -92,6 +92,8 @@ The timeline of the Edit room.
 4. **Finish the film.** This makes one video file. After that you can export it. <!-- #acts -->
 
 “Take out breaths and pauses”, on a clip with speech, listens and shows what it found: breaths, long pauses, filler words, words said twice. Listen to each, choose, and cut them all at once. A long pause gets as short as the speaker’s usual one. Filler words and repeats need the model Dubbing. “Closer” sets how near a clip is seen.
+
+“Improve sound and picture” measures a clip of yours: background noise, hum, echo, a voice too quiet or uneven, too dark, pale, a wrong colour, a shaky camera, grain. It ticks what is worth mending; you choose what and how much. Your own file never changes, and “Take back” returns to it. New details for a small picture take long and need SeedVR2; they are never ticked for you.
 
 The + adds a scene from one sentence, a file, a title or a black moment.
 

@@ -2,7 +2,7 @@
 import json, re, shutil, uuid
 from urllib.parse import quote
 import cv2
-import brands, enhance, export, faces, film, filmfile, library, planner, projects, review, reviewer, screenplay, scriptfile, series as serial, stars, stretch, titles, webpage, writer
+import brands, enhance, export, faces, film, filmfile, improve, library, planner, projects, review, reviewer, screenplay, scriptfile, series as serial, stars, stretch, titles, webpage, writer
 import models as M
 import pipeline as P
 from config import LANG_NAMES, MAX_PICTURES, MAX_SCENES, OUTDIR, PLATFORMS
@@ -464,6 +464,29 @@ def film_enhance_cut(fid:str, scene:str=Body(...), cuts:list[tuple[float,float]]
         except ValueError as e: raise HTTPException(400,str(e))
         film.save(ctx)
     return {**shown(ctx,was),"cut":got}
+
+@router.post("/film/{fid}/improve")
+def film_improve(fid:str, scene:str=Body(...,embed=True)):
+    """Measure the sound and the picture of a video of the user's own: a job whose result is {findings: [{id, kind, part, how_bad, sure, why, settings}], on, strength}. part: sound or picture; how_bad: 0-1; from
+    sure .7 on it is worth mending without looking first; settings.can is false when this computer cannot. on: what is mended now. POST /film/{fid}/improve/apply mends."""
+    idle(fid); ctx=get_film(fid); own_video(ctx,scene)
+    def work(j): j["step"]="Listening and looking"; return improve.measure(ctx,scene)
+    return start_job(uuid.uuid4().hex[:12],work)
+@router.post("/film/{fid}/improve/apply")
+def film_improve_apply(fid:str, scene:str=Body(...), kinds:list[str]=Body(...), strength:float=Body(.7)):
+    """Mend these kinds, in every piece of the same recording; none: the user's own file again, which is never changed. A job like a render, one step to undo. strength: 0.1-1."""
+    if unknown:=set(kinds)-{*improve.SOUND,*improve.PICTURE}: raise HTTPException(400,f"There is nothing called “{sorted(unknown)[0][:40]}”.")
+    if not .1<=strength<=1: raise HTTPException(400,"strength: 0.1 to 1.")
+    with film.lock:
+        idle(fid); ctx=get_film(fid); own_video(ctx,scene); was=film.snapshot(ctx)
+        def work(j): improve.apply(j,ctx,scene,kinds,strength); P.check_stop(); film.save(ctx)
+        film_job(ctx,work,["improve/apply",{"scene":scene,"kinds":kinds,"strength":strength}],what="improve",scene=scene)
+    return shown(ctx,was)
+def own_video(ctx, sid):
+    s=next((s for s in ctx["scenes"] if s["id"]==sid),None)
+    if not s: raise HTTPException(404,"This scene does not exist any more.")
+    try: improve.mine(ctx,sid)
+    except ValueError as e: raise HTTPException(400,str(e))
 
 @router.get("/film/{fid}/text/{part}.jpg")
 def film_text(fid:str, part:str):
