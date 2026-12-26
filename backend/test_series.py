@@ -61,7 +61,10 @@ def test_series():
     # a picture that only the film changed is not older than the library
     ctx=film.load(fid); film.member(ctx,me)["image"]=film.keep_picture(ctx,"x",paint("pink","pink")); film.save(ctx); assert nw()==[]
     for n in (300,500): (TMP/f"{n}.wav").write_bytes(media(f"{n}.wav","-f","lavfi","-i",f"sine={n}:d=2"))
-    voice=lambda n: library.put(eid,sample={"wav":TMP/f"{n}.wav","name":"v","sec":2}); voice(300); y=make(); assert nw(y["fid"])==[]; voice(500); g,=nw(y["fid"]); assert g["what"]==["voice"] and g["scenes"]==0; do(True,g["id"],y["fid"]); assert nw(y["fid"])==[]; api("DELETE","/item/"+y["fid"])
+    voice=lambda n: library.put(eid,sample={"wav":TMP/f"{n}.wav","name":"v","sec":2}); voice(300); y=make(); assert nw(y["fid"])==[]; voice(500); g,=nw(y["fid"]); assert g["what"]==["voice"] and g["scenes"]==0; do(True,g["id"],y["fid"]); assert nw(y["fid"])==[]
+    # a voice that the user took from another entry is a choice, not an old copy; and on the narrator "of" would say that a brand brought it
+    b=library.put(sample={"wav":TMP/"300.wav","name":"v","sec":2},name="Bo",kind="voice")["id"]; ctx=film.load(y["fid"]); library.to_film(ctx,b,g["id"],voice=True); library.to_film(ctx,b,voice=True); film.save(ctx); assert nw(y["fid"])==[] and not ctx["narrator"].get("of"),ctx["narrator"]
+    api("DELETE","/library/"+b); api("DELETE","/item/"+y["fid"])
 
     # what the user says counts until an episode shows something else; whom they take out stays out
     say=lambda fail=None,**b: api("POST","/series/change",{"name":N,**b},fail); look=lambda: next((c["look"] for c in one()["cast"] if c["id"]==eid),None)

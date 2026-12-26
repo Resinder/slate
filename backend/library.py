@@ -244,9 +244,9 @@ def to_film(ctx, eid, cid="", voice=False):
         if voice and not s: raise ValueError("There is no voice in this entry.")
         if not (cid or voice) and len(ctx["cast"])>=film.CAST_MAX: raise ValueError("There are too many people and things in this film already.")
         c=film.member(ctx,cid) if cid else None
-        if s: s={**s,"name":e["name"],"of":s["wav"],"wav":film.keep_picture(ctx,"voice",folder(eid)/s["wav"])}
-        if voice:
-            film.attach(ctx,"voice",cid,s if c else {**s,"saved":eid}); return
+        if s: was=s["wav"]; s={**s,"name":e["name"],"wav":film.keep_picture(ctx,"voice",folder(eid)/was)}
+        if s and (not voice or c and c.get("saved")==eid): s["of"]=was  # the copy may grow old. A voice from another entry is a choice, and on the narrator "of" says that a brand brought it
+        if voice: film.attach(ctx,"voice",cid,s if c else {**s,"saved":eid}); return
         if not c: c=film.new_member(name=e["name"]); ctx["cast"].append(c)
         again=c.get("saved")==eid
         c.update(kind=e["kind"],own=e["own"],look=e["look"] or ("" if e["image"] else c["look"]),name=c["name"] or e["name"],image=e["image"] and film.keep_picture(ctx,c["id"],folder(eid)/e["image"]),saved=eid)
