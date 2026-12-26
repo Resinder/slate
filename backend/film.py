@@ -76,13 +76,14 @@ def lay_sounds(ctx, want):
         sid=str(x.get("id","")); s=old.get(sid) or old.get(x.get("like"))
         if not s or sid in used or not re.fullmatch("[0-9a-f]{6}",sid): continue
         def num(k,lo,hi):
-            v=float(x.get(k,s[k]))
+            v=float(x.get(k,s.get(k)))
             if v!=v: raise ValueError("not a number")
             return round(max(lo,min(hi,v)),3)
         used.add(sid); a=num("from",0,max(0,s["sec"]-.1))
         out.append({**s,"id":sid,"at":num("at",0,36000),"from":a,"len":num("len",min(.1,s["sec"]),s["sec"]-a),"vol":int(num("vol",0,200)),"talk":bool(x.get("talk",s["talk"])),"fade":bool(x.get("fade",s["fade"]))})
         for k in ("fade_in","fade_out"):  # seconds; fade is how older films say both
-            if k in s or k in x: out[-1][k]=num(k,0,30) if k in s else round(max(0,min(30,float(x[k] or 0))),3)
+            out[-1].pop(k,None)
+            if x.get(k,s.get(k)) is not None: out[-1][k]=num(k,0,30)
     ctx["sounds"]=out; ctx["removed_sounds"]=[x for i,x in old.items() if i not in used]
 
 def ramps(x):

@@ -103,6 +103,7 @@ def test_studio():
     v=edit(v,sounds=[{**p,"at":0,"from":0,"len":2,"vol":100}]); url=f"/film/{v['fid']}/sound/{p['id']}"; w=api("POST",url,{"upto":2.8}); [x]=w["sounds"]; assert x["len"]==2.8 and x["base"]["wav"]==p["wav"]!=x["wav"] and 0<w["seam"]<2 and abs(P.ff_dur(OUT/x["wav"])-2.8)<.01, w
     w=run(w); assert loud(w["file"],2.2,2.7)>-40 and w["status"]=="done"; w=edit(w,sounds=[{**x,"fade_in":1.5,"fade_out":0}]); assert w["status"]=="changed" and w["sounds"][0]["fade_in"]==1.5, w["sounds"]
     w=run(w); assert loud(w["file"],0,.3)<loud(w["file"],1.6,2.7)-6, (loud(w["file"],0,.3),loud(w["file"],1.6,2.7))
+    old=edit(w,sounds=[{**w["sounds"][0],"fade_in":None,"fade_out":None}]); assert "fade_in" not in old["sounds"][0], old["sounds"]; w=edit(old,sounds=[{**x,"fade_in":1.5,"fade_out":0}])  # undo
     w=api("POST",url,{"speed":.8}); assert (w["sounds"][0]["speed"],w["sounds"][0]["len"])==(.8,2.8), w["sounds"]; w=api("POST",url,{"speed":1}); assert w["sounds"][0]["len"]==2.8
     v=edit(w,sounds=[{**p,"id":"abcde1","like":p["id"],"at":0,"from":0,"len":1}]); v=api("POST",f"/film/{v['fid']}/sound/abcde1",{"speed":1.25}); assert abs(v["sounds"][0]["len"]-.8)<.01, v["sounds"]
     api("POST",f"/film/{v['fid']}/sound/ffffff",{"upto":3},404); api("POST",url,{"upto":-1},400)
