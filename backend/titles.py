@@ -2,7 +2,7 @@
 in the last pass, after enlarging, so that letters are sharp in every size. film.py says what is spoken when."""
 import re, uuid
 from pathlib import Path
-import pipeline as P
+import finish as finishing, pipeline as P
 from config import rid
 
 FONTS = Path(__file__).parent/"fonts"  # scripts they lack (Cyrillic, Arabic, Japanese, ...) are drawn with the fonts of the system
@@ -143,7 +143,7 @@ def draw(source, out, before, encode, w, h, dur, st, lang, said, logo, fps=25, f
 def finish(video, out, short, st, lang, said, logo, fps, fade, words=()):
     """The last pass: enlarge the film until its short side has that many lines (0: leave it), then draw on it. Its last card_sec(st) seconds become the end card."""
     w,h=P.ff_size(video); up=short/min(w,h) if short else 1; w,h=(round(x*up/2)*2 for x in (w,h))
-    return draw(["-i",video],out,f"scale={w}:{h}:flags=lanczos,setsar=1",["-map","0:a?","-c:a","copy","-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","17"],w,h,P.ff_dur(video),st,lang,said,logo,fps,fade,words)
+    return draw(["-i",video],out,f"scale={w}:{h}:flags=lanczos,setsar=1",["-map","0:a?","-c:a","copy",*finishing.encode(was=17)],w,h,P.ff_dur(video),st,lang,said,logo,fps,fade,words)
 
 SAMPLE = "This is how your words look on the film."
 def sample(part, picture, out, w, h, st, lang, text, logo):

@@ -274,7 +274,7 @@ function paintView(){
   else if(quick&&media===ROUGH) note=`<p class="dust small">A quick preview. Titles and captions are drawn when the film is ${edit?"finished":"rendered"}.</p>`;
   const view=$("#view"), y=$(".board")?.scrollTop; view.style.setProperty("--ar",F.size[0]/F.size[1]); glow(view,s?thumb(s):F.scenes.map(thumb).find(Boolean)); if(rolling&&(!film||viewer!==media)) still(); viewer=media;
   put($("#vtabs"),(!s||film)&&!edit?`<div class="seg" role="group" aria-label="View"><button data-act="board" data-v="" data-k="film" aria-pressed="${film}">Film</button><button data-act="board" data-v="1" data-k="board" aria-pressed="${!film}">Storyboard</button></div>${film?"":`<button data-act="printboard" data-k="print" title="On paper or as a PDF, for whoever has to approve it">${icon("download")}Print or PDF</button>`}`:"");
-  put($("#screen"),media); put($("#cap"),note); paintTrim(s,s&&!film&&s.state!=="new"&&!(next(s)&&!old)&&t);
+  wearLook(view,!film||quick); put($("#screen"),media); put($("#cap"),note); paintTrim(s,s&&!film&&s.state!=="new"&&!(next(s)&&!old)&&t);
   if(quick) show(); else if(film&&!rolling){const v=finished(); if(v&&!v.seeking&&Math.abs(v.currentTime-T)>.05) v.currentTime=T;}
   if(y) $(".board")?.scrollTo(0,y);
 }
@@ -453,7 +453,7 @@ function paintEngines(){
 
 // ================= events =================
 const together=(...parts)=>parts.reduce((all,p)=>{for(const k in p){if(k in all) throw new Error(`Two buttons are called ${k}`); all[k]=p[k];} return all;},{});
-const acts=together(craftActs,brushActs,panelActs,homeActs,worksActs,keptActs,quickActs,logoActs,posterActs,brandActs,solidActs,dubActs,flowActs,libraryActs,trimActs,toneActs,timelineActs,writerActs,presetActs,namesActs,pictureActs,castActs,scriptActs,exportActs,reviewActs,postActs,fileActs,parcelActs,stageActs,tellActs,trashActs,{
+const acts=together(finishActs,craftActs,brushActs,panelActs,homeActs,worksActs,keptActs,quickActs,logoActs,posterActs,brandActs,solidActs,dubActs,flowActs,libraryActs,trimActs,toneActs,timelineActs,writerActs,presetActs,namesActs,pictureActs,castActs,scriptActs,exportActs,reviewActs,postActs,fileActs,parcelActs,stageActs,tellActs,trashActs,{
   skip:intoPage, tryagain:()=>route(), example:b=>{DRAFT.synopsis=b.textContent.trim(); paintBrief(); $("#synopsis").focus();}, 
   penstop:b=>{b.disabled=true; if(pen) api("/cancel/"+pen,{}).catch(oops);},
   blank:()=>DRAFT.mode==="edit"?startEdit([]):newFilm(true),

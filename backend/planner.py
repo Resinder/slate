@@ -1,7 +1,7 @@
 """Writes the storyboard: synopsis -> scenes.
 Any OpenAI-compatible chat API works (local Ollama by default, others through SLATE_LLM_*)."""
 import http.client, os, re, json, queue, threading, uuid, urllib.error, urllib.request
-import draw, stage
+import draw, finish, stage
 from config import ACTING, VOICE_HOW, MOTION_EN, SHOTS, ANGLES, LENSES, LIGHTS, TRANSITIONS, LANG_NAMES
 
 SAME = "the language of the text above"  # instead of the name of a language
@@ -18,7 +18,8 @@ CONTINUES=('"continues":"true ONLY if this is the same uninterrupted shot as the
 # The picture model draws whatever the text names, so a character described in the style turns up in every scene, also instead of another one.
 STYLE=('"style":"the visual style only, 6-14 words: the medium, two or three colours and the mood that suit THIS story, in colour unless the synopsis asks for black and white. NO time of day, weather, person, animal, object or place here, it is added to every scene"')
 CAST=('"cast":[{"name":"short English name as the scenes use it, one entry per character even if the story reveals who they are later","kind":"person, place or object (an animal counts as person)","look":"what it looks like in every scene: age, build, hair, clothes, material, colours; under 20 words"}]')
-LOOK=STYLE+","+CAST
+FINISH=f'"finish":"the grade that goes over the whole finished film and suits the style, one of: {", ".join(finish.LOOKS)}. none for everything that is drawn or animated"'
+LOOK=STYLE+","+FINISH+","+CAST
 MANNER='"manner":"how a narrator tells this story, for a voice actor, English, 2 to 6 words, such as warm storyteller or dry documentary, whatever suits THIS one"'
 _one=lambda table: ", ".join(k for k in table)
 SCENE=('"visual":"what the camera sees in THIS scene, English, present tense. Begin with the place, the time of day and the weather, and say them again in every scene, because each picture is drawn on its own; then who is there and one clear action. Do NOT repeat the style or the looks, they are added automatically",'
@@ -124,7 +125,7 @@ def normalize_plan(plan):
     if 3*sum(bool(x["how"]) for x in told)>len(told):  # where every line is something special none is, and the voice jumps
         for x in told: x["how"]=""
     lang=str(plan.get("lang") or "").strip().lower(); lang=next((k for k,name in LANG_NAMES.items() if lang in (k,name.lower())),"")
-    return {"title":called(str(plan.get("title","")),80), "lang":lang, "style":str(plan.get("style","")).strip(), "manner":str(plan.get("manner") or "").strip(" ."), "cast":list(cast.values()), "scenes":out}
+    return {"title":called(str(plan.get("title","")),80), "lang":lang, "style":str(plan.get("style","")).strip(), "finish":str(plan.get("finish") or "").strip().lower(), "manner":str(plan.get("manner") or "").strip(" ."), "cast":list(cast.values()), "scenes":out}
 
 def known_as(name): return str(name or "").strip().casefold().replace("i\u0307","i").replace("ı","i")  # IŞIK, Işık and ışık are one person
 def called(text, most=60):
@@ -228,7 +229,7 @@ def plan_script(shots, ad=False, known=()):
             try:
                 said=json.loads(re.search(r"\{.*\}",_llm_chat([{"role":"system","content":sysmsg},{"role":"user","content":usr}],as_json=True),re.S).group(0)); found=[x for x in said["scenes"] if isinstance(x,dict)]
             except Exception as e: print("planner:",repr(e)[:200]); continue
-            answered=True; plan=plan or {k:str(said.get(k) or "") for k in ("lang","title","manner","style")}; cast+=[c for c in said.get("cast") or [] if isinstance(c,dict)]
+            answered=True; plan=plan or {k:str(said.get(k) or "") for k in ("lang","title","manner","style","finish")}; cast+=[c for c in said.get("cast") or [] if isinstance(c,dict)]
             for x in found:
                 if str(x.get("scene")).strip().isdigit() and int(x["scene"]) in nos and str(x.get("visual") or "").strip(): got.setdefault(int(x["scene"]),x)
         if not answered: return None
