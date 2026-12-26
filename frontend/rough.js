@@ -4,7 +4,7 @@
 let T=0;                                                    // the play head, in seconds of the film
 let watching=false;                                         // the viewer shows the film although a scene is selected
 let rolling=false, ahead=false, ticked=0, looped=0, spot=0, viewer="";  // ahead: changed since the server last said what is rendered; spot: the time on show
-const deck={line:new Audio(),own:new Audio(),tail:new Audio(),music:new Audio()}, laid=new Map();  // laid: a player for each sound of tones.js
+const deck={line:new Audio(),own:new Audio(),tail:new Audio(),air:new Audio(),music:new Audio()}, laid=new Map();  // laid: a player for each sound of tones.js
 const ROUGH=`<div class="rough" data-act="roll"><video muted playsinline preload="auto"></video><video muted playsinline preload="auto"></video>${`<div class="photo"><div><img alt="" hidden><img alt=""></div></div>`.repeat(2)}<p class="txt" hidden></p><p class="said" hidden></p><p class="put" hidden></p></div>`;
 
 const bare=s=>s.state==="new"&&!s.image&&!s.visual&&!linesOf(s).length&&!s.recording;                 // nothing in it yet
@@ -92,6 +92,7 @@ function sounds(){ // what is heard at the play head
   if(t?.sound&&!s.mute&&s.speech) talk=true;
   const [now,old]=around(i,o); if(old&&deck.own.dataset.f===old.wav&&deck.tail.dataset.f!==old.wav) [deck.own,deck.tail]=[deck.tail,deck.own];  // it plays on where it is
   hold(deck.own,now?.wav,now?.at,now?.vol); hold(deck.tail,old?.wav,old?.at,old?.vol);
+  const x=!(t?.sound&&!s.mute)&&s.air; hold(deck.air,x&&x.wav,x?(F.scenes.slice(0,i).reduce((sum,y,n)=>sum+(y.air?.wav===x.wav&&!(plays(y)?.sound&&!y.mute)?span(y,n):0),0)+o)%x.sec:0,s.vol/100*.35*part(st.vol_sfx));  // the sound of the place goes on where it stopped, as in tracks() of film.py
   for(const [id,a] of laid) if(!F.sounds.some(x=>x.id===id)){a.pause(); laid.delete(id);}
   for(const x of F.sounds){
     const p=T-x.at, on=p>=0&&p<x.len, soft=x.fade?Math.min(1,x.len/2):0; if(on&&x.talk) talk=true; if(!on&&!laid.has(x.id)) continue; if(!laid.has(x.id)) laid.set(x.id,new Audio());

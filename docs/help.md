@@ -70,7 +70,7 @@ Under Voice, “Use my voice” sounds most natural. Or say how the film is told
 
 The cast holds people, places and things that come back. Slate Studio draws each one once and builds the scenes from that picture, so they stay the same. This needs the model FLUX.2 klein.
 
-“Do they look the same?”, under Cast, shows every person, thing and place that is seen in several scenes, side by side, and says where one looks different: another coat, another colour, a boy instead of a girl. Slate Studio checks this after each render. “Make scene 4 match” puts the right look into the cast and marks the scene; update the film to make it again. If the difference is meant, open the scene and press “It is fine like this”.
+“Do they look the same?”, under Cast, shows every person, thing and place that is seen in several scenes, side by side, and says where one looks different: another coat, another colour, a boy instead of a girl. Slate Studio checks this after each render. “Make scene 4 match” puts the right look into the cast and marks the scene; update the film to make it again. What comes from the library has “match the library” there: its picture counts. If the difference is meant, open the scene and press “It is fine like this”.
 
 ## An open edit
 <!-- timeline #/make/edit -->
@@ -234,11 +234,13 @@ What you delete can be brought back for 30 days: press Undo at once, or open “
 
 ## Library
 <!-- library #/library -->
-<!-- words: character person people place clothes hair older ill look reuse series karakter kişi insan mekan yer eşya kıyafet elbise saç yaşlı hasta görünüm kütüphane tekrar kullan dizi -->
+<!-- words: character person people place room night rain light side view back ambience clothes hair older ill look reuse series karakter kişi insan mekan yer oda gece yağmur ışık arka taraf ortam sesi eşya kıyafet elbise saç yaşlı hasta görünüm kütüphane tekrar kullan dizi -->
 People, places, things and voices to use again, in any film.
 
 1. **Add someone or something.** A photo and a description; for a voice, a recording. You can record up to 29 seconds here. <!-- [data-act=entry] -->
-2. **Use it again.** Open an entry to change it. “Sort this into fields” lets you change only the hair. “Another look” draws the same person with short hair, in a coat, ill or older; each scene says which. Tags help to find it. Choose “From your library” when you start a film or an ad. In an open film, choose “Add from the library” under Cast. The three dots rename, copy, delete or mark it, or choose several. <!-- #kept -->
+2. **Use it again.** Open an entry to change it. “Sort this into fields” lets you change only the hair. “Another look” draws the same person with short hair, in a coat, ill or older; a place at night, in the rain or from the other side; the back of a thing. Each scene says which, under Picture. Tags help to find it. Choose “From your library” when you start a film or an ad. In an open film, choose “Add from the library” under Cast. The three dots rename, copy, delete or mark it, or choose several. <!-- #kept -->
+
+A place can have a sound of its own, under “Sound of this place”: it runs on under every scene there. “Made up by Slate” marks a side that no picture shows; it is made once and then stays.
 
 One large, clear face works best. For a recorded voice you confirm that you have permission. Films get a copy, so a change here does not change films you already made.
 
@@ -364,7 +366,7 @@ The lips of a person follow the words when the model LTX-2 is installed. The per
 ## Music and sound effects in a film
 <!-- score #/make/film -->
 <!-- words: soundtrack effect volume loud quiet noise mute müzi efekt ses düzey gürültü kıs sustur fon -->
-Under Music, Slate Studio composes music that fits the scenes, or you upload your own. For sound effects, open a scene, choose Sound and say what is heard. When a scene continues the shot before it, its sound goes on too, and “Another version” changes it in all of these scenes. At a cut to another place the sound changes with the picture. Set how loud voices, music and effects are under Finish.
+Under Music, Slate Studio composes music that fits the scenes, or you upload your own. For sound effects, open a scene, choose Sound and say what is heard. When a scene continues the shot before it, its sound goes on too, and “Another version” changes it in all of these scenes. A place from the library can have a sound that runs on under all its scenes. At a cut to another place the sound changes with the picture. Set how loud voices, music and effects are under Finish.
 
 ## Exporting and downloading
 <!-- export #/work -->

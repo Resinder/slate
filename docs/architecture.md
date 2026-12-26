@@ -144,6 +144,8 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   its note has `asked: {flow, values}`. shortcut: it reads the API format only; the editor's own format would need ComfyUI's page to convert it.
 - **looks.py**: other looks of a person in the library, always drawn from the base picture. `draw` tries up to three times: the close-up of the face joins in when it was somebody else,
   stronger words when nothing changed (`STILL`, measured in a trial). `library.mark` says what the page tells about it.
+  Places and things have them too (`view`): the light of a place comes from its picture, another side is made up once (`made`), and the light of that side is drawn from it (`after`). `turned` looks at a thing on
+  its 3D model, kept as `small/<picture>.glb`, a cache like the small pictures. A place has a sound (`ambience`, `pipeline.looped`): `film.air` finds it for a scene, and `film.tracks` lays one recording under all scenes there.
   In a film a member has copies (`library.dress`) and a scene says who wears what (`wears`). `film.members` hands out the member as the scene shows it (`dressed`),
   so drawing, words, face check and stage follow by themselves; `film.acted` adds how somebody speaks who looks like that. `planner.who_wears` asks the writer after the storyboard who looks how in which scene, and offers only looks that are still the person.
 - **library.py** (what it grows into: [library.md](library.md)): people, places, things and voices for every film, one folder each in `data/library/`, shaped like cast

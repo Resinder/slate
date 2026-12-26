@@ -111,7 +111,7 @@ def test_place():
     for i in (0,1,3): ctx["scenes"][i]["cast"]=[room["id"]]
     old=film.signature(ctx); x,at=heard(ctx); full=level(x,1,2); assert .1<full<.2 and level(x,8.1,11.9)<.001, "heard where it is not"  # half as loud as an effect
     assert min(levels(x,.1,7.9))>.85*full and clicks(x,.1,7.9)<2*clicks(x,1,2), "the seam or the cut is heard"  # 5 s long, in 8 s of film
-    assert not any(film.sounds(ctx,ctx["scenes"][i]) for i in (0,1,3)) and film.sounds(ctx,ctx["scenes"][2]) and film.view(ctx)["scenes"][0]["air"]=={"wav":"loop.flac","sec":sec} and film.view(ctx)["scenes"][2]["air"] is None
+    assert not any(film.sounds(ctx,ctx["scenes"][i]) for i in (0,1,3)) and film.sounds(ctx,ctx["scenes"][2]) and film.view(ctx)["scenes"][0]["air"]=={"wav":"loop.flac","sec":sec,"name":"hum"} and film.view(ctx)["scenes"][2]["air"] is None
     ctx["scenes"][0]["speaker"]=room["id"]; assert film.voice_of(ctx,ctx["scenes"][0])[:2]==(None,"cast:"+room["id"])
     # it goes on where it stopped: one that grows is at the same second after the scene elsewhere
     tone("grows.wav",300,20,True); room["sample"].update(wav="grows.wav",sec=20); assert film.signature(ctx)!=old; x,at=heard(ctx); full=.5*.4/2**.5
