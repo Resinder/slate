@@ -42,6 +42,10 @@ def test_series():
     got={}; plans=planner.plan_film; planner.plan_film=lambda a,*x,**k: (got.update(asked=a,known=k["known"]),plans())[1]; y=make(); planner.plan_film=plans
     assert "My words" in got["asked"] and "Ada: short hair" in got["asked"] and got["asked"].endswith("What happens in it: on") and "short hair" in got["known"][0]["look"] and y["synopsis"]=="on",got
     assert "short hair" not in library.get(eid)["look"]
+    # a flashback: the usual look, and the starting look in the others. Without a starting look nobody is told about one
+    two=lambda *a,**k: planner.normalize_plan({"scenes":[{"visual":"Two years ago, Ada","cast":["Ada"]},{"visual":"Ada today","cast":["Ada"]}],"cast":[{"name":"Ada","kind":"person","look":"a woman"}]}); plans,planner.plan_film=planner.plan_film,two; tells=planner._llm_chat
+    planner._llm_chat=lambda m,**k: (asked.append(m[1]["content"]),json.dumps({"1":{"Ada":"as usual"}}))[1]; z=make(); assert [[*x["wears"].values()] for x in z["scenes"]]==[[],[cut]] and '"Ada" begins this film with "Short hair"' in asked[-1],z["scenes"]
+    x2=make(looks={}); assert [x["wears"] for x in x2["scenes"]]==[{},{}] and "begins this film" not in asked[-1]; planner.plan_film,planner._llm_chat=plans,tells; [api("DELETE","/item/"+f["fid"]) for f in (z,x2)]
     # at most 400 words, the newest whole; pulled together once; a silent writer costs nothing
     api("DELETE","/item/"+y["fid"]); assert one()["told"][-1]["fid"]!=y["fid"]; f2=w["fid"]; say("past "*300); say("new "*200,f=f2); n=len(asked); b=series.before(N); assert len(asked)==n+1 and b.count("new")==200 and "past" not in b and "Told" in b and series.before(N)==b and len(asked)==n+1
     def silent(*a,**k): raise OSError("no writer")

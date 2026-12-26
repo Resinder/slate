@@ -174,14 +174,17 @@ def _chosen(known):
     return ("\nThe user has already chosen these for the cast:\n"+"\n".join(f'- "{k["name"]}", {k["kind"]}'+(f': {k["look"]}' if k["look"] else "") for k in known)
         +'\nEach of them is in the cast and in at least one scene, and what happens is about them. Use exactly these names, also in the "visual", never a second name for the same one. Add others to the cast only when the story needs them.\n')
 
-def who_wears(plan, known, story=""):
+def who_wears(plan, known, story="", begins={}):
     """Which look the chosen people, places and things have in each scene of a plan: fills "wears" with {cast id: look id}. A question of its own: asked together with the storyboard, a local model forgets it.
-    People are asked for together, and each place or thing by itself. Without an answer everybody and everything looks as usual."""
+    People are asked for together, and each place or thing by itself. Without an answer everybody and everything looks as usual.
+    begins: {name: look}, how people look when an episode begins; for them "" in "wears" says that a scene shows the usual look, as in a flashback."""
     ids={known_as(c["name"]):c["id"] for c in plan["cast"]}; looks={known_as(k["name"]):{known_as(l["name"]):l for l in k.get("looks") or [] if l["name"]} for k in known}; can=[k for k in known if looks[known_as(k["name"])]]
     scenes=(f"The story: {story[:3000]}\n" if story else "")+"The scenes of the film:\n"+"\n".join(f'{n}. {s["visual"]}'+(f' | Said: {said}' if (said:=" ".join(x["narration"] for x in (s,*s["replies"]) if x["narration"])) else "") for n,s in enumerate(plan["scenes"],1))
     listed=lambda some: "\n".join(f'"{k["name"]}": '+", ".join(f'"{l["name"]}"'+(f" ({l['words'][:80]})" if l["words"] not in ("",l["name"]) else "") for l in looks[known_as(k["name"])].values()) for k in some)
+    begins={known_as(n):l for n,l in begins.items() if l}; first="; ".join(f'"{k["name"]}" begins this film with "{begins[known_as(k["name"])]}"' for k in can if known_as(k["name"]) in begins)
     people=[k for k in can if k.get("kind","person")=="person"]; rest=[k for k in can if k not in people]; asks=[]
     if people: asks.append(("You watch over the continuity of a film: hair, clothes and health.","\n\nThere are pictures of these people with other looks:\n"+listed(people)
+        +(f'\n\n{first}, and keeps it: leave out the scenes where that is so. Only for a scene that shows an earlier time, or says that it is as it was before, answer "as usual".' if first else "")
         +"\n\nGo through the scenes one by one. In which does somebody have one of these looks, because the scene or the story says so? What changes for long, such as cut hair, stays in the scenes after it; an illness ends when they are well again. At most one look for each person in a scene. Leave out the scenes where they look as usual. "
          'Use exactly these names. Answer with JSON, the number of the scene first: {"2":{"name of the person":"name of the look"}}, or {} when nobody looks different.'))
     # asked which scenes to name, the model named none; as a choice for every scene it was right in 12 of 12
@@ -198,7 +201,8 @@ def who_wears(plan, known, story=""):
         for n,s in enumerate(plan["scenes"],1):
             for p,l in (w if isinstance(w:=got.get(str(n)),dict) else {}).items():
                 has=looks.get(known_as(p),{}) if known_as(p) in ids and isinstance(l,str) else {}
-                if x:=has.get(known_as(l)) or has.get(known_as(l.split(" (")[0])) if has else None: s["wears"][ids[known_as(p)]]=x["id"]  # it may say what was in brackets all the same
+                if has and known_as(l)=="as usual" and known_as(p) in begins: s["wears"][ids[known_as(p)]]=""
+                elif x:=has.get(known_as(l)) or has.get(known_as(l.split(" (")[0])) if has else None: s["wears"][ids[known_as(p)]]=x["id"]  # it may say what was in brackets all the same
 
 def for_brand(brief, b):
     """The brief, and above it whose it is and what the writer should know about them. b: a brand, what a film keeps of one, or None.
