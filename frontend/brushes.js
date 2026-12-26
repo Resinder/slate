@@ -16,7 +16,7 @@ function brushFace(k,v,model){
   return `<span class="ex">${sample(x,b.icon)}</span><span class="txt"><small${off?` class="warn"`:""}>${off?"Does not work with this picture model":b.name}</small><span class="named">${esc(v===b.none?b.plain:x?.name||(!v?"As in the film":v.startsWith("flow:")?"A workflow that is not here":v))}</span></span>`;
 }
 // attrs: what the field is called there; model: the picture model that an add-on has to work with
-const brush=(k,attrs,v,model="auto")=>`<div class="brush"><select hidden ${attrs}>${({lora:loras,vidmodel:animators}[k]||models)(v)}</select><button type="button" class="choice" data-act="brush" data-v="${k}" data-k="b${k}"${attrs.startsWith("data-f")?" data-one":""}>${brushFace(k,v,model)}</button></div>`;
+const brush=(k,attrs,v,model="auto")=>`<div class="brush"><select hidden ${attrs}>${attrs.startsWith("data-f")?opt("","As in the film",v):""}${({lora:loras,vidmodel:animators}[k]||models)(v)}</select><button type="button" class="choice" data-act="brush" data-v="${k}" data-k="b${k}"${attrs.startsWith("data-f")?" data-one":""}>${brushFace(k,v,model)}</button></div>`;
 function paintBrushes(){for(const k in BRUSHES){const s=brushIn(k); if(s) put(s.nextElementSibling,brushFace(k,s.value,brushIn("imgmodel")?.value));}}
 function takeBrush(what,one){ // one step, so that one undo takes back all of it
   if(one) return change(()=>Object.assign(scene(),what));
@@ -25,7 +25,7 @@ function takeBrush(what,one){ // one step, so that one undo takes back all of it
 function brushDialog(k,one){
   const b=BRUSHES[k], cur=brushIn(k,one).value, model=one?null:brushNow("imgmodel",brushIn("imgmodel").value), lora=one?null:brushNow("lora",brushIn("lora").value), d=$("#dialog"), auto=M.image_titles[M.image_auto];
   const all=b.list(), here=k==="lora"?all.filter(x=>matches(x,model)):all, away=all.length-here.length, first=(k==="lora"?model:brushNow(k,cur))?.base, order=[first,...Object.keys(GOODAT)], at=x=>(order.indexOf(x)+1||99);
-  const groups=Object.entries(Object.groupBy(here.sort((x,y)=>at(x)-at(y)||byName(x.base||"",y.base||"")||byName(x.name,y.name)),x=>x.as?"flow":k==="lora"&&x.base||""));
+  const groups=Object.entries(Object.groupBy(here.sort((x,y)=>at(x)-at(y)||byName(x.base||"",y.base||"")||byName(x.name,y.name)).sort((x,y)=>!!x.as-!!y.as),x=>x.as?"flow":k==="lora"&&x.base||""));
   const kind=x=>x.as?"from ComfyUI":[baseName(x.base)!==x.name&&baseName(x.base),goodAt(x.base)].filter(Boolean).join(": ");
   const tile=x=>`<div class="tile"><button class="open" data-act="chosen" data-v="${esc(x.id)}" aria-pressed="${x.id===cur}"><span class="pic">${sample(x,x.as?"flow":b.icon)}</span><h3>${esc(x.name)}</h3>${k==="lora"?"":`<p class="dust small">${esc(cap(kind(x)))}</p>`}</button></div>`;
   const none=k==="lora"?"The model draws in its own way":k==="vidmodel"?`Slate Studio chooses. Now: ${esc(M.video_auto)}${GOODAT[M.video_auto]?`, ${GOODAT[M.video_auto]}`:""}`:lora?`One that works with ${esc(lora.name)}`:auto?`Slate Studio chooses. Now: ${esc(auto)}`:"Slate Studio chooses by your words";
