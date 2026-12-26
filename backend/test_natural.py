@@ -1,5 +1,6 @@
 """Self-check for natural.py: the small server that speaks with FireRedTTS3, with a stand-in for the network, which needs torch and a card."""
-import base64, contextlib, io, json, os, subprocess, sys, threading, urllib.error, urllib.request, wave
+import base64, contextlib, io, json, os, re, subprocess, sys, threading, urllib.error, urllib.request, wave
+from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 import engines, natural
@@ -56,5 +57,10 @@ def test_transformers():
     v=subprocess.run([str(python),"-c","import importlib.util as u\nif u.find_spec('transformers'): from importlib.metadata import version; print(version('transformers'))"],capture_output=True,text=True).stdout.strip()
     assert not v or tuple(map(int,v.split(".")[:2]))<(5,40),f"transformers {v} is here: FireRedTTS3 cannot speak with it, see NATURAL_CODE in setup.py"
 
+def test_page():
+    """The page takes a model for installed when it is told nothing of it: so it is told of every one that it asks for."""
+    root=Path(__file__).resolve().parents[1]; asks={k for f in root.glob("frontend/*.js") for k in re.findall(r'\bcan\("(\w+)"\)',f.read_text(encoding="utf-8"))}
+    told=re.search(r'"can":\{k:M\.has\(k\) for k in \(([^)]*)',(root/"backend/web/store.py").read_text(encoding="utf-8"))[1]; assert "natural" in asks and asks<=set(re.findall(r"\w+",told)),asks
+
 if __name__=="__main__":
-    test_server(); test_stand_in(); test_languages(); test_transformers(); print("ok: speaks, refuses, goes on after an error, stands in for torchaudio, knows Slate's languages")
+    test_server(); test_stand_in(); test_languages(); test_transformers(); test_page(); print("ok: speaks, refuses, goes on after an error, stands in for torchaudio, knows Slate's languages")
