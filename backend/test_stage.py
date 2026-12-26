@@ -31,7 +31,10 @@ for n,p in box.items():
     s,o=(back,front) if re.match("cross|rear",n) else (front,back); fist,head=J[s+"han"],J["head"]; h=p["holds"]; hand={"l":"left","r":"right"}[s]
     assert f" {hand} " in p["words"].split(",")[0] and {"l":"sol","r":"sağ"}[s] in p["tags"],n
     for what,is_ in (("elbow",bent(J,s+"sho",s+"elb",s+"wri")),("knees",bent(J,"lhip","lkne","lank")),("knees",bent(J,"rhip","rkne","rank")),("front",carried(J,front,back))): assert h[what][0]<=is_<=h[what][1],(n,what,is_,h[what])
-    assert h["source"] and fist[2]>head[2]+.3 and abs(fist[0]-head[0])<.2 and abs(fist[1]-head[1])<.25 and np.linalg.norm(J[o+"han"]-head)<.25,n
+    # face to face with a twin in his guard: the fist arrives where it is meant to land, and the two do not stand in each other
+    twin=stage.joints(stage.POSES["high guard, "+p["stance"]])[0]; mark=twin["head"]*[-1,1,-1]+{"face":(0,-.03,-.09),"chin":(0,-.09,-.08)}[p["lands"]]; miss=fist-mark
+    assert abs(miss[1])<.06 and miss[2]-twin[front+"toe"][2]>J[front+"ank"][2]-.05,(n,"lands",miss.round(2))
+    assert h["source"] and fist[2]>head[2]+.3 and abs(fist[0]-head[0])<.2 and np.linalg.norm(J[o+"han"]-head)<.25,n
 # a southpaw is an orthodox boxer in a mirror: no file of his own, the other hand, and back again when mirrored twice
 assert {n for n in box if "southpaw" in n}=={n.replace("orthodox","southpaw") for n in box if "orthodox" in n}
 assert not any("southpaw" in f.stem for f in stage.FILES) and all({"orthodox","southpaw"}=={stage.POSES[a+", "+w]["stance"] for w in ("orthodox","southpaw")} for a in ("jab","cross","lead hook","rear hook","lead uppercut","rear uppercut"))
