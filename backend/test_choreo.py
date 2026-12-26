@@ -21,7 +21,8 @@ for n,m in M.items():
         me=tracks[0]; k={x["moment"]:x for x in me}; assert ["guard","load","drive","contact","full reach","return","guard"]==[x["moment"] for x in me],n
         done=lambda w: (k["drive"]["body"][w]-k["load"]["body"][w])/(k["contact"]["body"][w]-k["load"]["body"][w]); assert done("hips")>done("twist"),(n,done("hips"),done("twist"))
         by=m["blows"][0]["by"]; pace=lambda a,b: np.linalg.norm(now(b)[0].J[by]-now(a)[0].J[by])/(b-a); land=k["contact"]["t"]; v=[pace(t-.005,t) for t in land+np.arange(-20,13)*.005]; top=int(np.argmax(v))-20
-        want,spread={"hook":(11.2,2.0),"uppercut":(10.2,1.8)}.get(n.split(",")[0].split()[-1],(8.1,2.1)); assert abs(v[20]-want)<=spread and abs(top)<=5 and max(np.diff(v[:21]))<3.5,(n,top,np.round(v,1))  # m/s, Dinu and Louis 2020: fastest as it lands, without a jump on the way there
+        for x in {b["t"],next(k["t"] for k in me if k["t"]>b["t"])}: assert abs(choreo.rise(choreo.when(me,x)[0],b["by"]))<=choreo.STEEP+.5,(say,"the arm is too steep",choreo.rise(choreo.when(me,x)[0],b["by"]))
+    want,spread={"hook":(11.2,2.0),"uppercut":(10.2,1.8)}.get(n.split(",")[0].split()[-1],(8.1,2.1)); assert abs(v[20]-want)<=spread and abs(top)<=5 and max(np.diff(v[:21]))<3.5,(n,top,np.round(v,1))  # m/s, Dinu and Louis 2020: fastest as it lands, without a jump on the way there
 
 # a mirror: the other hand, the other side, and the same again when mirrored twice
 a,b=M["cross, orthodox"],M["cross, southpaw"]; assert b["blows"][0]["by"]=="lhan" and b["roles"][1]["at"][0]==-a["roles"][1]["at"][0] and "straight left cross" in b["words"]
@@ -60,7 +61,11 @@ if __name__=="__main__":
     PUNCH=[n for n in M if "punch" in M[n]["tags"]]; TALL=((1.75,1.75),(1.95,1.6),(1.6,1.95),(1.85,1.7),(1.3,1.35)); SPOTS=("face","chin","temple","stomach","liver","glove")
     for i,n in enumerate(PUNCH[:6]): assert not (said:=fits(n,(1.75,1.75),SPOTS[i])),(n,said)
     for i,tall in enumerate(TALL):  # every pair of heights, all four pairs of stances
-        for j,(n,other) in enumerate(((PUNCH[i],"orthodox"),(PUNCH[(i+1)%6],"southpaw"),(PUNCH[6+i],"southpaw"),(PUNCH[6+(i+3)%6],"orthodox"))): said=fits(n,tall,SPOTS[(i+j)%6],other); assert not said or "each other" in said,(n,tall,said)
+        for j,(n,other) in enumerate(((PUNCH[i],"orthodox"),(PUNCH[(i+1)%6],"southpaw"),(PUNCH[6+i],"southpaw"),(PUNCH[6+(i+3)%6],"orthodox"))): said=fits(n,tall,SPOTS[(i+j)%6],other); assert not said or "each other" in said or tall==(1.6,1.95) and "too low" in said,(n,tall,said)
+    for n in PUNCH[:6]:  # up at somebody a head taller: a straight arm gets there, a bent one does not
+        said=fits(n,(1.6,1.95),"face"); assert ("too low" in said)==(not n.startswith(("jab","cross"))),(n,said)
+        if not said: m=choreo.fit(M[n],(1.6,1.95),"face")[0]; assert 150<choreo.bent(choreo.when(choreo.track(m["roles"][0]),m["blows"][0]["t"])[0],m["blows"][0]["by"])<=choreo.OPEN+.5
+    assert "face" not in (can:=choreo.reaches(M["lead hook, orthodox"],(1.6,1.95))) and "stomach" in can,can
     for apart in (.6,1.3,1.9): assert not fits("cross, orthodox",(1.8,1.7),"face","",apart)  # steps out, or in
     assert "too low for the face" in fits("jab, orthodox",(1.2,2.1),"face") and (can:=choreo.reaches(M["jab, orthodox"],(1.2,2.1))) and "stomach" in can and "face" not in can,can
     same=choreo.fit(M["cross, orthodox"])[0]; k=[x["body"] for x in choreo.track(same["roles"][0]) if x["moment"]=="contact"][0]; assert all(127<=x<=170 for x in choreo.knees(k)); assert M["cross, orthodox"]["roles"][0].get("tall") is None  # the file stays as it is

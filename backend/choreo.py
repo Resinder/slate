@@ -69,10 +69,17 @@ def legs(body, left, right):
         knee=d*along+out_*math.sqrt(max(B["thigh"]**2-along**2,0)); out|={s+"thigh":unit(knee).tolist(),s+"shin":unit(d*far-knee).tolist()}
     return body|out
 def knees(body): return [180-math.degrees(math.acos(max(-1,min(1,unit(V(*body[s+"thigh"]))@unit(V(*body[s+"shin"])))))) for s in "lr"]
-def aimed(body, hand, up):
-    """The arm that strikes turned up in the shoulder by some degrees, as one piece: the elbow keeps its angle."""
-    J=stage.joints(body)[0]; to=(J[hand]-J[hand[0]+"sho"])*V(1,0,1); a=math.radians(up); n=np.cross(unit(to),V(0,1,0)); turn=lambda v: v*math.cos(a)+np.cross(n,v)*math.sin(a)+n*(n@v)*(1-math.cos(a))
-    return body|{hand[0]+k:turn(unit(V(*limb(body,hand[0]+k)))).tolist() for k in ("arm","fore","hand")}
+def bent(body, hand): return 180-math.degrees(math.acos(max(-1,min(1,unit(V(*limb(body,hand[0]+"arm")))@unit(V(*limb(body,hand[0]+"fore")))))))  # the angle in an elbow: 180 is a straight arm
+def spin(v, n, degrees): a=math.radians(degrees); return v*math.cos(a)+np.cross(n,v)*math.sin(a)+n*(n@v)*(1-math.cos(a))
+def aimed(body, hand, up, elbow=0):
+    """The arm that strikes turned up in the shoulder by some degrees. elbow: opened this far first, on the line from the shoulder to the fist, so that who reaches up reaches farther."""
+    s=hand[0]; way={k:unit(V(*limb(body,s+k))) for k in ("arm","fore","hand")}; more=elbow-bent(body,hand)
+    if more>0:
+        sho,elb,fist=(stage.joints(body)[0][k] for k in (s+"sho",s+"elb",hand)); line=unit(fist-sho); n=unit(np.cross(way["arm"],way["fore"])); way["fore"],way["hand"]=(spin(way[k],n,-more) for k in ("fore","hand"))
+        new=way["arm"]*np.linalg.norm(elb-sho)+way["fore"]*np.linalg.norm(fist-elb); back=math.degrees(math.acos(max(-1,min(1,unit(new)@line)))); way={k:spin(v,n,back) for k,v in way.items()}
+    J=stage.joints(body)[0]; n=np.cross(unit((J[hand]-J[s+"sho"])*V(1,0,1)),V(0,1,0))
+    return body|{s+k:spin(v,n,up).tolist() for k,v in way.items()}
+def rise(body, hand): J=stage.joints(body)[0]; return math.degrees(math.asin(unit(J[hand]-J[hand[0]+"sho"])[1]))  # degrees above level from the shoulder to the fist
 
 PARTS = [("pelvis","chest",.10),("head","head",.085),*((s+a,s+b,r) for s in "lr" for a,b,r in (("sho","elb",.046),("elb","han",.032),("hip","kne",.066),("kne","ank",.043),("ank","toe",.035)))]  # how thick a body is, in metres
 def inside(a, b, by):
@@ -80,9 +87,10 @@ def inside(a, b, by):
     def points(b,out): return [np.concatenate(x) for x in zip(*((np.linspace(b.J[p],b.J[q],7),np.full(7,r*b.k)) for p,q,r in PARTS if (p,q) not in out))]
     (p,r),(q,s)=points(a,((by[0]+"sho",by[0]+"elb"),(by[0]+"elb",by))),points(b,(("lelb","lhan"),("relb","rhan"))); return float((r[:,None]+s[None]-np.linalg.norm(p[:,None]-q[None],axis=2)).max())
 STEP = .32  # metres that one step takes a boxer in or out
+STEEP, OPEN = 45, 160  # an estimate, no study found: degrees from level where a blow is no blow of its kind any more; and how far an elbow opens as the blow lands
 def fit(move, tall=(1.75,1.75), at="", other="", apart=None):
     """The move for two people as they are, and "" or what keeps it from working. at: where the blow lands. other: the stance of the one who is hit. apart: metres between them at the beginning; who strikes steps in or out.
-    What gives, in this order: how far they stand from each other, the knees as far as was measured, the arm in the shoulder, deep knees, and the arm again."""
+    What gives, in this order: how far they stand from each other, the knees as far as was measured, the arm (upwards the elbow opens before the shoulder turns, in a blow that ends with a straight arm), deep knees, and the arm again as far as STEEP."""
     m=json.loads(json.dumps(move)); blow=m["blows"][0]; by=blow["by"]; one,two=(m["roles"][blow[k]] for k in ("from","to")); at=blow["at"]=at or blow["at"]; one["tall"],two["tall"]=map(float,tall)
     if other and other!=m.get("stance",other):
         for k in two["keys"]:
@@ -94,14 +102,14 @@ def fit(move, tall=(1.75,1.75), at="", other="", apart=None):
     pace=lambda m: (lambda tr: np.linalg.norm(bodies(m,tr,m["blows"][0]["t"])[blow["from"]].J[by]-bodies(m,tr,m["blows"][0]["t"]-.01)[blow["from"]].J[by]))([track(r) for r in m["roles"]])
     was=pace(move); size=one["tall"]/1.75; there=lambda: bodies(m,[track(r) for r in m["roles"]],blow["t"])
     y=AIMS[at](there()[blow["to"]],by)[1]; tracks=track(one); land,reach=tracks[hit]["body"],tracks[hit+1]["body"]; held=stage.POSES[keys[hit]["pose"]].get("holds",{}).get("knees",(125,165))
-    sink=turn=0.; shaped=lambda b,s,a: aimed(legs(b,(0,s,0),(0,s,0)),by,a); high=lambda s,a: stage.joints(shaped(land,s,a))[0][by][1]*size-y; miss=lambda s,a: abs(high(s,a))
+    sink=turn=0.; opens=max(0,min(OPEN,bent(reach,by))-bent(land,by)); elbow=lambda a: bent(land,by)+opens*min(1,max(0,a)/20); shaped=lambda b,s,a: aimed(legs(b,(0,s,0),(0,s,0)),by,a,elbow(a)); steep=max(STEEP,abs(rise(land,by)))-rise(land,by); high=lambda s,a: stage.joints(shaped(land,s,a))[0][by][1]*size-y; miss=lambda s,a: abs(high(s,a))
     def until(good, a, b):  # the farthest from a toward b that is still good
         if good(b): return b
         for _ in range(9): a,b=((a+b)/2,b) if good((a+b)/2) else (a,(a+b)/2)
         return a
-    for lo,hi,most in ((*held,25),(105,172,25),(105,172,55)):  # deeper or higher until the height is right or the joint is at its end
+    for lo,hi,most in ((*held,25),(105,172,25),(105,172,90)):  # deeper or higher until the height is right or the joint is at its end
         if miss(sink,turn)>.005: up=high(sink,turn)<0; sink=until(lambda s: all(lo<=k<=hi for k in knees(legs(land,(0,s,0),(0,s,0)))) and (high(s,turn)<=0)==up,sink,-.12 if up else .4)
-        if miss(sink,turn)>.005: up=high(sink,turn)<0; turn=until(lambda a: (high(sink,a)<=0)==up,turn,most if up else -most)
+        if miss(sink,turn)>.005: up=high(sink,turn)<0; turn=until(lambda a: (high(sink,a)<=0)==up,turn,min(most,steep) if up else -min(most,steep+2*rise(land,by)))
     limbs=lambda b: {k:v for k,v in b.items() if k[1:] in ("thigh","shin") or k[0]==by[0] and k[1:] in ("arm","fore","hand")}
     keys[hit].setdefault("limbs",{}).update(limbs(shaped(land,sink,turn))); ends=shaped(reach,sink,turn); start=shaped(land,sink,turn)
     def crowded(by_):  # the other one stands where the fist arrives, turned a little so that the two are not in each other

@@ -385,7 +385,7 @@ Between two moments limbs turn, so no arm gets shorter. `choreo.wrong` says in w
 A blow is fastest as it lands: the test holds the fist to the speeds measured on boxers. A file is written for two people of 1.75 m. The page does not offer moves yet.
 
 **Two people as they are.** `choreo.fit(move, tall, at, other, apart)` gives the same move for two heights, a place where the blow lands (`choreo.AIMS`: face, chin, temple, stomach, liver, glove), the stance of the one who is hit, and the metres between them; who strikes steps in or out.
-What gives, in this order: the distance, the knees as far as was measured, the arm in the shoulder (the elbow keeps its angle), then deep knees. In opposite stances the other one stands at an angle, so that their feet do not meet. The times stretch until the fist lands as fast as before.
+What gives, in this order: the distance, the knees as far as was measured, the arm, then deep knees. Up at a taller one the elbow of a straight punch opens first (to 160 degrees at most), then the shoulder turns; a hook and an uppercut keep their elbow. No arm goes steeper than 45 degrees from level, an estimate: beyond it the blow is refused. In opposite stances the other one stands at an angle, so that their feet do not meet. The times stretch until the fist lands as fast as before.
 When it does not work the second answer says why, and `choreo.reaches` says where the blow can land instead. The result is a move like any other, with `tall` in its roles.
 
 A scene keeps only this, for up to four people or things, at its beginning (`stage`) and its end (`stage_end`):
