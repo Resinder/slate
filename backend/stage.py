@@ -53,7 +53,7 @@ def checked(raw):
 # ---------------- the mannequin ----------------
 BONES = dict(spine=.50,neck=.06,head=.13,shoulder=.18,hip=.095,arm=.29,fore=.26,hand=.10,thigh=.43,shin=.43,foot=.17)
 LIMBS = ("spine",*(s+k for s in "lr" for k in ("arm","fore","hand","thigh","shin","foot")))
-SWAP = {"left":"right","right":"left","sol":"sağ","sağ":"sol","orthodox":"southpaw","southpaw":"orthodox","solak":"sağlak","sağlak":"solak"}
+SWAP = {"left":"right","right":"left","sol":"sağ","sağ":"sol","orthodox":"southpaw","southpaw":"orthodox","düz":"ters","ters":"düz"}
 def mirrored(p):
     """The same pose in a mirror: whoever boxes southpaw stands and strikes as an orthodox boxer does, the other way round. One of the two is drawn, so that they cannot differ."""
     say=lambda t: re.sub(r"\w+",lambda m: SWAP.get(m[0],m[0]),t); other=lambda k: {"l":"r","r":"l"}[k[0]]+k[1:] if k in LIMBS and k!="spine" else k
