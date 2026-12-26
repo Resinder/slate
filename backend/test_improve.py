@@ -71,6 +71,20 @@ def test_film():
     I.apply(j,ctx,s["id"],["noise"],.7); x=film.take(ctx,s); assert x["source"]==first["source"] and x["better"]["of"]["source"]==first["source"] and x["sound"]!=first["sound"] and "aim" not in x and x["blur"]==first["blur"] and I.measure(ctx,s["id"])["on"]==["noise"]
     sounds=len(list(O.glob("*_better.wav"))); I.apply(j,ctx,s["id"],["noise"],.7); assert len(list(O.glob("*_better.wav")))==sounds
     I.apply(j,ctx,s["id"],[]); x=film.take(ctx,s); assert "better" not in x and (x["source"],x["sound"],x["fit"],x["trim"])==(first["source"],first["sound"],first.get("fit",""),[1,2]), x
+    # the same over HTTP, with what is refused, and one step back
+    import time
+    from fastapi import HTTPException
+    from web import films as W, jobs
+    def end(jid):
+        for _ in range(1200):
+            if (j:=jobs.JOBS[jid])["status"] not in ("queued","running"): break
+            time.sleep(.1)
+        assert j["status"]=="done", j; return j
+    fid,sid=ctx["fid"],s["id"]; film.save(ctx); assert "noise" in [x["kind"] for x in end(W.film_improve(fid,sid)["job_id"])["result"]["findings"]]
+    v=W.film_improve_apply(fid,sid,["noise"],.4); assert v["status"]=="running"; end(fid); assert film.take(c:=film.load(fid),c["scenes"][0])["better"]["kinds"]==["noise"]
+    for code,fn,*a in ((404,W.film_improve,fid,"nobody"),(400,W.film_improve_apply,fid,sid,["magic"],.7),(400,W.film_improve_apply,fid,sid,["noise"],float("nan")),(400,W.film_improve_apply,fid,sid,["noise"],7)):
+        try: fn(*a); raise SystemExit(f"not refused: {a}")
+        except HTTPException as e: assert e.status_code==code, (a,e)
     bare=T.C.made({"sec":2})
     try: I.apply(j,bare,bare["scenes"][0]["id"],["noise"]); raise SystemExit("mended a clip that is not the user's")
     except ValueError: pass
