@@ -107,7 +107,7 @@ def test_versions():
     view=lambda: film.view(ctx)["scenes"]; has=lambda i=0: [x["wav"] for x in view()[i]["effect"]["versions"]]; now=lambda: view()[0]["effect"]["wav"]
     use=lambda wav,sid=a: film.edit(ctx,{"scenes":[{**s,**({"noise":wav} if s["id"]==sid else {})} for s in view()]})
     assert has()==[first], "a film from before has one version"
-    film.render({},ctx,"sound",b); second=now(); assert has()==has(1)==[first,second] and view()[1]["effect"]["from"]==a, view()
+    film.render({},ctx,"sound",b); second=now(); assert has()==has(1)==[first,second] and view()[1]["effect"]["from"]==a and "noises" not in view()[0], view()
     was=film.signature(ctx); use(first); assert now()==first and view()[1]["effect"]["wav"]==first and has()==[first,second] and len(MADE)==1 and film.signature(ctx)!=was
     use("other.wav"); use("../first.wav"); assert now()==first, "only a version of its own"
     # undo brings the choice back, and forgets no version
