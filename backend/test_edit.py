@@ -99,6 +99,14 @@ def test_studio():
     v=edit(v,sounds=[]); v=edit(v,sounds=[p]); assert v["sounds"]==[p] and v["fid"]; v=edit(v,sounds=[{**p,"vol":0}]); v=run(v); assert loud(v["file"],0,.5)<-40 and not CALLS, CALLS
     send(at,picture("no.png","red"),400,use="sound",at=0)
 
+    # it lasts longer than its file, comes and goes slowly, plays slower, and undo knows the way back
+    v=edit(v,sounds=[{**p,"at":0,"from":0,"len":2,"vol":100}]); url=f"/film/{v['fid']}/sound/{p['id']}"; w=api("POST",url,{"upto":2.8}); [x]=w["sounds"]; assert x["len"]==2.8 and x["base"]["wav"]==p["wav"]!=x["wav"] and 0<w["seam"]<2 and abs(P.ff_dur(OUT/x["wav"])-2.8)<.01, w
+    w=run(w); assert loud(w["file"],2.2,2.7)>-40 and w["status"]=="done"; w=edit(w,sounds=[{**x,"fade_in":1.5,"fade_out":0}]); assert w["status"]=="changed" and w["sounds"][0]["fade_in"]==1.5, w["sounds"]
+    w=run(w); assert loud(w["file"],0,.3)<loud(w["file"],1.6,2.7)-6, (loud(w["file"],0,.3),loud(w["file"],1.6,2.7))
+    w=api("POST",url,{"speed":.8}); assert (w["sounds"][0]["speed"],w["sounds"][0]["len"])==(.8,2.8), w["sounds"]; w=api("POST",url,{"speed":1}); assert w["sounds"][0]["len"]==2.8
+    v=edit(w,sounds=[{**p,"id":"abcde1","like":p["id"],"at":0,"from":0,"len":1}]); v=api("POST",f"/film/{v['fid']}/sound/abcde1",{"speed":1.25}); assert abs(v["sounds"][0]["len"]-.8)<.01, v["sounds"]
+    api("POST",f"/film/{v['fid']}/sound/ffffff",{"upto":3},404); api("POST",url,{"upto":-1},400)
+
     # the picture under the play head stands still for a moment: exactly that picture, at the size of the user's own video
     v=api("POST","/film",{"blank":True,"mode":"edit","settings":{"fmt":"Custom","cw":256,"ch":144,"upscale":"None"}}); at=f"/film/{v['fid']}/upload"
     v=send(at,media("steps.mp4","-f","lavfi","-i","color=black:s=640x360:r=30:d=2,geq=lum='16+3*N':cb=128:cr=128","-pix_fmt","yuv420p","-crf","1")); a=v["scenes"][0]; grey=lambda f,t=0: pixel(f,t)[0]; level=lambda n: 3*n*255/219

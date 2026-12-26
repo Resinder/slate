@@ -3,6 +3,7 @@
 // The levels are close to those of the finished film (master_mix in pipeline.py); titles come with the render, and a few transitions look a little different there.
 let T=0;                                                    // the play head, in seconds of the film
 let watching=false;                                         // the viewer shows the film although a scene is selected
+let haste=1, rewind=0;                                         // how fast it plays; how fast backwards
 let rolling=false, ahead=false, ticked=0, looped=0, spot=0, viewer="";  // ahead: changed since the server last said what is rendered; spot: the time on show
 const deck={line:new Audio(),own:new Audio(),tail:new Audio(),music:new Audio()}, laid=new Map();  // laid: a player for each sound of tones.js
 const ROUGH=`<div class="rough" data-act="roll"><video muted playsinline preload="auto"></video><video muted playsinline preload="auto"></video>${`<div class="photo"><div><img alt="" hidden><img alt=""></div></div>`.repeat(2)}<p class="txt" hidden></p><p class="said" hidden></p><p class="put" hidden></p></div>`;
@@ -39,7 +40,7 @@ function mixed(name,p){ // how a transition looks at p (0-1): the new picture, t
 }
 function cue(v,at){ // the video stands at this time, or goes on from there
   const off=Math.abs(v.currentTime-at);
-  if(rolling){if(v.paused&&!v.ended) v.play().catch(()=>{}); if(off>.3&&!v.seeking) v.currentTime=at;}
+  if(rolling){if(v.playbackRate!==haste) v.playbackRate=haste; if(v.paused&&!v.ended) v.play().catch(()=>{}); if(off>.3&&!v.seeking) v.currentTime=at;}
   else{if(!v.paused) v.pause(); if(!v.seeking&&off>.01) v.currentTime=at;}  // still seeking: "seeked" comes back here
 }
 function show(t=T){
@@ -82,6 +83,7 @@ function sounds(){ // what is heard at the play head
   const i=clipAt(T), s=F.scenes[i], st=F.settings, o=T-starts()[i], t=plays(s), l=spoken(s), part=x=>x/100;
   const hold=(a,file,at,vol)=>{
     if(!file){a.pause(); return false;}
+    if(a.playbackRate!==haste) a.playbackRate=haste;
     if(a.dataset.f!==file){a.dataset.f=file; a.src=url(file); a.currentTime=Math.max(0,at); a.volume=0;}
     vol=Math.max(0,Math.min(1,vol)); a.volume+=Math.max(-.08,Math.min(.08,vol-a.volume));  // no clicks
     if(a.paused&&!a.ended) a.play().catch(()=>{}); if(!a.seeking&&Math.abs(a.currentTime-at)>.15){a.currentTime=at; if(a.ended) a.play().catch(()=>{});}
@@ -94,14 +96,14 @@ function sounds(){ // what is heard at the play head
   hold(deck.own,now?.wav,now?.at,now?.vol); hold(deck.tail,old?.wav,old?.at,old?.vol);
   for(const [id,a] of laid) if(!F.sounds.some(x=>x.id===id)){a.pause(); laid.delete(id);}
   for(const x of F.sounds){
-    const p=T-x.at, on=p>=0&&p<x.len, soft=x.fade?Math.min(1,x.len/2):0; if(on&&x.talk) talk=true; if(!on&&!laid.has(x.id)) continue; if(!laid.has(x.id)) laid.set(x.id,new Audio());
-    hold(laid.get(x.id),on&&x.wav,x.from+p,part(x.vol)*(x.talk?part(st.vol_voice):.7*part(st.vol_sfx))*(soft?Math.min(1,p/soft,(x.len-p)/soft):1));
+    const p=T-x.at, on=p>=0&&p<x.len, come=ramp(x,"fade_in"), away=ramp(x,"fade_out"); if(on&&x.talk) talk=true; if(!on&&!laid.has(x.id)) continue; if(!laid.has(x.id)) laid.set(x.id,new Audio());
+    hold(laid.get(x.id),on&&x.wav,x.from+p,part(x.vol)*(x.talk?part(st.vol_voice):.7*part(st.vol_sfx))*Math.min(1,come?p/come:1,away?(x.len-p)/away:1));
   }
   const m=st.music&&F.music; hold(deck.music,m?.wav,m?T%m.sec:0,(talk?.35:.85)*part(st.vol_music)*Math.min(1,(planned()-T)/2));
 }
 function tick(now){
   if(!rolling) return; if(page!=="film"||!onFilm()) return roll(false);
-  const film=finished(), all=planned(), passed=Math.max(0,Math.min(.25,(now-ticked)/1000));  // a frame can carry a time from before the click
+  const film=finished(), all=planned(), passed=haste*Math.max(0,Math.min(.25,(now-ticked)/1000));  // a frame can carry a time from before the click
   ticked=now;
   if(film) T=Math.min(all,film.currentTime);
   else{
@@ -122,15 +124,21 @@ function roll(on=!rolling){
     for(const x of F.sounds) if(!laid.has(x.id)) laid.set(x.id,new Audio());
     for(const a of [...Object.values(deck),...laid.values()]) if(!a.dataset.f) a.load();
   }
-  const film=finished(); rolling=on; cancelAnimationFrame(looped); mute();
+  const film=finished(); if(!on) haste=1; rewind=0; rolling=on; cancelAnimationFrame(looped); mute(); if(film) film.playbackRate=haste;
   if(film){if(on&&film.paused) film.play().catch(()=>{}); else if(!on&&!film.paused) film.pause();} else show();
   ticked=performance.now(); if(on) looped=requestAnimationFrame(tick); paintTools(); follow();
+}
+function reel(by){ // J K L, as in every editing program: again is faster
+  if(!by) return roll(false); if(F.scenes.every(bare)) return;
+  if(by>0){if(rolling){haste=haste<2?haste*2:haste; const film=finished(); if(film) film.playbackRate=haste;} else roll(true); return;}
+  const faster=rewind?Math.min(4,rewind*2):1; if(rolling) roll(false); cancelAnimationFrame(looped); rewind=faster; let was=performance.now();
+  const step=now=>{if(!rewind||rolling||page!=="film") return; const t=T-rewind*Math.min(.25,(now-was)/1000); was=now; seek(t); if(t<=0){rewind=0; return;} looped=requestAnimationFrame(step);}; looped=requestAnimationFrame(step);  // without sound
 }
 function seek(t){ // the play head goes here
   T=Math.max(0,Math.min(planned(),t)); if(!onFilm()){watching=true; paintView();}
   const film=finished(); if(film) film.currentTime=T; else show(); if(!film&&rolling) sounds(); follow(true);
 }
-function still(){if(rolling) roll(false); mute();}
+function still(){rewind=0; if(rolling) roll(false); mute();}
 // the film's own player and the play head go together; these events do not bubble
 for(const kind of ["play","pause","seeking","seeked","timeupdate"]) document.addEventListener(kind,e=>{
   const v=e.target; if(page!=="film"||!v.matches?.("#screen video")) return;

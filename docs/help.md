@@ -70,10 +70,18 @@ The cast holds people, places and things that come back. Slate Studio draws each
 <!-- timeline #/make/edit -->
 The timeline of the Edit room.
 
-1. **Arrange your clips.** Drag to move, pull the edges to trim. Slide a clip a little over the one beside it, and the two blend. <!-- #time -->
+1. **Arrange your clips.** Drag to move, pull the edges to trim. Slide a clip a little over the one beside it, and the two blend. The + between two clips adds something exactly there. <!-- #time -->
 2. **Cut at the play head.** Split, freeze the picture for a moment, duplicate, delete, and put words on a clip. “?” lists the keys. On a phone, the rest is under Tools. <!-- #tools -->
 3. **Set each clip.** With a clip chosen: speed, loudness, text, and how it fits the frame. Without one: format, music, voice, captions and title. <!-- #side -->
 4. **Finish the film.** This makes one video file. After that you can export it. <!-- #acts -->
+
+The + adds a new scene from one sentence, your own video or photo, something you made here before, a title on black, or a black moment.
+
+A sound can last longer than its file: pull its end to the right, or choose it and press “Until the film ends”. Music goes on in time with its beat, wind and rain go on without a gap. A voice never repeats; Slate Studio asks before it speaks slower, at most a quarter, at the same pitch. “Listen” plays the place where it goes on. With a sound chosen, pull its line up or down to make it louder or softer, and the two dots at its top to fade it in and out. The same is in its settings, for a phone.
+
+Sounds move with their clips: add, move, trim or delete a clip, and the sounds after it stay with their pictures. The button beside “T” turns that off. On a phone it is under Tools.
+
+J plays backwards, K stops, L plays; press J or L again to go faster.
 
 A right click on a clip or a sound opens a menu with what you can do to it. Drop more files on the timeline at any time. A photo stands still, or the camera glides over it. A finished clip can also be changed with AI if the model Bernini-R is installed.
 
