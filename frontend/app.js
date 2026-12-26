@@ -288,6 +288,7 @@ function paintView(){
   wearLook(view,!film||quick); put($("#screen"),media); put($("#cap"),note); paintTrim(s,s&&!film&&!cards&&s.state!=="new"&&!(next(s)&&!old)&&t);
   if(quick) show(); else if(film&&!rolling){const v=finished(); if(v&&!v.seeking&&Math.abs(v.currentTime-T)>.05) v.currentTime=T;}
   put($("#shown"),one); if(cards){paintBoard(); if(!was&&boardTop) $(".board").scrollTop=boardTop;}
+  seeZone();
 }
 const LINK=on=>`<svg width="22" height="14" viewBox="0 0 22 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="1" y="2" width="9" height="10" rx="5"/><rect x="12" y="2" width="9" height="10" rx="5"/>${on?`<path d="M7 7h8"/>`:""}</svg>`;
 const heard=s=>brings(s)?"Its own sound":s.sound||s.visual;
@@ -314,7 +315,7 @@ function paintInfo(){ // the selected scene's takes and actions
   if(done&&!pic) for(const x of differs(s)) h+=`<div class="note warn"><b>${esc(cap(x.name))} looks different here</b> than in the other scenes: ${esc(x.clash)}.<br><button data-act="fine" data-k="fine"${run}>It is fine like this</button><button data-act="looks" data-k="looks">Compare the scenes</button></div>`;
   if(todo(s).length) h+=`<ul class="notes">${todo(s).map(n=>noteRow(n,true)).join("")}</ul>`;
   const main=(act,name,on,hint="")=>`<button class="wide${on?" primary":""}" data-act="${act}" data-k="${act}"${run} title="${hint}">${icon(done&&!pic?"redo":"motion")}${name}</button>`;
-  const ai=edit&&(s.photo||t?.source); const told=(h.match(/class="note/g)||[]).length; h+=betterPanel(s,run); if(tidyAble(s)) h+=`<button class="wide" data-act="tidy" data-k="tidy"${run||(thinking?" disabled":"")} title="Slate Studio listens and shows what it found; nothing is cut before you say so">${icon("cut")}Take out breaths and pauses</button>`;
+  const ai=edit&&(s.photo||t?.source); const told=(h.match(/class="note/g)||[]).length; h+=captionButton(s,run)+betterPanel(s,run); if(tidyAble(s)) h+=`<button class="wide" data-act="tidy" data-k="tidy"${run||(thinking?" disabled":"")} title="Slate Studio listens and shows what it found; nothing is cut before you say so">${icon("cut")}Take out breaths and pauses</button>`;
   if(ai) h+=`<button class="wide fold" data-act="aitools" data-k="aitools" aria-expanded="${aiOpen}">${icon("spark")}Change it with AI</button>`;
   const make=ai&&!aiOpen||s.photo?"":pic?main("animate","Render with this picture",true):done?main("retake",t.source&&!t.changed?"Make an AI version":"New take",s.state==="stale"||(q&&q.match<F.settings.qc_threshold),chained?s.meets?"New movement between the scene before and the scene after":"New movement from the last frame of the previous scene":s.own?"New movement from your picture":"A new picture and new movement")
     :main("animate",t?.source?"Make an AI version":"Render this scene");
@@ -363,7 +364,7 @@ function flush(){
     v.scenes.forEach((n,i)=>{const s=f.scenes.find(x=>x.id===n.id); if(!s) return; delete s.like;
       if(s.take===sent.scenes[i].take) s.take=n.take;
       const cut=trims(s), moved=cut+""!==sent.scenes[i].trims+"";  // trimmed again since then
-      for(const k of ["takes","stale","state","broken","meets","lost","image","own","end","end_own","follow","line","effect","air","talks","still","recording","whole","acted","films"]) if(k!=="recording"||s[k]!==false||sent.scenes[i][k]===false) s[k]=n[k];
+      for(const k of ["takes","stale","state","broken","meets","lost","image","own","end","end_own","follow","line","effect","air","talks","still","recording","whole","acted","films","written"]) if(k!=="recording"||s[k]!==false||sent.scenes[i][k]===false) s[k]=n[k];
       if(moved) setTrims(s,cut);});
     if(!pending&&!grab?.on) f.sounds=v.sounds;
     drawn++; if(F===f){if(!pending) ahead=false; paint(); samples(); showGets();}
@@ -421,7 +422,7 @@ function change(fn){snap(); const was=anchors(); fn(); carryTones(was); ahead=tr
 
 // ---- rendering ----
 let stopping=false, goal="";
-const DONE={write:"The storyboard is ready.",image:"The picture is ready.",stills:"The pictures are ready.",cast:"The pictures of the cast are ready.",end:"The last picture is ready.",retouch:"The picture is changed.",change:"The video is changed. The take from before is still there.",voice:"This is how it sounds.",sound:"This is how it sounds.",score:"The new music is ready. Listen to it under Versions.",unbetter:"Your own clip is back.",improve:"The clip is ready. Play it to see and hear the difference; Undo brings back what was.",speed:"The clip has its new speed.",fit:"The clip sits differently in the frame now.",export:"Your files are ready.",alike:"The scenes that look different are marked. Update the film to make them again."};
+const DONE={write:"The storyboard is ready.",image:"The picture is ready.",stills:"The pictures are ready.",cast:"The pictures of the cast are ready.",end:"The last picture is ready.",retouch:"The picture is changed.",change:"The video is changed. The take from before is still there.",voice:"This is how it sounds.",sound:"This is how it sounds.",score:"The new music is ready. Listen to it under Versions.",unbetter:"Your own clip is back.",hear:"The captions are written. Correct a word with “Correct the captions” on a clip; they are drawn when the film is finished.",improve:"The clip is ready. Play it to see and hear the difference; Undo brings back what was.",speed:"The clip has its new speed.",fit:"The clip sits differently in the frame now.",export:"Your files are ready.",alike:"The scenes that look different are marked. Update the film to make them again."};
 const odd=()=>F.scenes.map((s,i)=>differs(s).length?i+1:0).filter(Boolean);  // the numbers of the scenes in which something looks different
 const compared=()=>odd().length?`Something looks different in ${inScenes(odd())}.`:F.same?.things.length?"Everyone and everything looks the same.":"Nobody and nothing is seen clearly in two scenes.";
 async function render(what,id="",text="",who=[]){
@@ -467,7 +468,7 @@ function paintEngines(){
 
 // ================= events =================
 const together=(...parts)=>parts.reduce((all,p)=>{for(const k in p){if(k in all) throw new Error(`Two buttons are called ${k}`); all[k]=p[k];} return all;},{});
-const acts=together(finishActs,craftActs,brushActs,panelActs,mentionActs,getsActs,homeActs,worksActs,keptActs,quickActs,logoActs,posterActs,brandActs,solidActs,dubActs,flowActs,libraryActs,lookActs,trimActs,toneActs,channelActs,timelineActs,boardActs,insertActs,stretchActs,tidyActs,betterActs,writerActs,presetActs,namesActs,pictureActs,castActs,scriptActs,exportActs,reviewActs,postActs,fileActs,parcelActs,stageActs,tellActs,trashActs,paintActs,{
+const acts=together(finishActs,craftActs,brushActs,panelActs,mentionActs,getsActs,homeActs,worksActs,keptActs,quickActs,logoActs,posterActs,brandActs,solidActs,dubActs,flowActs,libraryActs,lookActs,trimActs,toneActs,channelActs,timelineActs,boardActs,insertActs,stretchActs,tidyActs,betterActs,captionActs,writerActs,presetActs,namesActs,pictureActs,castActs,scriptActs,exportActs,reviewActs,postActs,fileActs,parcelActs,stageActs,tellActs,trashActs,paintActs,{
   skip:intoPage, tryagain:()=>route(), example:b=>{DRAFT.synopsis=b.textContent.trim(); paintBrief(); $("#synopsis").focus();}, 
   penstop:b=>{b.disabled=true; if(pen) api("/cancel/"+pen,{}).catch(oops);},
   blank:()=>DRAFT.mode==="edit"?startEdit([]):newFilm(true),

@@ -97,6 +97,8 @@ The timeline of the Edit room.
 
 “Improve sound and picture” measures a clip of yours: background noise, hum, echo, a voice too quiet or uneven, too dark, pale, a wrong colour, a shaky camera, grain. It ticks what is worth mending; you choose what and how much. Your own file never changes, and “Take back” returns to it. New details for a small picture take long and need SeedVR2; they are never ticked for you.
 
+“Captions”, on a clip in which somebody speaks, writes down what is said, in any of the 12 languages; for all your clips at once it is under Text, when no clip is chosen. “Correct the captions” shows the lines, to listen to and to correct by hand: the times stay with the words. It needs the model Dubbing.
+
 The + adds a scene from one sentence, a file, a title or a black moment.
 
 Pull the end of a sound to make it longer than its file: music goes on in time, wind without a gap, and a voice speaks slower. Its line sets how loud it is, its two dots fade it; so do its settings. Sounds move with their clips, unless you turn that off beside “T” or under Tools.
@@ -397,7 +399,13 @@ What stands on Automatic is not said at all: there the model decides.
 ## Text, captions, title and end card
 <!-- text #/make/film -->
 <!-- words: subtitle caption title logo end card credits altyazı alt yazı başlık yazı kapanış jenerik -->
-Open a film, choose no scene, and open Text among the settings. There are captions in several styles and languages, an opening title, your logo and an end card. For subtitles as files (SRT), press Export. Words on one scene are set in the scene itself, under Text.
+Open a film, choose no scene, and open Text among the settings. There are captions in several styles and languages, an opening title, your logo and an end card. For subtitles as files (SRT), press Export.
+
+With the model Dubbing, Slate Studio listens to the narrator, the characters and your own videos, so that Pop and Sing-along follow every spoken word. Without it, it guesses from how long the words are.
+
+In an upright film, “Buttons of the apps” shows about where TikTok, Reels and Shorts put theirs. Captions stay out of all three, and what you see there is never drawn into the film.
+
+Words on one scene are set in the scene itself, under Text.
 
 ## The look of the whole film
 <!-- finish #/make/film -->

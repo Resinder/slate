@@ -32,7 +32,7 @@ The short version is in the [README](../README.md). How to do each of these is i
   copy, undo, and play it at once. No model is needed. A photo stands still or the camera glides over it, and an AI scene can stand beside your clips.
   Lay sounds under them at any second, write words on a clip, make it faster or slower, and set how loud it is.
   Films and ads have the same timeline.
-- **Text** — captions in several styles and languages (also as an SRT file), an opening title, your logo and an end card.
+- **Text** — captions in several styles and languages that follow every spoken word, also on your own videos (also as an SRT file), clear of the buttons of TikTok, Reels and Shorts, an opening title, your logo and an end card.
 - **Change a video** — say what should be different ("make it winter", "in watercolour"), or put one of your people or products in
   it. The movement and the camera stay (Bernini-R). For a scene's take and for any video you upload.
 - **1080p and 4K** — enlarge the film, and have skin, hair and cloth drawn again in finer detail (SeedVR2).
