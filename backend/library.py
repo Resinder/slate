@@ -172,6 +172,37 @@ def base_to_film(ctx, cid):
         if c["image"] and (film.OUTDIR/c["image"]).is_file() and filecmp.cmp(f,film.OUTDIR/c["image"],shallow=False): c["base"]=c["image"]; return
         c["image"]=c["base"]=film.keep_picture(ctx,c["id"],f); c.update(look=e["look"] or c["look"],own=e["own"]); dress(ctx,c,e); film.redrawn(ctx,c)
 
+def stand(e): return [e["image"],(e["sample"] or {}).get("wav"),sorted([l["id"],l["file"]] for l in e["looks"] if l["file"])]
+def newer(ctx, c):
+    """What the library has newer than the film's copy: any of picture, looks, sound, voice. A picture that only the film changed is not older, and what the user left as it is is not said again. An old film that does not know what it copied says nothing."""
+    try: e=get(c.get("saved") or "")
+    except KeyError: return []
+    if c.get("left")==stand(e): return []
+    same=lambda a,name: bool(name) and (film.OUTDIR/name).is_file() and filecmp.cmp(a,film.OUTDIR/name,shallow=False)
+    now=e["image"] and folder(e["id"])/e["image"]; of={l["id"]:l["file"] and Path(l["file"]).name for l in e["looks"]}; s=c["sample"] or {}; out=[]
+    if now and now.is_file() and c.get("base") and (film.OUTDIR/c["base"]).is_file() and not same(now,c["base"]) and not same(now,c["image"]): out.append("picture")
+    if any(of.get(l["id"]) and of[l["id"]]!=l["of"] for l in c.get("looks") or []): out.append("looks")
+    if s.get("of") and e["sample"] and not c["voice"] and Path(e["sample"]["wav"]).name!=Path(s["of"]).name and bool(s.get("air"))==bool(e["sample"].get("air")): out.append("sound" if s.get("air") else "voice")
+    return out
+def all_newer(ctx):
+    """For the page: {id, what, scenes: how many are drawn again, lines: how many are spoken again, sec: about how long the videos take, image, sample: of the library, looks: [{name, was, image}]}."""
+    out=[]
+    for c in ctx["cast"]:
+        if not (what:=newer(ctx,c)): continue
+        e=get(c["saved"]); at=lambda n: n and f"/library/{e['id']}/{n}?small=1"; mine={l["id"]:l for l in c.get("looks") or []}
+        looks=[{"id":l["id"],"name":l["name"],"was":mine[l["id"]]["file"],"image":at(l["file"])} for l in e["looks"] if l["file"] and l["id"] in mine and Path(l["file"]).name!=mine[l["id"]]["of"]] if "looks" in what else []
+        again=[s for s in ctx["scenes"] if c["id"] in s["cast"] and not film.own_take(s) and ("picture" in what or (s.get("wears") or {}).get(c["id"]) in [l["id"] for l in looks])]
+        out.append({"id":c["id"],"what":what,"scenes":len(again),"lines":sum(x["speaker"]==c["id"] for s in ctx["scenes"] for x in film.turns(s)) if "voice" in what else 0,"sec":round(sum(film.cost(ctx,s) for s in again)),"image":at(e["image"]),"sample":e["sample"] and f"/library/{e['id']}/{e['sample']['wav']}","looks":looks})
+    return out
+def take_newer(ctx, cid):
+    c=film.member(ctx,cid)
+    with lock:
+        what=newer(ctx,c); e=get(c.get("saved") or "")
+        if "picture" in what: base_to_film(ctx,cid)
+        if {"looks","sound"}&{*what}: looks_to_film(ctx,cid)
+        if "voice" in what: s=e["sample"]; c.update(sample={**s,"name":e["name"],"of":s["wav"],"wav":film.keep_picture(ctx,"voice",folder(e["id"])/s["wav"])},speed=e["speed"])
+def leave_newer(ctx, cid): c=film.member(ctx,cid); c["left"]=stand(get(c.get("saved") or ""))
+
 def show(e):
     at=lambda name: name and f"/library/{e['id']}/{name}"
     return {**e,"image":at(e["image"]),"small":e["image"] and at(e["image"])+"?small=1","sample":e["sample"] and {**e["sample"],"wav":at(e["sample"]["wav"])},**{k:[{**x,key:at(x[key]),**({"mark":mark(x,e),"small":x[key] and at(x[key])+"?small=1"} if k=="looks" else {})} for x in e[k]] for k,(key,_) in LISTS.items()}}
@@ -201,6 +232,9 @@ def from_film(ctx, cid="", name=""):
         if sample: sample={**{k:v for k,v in sample.items() if k not in ("saved","of")},"wav":film.OUTDIR/sample["wav"]}
         e=put(eid, img if img and img.is_file() else False, sample or (None if c["kind"]=="place" else False), name=(name.strip() or c["name"] or "Someone")[:60], **{k:c[k] for k in ("kind","look","speed","own")})
     if link: link["saved"]=e["id"]
+    if cid:  # what the library has now is what this film shows
+        c["base"]=c["image"]; c.pop("left",None)
+        if c["sample"] and e["sample"]: c["sample"]={**c["sample"],"of":e["sample"]["wav"]}
     return e
 
 def to_film(ctx, eid, cid="", voice=False):
@@ -210,7 +244,7 @@ def to_film(ctx, eid, cid="", voice=False):
         if voice and not s: raise ValueError("There is no voice in this entry.")
         if not (cid or voice) and len(ctx["cast"])>=film.CAST_MAX: raise ValueError("There are too many people and things in this film already.")
         c=film.member(ctx,cid) if cid else None
-        if s: s={**s,"name":e["name"],"wav":film.keep_picture(ctx,"voice",folder(eid)/s["wav"])}
+        if s: s={**s,"name":e["name"],"of":s["wav"],"wav":film.keep_picture(ctx,"voice",folder(eid)/s["wav"])}
         if voice:
             film.attach(ctx,"voice",cid,s if c else {**s,"saved":eid}); return
         if not c: c=film.new_member(name=e["name"]); ctx["cast"].append(c)

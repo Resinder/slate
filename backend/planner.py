@@ -174,6 +174,12 @@ def _chosen(known):
     return ("\nThe user has already chosen these for the cast:\n"+"\n".join(f'- "{k["name"]}", {k["kind"]}'+(f': {k["look"]}' if k["look"] else "") for k in known)
         +'\nEach of them is in the cast and in at least one scene, and what happens is about them. Use exactly these names, also in the "visual", never a second name for the same one. Add others to the cast only when the story needs them.\n')
 
+def _by_scene(text, n):
+    """The answer for each of n scenes, {number: what}. The model sometimes leaves the numbers empty: when there are as many answers as scenes, they are in their order."""
+    pairs=json.loads(text,object_pairs_hook=lambda x: x); inner=next((v for k,v in pairs if k=="scenes" and isinstance(v,list)),None); pairs=inner if inner is not None and all(isinstance(x,tuple) for x in inner) else pairs
+    plain=lambda v: dict(v) if isinstance(v,list) and all(isinstance(x,tuple) for x in v) else v; keys=[k.strip() for k,_ in pairs]
+    if len(pairs)==n and (len({*keys})<n or not all(k.isdigit() for k in keys)): return {i:plain(v) for i,(_,v) in enumerate(pairs,1)}
+    return {int(k):plain(v) for k,(_,v) in zip(keys,pairs) if k.isdecimal()}
 def who_wears(plan, known, story="", begins={}):
     """Which look the chosen people, places and things have in each scene of a plan: fills "wears" with {cast id: look id}. A question of its own: asked together with the storyboard, a local model forgets it.
     People are asked for together, and each place or thing by itself. Without an answer everybody and everything looks as usual.
@@ -181,10 +187,9 @@ def who_wears(plan, known, story="", begins={}):
     ids={known_as(c["name"]):c["id"] for c in plan["cast"]}; looks={known_as(k["name"]):{known_as(l["name"]):l for l in k.get("looks") or [] if l["name"]} for k in known}; can=[k for k in known if looks[known_as(k["name"])]]
     scenes=(f"The story: {story[:3000]}\n" if story else "")+"The scenes of the film:\n"+"\n".join(f'{n}. {s["visual"]}'+(f' | Said: {said}' if (said:=" ".join(x["narration"] for x in (s,*s["replies"]) if x["narration"])) else "") for n,s in enumerate(plan["scenes"],1))
     listed=lambda some: "\n".join(f'"{k["name"]}": '+", ".join(f'"{l["name"]}"'+(f" ({l['words'][:80]})" if l["words"] not in ("",l["name"]) else "") for l in looks[known_as(k["name"])].values()) for k in some)
-    begins={known_as(n):l for n,l in begins.items() if l}; first="; ".join(f'"{k["name"]}" begins this film with "{begins[known_as(k["name"])]}"' for k in can if known_as(k["name"]) in begins)
-    people=[k for k in can if k.get("kind","person")=="person"]; rest=[k for k in can if k not in people]; asks=[]
+    begins={known_as(n):known_as(l) for n,l in begins.items() if l}; began=[k for k in can if begins.get(known_as(k["name"])) in looks[known_as(k["name"])]]; past={}
+    people=[k for k in can if k.get("kind","person")=="person" and k not in began]; rest=[k for k in can if k not in people and k not in began]; asks=[]
     if people: asks.append(("You watch over the continuity of a film: hair, clothes and health.","\n\nThere are pictures of these people with other looks:\n"+listed(people)
-        +(f'\n\n{first}, and keeps it: leave out the scenes where that is so. Only for a scene that shows an earlier time, or says that it is as it was before, answer "as usual".' if first else "")
         +"\n\nGo through the scenes one by one. In which does somebody have one of these looks, because the scene or the story says so? What changes for long, such as cut hair, stays in the scenes after it; an illness ends when they are well again. At most one look for each person in a scene. Leave out the scenes where they look as usual. "
          'Use exactly these names. Answer with JSON, the number of the scene first: {"2":{"name of the person":"name of the look"}}, or {} when nobody looks different.'))
     # asked which scenes to name, the model named none; as a choice for every scene it was right in 12 of 12
@@ -194,14 +199,22 @@ def who_wears(plan, known, story="", begins={}):
             +"\n".join(f'- {l["name"]}'+(f" ({l['words'][:80]})" if l["words"] not in ("",l["name"]) else "") for l in looks[known_as(k["name"])].values())
             +"\n\nFor EVERY scene, choose the one picture that fits its time of day, its weather and the side that is seen. When two fit, the weather counts more than the time of day. Choose the first one when nothing else is said, or when it is not in the scene. Use exactly these names, without what is in brackets. "
             +"Answer with JSON, one line for every scene: {"+",".join(f'"{n}":{{{name}:"name of the picture"}}' for n in range(1,len(plan["scenes"])+1))+"}"))
-    for role,ask in asks:
-        try: got=json.loads(re.search(r"\{.*\}",_llm_chat([{"role":"system","content":role+" Output ONLY valid JSON."},{"role":"user","content":scenes+ask}],as_json=True),re.S).group(0))
+    # asked for the scenes where it is otherwise, the model never found a flashback; as a choice for every scene it was right in 15 of 15
+    for k in began:
+        mine=looks[known_as(k["name"])]; now=mine[begins[known_as(k["name"])]]; before=next(n for n in ("Before","In earlier times","Long before") if known_as(n) not in mine); past[known_as(k["name"])]=known_as(before)
+        said=lambda l: f" ({l['words'][:80]})" if l["words"] not in ("",l["name"]) else ""
+        asks.append(("You watch over the continuity of a film: hair, clothes and health.",f"\n\nThere are these pictures of {json.dumps(k['name'],ensure_ascii=False)}:\n- {now['name']}{said(now)}: how they look now, since the episode before\n- {before}"+(f" ({k['look'][:200]})" if k.get("look") else "")+": how they looked in earlier times\n"
+            +"".join(f"- {l['name']}{said(l)}\n" for l in mine.values() if l is not now)
+            +f'\nFor EVERY scene, choose the one picture that fits. A scene that plays today shows how they look now. A memory, an old photo that comes alive, or a scene that plays years ago shows "{before}". An illness counts more than both and ends when they are well again. Use exactly these names, without what is in brackets. '
+            +"Answer with JSON, one line for every scene: {"+",".join(f'"{n}":"name of the picture"' for n in range(1,len(plan["scenes"])+1))+"}",k["name"]))
+    for role,ask,*alone in asks:
+        try: got=_by_scene(re.search(r"\{.*\}",_llm_chat([{"role":"system","content":role+" Output ONLY valid JSON."},{"role":"user","content":scenes+ask}],as_json=True),re.S).group(0),len(plan["scenes"]))
         except Exception as e: print("who_wears:", repr(e)[:200]); continue
-        got=got["scenes"] if isinstance(got.get("scenes"),dict) else got
         for n,s in enumerate(plan["scenes"],1):
-            for p,l in (w if isinstance(w:=got.get(str(n)),dict) else {}).items():
+            w=got.get(n); w={alone[0]:w} if alone and isinstance(w,str) else w
+            for p,l in (w if isinstance(w,dict) else {}).items():
                 has=looks.get(known_as(p),{}) if known_as(p) in ids and isinstance(l,str) else {}
-                if has and known_as(l)=="as usual" and known_as(p) in begins: s["wears"][ids[known_as(p)]]=""
+                if has and past.get(known_as(p)) in (known_as(l),known_as(l.split(" (")[0])): s["wears"][ids[known_as(p)]]=""
                 elif x:=has.get(known_as(l)) or has.get(known_as(l.split(" (")[0])) if has else None: s["wears"][ids[known_as(p)]]=x["id"]  # it may say what was in brackets all the same
 
 def for_brand(brief, b):

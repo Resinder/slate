@@ -70,6 +70,7 @@ def test_worn():
     said=next(a for a in asked if "other looks" in a); assert '"Ada": "Ill", "Short", "Odd but fine"\n' in said and "1. Ada wakes" in said and len(asked)==2,said
     ada=next(c for c in ctx["cast"] if c["name"]=="Ada"); cid=ada["id"]; one_,two,three=ctx["scenes"]; assert [s["wears"] for s in ctx["scenes"]]==[{cid:ill},{},{}] and len(ada["looks"])==4,ctx["scenes"]
     p=planner.normalize_plan(copy.deepcopy(plan)); planner._llm_chat=lambda *a,**k: "no idea"; planner.who_wears(p,[library.get(eid)]); assert [s["wears"] for s in p["scenes"]]==[{}]*3  # no answer: everybody as usual
+    f=planner._by_scene; assert f('{"1":"a","":"b","":"c"}',3)=={1:"a",2:"b",3:"c"} and f('{"2":{"Ada":"Ill"}}',3)=={2:{"Ada":"Ill"}} and f('{"scenes":{"1":{"Ada":"Ill"},"2":{}}}',2)=={1:{"Ada":"Ill"},2:{}} and f('{"":"a","":"b"}',3)=={} and f("{}",2)=={}  # empty numbers count only when none is missing
     planner._llm_chat=lambda *a,**k: 1/0; planner.who_wears(p,[{"name":"Ada","looks":[]}]); planner._llm_chat=chat  # nobody has other looks: not asked
     # what a scene shows, says and is drawn from
     assert "pale" in film.describe(ctx,one_) and "pale" not in film.describe(ctx,two) and film.members(ctx,one_)[0]["image"]==ada["looks"][0]["file"]!=ada["image"]==film.members(ctx,three)[0]["image"]

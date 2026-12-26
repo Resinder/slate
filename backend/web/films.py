@@ -461,6 +461,17 @@ def film_looks(fid:str, member:str=Body(...,embed=True)):
         idle(fid); ctx=get_film(fid); was=film.snapshot(ctx); from_library(library.looks_to_film,ctx,member); film.save(ctx)
     return shown(ctx,was)
 
+@router.get("/film/{fid}/newer")
+def film_newer(fid:str):
+    """Who of the cast is newer in the library; see library.all_newer. Nothing changes by itself."""
+    return {"items":library.all_newer(get_film(fid))}
+@router.post("/film/{fid}/newer")
+def film_take_newer(fid:str, member:str=Body(...), take:bool=Body(...)):
+    """Take over what is newer in the library, or leave the film as it is; then it is not said again until the library changes once more."""
+    with film.lock:
+        idle(fid); ctx=get_film(fid); was=film.snapshot(ctx); from_library(library.take_newer if take else library.leave_newer,ctx,member); film.save(ctx)
+    return shown(ctx,was)
+
 @router.post("/film/{fid}/brand")
 def film_brand(fid:str, brand:str=Body(...,embed=True)):
     """Dress a film in a brand; see brands.on_film."""

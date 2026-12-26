@@ -50,7 +50,7 @@ def cast(s, films):
         out.append({"id":i,"look":look if any(l["id"]==look for l in e["looks"]) else "","after":told.get(i,{}).get("after") or ""})
     return out[:MOST]
 def show(name):
-    with lock: s=get(name); films=episodes(name,s["order"]); return {**s,"name":name,"cast":cast(s,films),"told":told(s,films),"episodes":[ctx["fid"] for ctx in films],"last":[c["saved"] for c in films[-1]["cast"] if c.get("saved")] if films else [],"speaks":{k:films[-1]["settings"][k] for k in ("lang","dialogue")} if films else {}}  # a preset leaves these two to the film
+    with lock: s=get(name); films=episodes(name,s["order"]); return {**s,"name":name,"cast":cast(s,films),"told":told(s,films),"episodes":[ctx["fid"] for ctx in films],"newer":[c["name"] for c in films[-1]["cast"] if library.newer(films[-1],c)] if films else [],"last":[c["saved"] for c in films[-1]["cast"] if c.get("saved")] if films else [],"speaks":{k:films[-1]["settings"][k] for k in ("lang","dialogue")} if films else {}}  # a preset leaves these two to the film
 def whole():
     """All of them, each with everybody who is in it, for the backup."""
     with lock: return [{**(s:=show(n)),"cast":[{**c,"after":""} for c in s["cast"]]} for n in all_()]
