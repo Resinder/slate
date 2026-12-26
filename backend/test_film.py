@@ -747,6 +747,10 @@ def test_again():
     # people who answer each other: all of them
     s=v["scenes"]; s[0]["replies"]=[{"speaker":"","narration":"Who is there?","how":""}]; v=run(edit(v,scenes=s),"voice",a["id"]); assert CALLS==["voice"], CALLS  # the line that is new
     was={n["wav"] for n in film.recorded(film.load(fid)["scenes"][0])}; v=run(v,"voice",a["id"]); now=film.recorded(film.load(fid)["scenes"][0]); assert CALLS==["voice"]*2 and len(now)==3 and not was&{n["wav"] for n in now} and v["scenes"][0]["line"]["fresh"], CALLS
+    # a character without a voice of their own keeps the first one: said again and again it is no copy of a copy
+    s=v["scenes"]; s[0].update(replies=[],speaker="abcabc",lips=False); v=run(edit(v,cast=[{"id":"abcabc","kind":"person","name":"Mara","look":"an old woman"}],scenes=s),"voice",a["id"]); one=v["scenes"][0]["line"]["wav"]; LIKE.clear()
+    for _ in range(3): v=run(v,"voice",a["id"])
+    assert LIKE==[one]*3 and (OUT/one).is_file() and v["scenes"][0]["line"]["wav"]!=one, (one,LIKE)
     # stopped or failed: the recording from before stays
     P.g_voice=lambda *x,**k: 1/0; api("POST",f"/film/{fid}/render",{"what":"voice","scene":a["id"]}); w=wait(fid,ok=False); P.g_voice=say; assert w["error"] and w["scenes"][0]["line"]==v["scenes"][0]["line"] and (OUT/w["scenes"][0]["line"]["wav"]).is_file(), w
 

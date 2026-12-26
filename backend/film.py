@@ -835,7 +835,14 @@ def narration(j, ctx, s, again=False):
             k=narr_key(ctx,x); made[i]=next((o for o in old if o["key"]==k and (OUTDIR/o["wav"]).is_file()),None)
             if not made[i]: made[i]=record(j,ctx,x,just); just.append(made[i])
         parts=[made[i] for i in range(len(said))]
-        if again: t=take(ctx,s) or {"sec":s["seconds"]}; shorter(parts,max(n["sec"],t["sec"]-(t.get("lead") or 0)))
+        if again:  # who has no sample speaks like their first recording: it stays when that is the one said again, or each time would be a copy of a copy
+            mine={x[k] for x in recorded(s) for k in ("wav","plain") if x.get(k)}
+            for x,o in zip(said,parts):
+                a=None if voice_of(ctx,x)[0] else first_said(ctx,o["key"])
+                if a and a["wav"] in mine:
+                    if o.get("plain"): discard(o["plain"])
+                    o["plain"]=a["wav"]
+            t=take(ctx,s) or {"sec":s["seconds"]}; shorter(parts,max(n["sec"],t["sec"]-(t.get("lead") or 0)))
         n=parts[0]
         if len(parts)>1:
             at=0; laid=[]
