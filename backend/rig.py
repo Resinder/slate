@@ -1,7 +1,7 @@
 """Slate Studio — rig: a workflow of the user (flow.py) as a picture or video model: which of its fields are the words, the first picture, the size and the length, and a trial run
 that measures what comes out. What the user chose and what the trial showed is kept in the workflow's own file, as "use":
 {as: picture or video, at: {role: key of a field}, values: the rest of the form, tried: what the trial showed}. Without "tried" (from a backup) it does not count."""
-import re, time
+import functools, math, re, time
 from collections import deque
 import config, flow, pipeline as P
 
@@ -119,8 +119,8 @@ def stepped(n, step, own, up=False):
     rest=own%step; k=(n-rest)/step; return int((-(-(n-rest)//step) if up else round(k))*step+rest)
 SPLIT={"clip_l","clip_g","clip_h","t5xxl","llama","text_g","text_l","bert","mt5xl"}  # one text, for several encoders of one node
 
-def filled(graph, said, use, words, files, size=None, sec=None):
-    """The workflow as it is sent -> (graph, {width, height, length} asked for). files: {"first", "last": a name in ComfyUI's input folder}; size: (width, height) wanted, at the number of pixels the workflow has; sec: seconds, never more than its own length."""
+def filled(graph, said, use, words, files, size=None, sec=None, rate=24):
+    """The workflow as it is sent -> (graph, {width, height, length} asked for). files: {"first", "last": a name in ComfyUI's input folder}; size: (width, height) wanted, at the number of pixels the workflow has; sec: seconds, never more than its own length; rate: its frames a second, as far as somebody has seen them."""
     at=use["at"]; graph=spare(graph,said,use["as"],at,"last" in files); form={f["key"]:f for f in flow.fields(graph,said)}; asked={}
     given={k:v for k,v in use["values"].items() if k in form and form[k]["kind"]!="seed" and form[k]["kind"] not in flow.UPLOADS.values()}; now=lambda k: given.get(k,form[k]["value"])
     id,name=at["words"].split(".",1); was=now(at["words"])
@@ -132,13 +132,17 @@ def filled(graph, said, use, words, files, size=None, sec=None):
         for two in [two for two in {pair,*sizes(graph,form)} if [int(now(x)) for x in two]==own]: given.update(zip(two,want))  # also a node that brings the first picture to this size, or plans the steps for it
     if sec and "length" in at:
         all_=lengths(graph,form); key=at["length"]; own=now(key); inseconds=all_.get(key,bool(SECONDS.search(form[key]["label"])))
-        want=min(own,sec) if inseconds else min(own,stepped(sec*RATE,max(1,int(told(graph,said,key).get("step") or 1)),int(own),up=True)); asked["length"]=want
+        want=min(own,sec) if inseconds else min(own,stepped(sec*rate,max(1,int(told(graph,said,key).get("step") or 1)),int(own),up=True)); asked["length"]=want
         if form[key].get("whole"): want=max(1,int(want))
         for k,s in all_.items():
             if s==inseconds and now(k)==own: given[k]=want
         given[key]=want
     return flow.fill(graph,said,given,{at[r]:f for r,f in files.items() if r in at})[0],asked
-RATE=24  # frames a second, as long as nobody has seen what the workflow makes
+def longest(graph, said, use, rate):
+    """The seconds that it makes at most at once, or None when no field says that."""
+    if not (key:=use["at"].get("length")): return None
+    form={f["key"]:f for f in flow.fields(graph,said)}; own=float(use["values"].get(key,form[key]["value"])); seconds=lengths(graph,form).get(key,bool(SECONDS.search(form[key]["label"])))
+    return own if seconds else (own-1)/rate
 
 # ================= THE TRIAL =================
 WORDS={"picture":"A woman in a yellow coat stands on the quay of a small harbour, fishing boats behind her, soft morning light","video":"The woman turns her head and smiles, the boats rock gently on the water"}
@@ -171,13 +175,82 @@ def trial(j, graph, said, use, out):
         if as_=="picture": new=out.with_suffix(".png"); P.ff("-i",got,"-frames:v","1",new)
         else:
             if kind!="video": raise RuntimeError("The workflow has run, but its video cannot be read.")
-            rate=re.search(r"([\d.]+) fps",P.says(got)); fps=float(rate[1]) if rate else RATE; n=round(P.ff_dur(got,seen=True)*fps); seen=out.with_name(out.name+"_seen.png")
+            rate=re.search(r"([\d.]+) fps",P.says(got)); fps=float(rate[1]) if rate else 24.0; n=round(P.ff_dur(got,seen=True)*fps); seen=out.with_name(out.name+"_seen.png")
             try: start=like(first,P.frame_at(got,0,seen))>.5  # shortcut: tried on made pictures only; it warns and never refuses, until real models have shown where the line is
             finally: config.rid(seen)
-            r|={"fps":fps,"sec":round(n/fps,2),"sound":sound,"starts":start}
+            r|={"fps":fps,"sec":round(n/fps,2),"sound":sound,"starts":start,"most":round(longest(graph,said,use,fps) or n/fps,2),"pair":needs_last(graph,said,at)}
             new=out.with_suffix(".mp4"); P.ff("-i",got,"-c:v","libx264","-pix_fmt","yuv420p","-vf",P.even(got)+"null","-c:a","aac",new)
         return {**r,"asked":asked,"file":new.name,"at":time.time()}
     finally: config.rid(first)
+
+# ================= IN A FILM =================
+MARK="flow:"  # a film, a scene and a form call it flow:<id of the workflow>, where others have the name of a model
+@functools.lru_cache(64)
+def _note(id, at): return flow.get(id)  # at: a changed file is read again
+def of(model):
+    """The workflow with this name, as it is kept, or None: another kind of model, or the workflow is gone."""
+    id=model.removeprefix(MARK)
+    try: return _note(id,flow.home(id).stat().st_mtime_ns) if model.startswith(MARK) else None
+    except (OSError,KeyError,ValueError): return None
+def tried(model):
+    """What its trial showed, or {}."""
+    return ((of(model) or {}).get("use") or {}).get("tried") or {}
+def named():
+    """Those that worked, for the lists of models: [{id, name, as}]. Never in draw.usable() or animate.usable(): what Slate Studio chooses by itself is not among them."""
+    return [{"id":m,"name":e["name"],"as":of(m)["use"]["as"]} for e in flow.entries() if tried(m:=MARK+e["id"])]
+def title(model): return (of(model) or {"name":"a workflow that is not here"})["name"]
+def arrives(model):
+    """Can it be told the picture that a clip ends with? Slate Studio's own video models can."""
+    return not model.startswith(MARK) or "last" in ((of(model) or {}).get("use") or {"at":{}})["at"]
+def pace(model): t=tried(model); return t.get("took",0)/max(.5,t.get("sec",0)) if t else 0  # seconds for one second of video
+
+def ready(model, as_):
+    """(graph, what ComfyUI says about its nodes, use), or RuntimeError with what is missing, by name. Waits for ComfyUI, so only a job asks."""
+    d=of(model)
+    if not d: raise RuntimeError(f"The workflow that was chosen as the {as_} model is not on this computer. Choose another {as_} model.")
+    use=d.get("use") or {}
+    if use.get("as")!=as_ or not use.get("tried"): raise RuntimeError(f"The workflow “{d['name']}” has not been tried as a {as_} model here. Open it under Workflow and press “Try it”.")
+    P.engines.ready("comfy",P.check_stop)
+    try: said=flow.specs(d["graph"]); at=checked(d["graph"],said,as_,use["at"]); filled(d["graph"],said,use,"x",{k:"x.png" for k in ("first","last") if k in at},(1280,720),2)
+    except ValueError as e: raise RuntimeError(f"The workflow “{d['name']}” cannot run. {e}")
+    return d["graph"],said,use
+def made(send, as_, model):
+    if got:=one_of(P.comfy_run(send,3600,every=True),AS[as_]): return got
+    raise RuntimeError(f"The workflow “{title(model)}” has run, but it made no {as_}.")
+
+def picture(prompt, model, w, h):
+    """A picture in the shape of w×h, as many pixels as the workflow makes -> file."""
+    graph,said,use=ready(model,"picture"); P.only(model); got=made(filled(graph,said,use,prompt,{},(w,h))[0],"picture",model); out=got.with_name(got.stem+"_f.png")
+    P.ff("-i",got,"-frames:v","1","-vf",f"crop='min(iw,ih*{w}/{h})':'min(ih,iw*{h}/{w})'",out); return out
+
+def evened(src, w, h, fps, out):
+    """A clip as the film needs it: its size and its frame rate. Pictures in between are drawn where the workflow makes fewer; without the file for that, some are shown twice."""
+    rate=re.search(r"([\d.]+) fps",P.says(src)); rate=float(rate[1]) if rate else fps
+    if rate<fps*.95 and (config.MODELS/"frame_interpolation"/config.SMOOTH).is_file():
+        up=next((k for k in range(2,6) if rate*k>=fps and rate*k%fps<.01),max(3,math.ceil(fps/rate)))
+        g={"v":P.N("LoadVideo",file=P.to_input(src,"flow")),"c":P.N("GetVideoComponents",video=["v",0])}
+        g|={"cv":P.N("CreateVideo",images=P.smooth(g,["c",0],up),fps=rate*up),"o":P.N("SaveVideo",video=["cv",0],filename_prefix="film_clip",format="auto",codec="auto")}; src=P.comfy_run(g,timeout=1800)
+    return P.own_clip(src,w,h,out,0,fps)
+
+def clip(prompt, sec, start, w, h, name, status, fps, end=None, before=None, model=""):
+    """What pipeline.render_one_scene does, with a workflow: as many parts as its length asks for, each from the last picture of the one before. Its sound goes to name_sound.wav, when it makes any."""
+    graph,said,use=ready(model,"video"); t=use["tried"]; out=config.OUTDIR/f"{name}.mp4"; heard=config.OUTDIR/f"{name}_sound.wav"; parts=[]; track=[]; done=0; config.rid(heard)
+    if t.get("pair") and (not end or sec>t["most"]+.3): raise RuntimeError(f"The workflow “{title(model)}” only goes from one picture to another, in at most {t['most']:.0f} seconds. Say how the scene ends, make it shorter, or choose another video model.")
+    try:
+        while not parts or sec-done>.3:  # what is missing then is less than anybody sees: the last picture stays for it
+            if len(parts)==60: raise RuntimeError(f"The workflow “{title(model)}” makes clips that are too short for this scene. Try it again under Workflow.")
+            left=max(1,math.ceil((sec-done)/t["most"]-.05)); n=len(parts); status(f"part {n+1} of {n+left}" if n+left>1 else "")
+            if n: start=P.last_frame_to_input(parts[-1],f"{name}c{n}")
+            P.only(model); got=made(filled(graph,said,use,prompt if left==1 else before or prompt,{"first":start,**({"last":end} if end and left==1 and "last" in use["at"] else {})},(w,h),(sec-done)/left,t["fps"])[0],"video",model)
+            parts.append(evened(got,w,h,fps,config.OUTDIR/f"{name}_c{n}.mp4")); long=P.ff_dur(parts[-1])-(1/fps if n else 0); done+=long
+            if P.probe(got)[1]: track.append((P.own_sound(got,config.OUTDIR/f"{name}_c{n}.wav"),long))
+            else: track.append((None,long))
+        whole=P.concat_clips(parts,config.OUTDIR/f"{name}_c.mp4",fps); parts.append(whole)
+        if done>sec+.5 and not end: P.ff("-i",whole,"-t",f"{sec:.3f}","-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","16",out)
+        else: P.own_clip(whole,w,h,out,sec,fps)
+        P.build_track(track,P.ff_dur(out),heard); return out
+    finally:
+        for f in [*parts,*(x for x,_ in track if x)]: config.rid(f)
 
 # ================= KEEPING IT =================
 def clean(use):

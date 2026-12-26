@@ -164,6 +164,8 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
 - **rig.py**: such a workflow as a picture or video model. `find()` follows the links to tell which field is the words, the first and last picture, the width, height and length; the user corrects it.
   `filled()` puts a scene in: the shape of the film at the number of pixels the workflow came with, frames in the steps its node takes, never more than its own length, and without the
   pictures that nobody gives (`spare`). `trial()` runs it once in the job queue and measures the result. What works is kept as `use` in the workflow's file; one from a backup has to be tried again.
+  Then it is a model called `flow:<id>` for `pipeline.picture` and `pipeline.render_one_scene`, in a film's settings or in one scene (`imgmodel`, `vidmodel`; "" is as in the film). It is never in
+  `draw.usable()` or `animate.usable()`, so Auto and the writer cannot choose it. `film.workflows_ready()` asks ComfyUI about all that a job needs, as the first step of that job.
 - **looks.py**: other looks of a person in the library, always drawn from the base picture. `draw` tries up to three times: the close-up of the face joins in when it was somebody else,
   stronger words when nothing changed (`STILL`, measured in a trial). `library.mark` says what the page tells about it.
   Places and things have them too (`view`): the light of a place comes from its picture, another side is made up once (`made`), and the light of that side is drawn from it (`after`). `sight` knows whether a place is a room (rain then stays behind the panes) and what stands on its other side: the writer looks at the
