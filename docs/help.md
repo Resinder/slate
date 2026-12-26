@@ -332,7 +332,7 @@ If a line says “Slate Studio was updated. It has to start again”, press “S
 ## How long it takes, and waiting
 <!-- waiting #/work -->
 <!-- words: slow long time takes queue wait faster hurry notify yavaş uzun sür bekle süre hızlı kaç dakika sıra bildir haber -->
-The graphics card does one job at a time. You can order several things: they run one after another. The menu shows on every page what is being made; click it to see what waits, or to stop it. Slate Studio itself must keep running.
+The graphics card does one job at a time. You can order several things: they run one after another. The menu shows on every page what is being made; click it to see what waits, or to stop it. It says what was ordered on another device, and asks before you stop that. Slate Studio itself must keep running.
 
 “Tell me” beside a running job lets Slate Studio tell you when a long job is done, also when you are in another program. A page of Slate Studio must stay open. You can turn it off again: click the engine lights (at the bottom of the menu; on a phone and in an open film at the top).
 

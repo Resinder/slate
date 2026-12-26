@@ -178,7 +178,7 @@ const quickActs={
   ownvoice:()=>{openEntry(); E.kind="voice"; paintEntry(); $("#dialog [data-l=name]").focus();},
   idea:b=>{Q.topic=$("#quick [name=topic]").value=b.textContent.trim(); $("#quick [name=topic]").focus();},
   nofile:b=>{const el=b.previousElementSibling; el.value=""; showFile(el); el.focus();},
-  qstop:b=>api("/cancel/"+b.dataset.id,{}).catch(oops), qdrop:b=>{going=going.filter(g=>g.id!==b.dataset.id); watch();},
+  qstop:b=>stopJob(b.dataset.id).catch(oops), qdrop:b=>{going=going.filter(g=>g.id!==b.dataset.id); watch();},
   showlatest:()=>go(`#/make/${roomOf(latest.kind).id}/${latest.id}`),
   reuse:b=>{const x=library.find(x=>x.id===b.dataset.id), a=x.asked||{topic:x.title};
     if(a.flow){if(page!=="flow") return go("#/make/flow/"+x.id); flowFill(a.values); $("#flowform").scrollIntoView({block:"start"}); return toast(a.files?"The form is filled in. Choose your own files again.":"The form is filled in. Change what you like.");}

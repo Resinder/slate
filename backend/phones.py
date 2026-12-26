@@ -1,6 +1,6 @@
 """Slate Studio — phones: other devices in the same network that may open the pages. A device scans a code on the Setup page, or types it,
 and gets a key of its own in a cookie; only its hash stays here, as with the keys of the API. Who gets in: Gate in api.py."""
-import hmac, os, re, secrets, socket, sys, threading, time
+import contextvars, hmac, os, re, secrets, socket, sys, threading, time
 import psutil
 import models as M, report, setup
 from config import SETTINGS
@@ -10,6 +10,13 @@ LETTERS="ABCDEFGHJKMNPQRSTUVWXYZ23456789"; TRIES=5    # of the code to type: not
 # the code on the Setup page, for one device: is: in the link, typed: the short one, own: whether that device may delete. In memory: a restart ends it
 code={"is":"","typed":"","until":0.,"own":False,"wrong":0,"guessed":False}
 
+HERE="the computer with Slate Studio"
+asks=contextvars.ContextVar("asks",default=None)  # the connected device that a request comes from; None: this computer, or an app with a key
+def asking(): d=asks.get(); return d and {"id":d["id"],"name":d["name"]}
+def other(by):
+    """The name of the device that ordered something, by what asking() said then; "" when it is the one that asks now."""
+    if (by or {}).get("id")==(asking() or {}).get("id"): return ""
+    return next((x["name"] for x in SETTINGS.get("phones",[]) if x["id"]==by["id"]),by["name"]) if by else HERE
 def on(): return bool(SETTINGS.get("phones_open") or setup.HOST)
 def who(key):
     """The connected device that has this key, or None."""
