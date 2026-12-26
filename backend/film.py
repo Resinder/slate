@@ -505,11 +505,13 @@ def filmed(ctx, s):
     if s["photo"] or own_take(s): return None
     if led(s): return ["SCAIL-2","it follows your video"]
     if mouth(ctx,s): return ["LTX-2","it moves the lips with the voice"]
-    if m not in ("","auto"): return ["LTX-2" if m==P.animate.QUICK else P.animate.titles().get(m,m),"you chose it"]
+    sinks=". The camera hardly goes down with the models here"*(s["motion"]=="crane down")  # tried on a card, see docs/needs-analysis.md
+    if m==P.animate.QUICK: return ["LTX-2","you chose it"+sinks]
+    if m not in ("","auto"): return [P.animate.titles().get(m,m),"you chose it"]
     if not (models.has("video") or P.animate.usable()): return None
     if films(ctx,s)==P.animate.QUICK and (models.has("video") or len(P.animate.usable())>1): return ["LTX-2","it can take the camera up into the air, which Wan hardly does"]
     climbs=s["motion"] in P.animate.RISES and models.has("quick")
-    return [P.animate.auto(),"it keeps people and places steady"+". The camera can climb from a wide shot"*climbs if not quick(ctx,s) else "it is the only video model here"]
+    return [P.animate.auto(),"it keeps people and places steady"+". The camera can climb from a wide shot"*climbs+sinks if not quick(ctx,s) else "it is the only video model here"+sinks]
 def cost(ctx, s): w,h=frame_size(ctx); return 2 if s["photo"] else 25+s["seconds"]*FOLLOWED if led(s) else 15+s["seconds"]*12 if mouth(ctx,s) else s["seconds"]*QUICK if quick(ctx,s) else s["seconds"]*base_rate(ctx["settings"]["fps"])*w*h/1e6*RATE
 def change_time(ctx): w,h=frame_size(ctx); return base_rate(ctx["settings"]["fps"])*min(w*h,P.CHANGE_AREA)/1e6*P.CHANGE_RATE  # seconds for one second of video
 def to_render(ctx, s): return s["stale"] or not take(ctx,s) and not own_take(s) or outdated(ctx,s)

@@ -36,6 +36,8 @@ c=drawn(shot="medium"); assert edit(motion="aerial")==edit(motion="crane down")=
 HAVE.clear(); assert film.filmed(ctx(scene()),scene()) is None
 HAVE|={"video","quick"}; says=lambda s,**st: film.filmed(ctx(s,**st),s); assert says(scene())[0]=="Wan 2.2" and says(scene(motion="aerial"))[0]=="LTX-2" and "up" in says(scene(motion="aerial"))[1]
 assert "wide shot" in says(scene(motion="aerial",shot="medium"))[1] and says(scene(motion="aerial",shot="medium"))[0]=="Wan 2.2" and "wide shot" not in says(scene(shot="medium"))[1] and "wide shot" in planner.SCENE
+down="The camera hardly goes down with the models here"
+assert all(down in says(scene(motion="crane down"),vidmodel=m)[1] for m in ("auto","ltx-2")) and says(scene(motion="crane down"))[0]=="Wan 2.2" and down not in says(scene(motion="crane down"),vidmodel="mine")[1] and down not in says(scene(motion="crane up"))[1]
 assert says(scene(),vidmodel="mine")==["My Wan","you chose it"] and says(scene(photo=True)) is None
 # a single clip goes the same way: its first picture is seen from above, the words for the video are not
 import inspect, web.quick as quick

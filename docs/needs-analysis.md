@@ -137,13 +137,14 @@ licence excludes the EU, the UK, the US and South Korea.
 | aerial, crane up, from a wide picture | does not climb | very good |
 | aerial, crane up, from a medium shot | does not climb | climbs, then comes back to the face; the place and the light change |
 | crane down, from a medium shot | does not sink | sinks, from the face to the boots |
+| crane down, from a wide picture | does not sink, creeps closer | does not sink, goes closer and high |
 | truck left, truck right | holds the place well, moves little to the right | the person walks through the picture, the place changes |
 | orbit | holds the place well | the place changes |
 | zoom out | hardly moves | the place changes |
-| tilt up | hardly moves | |
+| tilt up, from a wide picture | does not happen | goes to the sky and comes back |
 
 So Automatic gives aerial and crane up to LTX-2 when it is installed and the picture is wide, and everything else to Wan. When the scene names no shot, the first picture is drawn wide for these
-moves. `tools/compare_motion.py moves` tries it again.
+moves. For crane down the scene says that the camera hardly goes down. What may help is a first and a last picture for such moves. `tools/compare_motion.py moves` tries it again.
 
 **5. Two of the three engines could go, and are gone (December 2026).** SwarmUI only passed work on to ComfyUI, and of
 VoiceStudio only the speech model was used. ComfyUI is worth keeping. The reasons and the steps are in #60 and in [architecture.md](architecture.md).
