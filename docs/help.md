@@ -389,6 +389,15 @@ When a brand or a person is read wrongly, choose “How names are said” under 
 
 The lips of a person follow the words when the model LTX-2 is installed. The person must be large enough in the picture. The camera stands almost still in such a scene.
 
+## Make one sound again
+<!-- sound #/make/film -->
+<!-- words: again redo only one block layer track channel narrator character voice line effect version mute solo tekrar yeniden sadece yalnız katman kanal anlatıcı konuşma karakter efekt müzik sürüm sustur -->
+Every kind of sound has its own channel on the timeline: Narrator, Characters, Effects, Your sounds and Music. Click a block and press “Another version”: only this line, these effects or the music is made again. The picture and all other sounds stay. The versions from before are listed under it; “Use” puts one back into the film, and nothing is made for that. A right click on a block offers the same.
+
+One recording of effects can run on under several scenes. It is one block, and another version changes it in all of them. “Changed” on a block means that its words are different now, “Not made yet” that the next update of the film makes it. When the lips move with a line, another version may not match them until you make a new take.
+
+M mutes a channel and S lets you hear only that one. Both are for listening and change nothing in the film. The button beside them sets the volume in the film. With the arrow keys you go from block to block and from channel to channel. On a phone you choose the channel by its name.
+
 ## Music and sound effects in a film
 <!-- score #/make/film -->
 <!-- words: soundtrack effect volume loud quiet noise mute müzi efekt ses düzey gürültü kıs sustur fon -->
