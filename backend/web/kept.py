@@ -1,6 +1,6 @@
 """Slate Studio — HTTP: what is kept for every film: the library, brands, presets and how names are said, and all of it as one file."""
-import re, time, uuid
-import backup, brands, film, library, logo, poster, presets, reviewer, spoken, webpage
+import json, re, time, uuid
+import backup, brands, film, library, logo, planner, poster, presets, reviewer, spoken, webpage
 import pipeline as P
 from config import OUTDIR
 import cv2, numpy as np
@@ -18,8 +18,11 @@ def library_all(): return {"items":[library.show(e) for e in library.entries()]}
 
 @router.post("/library")
 def library_put(id:str=Form(""), kind:str=Form("person"), name:str=Form(""), look:str=Form(""), about:str=Form(""), speed:float=Form(1.0), photo:UploadFile=File(None),
-    recording:UploadFile=File(None), without:list[str]=Form([])):
-    """Create or change an entry. about: what is true about it, for the writer. without: photo and/or voice, to remove them."""
+    recording:UploadFile=File(None), without:list[str]=Form([]), more:str=Form("")):
+    """Create or change an entry. about: what is true about it, for the writer. without: photo and/or voice, to remove them.
+    more: facts, tags and liked as JSON; what is not in it stays as it is. Facts, unless empty, become the look."""
+    try: said=json.loads(more or "{}"); extra={k:type(library.MORE[k])(said[k]) for k in ("facts","tags","liked") if k in said}
+    except (ValueError,TypeError): raise HTTPException(400,"unknown choice")
     if not name.strip(): raise HTTPException(400,"Give it a name.")
     tag=f"lib_{uuid.uuid4().hex[:12]}"; new={}
     try:
@@ -33,17 +36,25 @@ def library_put(id:str=Form(""), kind:str=Form("person"), name:str=Form(""), loo
             if not P.probe(raw)[1]: raise ValueError("There is no sound in this file.")
             wav=P.own_voice(raw,OUTDIR/f"{tag}.wav"); new.update(voice="",sample={"wav":wav,"name":recording.filename[:120],"sec":P.ff_dur(wav)})
         elif "voice" in without: new.update(voice="",sample=False)
-        return library.show(from_library(library.put,id,kind=kind,name=name.strip()[:60],look=look.strip()[:1000],about=about.strip()[:2000],speed=max(0.5,min(1.5,speed)),**new))
+        return library.show(from_library(library.put,id,kind=kind,name=name.strip()[:60],look=look.strip()[:1000],about=about.strip()[:2000],speed=max(0.5,min(1.5,speed)),**extra,**new))
     except ValueError as e: raise HTTPException(400,str(e))
     except RuntimeError as e: print("library:",e); raise HTTPException(400,"Slate Studio cannot read this file. Save it as JPG, PNG, MP3 or WAV and try again.")
     finally:
         for f in OUTDIR.glob(f"{tag}*"): f.unlink(missing_ok=True)
 
-@router.get("/library/{id}/{name}")
-def library_file(id:str, name:str):
-    f=inside(from_library(library.folder,id),name)
+@router.post("/library/sort")
+def library_sort(look:str=Body(...), kind:str=Body("person")):
+    """Sort one text about somebody or something into the fields of its kind, as a job. Nothing is kept: the user sees it first."""
+    if kind not in library.FACTS or not look.strip(): raise HTTPException(400,"There is nothing to sort.")
+    def work(j): j["step"]="Sorting"; P.release("comfy"); return library.facts(planner.sorted_out(look[:1000],kind,library.FACTS[kind]),kind)
+    return start_job(uuid.uuid4().hex[:12],work)
+
+@router.get("/library/{id}/{name:path}")
+def library_file(id:str, name:str, small:bool=False):
+    """One of its files. small: the picture for a list."""
+    f=from_library(library.small if small else library.file,id,name)
     if not f: raise HTTPException(404,"not found")
-    return FileResponse(f)
+    return FileResponse(f,media_type="image/webp" if f.suffix==".webp" else None)
 
 @router.delete("/library/{id}")
 def library_delete(id:str): return let_go(lambda: from_library(library.delete,id))
@@ -127,7 +138,7 @@ def backup_open(file:UploadFile=File(...)):
 def describe(file:str=Body(...), kind:str=Body("person")):
     """Put a picture into words. file: as the UI knows it, a name in outputs or /library/<entry>/<name>."""
     if kind not in reviewer.LOOK: raise HTTPException(400,"unknown kind")
-    m=re.fullmatch("/library/([0-9a-f]{12})/([^/]+)",file); f=inside(library.folder(m[1]),m[2]) if m else inside(OUTDIR,file)
+    m=re.fullmatch("/library/([0-9a-f]{12})/(.+)",file); f=library.file(m[1],m[2]) if m else inside(OUTDIR,file)
     if not f: raise HTTPException(404,"This picture is not there any more.")
     def work(j):
         j["step"]="Looking at the picture"; P.release("comfy")

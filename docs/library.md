@@ -1,6 +1,6 @@
 # The library: one character, many looks, many episodes
 
-A design, not built yet. Today a film makes its people, and they stay in it unless somebody presses "Save to the library"; an entry has one picture and one voice. Whoever makes a series needs it the other way round: a character is made once, with its voice, and every scene of every episode shows that same person, whatever they wear and however they are.
+A design. Step 1, the shape of an entry, is built; the rest is not. Today a film makes its people, and they stay in it unless somebody presses "Save to the library"; an entry has one picture and one voice. Whoever makes a series needs it the other way round: a character is made once, with its voice, and every scene of every episode shows that same person, whatever they wear and however they are.
 
 ## What somebody can do then
 
@@ -18,7 +18,7 @@ A design, not built yet. Today a film makes its people, and they stay in it unle
 
 | Stays (identity) | Changes (look) |
 |---|---|
-| age, face, eyes, skin, height, marks, way of speaking, story | hair, build, clothes, state (ill, tired, hurt), years older or younger |
+| age, face, eyes, skin, height, marks; way of speaking and story in `about`, as today | hair, build, clothes, state (ill, tired, hurt), years older or younger |
 
 A look states only what is different; everything else comes from the usual look. An old entry keeps its one text as it is. "Sort this into fields" has the writer do it once, and the user sees the result before it is kept.
 
@@ -67,28 +67,29 @@ None of the numbers for looks has been measured yet. Before the looks are built,
 One folder per entry, as now. `entry.json` gets fields; none is renamed or taken away:
 
 ```
-facts     {age, face, eyes, skin, height, marks, speaks, story, hair, build, clothes}   short texts, all optional
+facts     {age, face, eyes, skin, height, build, hair, marks, clothes, rest}   short texts, all optional; others for places and things (library.FACTS)
+said      the look that the facts make
 pictures  [{id, file, role}]            role: face, front, side, back, body; for places and things: a side or view
-looks     [{id, name, words, changes: {hair, build, clothes, state, age}, file, alike, agreed, how}]
+looks     [{id, name, words, changes: {hair, build, clothes, state, age, ...}, file, of, alike, agreed, how}]     of: the base picture it was drawn from
 samples   [{id, mood, wav, name, sec}]  more recordings of the same voice
 tags      [text]      liked  true/false      from  {fid, title}   only when a film made it
 ```
 
-`image`, `look` and `sample` stay what they are: the base. An entry without the new fields is a character with one look.
+`image`, `look` and `sample` stay what they are: the base. The facts make the `look`, so films need to know nothing about them. When a film or an older Slate writes another look, that one counts and the fields are empty again. A look whose `of` is not the present `image` was drawn from an earlier picture. An entry without the new fields is a character with one look.
 
 In a film, a cast member gets `looks` (copies) and `of` (the files it was copied from). A scene gets `wears`: `{cast id: look id}`, for people, places and things alike; nothing there means the base.
 
 `DATA/series.json` holds, by the name of the project: the cast with each one's present look, the preset, the theme, and the story so far per episode, with who wrote it last.
 
 Three things to mind in the code of today:
-- `library.put` deletes every file in the folder that it does not know. It has to know the new ones first, before any page writes them.
-- `backup.py` checks every entry that it brings back. New fields and files need a place there, or a backup loses looks without a word.
-- An older Slate that opens the same data and saves an entry would delete the pictures of its looks. So the look files go into a folder of their own inside the entry, which the old code cannot delete (it only unlinks files).
+- `library.put` deletes every file in the folder that it does not know. It knows the new ones now (`library.extras`); a new list with files goes there.
+- `backup.py` checks every entry that it brings back. New fields and files need a place there (`library.one`), or a backup loses them without a word.
+- An older Slate that opens the same data and saves an entry would delete the pictures of its looks. So these files are in `more/` inside the entry, which the old code cannot delete (it only unlinks files).
 
 ## With one entry and with five hundred
 
 - Empty: a starter cast to add, or "Make a character".
-- The lists show small pictures (about 320 px), made when the picture is kept. Today they load the full one.
+- The lists show small pictures (about 320 px), made when a list first asks for it, so that old entries have one too.
 - Search in name, words, tags and looks; a filter for the kind, for tags and for favourites. 60 at a time, then "Show more".
 - What came from films by itself is folded behind "From your films", so that it never buries what somebody made.
 

@@ -9,10 +9,11 @@ const READ={en:"I like this hour best, when the shops open and the street smells
   fr:"C'est l'heure que je préfère, quand les magasins ouvrent et que la rue sent le pain. Tu as entendu ? Quelqu'un rit là-haut. Entre, assieds-toi et raconte-moi tout.",
   es:"Esta es la hora que más me gusta, cuando abren las tiendas y la calle huele a pan. ¿Has oído eso? Alguien se ríe arriba. Pasa, siéntate y cuéntamelo todo."};
 const TAKE_MAX=29; // seconds: the engine does not listen to more than 30
-let kept=[], sortBy="", keptSeek="", E=null, taking=null; // the entries; the open filter; the words looked for; the entry in the dialog; the recording that is running
+let kept=[], sortBy="", keptSeek="", keptTag="", keptShown=60, E=null, taking=null; // the entries; the open filter (a kind, or * for favourites); the words looked for; the tag; how many are on the page; the entry in the dialog; the recording that is running
 const speaksUp=e=>!!e.sample, likely=e=>e.kind==="person"||e.kind==="voice";
-const keptPic=e=>`<span class="pic">${e.image?`<img src="${esc(url(e.image))}" alt="" loading="lazy">`:icon(SORTS[e.kind][1])}</span>`;
-const keptLine=e=>[e.kind==="object"?"Thing":cap(e.kind),e.kind==="person"&&(speaksUp(e)?"with a voice":"no voice yet")].filter(Boolean).join(", ");
+const keptWords=e=>[e.name,e.look,e.about,...e.tags,...e.looks.flatMap(l=>[l.name,l.words])].join(" ");
+const keptPic=e=>`<span class="pic">${e.image?`<img src="${esc(url(e.small))}" alt="" loading="lazy">`:icon(SORTS[e.kind][1])}</span>`;
+const keptLine=e=>[e.kind==="object"?"Thing":cap(e.kind),e.looks.length&&`${e.looks.length+1} looks`,e.kind==="person"&&(speaksUp(e)?"with a voice":"no voice yet")].filter(Boolean).join(", ");
 
 async function loadKept(){
   kept=(await api("/library")).items;
@@ -22,23 +23,24 @@ async function libraryPage(){
   page="library"; document.title="Library · Slate Studio"; handful.clear();
   app.innerHTML=`<div class="page"><div class="mhead"><h1>Library</h1><div class="btnrow">${binButton()}<input type="search" id="seek" aria-label="Search the library" placeholder="Search" value="${esc(keptSeek)}"><button type="button" class="primary" data-act="entry">${icon("plus")}Add</button></div></div>
     <p class="dust lead">Faces, places, products and voices you use again. Put them in any film, and they look and sound the same.</p><div id="kept"></div>${pickBar}</div>`;
-  $("#seek").oninput=e=>{keptSeek=e.target.value; paintKept();}; $("#kept").onchange=e=>{relist("kept",e.target.value); paintKept();};
+  $("#seek").oninput=e=>{keptSeek=e.target.value; keptShown=60; paintKept();}; $("#kept").onchange=e=>{if(e.target.dataset.k==="tag") keptTag=e.target.value; else if(e.target.dataset.list) relist("kept",e.target.value); keptShown=60; paintKept();};
   try{await loadKept();}catch(e){return page==="library"&&failed($("#kept"),e);}
   if(page==="library") paintKept();
 }
 function paintKept(){
-  const found=kept.filter(e=>hasWords(`${e.name} ${e.look} ${e.about}`,keptSeek));
-  const n=k=>found.filter(e=>e.kind===k).length, shown=()=>inTurn(found.filter(e=>!sortBy||e.kind===sortBy),ORDERS,"kept"); if(sortBy&&!n(sortBy)) sortBy="";
+  const tags=[...new Set(kept.flatMap(e=>e.tags))].sort(byName); if(!tags.includes(keptTag)) keptTag="";
+  const found=kept.filter(e=>(!keptTag||e.tags.includes(keptTag))&&hasWords(keptWords(e),keptSeek)), of=k=>found.filter(e=>!k||(k==="*"?e.liked:e.kind===k)), n=k=>of(k).length; if(sortBy&&!n(sortBy)) sortBy="";
+  const all=inTurn(of(sortBy),ORDERS,"kept"), shown=all.slice(0,keptShown);
   put($("#kept"),!kept.length?`<div class="empty">${icon("person")}<h2>Nobody here yet</h2><p>Add yourself with a photo and a short recording, and star in your own film. You can also save anyone from a film’s cast.</p><button type="button" class="primary" data-act="entry">${icon("plus")}Add the first one</button></div>`
-    :`<div class="chips" role="group" aria-label="Show">${[["","All",found.length],...Object.entries(SORTS).map(([k,[name]])=>[k,name,n(k)])].filter(x=>x[2]).map(([k,name,c])=>`<button type="button" class="chip" data-act="sort" data-k="s${k}" data-v="${k}" aria-pressed="${k===sortBy}">${name} <span class="dust">${c}</span></button>`).join("")}<span class="selects">${orderPick("kept",ORDERS)}</span></div>
-      <div class="grid kept">${shown().map(e=>`<article class="tile"><button type="button" class="open" data-act="entry" data-id="${e.id}" data-k="e${e.id}">${keptPic(e)}<h3>${esc(e.name)}</h3><p class="dust small">${keptLine(e)}</p></button>${e.sample?`<span class="onpic">${listen(e.sample.wav,"Hear "+esc(e.name))}</span>`:""}${pickButton(e)}${keptDots("library",e)}</article>`).join("")}</div>${found.length?"":`<p class="dust">Nothing matches.</p>`}`);
-  offerPicks(shown());
+    :`<div class="chips" role="group" aria-label="Show">${[["","All",found.length],["*","Favourites",n("*")],...Object.entries(SORTS).map(([k,[name]])=>[k,name,n(k)])].filter(x=>x[2]).map(([k,name,c])=>`<button type="button" class="chip" data-act="sort" data-k="s${k}" data-v="${k}" aria-pressed="${k===sortBy}">${name} <span class="dust">${c}</span></button>`).join("")}<span class="selects">${tags.length?`<select data-k="tag" aria-label="Tag"><option value="">Any tag</option>${tags.map(t=>opt(t,t,keptTag)).join("")}</select>`:""}${orderPick("kept",ORDERS)}</span></div>
+      <div class="grid kept">${shown.map(e=>`<article class="tile"><button type="button" class="open" data-act="entry" data-id="${e.id}" data-k="e${e.id}">${keptPic(e).replace("</span>",e.liked?`<span class="badge fave" title="Favourite">${icon("star")}</span></span>`:"</span>")}<h2>${esc(e.name)}</h2><p class="dust small">${keptLine(e)}</p></button>${e.sample?`<span class="onpic">${listen(e.sample.wav,"Hear "+esc(e.name))}</span>`:""}${pickButton(e)}${keptDots("library",e)}</article>`).join("")}</div>${all.length>shown.length?`<div class="btnrow keptmore"><button type="button" data-act="morekept" data-k="morekept">Show ${Math.min(60,all.length-shown.length)} more of ${all.length-shown.length}</button></div>`:""}${found.length?"":`<p class="dust">Nothing matches.</p>`}`);
+  offerPicks(shown);
 }
 
 // ---- one entry ----
 function openEntry(id){
   const e=kept.find(e=>e.id===id), d=$("#dialog"), lang=navigator.language.slice(0,2);
-  E={id:"",kind:sortBy||"person",name:"",look:"",about:"",speed:1,image:null,sample:null,face:null,...e,lang:O.langs[lang]?lang:"en",photo:null,recording:null,without:[],agreed:false,touched:false,working:"",heard:""};
+  E={id:"",kind:SORTS[sortBy]?sortBy:"person",name:"",look:"",about:"",speed:1,image:null,sample:null,face:null,liked:false,...e,facts:{...e?.facts},tagged:(e?.tags||[]).join(", "),wrote:null,lang:O.langs[lang]?lang:"en",photo:null,recording:null,without:[],agreed:false,touched:false,working:"",heard:""};
   E.read=READ[E.lang]||""; E.say=LINES[E.lang]||LINES.en;
   d.className="vox entry"; d.oncancel=leaving; d.onclose=()=>{stopTaking(true); if(playing) hear(playing); for(const f of [E.photo,E.recording]) if(f) URL.revokeObjectURL(f.url); E=null; d.oncancel=null; d.innerHTML="";};
   paintEntry(); d.showModal(); d.querySelector("[data-l=name]").focus();
@@ -57,8 +59,9 @@ function paintEntry(){
   d.innerHTML=`<div class="shead"><h2>${E.id?esc(E.name):"Add to the library"}</h2><button type="button" class="icon quiet" data-act="leave" aria-label="Close">${icon("x")}</button></div><form id="entry">`
     +(E.id?"":`<div class="seg" role="group" aria-label="What it is">${Object.entries({person:"Person",place:"Place",object:"Thing",voice:"Only a voice"}).map(([k,n])=>`<button type="button" data-act="entrykind" data-k="k${k}" data-v="${k}" aria-pressed="${k===E.kind}">${n}</button>`).join("")}</div>`)
     +picture+field("Name",`<input type="text" data-l="name" required maxlength="60" value="${esc(E.name)}" placeholder="${{person:"Ada",place:"The lighthouse",object:"The brass key",voice:"My voice"}[E.kind]}">`)
-    +(E.kind==="voice"?"":field(person?"How they look":"What it looks like",`<textarea data-l="look" placeholder="${{person:"Age, hair, face, clothes",place:"Building, colours, light, weather",object:"Material, colour, shape, size"}[E.kind]}">${esc(E.look)}</textarea>`)+(photo?`<div class="tools"><button type="button" data-act="describe"${off}>${icon("spark")}${E.working==="describe"?"Looking at it…":"Describe it from the photo"}</button></div>`:"")
-      +field("What the writer should know",`<textarea data-l="about" maxlength="2000" placeholder="${{person:"Character, work, how they talk",place:"What happens here, and to whom it belongs",object:"What it does, who it is for, what it costs"}[E.kind]}">${esc(E.about)}</textarea>`))
+    +(E.kind==="voice"?"":inFields()?factFields():field(person?"How they look":"What it looks like",`<textarea data-l="look" placeholder="${{person:"Age, hair, face, clothes",place:"Building, colours, light, weather",object:"Material, colour, shape, size"}[E.kind]}">${esc(E.look)}</textarea>`)+`<div class="tools">${photo?`<button type="button" data-act="describe"${off}>${icon("spark")}${E.working==="describe"?"Looking at it…":"Describe it from the photo"}</button>`:""}<button type="button" data-act="sortout" data-k="sortout"${off}>${icon("notes")}${E.working==="sortout"?"Sorting…":"Sort this into fields"}</button></div>`)
+    +(E.kind==="voice"?"":field("What the writer should know",`<textarea data-l="about" maxlength="2000" placeholder="${{person:"Character, work, how they talk",place:"What happens here, and to whom it belongs",object:"What it does, who it is for, what it costs"}[E.kind]}">${esc(E.about)}</textarea>`))
+    +field("Tags, with commas between them",`<input type="text" data-l="tagged" maxlength="300" value="${esc(E.tagged)}" placeholder="harbour, episode 1">`)
     +voice+(asks?`<label class="check"><input type="checkbox" required data-l="agreed"${E.agreed?" checked":""}><span>This is me, or this person agreed to it<small>Copying a face or a voice without permission can be against the law.</small></span></label>`:"")
     +(E.leaves?`<p class="note warn" role="alert">You changed something that is not saved yet.</p>`:"")+`<div class="end">${E.leaves?`<button type="button" data-act="staying">Keep editing</button><button type="button" class="stop" data-act="leavenow">Close without saving</button>`:E.id?`<button type="button" class="quiet" data-act="unkeep">${icon("trash")}Delete</button>`:""}<button class="primary"${off||(taking?" disabled":"")}>${E.working==="save"?"Saving…":E.id?"Save":"Add to the library"}</button></div></form>`
     +(E.id&&E.sample&&!E.recording&&!taking?`<h3>Hear this voice say something</h3>${field("Any words",`<textarea data-l="say">${esc(E.say)}</textarea>`)}${can("speech")?"":needs("Speech","VoxCPM2")}<div class="btnrow"><button type="button" data-act="say"${off||(can("speech")?"":" disabled")}>${icon("play")}${E.working==="say"?"Speaking…":"Speak"}</button>${E.heard?listen(E.heard):""}</div>`:"");
@@ -68,13 +71,19 @@ const working=async(what,fn)=>{ // one thing at a time; the dialog may be closed
   if(E.working) return; const mine=E; E.working=what; E.leaves=false; paintEntry();
   try{return await fn(mine);}catch(e){oops(e);}finally{mine.working=""; if(E===mine) paintEntry();}
 };
+// The look in fields: only what is said in one changes, the rest stays. They become the one text that films read (library.said).
+const FACTS={rest:"Anything else"}, inFields=()=>E.wrote!==null||Object.values(E.facts).some(v=>v.trim());
+const factFields=()=>`<h3>${E.kind==="person"?"How they look":"What it looks like"}</h3>${E.wrote?`<p class="note"><b>You wrote:</b> ${esc(E.wrote)}<br>Look through the fields: nothing should be missing. They are kept when you save.</p>`:""}`
+  +`<div class="factlist">${O.facts[E.kind].map(k=>field(FACTS[k]||cap(k),`<input type="text" data-fact="${k}" maxlength="200" value="${esc(E.facts[k]||"")}">`)).join("")}</div>${E.wrote===null?"":`<div class="tools"><button type="button" data-act="onetext" data-k="onetext"${E.working?" disabled":""}>${icon("undo")}Back to one text</button></div>`}`;
+document.addEventListener("input",e=>{const k=e.target.dataset?.fact; if(E&&k){E.facts[k]=e.target.value; E.touched=true;}});
 async function sendEntry(mine){
   const f=new FormData(), {id,kind,name,look,about,speed,without}=mine, photo=kind!=="voice"&&mine.photo, recording=likely(mine)&&mine.recording;  // a file chosen before the kind was changed is not sent
   for(const [k,v] of Object.entries({id,kind,name,look,about,speed})) f.append(k,v);
+  f.append("more",JSON.stringify({facts:mine.facts,liked:!!mine.liked,tags:(mine.tagged??mine.tags.join(",")).split(",")}));
   if(photo) f.append("photo",photo.file,photo.name); if(recording) f.append("recording",recording.file,recording.name); without.forEach(w=>f.append("without",w));
   const e=await api("/library",f); for(const x of [mine.photo,mine.recording]) if(x) URL.revokeObjectURL(x.url);
   if(playing.startsWith("blob:")) hear(playing);
-  Object.assign(mine,e,{photo:null,recording:null,without:[],touched:false,agreed:false}); await loadKept(); if(page==="library") paintKept(); else if(page==="quick") voiceArrived(e); return e;
+  Object.assign(mine,e,{photo:null,recording:null,without:[],touched:false,agreed:false,wrote:null,tagged:e.tags.join(", ")}); await loadKept(); if(page==="library") paintKept(); else if(page==="quick") voiceArrived(e); return e;
 }
 const saveEntry=()=>working("save",async mine=>{const fresh=!mine.id, heard=mine.recording&&likely(mine); await sendEntry(mine); if(mine===E&&!heard) $("#dialog").close(); toast(fresh?`${mine.name} is in your library.`:"Saved.");});  // a new voice stays open: the next thing is to hear it
 
@@ -122,8 +131,10 @@ async function keep(id){
   try{await settle(); const v=await api(`/film/${fid}/keep`,{member:id,name}); await loadKept(); if(F?.fid===fid) took(v,`${c?nameless(c):name} is in your library.`);}catch(e){oops(e);}
 }
 const libraryActs={
-  sort:b=>{sortBy=b.dataset.v; paintKept();}, entry:b=>openEntry(b.dataset.id), leave:(b,e)=>{leaving(e); if(!E.touched) $("#dialog").close();}, leavenow:()=>$("#dialog").close(), staying:()=>{E.leaves=false; paintEntry(); $("#dialog [data-l=name]").focus();},
-  entrykind:b=>{stopTaking(true); E.kind=b.dataset.v; paintEntry();}, unphoto:()=>{if(E.photo){URL.revokeObjectURL(E.photo.url); E.photo=null;} else{E.image=null; E.face=null; E.without.push("photo");} E.touched=true; paintEntry();},
+  sort:b=>{sortBy=b.dataset.v; keptShown=60; paintKept();}, morekept:()=>{const at=keptShown; keptShown+=60; paintKept(); $("#kept").querySelectorAll(".tile>.open")[at]?.focus();},
+  sortout:()=>{if(!E.look.trim()){E.wrote=""; E.facts={}; paintEntry(); return $("#dialog [data-fact]").focus();} working("sortout",async mine=>{const from=mine.look, facts=await jobDone(await api("/library/sort",{look:from,kind:mine.kind})); Object.assign(mine,{facts,wrote:from,touched:true});});},
+  onetext:()=>{E.facts={}; E.wrote=null; paintEntry(); $("#dialog [data-l=look]").focus();}, entry:b=>openEntry(b.dataset.id), leave:(b,e)=>{leaving(e); if(!E.touched) $("#dialog").close();}, leavenow:()=>$("#dialog").close(), staying:()=>{E.leaves=false; paintEntry(); $("#dialog [data-l=name]").focus();},
+  entrykind:b=>{stopTaking(true); Object.assign(E,{kind:b.dataset.v,facts:{},wrote:null}); paintEntry();}, unphoto:()=>{if(E.photo){URL.revokeObjectURL(E.photo.url); E.photo=null;} else{E.image=null; E.face=null; E.without.push("photo");} E.touched=true; paintEntry();},
   unsound:()=>{if(playing) hear(playing); if(E.recording){URL.revokeObjectURL(E.recording.url); E.recording=null;} else{E.sample=null; E.without.push("voice");} E.touched=true; paintEntry();},
   startrec:take, stoprec:()=>stopTaking(), pickvoice:()=>$("#entry [name=recording]").click(),
   describe:()=>{if($("#entry").reportValidity()) working("describe",async mine=>{if(mine.touched) await sendEntry(mine); mine.look=await jobDone(await api("/describe",{file:mine.image,kind:mine.kind})); mine.touched=true;});},
