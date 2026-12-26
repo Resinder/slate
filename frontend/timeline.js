@@ -14,7 +14,7 @@ const chained=(s,i)=>i>0&&s.continues&&!!plays(s)&&!current(s).source;  // it st
 // ---------------- painting ----------------
 function moreTools(b){ // on a phone: the tools that do not stand in front, by name
   const run=busy(), n=held().length||+!!heldTone(), item=(act,pic,name,off=false,more="")=>actsItem(act,pic,name,"",more+(off?" disabled":""));
-  fillActs(b,item("redo","redo","Redo",run||!future.length)+item("cutto","cutbefore","Cut away what is before",run,` data-v="0"`)+item("cutto","cutafter","Cut away what is after",run,` data-v="1"`)+item("freeze","freeze","Freeze the picture",run)+item("copy","copy","Duplicate",run||!n)+item("addtext","text","Words on the clip",run)
+  fillActs(b,item("redo","redo","Redo",run||!future.length)+item("cutto","cutbefore","Cut away what is before",run,` data-v="0"`)+item("cutto","cutafter","Cut away what is after",run,` data-v="1"`)+item("freeze","freeze","Freeze the picture",run)+item("copy","copy","Duplicate",run||!n)+item("addtext","text","Words on the clip",run)+(F.sounds.length?item("follow","follow",`Sounds move with their clips: ${follows?"on":"off"}`):"")
     +item("zoomby","plus","Zoom in",false,` data-v="1.4"`)+item("zoomby","minus","Zoom out",false,` data-v="0.7"`)+item("fit","frame","Show the whole film")+(document.fullscreenEnabled?item("full","full","Full screen"):"")+item("pick","scenes",`Settings of the ${F.mode==="edit"?"project":F.mode==="ad"?"ad":"film"}`));
 }
 function paintTools(){
@@ -27,7 +27,7 @@ function paintTools(){
   const b=(act,pic,name,key="",off=false,more="")=>`<button class="quiet icon" data-act="${act}" data-k="b${act}${more.replace(/\W/g,"")}" title="${name}${key?` (${keysHere(key)})`:""}" aria-label="${name}"${off?" disabled":""}${more}>${icon(pic)}</button>`;
   put($("#tools"),`<button class="quiet whole" data-act="pick" data-id="" data-k="whole" aria-pressed="${!sel&&!t}" title="Settings of the whole film">${icon("scenes")}<span>${F.mode==="edit"?"Project":F.mode==="ad"?"Ad":"Film"}</span></button><i></i>
     ${b("undo","undo","Undo","Ctrl+Z",run||!past.length)}${b("redo","redo","Redo","Ctrl+Y",run||!future.length)}<i></i>
-    ${b("cutto","cutbefore","Cut away everything before the play head","Q",run,` data-v="0"`)}${b("split","split","Split at the play head","S",run)}${b("cutto","cutafter","Cut away everything after the play head","W",run,` data-v="1"`)}${b("freeze","freeze","Freeze the picture at the play head","H",run)}${b("copy","copy","Duplicate","Ctrl+D",run||!n)}${b("drop","trash","Delete","Del",run||!n)}<i></i>${b("addtext","text","Words on the clip at the play head","T",run)}
+    ${b("cutto","cutbefore","Cut away everything before the play head","Q",run,` data-v="0"`)}${b("split","split","Split at the play head","S",run)}${b("cutto","cutafter","Cut away everything after the play head","W",run,` data-v="1"`)}${b("freeze","freeze","Freeze the picture at the play head","H",run)}${b("copy","copy","Duplicate","Ctrl+D",run||!n)}${b("drop","trash","Delete","Del",run||!n)}<i></i>${b("addtext","text","Words on the clip at the play head","T",run)}${F.sounds.length?followButton():""}
     ${play}
     <span class="end">${many}${b("zoomby","minus","Zoom out","−",false,` data-v="0.7"`)}<button class="quiet fit" data-act="fit" data-k="bfit" title="Show the whole film">Fit</button>${b("zoomby","plus","Zoom in","+",false,` data-v="1.4"`)}${document.fullscreenEnabled?b("full","full","Full screen","F"):""}${b("shortcuts","help","Keys","?")}</span>`);
 }
@@ -48,7 +48,7 @@ function paintStrip(){
     const link=i?`<button class="link${s.broken?" broken":""}${fx?" fx":""}" data-act="link" data-id="${s.id}" data-k="l${s.id}"${joint(s)?` aria-haspopup="dialog"`:` aria-pressed="${s.continues}"`}${run?" disabled":""}
       title="${joint(s)?(s.enter?`Starts with: ${s.enter}`:"A cut")+". Click to choose a transition.":s.broken?`${clipName(i-1)} has changed since: this one no longer starts where it ends. Make a new take to repair it.`:s.continues?"One continuous shot with the clip before. Click to cut instead.":s.enter?`Starts with: ${s.enter}. Click to continue the shot before without a cut.`:"A cut. Click to continue the shot before without a cut."}" aria-label="${joint(s)?`Transition to ${clipName(i).toLowerCase()}`:`${clipName(i)} continues the one before`}">${fx||joint(s)?icon(fx?"mix":"cut"):LINK(s.continues)}</button>`:"";
     const wave=t?.sound&&!s.mute?`<img class="wave" src="/wave/${encodeURIComponent(t.sound)}" alt="" draggable="false">`:"";
-    return `<div class="col${s.id===sel||also.has(s.id)?" held":""}" data-id="${s.id}" style="--sec:${span(s,i)};--in:${t?first(t,i):0};--full:${t?t.sec:0};--mix:${mixOf(s,i)}${i&&thumb(F.scenes[i-1])?`;--was:url('${url(thumb(F.scenes[i-1]))}')`:""}">${link}<button class="shot ${s.state}${now?" busy":""}${p?"":" plain"}" data-act="clip" data-id="${s.id}" data-k="${s.id}" aria-current="${s.id===sel}"${p?` style="--pic:url('${url(p)}')"`:""}><span class="sr">${clipName(i)}: ${esc((s.visual||(s.photo?"photo":t?"video":"empty")).slice(0,80))}${["",secs(span(s,i)),flag(s).replace(/<[^>]+>/g,"")].filter((x,n)=>!n||x).join(", ")}</span>
+    return `<div class="col${s.id===sel||also.has(s.id)?" held":""}" data-id="${s.id}" style="--sec:${span(s,i)};--in:${t?first(t,i):0};--full:${t?t.sec:0};--mix:${mixOf(s,i)}${i&&thumb(F.scenes[i-1])?`;--was:url('${url(thumb(F.scenes[i-1]))}')`:""}">${link}${run?"":plusAt(i)+(i===F.scenes.length-1?plusAt(n,true):"")}<button class="shot ${s.state}${now?" busy":""}${p?"":" plain"}" data-act="clip" data-id="${s.id}" data-k="${s.id}" aria-current="${s.id===sel}"${p?` style="--pic:url('${url(p)}')"`:""}><span class="sr">${clipName(i)}: ${esc((s.visual||(s.photo?"photo":t?"video":"empty")).slice(0,80))}${["",secs(span(s,i)),flag(s).replace(/<[^>]+>/g,"")].filter((x,n)=>!n||x).join(", ")}</span>
       ${p?"":`<span class="txt" aria-hidden="true">${esc(s.visual)||(edit?"Empty":"Empty scene")}</span>`}${i?`<i class="blend"></i>`:""}${wave}<span class="no" aria-hidden="true">${n}</span><span class="meta" aria-hidden="true"><span>${lengthOf(span(s,i))}</span>${flag(s)}</span></button>${run?"":`${chained(s,i)&&!ends(t)[0]?"":`<i class="edge" data-edge="0"></i>`}<i class="edge" data-edge="1"></i>${mixOf(s,i)*pps>=26?`<i class="edge" data-edge="2" title="Pull to make the transition longer or shorter"></i>`:""}`}${written?lane(" put","title","i",s,esc(s.text),esc(s.text)||"Put words on this clip",`Words on the picture of ${clipName(i).toLowerCase()}`,!!s.text):""}${st.narrate?lane("","words","w",s,said?s.recording?speaker(s)+esc(said):linesOf(s).map(x=>speaker(x)+esc(x.narration)).join(" "):"",esc(said)||"Add words to this clip",`Words of ${clipName(i).toLowerCase()}`,!!said):""}${st.sfx?lane(" fx","hears","h",s,esc(heard(s)),esc(heard(s)),`Sound effects of ${clipName(i).toLowerCase()}`):""}</div>`;
   }).join("")+`</div>${tonesHtml()}<button class="score${st.music?"":" off"}" data-act="panel" data-v="music" data-k="score"${st.music&&F.music?` style="--pic:url('/wave/${encodeURIComponent(F.music.wav)}');--long:${F.music.sec}"`:""}><span>${icon("music")}${st.music?esc(F.song||st.musicstyle||"Music from the scenes' moods"):edit?noMouse?"Add a song":"Drop a song here":"No music"}</span></button>`);
   put($("#adds"),run?"":edit?`<button class="add" data-act="addfiles" data-k="addfiles">${icon("upload")}Files</button><button class="add" data-act="fromwork" data-k="fromwork">${icon("work")}Your work</button><button class="add" data-act="add" data-k="add">${icon("spark")}AI scene</button>`
@@ -143,7 +143,7 @@ const seekTo=id=>{const i=F.scenes.findIndex(s=>s.id===id); if(i>=0) T=starts()[
 const allClips=()=>{F.scenes.forEach(s=>also.add(s.id)); sel||=F.scenes[0].id; if(F.mode==="edit") watching=true; paint(); paintFields();};
 
 // ---------------- the user's files ----------------
-const behind=()=>held().length?F.scenes.findIndex(s=>s.id===held().at(-1))+1:F.scenes.length;
+const behind=()=>gapNow()??(held().length?F.scenes.findIndex(s=>s.id===held().at(-1))+1:F.scenes.length);
 async function addClips(files,n,to){ // pictures and videos become clips at this place; the first sound becomes the music when there is none, the others lie at the play head. to: "music", or the second where the sounds go
   if(page!=="film") return startEdit(files); n??=behind();
   const seen=files.filter(f=>!isSound(f)), heard=files.filter(isSound); if(busy()) return;
@@ -155,7 +155,7 @@ async function addClips(files,n,to){ // pictures and videos become clips at this
 const catching=(t,spots)=>{const n=spots.reduce((a,b)=>Math.abs(b-t)<Math.abs(a-t)?b:a); return Math.abs(n-t)*pps<6?n:t;}, toneEnds=()=>F.sounds.flatMap(x=>[x.at,x.at+x.len]);
 const scrub=e=>seek(catching((e.clientX-$("#lanes").getBoundingClientRect().left)/pps,[0,...starts(),planned(),...toneEnds()]));  // the play head catches at the cuts
 const finger=e=>e.pointerType==="touch";
-const place2=e=>e.target.closest?.(".score:not([data-act=addtones])")?"music":e.target.closest?.(".tones,[data-act=addtones]")?Math.max(0,(e.clientX-$("#lanes").getBoundingClientRect().left)/pps):undefined;  // where a dropped sound goes
+const place2=e=>e.target.closest?.(".score:not([data-act=addtones])")?"music":e.target.closest?.(".tones,[data-act=addtones]")?Math.max(0,(e.clientX-$("#lanes").getBoundingClientRect().left)/pps):F.settings.music&&F.music&&e.target.closest?.("#lanes")?Math.max(0,(e.clientX-$("#lanes").getBoundingClientRect().left)/pps):undefined;  // where a dropped sound goes
 document.addEventListener("pointerdown",e=>{
   const at=s=>e.target.closest?.(s); if(page!=="film"||e.button||grab) return; swallow=false;
   if(at("#ruler,#head i")){grab={kind:"seek",on:false,was:rolling}; if(rolling) roll(false); $("#ruler").focus({preventScroll:true}); e.preventDefault(); return scrub(e);}
@@ -182,7 +182,7 @@ function slid(g){ // a clip that does not reach another place lies over its neig
 function pullMix(e){const g=grab; if(!g.on){if(Math.abs(e.clientX-g.x)<3) return; g.on=true; if(rolling) roll(false);} g.over=overlap(g.n,Math.max(MIX[0],half(g.was+(e.clientX-g.x)/pps)),false); layOver(g.over);}
 function pull(e){ // an edge
   const g=grab, i=F.scenes.findIndex(s=>s.id===g.id), s=F.scenes[i]; let d=(e.clientX-g.x)/pps;
-  if(!g.on){if(Math.abs(e.clientX-g.x)<3) return; if(rolling) roll(false); snap(); g.on=true; g.before=T; ahead=true; watching=true; g.col.classList.add("pulled"); paintView();}
+  if(!g.on){if(Math.abs(e.clientX-g.x)<3) return; if(rolling) roll(false); snap(); g.on=true; g.stood=anchors(); g.before=T; ahead=true; watching=true; g.col.classList.add("pulled"); paintView();}
   const held=catching(g.at+d,g.n?[g.before,...toneEnds()]:[g.before]); held===g.at+d?mark(-1):mark(0,held); d=held-g.at;  // it catches on the play head, and its end where a sound begins or ends
   const t=footage(s); if(!t) paced(s,g.sec+(g.n?d:-d)); else{const fps=t.fps||32, c=[...g.cut], most=Math.floor((t.sec-KEEP-c[1-g.n])*fps+1e-6)/fps; c[g.n]=Math.max(0,Math.min(most,c[g.n]+(g.n?-d:d))); setEnds(s,...c);}
   const now=span(s,i), k=plays(s); g.col.style.setProperty("--sec",now); if(k) g.col.style.setProperty("--in",first(k,i)); if(!g.n) g.col.style.marginLeft=(g.sec-now)*pps+"px";
@@ -195,7 +195,7 @@ function letGo(cancel){
   const g=grab; clearTimeout(pressed); grab=null; if(!g?.on) return; swallow=true; setTimeout(()=>{swallow=false;}); mark(-1);
   if(g.kind==="move"||g.kind==="mix"){g.ghost?.remove(); $("#tracks")._html=null; paintStrip(); if(!cancel) g.over?blend(g.over):g.ids&&place(g.ids,g.to); return;}
   if(g.kind==="tone") return layDown(g,cancel); if(g.kind!=="edge") return;
-  $("#tracks")._html=null; if(cancel) return unmoved(); sel=g.id; also.clear(); if(F.mode!=="edit") watching=true; paint(); paintFields(); dirty(); if(onFilm()) show();
+  $("#tracks")._html=null; if(cancel) return unmoved(); carryTones(g.stood); sel=g.id; also.clear(); if(F.mode!=="edit") watching=true; paint(); paintFields(); dirty(); if(onFilm()) show();
 }
 document.addEventListener("pointermove",e=>{
   const g=grab; if(!g) return; if(g.kind==="seek") return scrub(e); if(g.kind==="mix") return pullMix(e);
@@ -218,9 +218,9 @@ document.addEventListener("contextmenu",e=>{
 document.addEventListener("click",e=>{if(e.target.closest?.("#menu [data-act]")) $("#menu")?.hidePopover();});
 
 // ---------------- keys ----------------
-const HELP=[["Space","Play, pause"],["← →","One picture back, forward; with Shift one second"],["↑ ↓","To the cut before, after"],["Home End","To the start, the end"],["S","Split at the play head"],["Q W","Cut away what is before, after the play head"],["H","Freeze the picture at the play head for 2 seconds"],["T","Words on the clip at the play head"],["Del","Delete the selected clips or sound"],["Ctrl+C X V","Copy, cut, paste"],["Ctrl+D","Duplicate"],["Ctrl+A","Select all clips"],["Ctrl+← →","Move the selected clips or sound"],["Ctrl+Z Y","Undo, redo"],["+ −","Zoom; also Ctrl with the wheel"],["F","Full screen"],["Ctrl+K","Search everything, also in this film"]];
+const HELP=[["Space","Play, pause"],["← →","One picture back, forward; with Shift one second"],["↑ ↓","To the cut before, after"],["Home End","To the start, the end"],["J K L","Play backwards, stop, play; J or L again is faster"],["S","Split at the play head"],["Q W","Cut away what is before, after the play head"],["H","Freeze the picture at the play head for 2 seconds"],["T","Words on the clip at the play head"],["Del","Delete the selected clips or sound"],["Ctrl+C X V","Copy, cut, paste"],["Ctrl+D","Duplicate"],["Ctrl+A","Select all clips"],["Ctrl+← →","Move the selected clips or sound"],["Ctrl+Z Y","Undo, redo"],["+ −","Zoom; also Ctrl with the wheel"],["F","Full screen"],["Ctrl+K","Search everything, also in this film"]];
 function keyHelp(){const d=$("#dialog"); d.className="keylist"; d.onclose=()=>{d.className="";}; d._html=null;
-  d.innerHTML=`<h2>Keys and gestures</h2><p class="dust">Drag a clip to move it, pull its edges to trim it. Slide it a little over the clip beside it and the two blend; slide it back for a cut. ${keysHere("Ctrl")} or Shift and a click selects several. Drop files where they should go. With a sound selected, S, Q and W cut the sound instead of the clip.</p><dl>${HELP.map(([k,v])=>`<div><dt>${k.split(" ").map(x=>`<kbd>${keysHere(x)}</kbd>`).join(" ")}</dt><dd>${keysHere(v)}</dd></div>`).join("")}</dl><form method="dialog" class="end"><button class="primary">Close</button></form>`; d.showModal();}
+  d.innerHTML=`<h2>Keys and gestures</h2><p class="dust">Drag a clip to move it, pull its edges to trim it. Slide it a little over the clip beside it and the two blend; slide it back for a cut. ${keysHere("Ctrl")} or Shift and a click selects several. Drop files where they should go. With a sound selected, S, Q and W cut the sound instead of the clip; pull its end and it goes on, pull its line to make it louder or softer, and its corners to fade it.</p><dl>${HELP.map(([k,v])=>`<div><dt>${k.split(" ").map(x=>`<kbd>${keysHere(x)}</kbd>`).join(" ")}</dt><dd>${keysHere(v)}</dd></div>`).join("")}</dl><form method="dialog" class="end"><button class="primary">Close</button></form>`; d.showModal();}
 document.addEventListener("keydown",e=>{
   const el=e.target, k=e.key, low=k.toLowerCase(), ctrl=e.ctrlKey||e.metaKey, typing=el.matches?.("input,textarea,select,video,audio");
   if(page!=="film"||!F||$("#dialog").open) return;
@@ -247,6 +247,7 @@ document.addEventListener("keydown",e=>{
   if(k==="Home") return go(()=>seek(0)); if(k==="End") return go(()=>seek(planned()));
   if(k==="Delete"||k==="Backspace") return (held().length||heldTone())&&go(()=>discard());
   if(k==="+"||k==="=") return go(()=>zoomTo(pps*1.4)); if(k==="-") return go(()=>zoomTo(pps*.7));
+  if(low==="j") return go(()=>reel(-1)); if(low==="k") return go(()=>reel(0)); if(low==="l") return go(()=>reel(1));
   if(low==="s") return go(split); if(low==="q") return go(()=>cutTo(0)); if(low==="w") return go(()=>cutTo(1));
   if(low==="h") return go(freeze); if(low==="t") return go(addText); if(low==="f") return go(fullScreen); if(k==="?") return go(keyHelp);
 });
@@ -267,7 +268,7 @@ const timelineActs={
   roll:()=>roll(), redo:()=>redo(), split, freeze, cutto:b=>cutTo(+b.dataset.v), copy:duplicate, drop:()=>discard(), left:()=>shift(-1), right:()=>shift(1),
   clipcopy:take2, clipcut:()=>{if(take2()) discard();}, clippaste:paste,
   zoomby:b=>zoomTo(pps*b.dataset.v), fit:()=>{zoom=-1; paintStrip(); $("#time").scrollLeft=0;}, full:fullScreen, shortcuts:keyHelp,
-  addfiles:()=>choose("clips"), startedit:()=>choose("clips"),
+  addfiles:()=>{gap=null; choose("clips");}, startedit:()=>choose("clips"),
   fromwork:async()=>{ // what was made in the other rooms goes in like any other file
     try{await loadWork();}catch(e){return oops(e);} const d=$("#dialog"), list=work.filter(x=>x.file&&!x.running&&x.id!==F?.fid&&x.file!==F?.file); d.className="fromwork"; d.onclose=()=>{d.className="";}; d._html=null;
     put(d,`<h2>Add from your work</h2>${list.length?`<div class="grid kept">${list.map((x,i)=>`<div class="tile"><button type="button" class="open"${i?"":" autofocus"} data-act="tick" data-id="${x.id}" aria-pressed="false"><div class="pic">${x.media}${x.badge?`<span class="badge">${x.badge}</span>`:""}</div><h3>${esc(x.title)}</h3></button></div>`).join("")}</div>`:`<p class="dust">Nothing is finished yet. Films, videos, pictures and music you make here appear in this list.</p>`}

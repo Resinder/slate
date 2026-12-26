@@ -6,7 +6,7 @@ import cv2, psutil
 import numpy as np
 from pathlib import Path
 from config import *
-import animate, draw, engines, grade, models, motion, planner, spoken, stills
+import animate, draw, engines, finish, grade, models, motion, planner, spoken, stills
 from draw import N
 
 # ---- HTTP helpers ----
@@ -524,6 +524,18 @@ def own_sound(src, out, sec=None, loop=False):
     ff(*(["-stream_loop","-1"] if loop else []),"-i",src,"-map","0:a:0","-ac","2","-ar","44100",*(["-t",f"{sec:.3f}"] if sec else []),out)
     return out
 
+def looped(src, out, cross=2):
+    """A recording that can be played round and round: its last seconds cross into its first ones. Every one comes out equally loud and even, without single bangs.
+    Up to five minutes; ValueError when it is too short or silent."""
+    sec=min(300,ff_dur(src)); even=out.with_name(f"{out.stem}_even.wav")
+    if sec<4: raise ValueError("Slate Studio needs at least four seconds of it.")
+    if loudest(src)<-60: raise ValueError("There is nothing to hear in this recording.")
+    try:
+        ff("-i",src,"-map","0:a:0","-t",f"{sec:.3f}","-af","loudnorm=I=-30:LRA=5:TP=-9,aresample=48000,alimiter=limit=0.25:level=disabled","-ac","2","-c:a","pcm_s16le",even)  # 0.25: -12 dB; loudnorm itself takes no lower peak than -9
+        sec=min(sec,ff_dur(even)); ff("-i",even,"-i",even,"-filter_complex",f"[0:a]atrim={cross}:{sec},asetpts=PTS-STARTPTS[a];[1:a]atrim=0:{cross},asetpts=PTS-STARTPTS[b];[a][b]acrossfade=d={cross}:c1=qsin:c2=qsin[o]","-map","[o]",out)
+    finally: rid(even)
+    return out
+
 def own_voice(src, out):
     """A sample to copy a voice from: the first minute. ValueError when there is too little to hear in it."""
     own_sound(src,out,60); sec=ff_dur(out)
@@ -623,7 +635,7 @@ def talk(start, wav, prompt, sec, w, h, out, fps=32):
             g|={"cv":N("CreateVideo",images=smooth(g,["d",0],fps//rate),fps=float(fps)),"o":N("SaveVideo",video=["cv",0],filename_prefix="slate_talk",format="auto",codec="auto")}
             raw=comfy_run(g,timeout=1800)
             if cut:="pts_time" in ff("-i",raw,"-vf","select='gte(scene,0.2)',showinfo","-an","-f","null","-"): continue  # somebody tiny in a wide view: it cuts to a face of its own
-            ff("-i",raw,"-an","-vf",f"trim=start_frame={skip*fps//rate},setpts=PTS-STARTPTS,"+fill(w,h),"-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","18",out)
+            ff("-i",raw,"-an","-vf",f"trim=start_frame={skip*fps//rate},setpts=PTS-STARTPTS,"+fill(w,h),*finish.encode(False,18),out)
             if "freeze_start" not in ff("-i",out,"-vf","freezedetect=n=0.001:d=1.2","-f","null","-"): break
         if cut: raise Wandered("The speaker is too small in this picture for moving lips. Choose a closer shot, or switch the moving lips off.")
         return Path(out)
@@ -655,7 +667,7 @@ def quick_i2v(start, prompt, frames, w, h, fps, end=None, seed=None):
             f"v{n}":N("LTXVCropGuides",positive=pos,negative=neg,latent=[f"sp{n}",0])}
     g|={"d":N("VAEDecodeTiled",samples=["v2",2],vae=["ck",2],tile_size=512,overlap=64,temporal_size=64,temporal_overlap=8),"cut":N("ImageFromBatch",image=["d",0],batch_index=0,length=want)}
     g|={"cv":N("CreateVideo",images=smooth(g,["cut",0],fps//rate),fps=float(fps)),"o":N("SaveVideo",video=["cv",0],filename_prefix="film_clip",format="auto",codec="auto")}
-    raw=comfy_run(g,timeout=1800); out=raw.with_name(raw.stem+"_n.mp4"); ff("-i",raw,"-an","-vf",fill(w,h),"-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","15",out); return out
+    raw=comfy_run(g,timeout=1800); out=raw.with_name(raw.stem+"_n.mp4"); ff("-i",raw,"-an","-vf",fill(w,h),*finish.encode(False,15),out); return out
 
 def comfy_i2v(start_name, prompt, frames, w=640, h=640, fps=32, end=None, model="auto", seed=None):
     """Wan 2.2 i2v, brought to the frame rate by drawing frames in between. start_name: a png in ComfyUI input; end: one to arrive at. The speed-up LoRA
@@ -694,7 +706,7 @@ def filmed(g, images, fps):
     up,nth=FPS[fps]; g["cv"]=N("CreateVideo",images=smooth(g,images,up),fps=float(fps*nth)); g["save"]=N("SaveVideo",video=["cv",0],filename_prefix="film_clip",format="auto",codec="auto")
     clip=comfy_run(g, timeout=1800)
     if nth>1:  # every nth frame of the finer steps; ComfyUI itself cannot leave frames out
-        out=clip.with_name(clip.stem+"_n.mp4"); ff("-i",clip,"-vf",f"framestep={nth}","-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","15",out); clip=out
+        out=clip.with_name(clip.stem+"_n.mp4"); ff("-i",clip,"-vf",f"framestep={nth}",*finish.encode(False,15),out); clip=out
     return clip
 
 def last_frame_to_input(mp4, tag, frame=None):
@@ -708,23 +720,25 @@ def last_frame_to_input(mp4, tag, frame=None):
 
 BLEND = 0.6  # seconds a transition takes when nothing else is chosen
 def tint(gain):
-    """The filter that multiplies red, green and blue. setpts: the change to RGB loses how long the last frame lasts, and a later fps would drop that frame."""
-    return "format=gbrp10le,colorchannelmixer=rr={:.4f}:gg={:.4f}:bb={:.4f},format=yuv420p,setpts=N/FR/TB".format(*gain)
-def concat_clips(clips, out, fps=32, enter=(), fade=False, hold=0, cuts=(), gains=(), long=()):
+    """The filter that multiplies red, green and blue, and then sets contrast and black when gain has them (see grade.gains). setpts: the change to RGB loses how long the last frame lasts, and a later fps would drop that frame."""
+    return "format=gbrp10le,colorchannelmixer=rr={:.4f}:gg={:.4f}:bb={:.4f}".format(*gain)+(",lutrgb="+":".join(f"{c}='clip(val*{gain[3]:.4f}+{gain[4]:.4f}*maxval,0,maxval)'" for c in "rgb") if len(gain)>3 else "")+",format=yuv420p,setpts=N/FR/TB"
+def nearer(clip, by): w,h=ff_size(clip); W,H=(round(x*(1+by/100)/2)*2 for x in (w,h)); return f",scale={W}:{H}:flags=lanczos,crop={w}:{h}:{(W-w)//2}:{round((H-h)*.4)},setsar=1"
+def concat_clips(clips, out, fps=32, enter=(), fade=False, hold=0, cuts=(), gains=(), long=(), look="none", last=False, closer=()):
     """Concat clips; drop the first (shared/duplicate) frame of every clip after the first. enter: per clip the xfade transition it
     comes in with, or "", and long: the seconds it takes. Meanwhile the clip before it goes on with what was cut off its end, and then holds its last
     frame: so a transition never changes how long the film is, and the sound stays in step. fade: from and to black. hold: seconds the
     last picture stays (the end card is drawn on it, and then fades instead). cuts: per clip the seconds to leave out at its start and end.
-    gains: per clip what its red, green and blue are multiplied with."""
-    cuts=cuts or [(0,0)]*len(clips); gains=gains or [(1,1,1)]*len(clips)
-    if len(clips)==1 and not fade and not hold and not any(cuts[0]) and set(gains[0])=={1}: shutil.copy(clips[0],out); return out
+    gains: per clip what its red, green and blue are multiplied with. look: one of finish.LOOKS, over all of it. last: nothing is encoded after this.
+    closer: per clip by how many per cent it is seen larger, a little above the middle, where faces are."""
+    closer=closer or [0]*len(clips); cuts=cuts or [(0,0)]*len(clips); gains=gains or [(1,1,1)]*len(clips)
+    if len(clips)==1 and not fade and not hold and not any(cuts[0]) and set(gains[0])=={1} and not closer[0] and not finish.graph(look,2,2): shutil.copy(clips[0],out); return out
     cmd=[]; parts=[]; groups=[]; same=f"fps={fps},settb=1/{fps},format=yuv420p"  # groups: clips joined by cuts, [transition, labels, seconds, how long the transition takes]
     durs=[ff_dur(c) for c in clips]; secs=[d-a-b-(1/fps if i else 0) for i,(d,(a,b)) in enumerate(zip(durs,cuts))]
     mix=[min(long[i] if long else BLEND,max(0.1,sec-0.1)) if i and i<len(enter) and enter[i] else 0 for i,sec in enumerate(secs)]+[0]
     for i,(c,d,(a,b),gain) in enumerate(zip(clips,durs,cuts,gains)):
-        first=bool(i)+round(a*fps); last=f":end_frame={round((d-b+min(b,mix[i+1]))*fps)}" if b else ""
-        cmd+=["-i",c]; parts.append(f"[{i}:v]{f'fps={fps},trim=start_frame={first}{last},' if first or last else ''}setpts=PTS-STARTPTS,{same}"
-            +(","+tint(gain) if set(gain)!={1} else "")+f"[v{i}]")
+        first=bool(i)+round(a*fps); stop=f":end_frame={round((d-b+min(b,mix[i+1]))*fps)}" if b else ""
+        cmd+=["-i",c]; parts.append(f"[{i}:v]{f'fps={fps},trim=start_frame={first}{stop},' if first or stop else ''}setpts=PTS-STARTPTS,{same}"
+            +(nearer(c,closer[i]) if closer[i] else "")+(","+tint(gain) if set(gain)!={1} else "")+f"[v{i}]")
         if mix[i] or not i: groups.append([enter[i] if i else "","",0.0,mix[i]])
         groups[-1][1]+=f"[v{i}]"; groups[-1][2]+=secs[i]
     now=""; end=0.0
@@ -732,8 +746,9 @@ def concat_clips(clips, out, fps=32, enter=(), fade=False, hold=0, cuts=(), gain
         parts.append(labels+f"concat=n={labels.count('[')}:v=1,{same}"+(f",tpad=stop_mode=clone:stop_duration={groups[n+1][3]+0.2:.3f}" if n+1<len(groups) else "")+f"[g{n}]")
         if n: parts.append(f"{now}[g{n}]xfade=transition={blend}:duration={took:.3f}:offset={end:.3f}[x{n}]")
         now=f"[{'x' if n else 'g'}{n}]"; end+=sec
+    if graded:=finish.graph(look,*ff_size(clips[0]),now,"[look]"): parts.append(graded+f";[look]{same}[seen]"); now="[seen]"  # same: setpts forgets the frame rate in some ffmpegs, and tpad then adds nothing
     parts.append(now+",".join([f"tpad=stop_mode=clone:stop_duration={hold}"]*bool(hold)+["fade=t=in:d=0.8"]*fade+[f"fade=t=out:st={max(0,end-1):.3f}:d=1"]*(fade and not hold) or ["null"])+"[o]")
-    ff(*cmd,"-filter_complex",";".join(parts),"-map","[o]","-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","18","-r",fps,out)
+    ff(*cmd,"-filter_complex",";".join(parts),"-map","[o]",*finish.encode(last),"-r",fps,out)
     return out
 
 def chunk_frames(total):
@@ -744,7 +759,7 @@ def chunk_frames(total):
 
 def upscale_video(src, out, short):
     """Enlarge until the short side has that many lines: 1080p is 1920x1080, and 1080x1920 upright."""
-    ff("-i",src,"-vf",f"scale=w='if(gt(iw,ih),-2,{int(short)})':h='if(gt(iw,ih),{int(short)},-2)':flags=lanczos","-c:v","libx264","-pix_fmt","yuv420p","-crf","17","-c:a","copy",out)
+    ff("-i",src,"-vf",f"scale=w='if(gt(iw,ih),-2,{int(short)})':h='if(gt(iw,ih),{int(short)},-2)':flags=lanczos",*finish.encode(was=17),"-c:a","copy",out)
 
 LARGE = 1080  # lines on the short side that detail() draws. shortcut: 4K is that, enlarged; drawing 4K itself takes about 5 s a frame here, one frame at a time
 DETAIL_RATE = 0.65  # seconds per megapixel-frame, measured on an RTX 5070 Ti
@@ -771,7 +786,7 @@ def detail(src, out, fps, status=lambda s:None):
             "post":N("SeedVR2PostProcessing",images=["dec",0],original_resized_images=["big",0],color_correction_method="lab"),
             "cv":N("CreateVideo",images=["post",0],fps=float(fps)),"save":N("SaveVideo",video=["cv",0],filename_prefix="film_clip",format="auto",codec="auto")},1800))
     ff(*(x for p in parts for x in ("-i",p)),"-filter_complex",";".join(f"[{i}:v]trim=start_frame={LAP*bool(i)},setpts=PTS-STARTPTS,fps={fps},settb=1/{fps}[v{i}]" for i in range(len(parts)))+";"
-        +"".join(f"[v{i}]" for i in range(len(parts)))+f"concat=n={len(parts)}:v=1[o]","-map","[o]","-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","15","-r",fps,out)
+        +"".join(f"[v{i}]" for i in range(len(parts)))+f"concat=n={len(parts)}:v=1[o]","-map","[o]",*finish.encode(False,15),"-r",fps,out)
     return out
 
 CHANGE_AREA = 832*480  # pixels Bernini-R draws; larger clips are enlarged again. shortcut: a card with more than 16 GB could draw more; measure one before raising it
@@ -800,7 +815,7 @@ def change(src, words, out, fps, refs=(), status=lambda s:None):
         part=filmed(g,["d",0],fps)
         if parts: even=part.with_name(part.stem+"_e.mp4"); ff("-i",part,"-vf",grade.like(part,COMFY_IN/seen[-1]),"-c:v","libx264","-pix_fmt","yuv420p","-crf","14",even); part=even
         parts.append(part)
-    joined=out.with_name(out.stem+"_j.mp4"); concat_clips(parts,joined,fps); ff("-i",joined,"-vf",fill(w,h),"-frames:v",n,"-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","16",out); rid(joined)
+    joined=out.with_name(out.stem+"_j.mp4"); concat_clips(parts,joined,fps); ff("-i",joined,"-vf",fill(w,h),"-frames:v",n,*finish.encode(False,16),out); rid(joined)
     return out
 
 FOLLOW_AREA, FOLLOW_PIECE, FOLLOW_LAP = 832*480, 81, 5  # pixels SCAIL-2 draws; frames of one piece and how many of them the next one starts from, as it was trained
@@ -831,7 +846,7 @@ def follow(start, lead, words, sec, w, h, out, fps):
             g|={"n"+i:N("ImageFromBatch",image=new,batch_index=FOLLOW_LAP,length=4096),"l"+i:N("ImageFromBatch",image=whole,batch_index=-1,length=1),
                 "x"+i:N("ColorTransfer",image_target=["n"+i,0],image_ref=["l"+i,0],method="reinhard_lab",source_stats="per_frame",strength=1.0),"b"+i:N("ImageBatch",image1=whole,image2=["x"+i,0])}; new=["b"+i,0]
         whole=new; done+=f-(FOLLOW_LAP if done else 0)
-    ff("-i",filmed(g,whole,fps),"-an","-vf",fill(w,h),"-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","16",out)
+    ff("-i",filmed(g,whole,fps),"-an","-vf",fill(w,h),*finish.encode(False,16),out)
     return out
 
 def frame_at(mp4, t, out_png):
@@ -864,14 +879,14 @@ def handheld(clip, after=False, before=False):
     k="*".join(["1",*[f"min(1,(on-1)/{fps*.6})"]*after,*[f"min(1,({n}-on)/{fps*.6})"]*before]); m=f"(0.05*{k})"
     l=f"(W*{m}*(0.5+0.28*sin(2.1*{t})+0.14*sin(5.3*{t}+1)+0.05*sin(13*{t})))"; o=f"(H*{m}*(0.5+0.26*sin(2.9*{t})+0.16*sin(6.1*{t}+2)+0.05*sin(15*{t})))"; r,b=f"{l}+W*(1-{m})",f"{o}+H*(1-{m})"
     ff("-i",clip,"-vf",f"perspective=x0='{l}':y0='{o}':x1='{r}':y1='{o}':x2='{l}':y2='{b}':x3='{r}':y3='{b}':interpolation=cubic:eval=frame",
-       "-c:v","libx264","-pix_fmt","yuv420p","-crf","15","-c:a","copy",out)
+       *finish.encode(False,15),"-c:a","copy",out)
     swap(out,clip); return clip
 
 def glide(clip, move):
     """The camera moves of TALK_MOVES, in place, on a clip that was filmed standing still."""
     if move not in TALK_MOVES: return clip
     n=float(frames_in(clip)); out=clip.with_name(clip.stem+"_g.mp4")
-    ff("-i",clip,"-vf",moving(move,n),"-c:v","libx264","-pix_fmt","yuv420p","-crf","15","-c:a","copy",out)
+    ff("-i",clip,"-vf",moving(move,n),*finish.encode(False,15),"-c:a","copy",out)
     swap(out,clip); return clip
 
 def moving(move, n):
@@ -884,7 +899,7 @@ def photo(src, out, w, h, sec, fps, move="", whole=False):
     """A picture as a clip of sec seconds and one frame (join leaves the first one out): still, or with a move of TALK_MOVES. The move is made on a larger picture, so that its closest point is still sharp."""
     n=round(sec*fps)+1; path=TALK_MOVES.get(move); k=max(z for z,_,_ in path) if path else 1
     ff("-i",src,"-vf",f"{framed(*(round(x*k/2)*2 for x in (w,h)),whole)},format=yuv420p,loop=loop=-1:size=1,setpts=N/{fps}/TB"+(f",{moving(move,n)},scale={w}:{h},setsar=1" if path else ""),
-       "-r",fps,"-frames:v",n,"-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","16",out)
+       "-r",fps,"-frames:v",n,*finish.encode(False,16),out)
     return handheld(out) if move=="handheld" else out
 
 def build_track(items, total_dur, out):

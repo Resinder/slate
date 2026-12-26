@@ -3,7 +3,7 @@ shape a platform wants. Nothing is rendered again: both are made from the takes 
 import math, re, shutil, tempfile, uuid, zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
-import faces, film, review, titles
+import faces, film, finish, review, titles
 import pipeline as P
 from config import *
 
@@ -33,7 +33,7 @@ README = """{title}
 Video 1: the scenes in order. The files are whole: what you trimmed off in Slate Studio is still there when you pull the ends of a clip.
 Video 2: what the film does between them: transitions, fades and the end card. Remove a piece to see a plain cut.
 Audio: {sound}, not mixed yet: the levels are the original ones, and the music is not lowered under the voice.
-Captions are in subtitles.srt{more}. The opening title and the logo are not drawn on the clips.
+Captions are in subtitles.srt{more}. The opening title and the logo are not drawn on the clips.{look}
 """
 def for_editor(j, ctx, tmp):
     st=ctx["settings"]; fps=st["fps"]; w,h=film.frame_size(ctx); takes,secs,voices,starts=film.lay(j,ctx); clips=[OUTDIR/t["clip"] for t in takes]; gains=film.even(j,ctx,takes)
@@ -57,13 +57,14 @@ def for_editor(j, ctx, tmp):
     music=P.build_track([(OUTDIR/ctx["score"]["wav"],dur)],dur,tmp/"music.wav") if st["music"] else None
     sound=[Path(x) for x in (voice,music,sfx) if x]; files+=sound
     scenes=[(f"scene-{i+1:02}.mp4",a,f,n,w,t.get("fps",32)) for i,(t,a,f,n,w) in enumerate(zip(takes,at,first,lens,whole))]
-    for i,(c,gain) in enumerate(zip(clips,gains)):  # editors do not read the colours that Slate matched from the timeline, so they are in the pictures
-        if set(gain)!={1}: P.check_stop(); clips[i]=tmp/f"even{i}.mp4"; P.ff("-i",c,"-vf",P.tint(gain),"-r",takes[i].get("fps",32),"-an","-c:v","libx264","-preset","fast","-crf","12",clips[i])
+    for i,(c,gain) in enumerate(zip(clips,gains)):  # editors do not read the colours that Slate matched, or the look, from the timeline, so they are in the pictures
+        look=finish.graph(st["finish"],*P.ff_size(c)); tint=f"{P.tint(gain)},fps={takes[i].get('fps',32)}" if set(gain)!={1} else "null"  # fps: setpts forgets it, and the look counts with it
+        if look or tint!="null": P.check_stop(); clips[i]=tmp/f"even{i}.mp4"; P.ff("-i",c,"-filter_complex",f"[0:v]{tint}[i];{look or '[i]null[o]'}","-map","[o]","-r",takes[i].get("fps",32),"-an","-c:v","libx264","-preset","fast","-crf","12",clips[i])
     timeline(tmp/"film.xml",ctx["title"],fps,(w,h),total,[scenes,pieces],[x.name for x in sound]); files.append(tmp/"film.xml")
     if ctx.get("said"): (tmp/"subtitles.srt").write_text(titles.srt(ctx["said"]),encoding="utf-8"); files.append(tmp/"subtitles.srt")
     more=film.subtitles(ctx); more=more if len(more)>1 else {}
     for lang,said in more.items(): f=tmp/f"subtitles.{lang}.srt"; f.write_text(titles.srt(said),encoding="utf-8"); files.append(f)
-    (tmp/"read me.txt").write_text(README.format(title=ctx["title"],more=", and in each language in a file of its own" if more else "",sound=", ".join(x.stem for x in sound) or "none"),encoding="utf-8"); files.append(tmp/"read me.txt")
+    (tmp/"read me.txt").write_text(README.format(title=ctx["title"],look=f"\nThe look of the film ({finish.LOOKS[st['finish']]['title']}) is in the clips. For clips without it, choose None under Finish, update the film and export again." if finish.graph(st["finish"],2,2) else "",more=", and in each language in a file of its own" if more else "",sound=", ".join(x.stem for x in sound) or "none"),encoding="utf-8"); files.append(tmp/"read me.txt")
     j["step"]="Packing"
     with zipfile.ZipFile(tmp/"export.zip","w") as z:  # stored: video does not get smaller
         for (name,*_),c in zip(scenes,clips): P.check_stop(); z.write(c,name)
@@ -136,9 +137,9 @@ def for_platform(j, ctx, tmp, p, look):
                 shot=[(x,film.ends(t)[0],film.length(t)) for x,t in zip(clips[i:n],takes[i:n])]
                 at=window(shot,W,H,tmp)
             vf=f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,crop={W}:{H}:(iw-ow)*{at[0]}:(ih-oh)*{at[1]},setsar=1"
-        new.append(tmp/f"{i}.mp4"); P.ff("-i",c,"-filter_complex",f"[0:v]{vf}[o]","-map","[o]","-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","16",new[-1])
-    P.check_stop(); gains=film.even(j,ctx,takes); j["step"]="Joining the scenes"; joined=film.join(ctx,takes,new,gains,tmp/"joined.mp4"); full=tmp/"full.mp4"
+        new.append(tmp/f"{i}.mp4"); P.ff("-i",c,"-filter_complex",f"[0:v]{vf}[o]","-map","[o]",*finish.encode(False,16),new[-1])
+    P.check_stop(); gains=film.even(j,ctx,takes); j["step"]="Joining the scenes"; text=titles.key(st,film.logo(ctx),film.written(ctx)); joined=film.join(ctx,takes,new,gains,tmp/"joined.mp4",last=not text); full=tmp/"full.mp4"
     P.ff("-i",joined,"-i",OUTDIR/ctx["file"],"-map","0:v","-map","1:a?","-c","copy",full)
-    if not titles.key(st,film.logo(ctx),film.written(ctx)): return full
+    if not text: return full
     P.check_stop(); j["step"]="Adding the text"; pic=film.logo(ctx); lang=st["captions"] and st["captions_lang"] or st["lang"]
     return titles.finish(full,tmp/"text.mp4",0,st,lang,ctx.get("said") or [],pic and OUTDIR/pic,st["fps"],st["fade"],ctx.get("words") or [])

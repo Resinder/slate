@@ -10,12 +10,13 @@ import config, scratch
 home=scratch.folder(); config.MODELS=home/"models"; config.COMFY_APP=home/"none"; config.ENGINE=home/"engine"; config.DUB=home/"dub"; config.NATURAL_HOME=home/"natural"; config.SPEECH=home/"speech"/"llama-server"
 config.COMFY_PORT=17890; config.COMFY,config.VOICE,config.STEADY,config.ACTED,config.NATURAL=(f"http://127.0.0.1:{p}" for p in (17890,17891,17892,17893,17894))
 import test_film as t  # its engines and its own folders
-import engines, fresh, models, setup, uvicorn
+import dub, engines, fresh, models, setup, uvicorn
 from web import studio
 
 t.fake_engines(); t.P.picture=lambda prompt,model,w,h,*a,**k: config.COMFY_IN/t.P.first_frame(prompt,model,w,h,"picture"); models.has=lambda sid: True; models.start_scan=lambda *a: None
 engines.states=lambda: {id:{"name":e.name,"state":"ready","error":""} for id,e in engines.ALL.items()}; engines.ready=lambda *a: None
 def no(*a, **k): raise models.Problem("This is the pretend studio: it changes nothing on your computer.")
+dub.listen=lambda *a: ("",[])  # nobody hears words here; breaths and pauses are found all the same
 setup.get=setup.shortcut=fresh.get=no
 logging.getLogger("asyncio").setLevel(logging.CRITICAL)  # Windows reports every connection that a browser drops
 studio.SERVER=uvicorn.Server(uvicorn.Config(t.server.app,host="127.0.0.1",port=port,proxy_headers=False,timeout_graceful_shutdown=5,log_level="warning"))

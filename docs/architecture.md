@@ -2,9 +2,41 @@
 
 ## Layout
 ```
-backend/    config.py, engines.py, draw.py, stills.py, animate.py, pipeline.py, planner.py, pens.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, motion.py, stage.py, posed.py, logo.py, poster.py, brands.py, solid.py, filmfile.py, review.py (with review.html), backup.py, dub.py, split.py, natural.py, spoken.py, trash.py, stars.py, projects.py, report.py, awake.py, fresh.py, library.py, webpage.py, screenplay.py, scriptfile.py, presets.py, models.py, suits.py, room.py, finds.py, setup.py, place.py, help.py, flow.py, api.py, phones.py, mcp.py, server.py, web/ (the endpoints), fonts/, test_*.py (with scratch.py for their folders)
-frontend/   index.html, pair.html, app.js, home.js, works.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, brushes.js, vector.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, flow.js, library.js, writer.js, presets.js, names.js, pictures.js, cast.js, script.js, export.js, review.js, post.js, filmfile.js, parcel.js, print.js, stage.js, tell.js, trash.js, kept.js, models.js, freeing.js, finds.js, accounts.js, setup.js, place.js, backup.js, phone.js, connect.js, help.js, search.js, icons.js, app.css, fonts/, examples/, viewer/ (model-viewer)
-            (plain JavaScript, no build step)
+backend/    (one short group per line: add a file to its group, so that two branches seldom meet on a line)
+            config.py, engines.py, draw.py, stills.py, animate.py, pipeline.py
+            planner.py, props.py, pens.py, writer.py, reviewer.py
+            film.py, motion.py, stage.py, posed.py
+            titles.py, grade.py, finish.py, export.py, review.py (with review.html)
+            logo.py, poster.py, brands.py
+            solid.py
+            dub.py, split.py, natural.py, spoken.py, enhance.py, stretch.py
+            library.py, looks.py, faces.py
+            webpage.py, screenplay.py, scriptfile.py
+            projects.py, series.py, presets.py, stars.py, trash.py
+            filmfile.py, backup.py, report.py
+            models.py, suits.py, room.py, finds.py
+            setup.py, place.py, awake.py, fresh.py
+            help.py, flow.py
+            server.py, api.py, phones.py, mcp.py
+            web/ (the endpoints), fonts/
+            test_*.py (with scratch.py for their folders)
+frontend/   (plain JavaScript, no build step)
+            index.html, pair.html, app.css, app.js, icons.js
+            home.js, works.js, search.js, trash.js, kept.js
+            timeline.js, insert.js, rough.js, finish.js, trim.js, tones.js, stretch.js, enhance.js
+            panels.js, craft.js, stage.js, cast.js
+            quick.js, pictures.js, brushes.js, vector.js
+            logo.js, poster.js, brands.js, print.js
+            solid.js
+            dub.js, names.js
+            library.js, looks.js
+            writer.js, script.js, tell.js
+            presets.js, serial.js, flow.js
+            export.js, review.js, post.js, filmfile.js, parcel.js
+            models.js, freeing.js, finds.js
+            setup.js, accounts.js, place.js, backup.js
+            phone.js, connect.js, help.js
+            fonts/, examples/, viewer/ (model-viewer)
 docs/       roadmap, needs analysis and design docs; help.md, which the program shows to its users
 ```
 
@@ -45,7 +77,7 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   environment variable or another service than Ollama turns choosing off.
 - **planner.py**: writes the storyboard (`plan_film`, `plan_ad`) through an OpenAI-compatible LLM. Ollama by default,
   changeable with `SLATE_LLM_*`. The style goes into every picture prompt, so it holds no characters: their looks are
-  added to the scenes that show them. With `seen`, what the user's pictures show, it makes one scene for each picture in their order;
+  added to the scenes that show them. The writer shortens names: `same_one` takes its "Elif" for the "Elif Arslan" of the library, unless two fit. With `seen`, what the user's pictures show, it makes one scene for each picture in their order;
   after a second wrong count, a picture without a scene gets its own description. Shot, angle and light stay empty: they are in the picture.
   `ollama` reads every answer of Ollama as a stream, also for reviewer.py: a slow computer may write as long as it needs, only silence counts as
   a failure. While it waits it calls `meanwhile`, where `web/jobs.py` ends a job that was stopped and counts the words in its step.
@@ -57,6 +89,11 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   things up when it is told little: it gets the action first and the whole description after it. An empty `action` is as before, so older films stay as
   they are. When the description changes and the action does not, `acted` keeps the description it was written for, and the action is not used until it
   is changed, confirmed (`fits`), or the description comes back. `SLATE_MOTION_WORDS=0` is the old way; `tools/compare_motion.py` makes both with the same seeds.
+  `animate.films` picks the model for a scene's camera move: with Automatic, a move up into the air goes to LTX-2 when it is there and the
+  picture is wide. `motion.begins` gives the first picture the shot and angle such a move needs (wide; down begins high up), unless a closer shot was chosen. `film.filmed` tells the page who films a scene and why.
+- **props.py**: whether the things in a scene stay the same while somebody handles them. The vision model notes each thing (open or closed, colour) in three pictures
+  of the clip, each alone; code decides what is a change: open or closed only once and only when the words say so, the colour never (one clean change that all three pictures agree on; dark colours count as one, so do pale ones). `film.check` then
+  counts the take as weak, and animates it again from the same picture when that was good.
 - **reviewer.py**: scores a frame against its description (`verify_scene`) and decides about retries (`improve`). `describe` puts a picture into words.
   `notes` says who and what is in a picture, and `compare` finds in the notes of all scenes who has to look the same and where they do not. The
   model sees one picture at a time and only describes; whether a difference counts is decided in code (`_apart`), because the model calls the same
@@ -79,7 +116,8 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   missing everywhere, because ComfyUI would load it without a word. `renew` gets it again. `MODEL_SETS` in `config.py` lists what Slate itself needs.
   The download list is kept in `data/downloads.json` and goes on after a restart; the process that ends lets go of its download first. An entry with `how` is not a model:
   `GET[how]` gets it. An API key is checked when it is saved; downloads that failed for want of one (`needs`) then start again.
-- **help.py**: reads `docs/help.md`, the one text behind the guides and "Ask Slate". `answer` gives the writer the whole text and the question, and
+- **help.py**: reads `docs/help.md`, the one text behind the guides and "Ask Slate". `answer` gives the writer the parts that fit the question (`matching`, `SENT`) and the part of the open page, so the help can grow; one part holds 3000 characters.
+  Every part lists the words people use for it, also in Turkish. For other languages, or when the answer is not in these parts, the writer gives English search words first. It
   takes only an answer, whether the help knew it, and the id of a part from it: the link on the page never comes from the model. While a job runs or
   without a writer, `matching` finds the parts with the same words instead, so a question never takes the graphics card from a render.
 - **fresh.py**: updates of Slate itself, with git or, in a copy from a ZIP file, by replacing the files. `/health` says which commit runs (an open page of another version offers to reload) and whether the files are newer.
@@ -88,6 +126,8 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   PyTorch together, and `renew_comfy` updates that), the writer's model
   through Ollama. Folders go to `data/settings.json`. Slate finds programs only when it starts, so `changed` makes
   `web/studio.py` start it again, once no job and no such download runs.
+- **stretch.py**: a sound that lasts longer than its file. `seam` finds two places of it that have the same beat (how much louder five ranges of pitch get, compared with itself) and repeats what is between them;
+  without a beat it crosses over from the end to the beginning. `fit` always starts from the file the sound came with (`base` in the film), so that no change is made on top of another.
 - **titles.py**: captions, opening title, words on a clip, logo and end card, drawn by libass in one last pass after enlarging, so the letters
   are sharp in every size. `film.mix` keeps what is said when in the manifest (`said`); word times are estimated from the
   length of the words. The pictures in the Text panel (`/film/{fid}/text/{part}.jpg`) come from the same code. The fonts in
@@ -111,15 +151,26 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   with free text belongs in `WORDS`), and `film.edit` puts every setting in its bounds. Raise `KNOWN` when an older Slate Studio could not work with new files.
   `POST /film/{fid}/copy` with `lang` is a job: `writer.translate` gives every line the room its take has, so most takes stay.
 - **dub.py**: a video in another language, see [Dubbing](#dubbing). `split.py` takes the voices out of a sound; ComfyUI's Python runs it.
+- **enhance.py**: breaths, pauses, filler words, repeats and broken starts in a video of the user's own. `find` gives findings (`{id, kind, from, to, words, sure, why}`) and changes
+  nothing; `cut` makes the clip into several clips of the same file (`film.twin`), so that everything can be pulled out again. Breaths and pauses come from the sound alone, by how loud and how
+  noise-like it is against this speaker's own voice; words come from whisper (`dub.listen`), whose times are too rough to cut by, so every cut is moved to the quiet around it. `film.tracks` crosses
+  the sound over 20 ms where a recording jumps, and a scene's `closer` hides the jump in the picture. shortcut: the limits were set on made recordings (`test_enhance.py`), not on many real voices.
 - **flow.py**: the user's own ComfyUI workflows, one `data/flows/<id>.json` each. `fields()` makes the form from ComfyUI's own description of every node
   (`/object_info`): inputs that come from another node are left out, and words, files, models and sizes stand first (`main`). `fill()` puts the values in, checked
   against that description, with a new seed and output names of our own (`slate_flow…`, so `engines.tidy` finds them). Each file of a run becomes a work of its own;
   its note has `asked: {flow, values}`. shortcut: it reads the API format only; the editor's own format would need ComfyUI's page to convert it.
+- **looks.py**: other looks of a person in the library, always drawn from the base picture. `draw` tries up to three times: the close-up of the face joins in when it was somebody else,
+  stronger words when nothing changed (`STILL`, measured in a trial). `library.mark` says what the page tells about it.
+  Places and things have them too (`view`): the light of a place comes from its picture, another side is made up once (`made`), and the light of that side is drawn from it (`after`). `sight` knows whether a place is a room (rain then stays behind the panes) and what stands on its other side: the writer looks at the
+  picture once (`reviewer.place`), and the answer stays with the entry until it has another picture. `turned` looks at a thing on
+  its 3D model, kept as `small/<picture>.glb`, a cache like the small pictures. A place has a sound (`ambience`, `pipeline.looped`): `film.air` finds it for a scene, and `film.tracks` lays one recording under all scenes there.
+  In a film a member has copies (`library.dress`) and a scene says who wears what (`wears`). `film.members` hands out the member as the scene shows it (`dressed`),
+  so drawing, words, face check and stage follow by themselves; `film.acted` adds how somebody speaks who looks like that. `planner.who_wears` asks the writer after the storyboard who looks how in which scene, and offers only looks that are still the person.
 - **library.py** (what it grows into: [library.md](library.md)): people, places, things and voices for every film, one folder each in `data/library/`, shaped like cast
   members. A film gets copies (`to_film`), so the library can change without changing a film. `lib:<id>` is a voice id
   wherever a voice can be chosen, except in a film's manifest.
   `image`, `look` and `sample` are the base. `looks`, `pictures`, `samples` (with files in `more/`, which older versions leave alone), `facts` and `tags`
-  come on top; no page writes the first three yet. `facts` make the `look` that films read; a look written by a film wins over them (`get`). `small/` is a cache.
+  come on top; no page writes `pictures` and `samples` yet. `facts` make the `look` that films read; a look written by a film wins over them (`get`). `small/` is a cache.
   A new film can start with some of them (`cast`): `planner` tells the writer their names, puts them first in the cast, so nothing the writer
   says of them counts, and adds them to every scene whose words name them.
 - **webpage.py**: what a page on the internet says about a product, for the brief of an ad (`read`), and whose page it is, for a brand (`owner`). The page is a stranger's: only addresses that were
@@ -150,6 +201,9 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   left, `comfy_run` interrupts its graph, lets ComfyUI give everything back and runs the same graph once more, so every kind of job
   profits. When that does not help, or no graph is running, the job stops and says which programs use the memory.
 - **place.py**: where the films are: `outputs/` with `deleted/` beside it, in `backend/` or in a folder that the user chose (`films` in the settings; `config.OUTDIR` is read once, so a new folder counts from the next start on). `move` copies while Slate runs, `finish` copies what has changed since when the server has ended, and only then the setting changes: whatever goes wrong before, the old folder still counts and `undo` takes the copy away. The old copy stays until the user deletes it. When the disk is not there, `config.AWAY` holds the folder, `OUTDIR` is an empty one in `data/`, and `server.py` refuses everything that could write a film; when it is back, Slate starts again by itself.
+- **series.py**: a project whose episodes have the same cast, in `DATA/series.json`. `cast` reads who is in it from the episodes, and how each person looks from the last scene that shows them, unless the
+  user said otherwise since. `keep` puts people that only an episode knows into the library, `begin` dresses a new episode. An ad, or a version of an episode, is none.
+  `tell` lets the writer sum up each episode, never over the user's words; `writers` gives a new episode at most 400 words of it and the cast as it looks now. The film's own synopsis does not hold them.
 - **trash.py**: what the user deletes moves to `deleted/<id>/` beside `outputs/`, all of its files or none, and is gone for good after 30 days. What is kept (library, brands, presets, workflows) goes there too: the name of the note in the folder says what it was, and its own module brings it back. **stars.py**: the ids of the favourites. **projects.py**: which project each id belongs to; a project is only a name. The page puts in what is new (`gather` in works.js, called wherever something is ordered); a copy, a poster of a film and a turntable follow their original (`projects.follow`).
 - **awake.py**: `awake(why)` keeps the computer from going to sleep by itself; the job queue and the downloads hold it while they work.
 - **report.py**: `data/slate.log`, which gets what Slate prints (without the page's own requests); `say()`, for the few lines that the user sees in Slate's window; and the report of a problem, without keys and the user's name.
@@ -180,10 +234,18 @@ memory.
   is known to keep the speakers apart (#114).
 - **Direction**: shot, angle, lens, light, positions, camera move, the picture a scene ends on, and how it begins. An
   empty value leaves the choice to the model.
+- **The look of the film** (`finish`): `finish.py` holds the looks as numbers. `graph` makes ffmpeg's filters of them (tone and colour in 10 bits, glow, darker
+  corners, grain last), which `pipeline.concat_clips` puts over the joined film, before fades and text; `shown` gives the page the same tables, and `finish.js`
+  hangs them up as SVG filters, so the quick preview has the look at once, without glow and grain. The writer picks one from the style, else `suits` does by its words; `natural` when nothing
+  asks for another, `none` for drawn styles, for films cut from the user's own files and for films from before.
+- **Encoding**: every step on the way to the film is nearly without loss (`finish.encode(False)`, CRF 10), and only the last one is encoded for people (CRF 17). `mix`
+  knows which one that is: the join, or the pass that draws the text or enlarges. `SLATE_FINISH=0` gives back the old encoding and matching, without looks; `tools/compare_finish.py` joins clips both ways.
 - **Matching colours** (`match`, on in new films, off in older ones): `grade.py` measures every take and gives it one gain for red, green and blue
   from its first to its last frame, so nothing flickers. A take moves towards the average of the film, in which takes count less the more they differ
   from it (`NEAR`, `TINT`), and not at all when both scenes name a light and it is not the same one. So accidental differences get smaller, and a
   night beside a dawn stays a night. Scenes that go on from the one before share one gain. `match_by` is the strength.
+  Green never rises much above red (`GREEN`), so skin does not turn green. With `match_tone` (on in new films) black and contrast move towards the
+  others too, by the same for all three colours, so that no colour changes with them.
 - **Trim**: `trim` on a take is the seconds left out at its start and end, in whole frames; the clip stays whole. The mix
   applies it (picture, moving lips, captions, effects), so it needs no render. A scene that continues a trimmed one starts
   from the last frame that is shown; its take remembers which (`follows_cut`), and `jumps` says when that is no longer true.
@@ -346,7 +408,11 @@ Somebody who says only a few words gets a voice that is less like theirs. The so
 - `timeline.js`: the timeline: its tools, the time scale, dragging, pulling edges, splitting, copying, keys and dropped files. Mouse, pen, finger and keyboard. On a phone three tools stand in front and the others are a list (`moreTools`).
   A transition starts at the cut and never changes how long the film is: under it the clip before goes on with what is trimmed off
   its end, picture and sound (`concat_clips`, `film.tracks`). Sliding a clip over the one before trims that one by as much (`overlap`, `blend`).
+- `insert.js`: the + between two clips and at both ends: a scene from a sentence, files, a title, a black moment. A title and a black moment are photos of black, made in the browser.
 - `tones.js`: the user's own sounds under the clips: their lane, their settings, moving, trimming and splitting them.
+- `stretch.js`: a sound longer than its file or at another speed (`POST /film/{fid}/sound/{sid}`), its fades and the line for how loud, and `carryTones`: when clips change, the sounds
+  that begin in a clip stay with its picture. `change`, `upload` and a pulled edge call it; one switch turns it off, kept in the browser.
+- `enhance.js`: “Take out breaths and pauses”: what `enhance.py` found, to choose from and to listen to, and the cut (`POST /film/{fid}/enhance`, then `/enhance/cut`).
 - `rough.js`: the play head (`T`), and playing a film before it is rendered: the browser shows the clips, voices and music one after another, with the words
   on a clip and the user's own sounds, and blends them as the film will (`mixed` follows the paces of ffmpeg's xfade). Titles and
   captions come with the render. When the film is up to date, the player shows the finished file, and the play head follows it.
@@ -382,6 +448,7 @@ Somebody who says only a few words gets a voice that is less like theirs. The so
   also draws `<id>.view.png`, which stands for it in lists; `yaw` in its note is the side it is first seen from. What goes on into another room is the view on the screen (`solidSeen`).
 - `dub.js`: the dubbing room: `#/make/dub` starts one and lists them, `#/make/dub/<id>` is its video and the lines to correct.
 - `flow.js`: the workflow room: `#/make/flow` adds and lists them, `#/make/flow/<id>` is the form of one, or a work it made with the settings of that work.
+- `looks.js`: the looks of a person, above the form of an entry; kept at once, without its Save button.
 - `library.js`: `#/library`, recording a voice, and saving to and adding from the library.
   `models.js`: `#/models`. `freeing.js`: deleting models, one or many (room.py counts the same way). `finds.js`: what fits the card and newer versions, on that page. `accounts.js`: the keys of the two sites, on the Setup page. `setup.js`: `#/setup`, where a new user begins. `place.js`: its part about the folder of the films. `phone.js`: its section about phones and other devices, and what those see instead of the Setup page. `connect.js`: its section about the API, other computers and keys.
 - `help.js`: the "?" at the top right of every page. A guide opens by itself once on each page (`slate.guide.seen` in the browser) and frames the parts of

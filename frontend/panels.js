@@ -22,6 +22,7 @@ const genres=cur=>`<div class="chips" role="group" aria-label="Styles of music">
 const withGenre=(text,g)=>text.includes(g)?text.split(", ").filter(x=>x!==g).join(", "):[text.trim(),g].filter(Boolean).join(", ");
 const nameless=c=>c.name||{person:"Someone",place:"A place",object:"A thing"}[c.kind];
 const voiceName=c=>c.voice?M.voices.find(v=>v.id===c.voice)?.name||"Saved voice":c.sample?c.sample.name:"";
+const airOf=c=>c?.kind==="place"&&!!c.sample?.air;
 const face=c=>c.image?`<img src="${url(c.image)}" alt="">`:icon({person:"person",place:"place",object:"object"}[c.kind]);
 
 let member=null;                     // the open cast member
@@ -32,10 +33,11 @@ const inScenes=n=>`scene${n.length>1?"s":""} ${n.length>1?n.slice(0,-1).join(", 
 // The scenes side by side, one row for each one that is seen in several of them. The server compares after a render, or when asked.
 function looksPart(){
   const got=F.same, many=F.scenes.filter(s=>s.take!==null).length>1, off=busy()||!many?" disabled":"";
-  const row=x=>{const odd=x.scenes.filter(q=>q.state==="other"), like=x.scenes.find(q=>q.state==="same"), no=q=>F.scenes.findIndex(s=>s.id===q.id)+1;
+  const row=x=>{const odd=x.scenes.filter(q=>q.state==="other"), like=x.scenes.find(q=>q.state==="same"), no=q=>F.scenes.findIndex(s=>s.id===q.id)+1, c=F.cast.find(c=>c.id===x.id), saved=!!(c?.saved&&c.image)&&can("references"), shows=saved&&c.base===c.image;  // shows: the film has the picture of the library
     return `<article class="alike"><h4>${esc(cap(x.name))}</h4><p class="dust small">${esc(x.look)}</p><div class="peeks">${x.scenes.filter(q=>no(q)).map(q=>{const s=F.scenes[no(q)-1], say={other:"looks different",same:"looks the same",unclear:"too small or dark to tell",fine:"different, and fine"}[q.state];
       return `<button type="button" class="${q.state}" data-act="pick" data-id="${s.id}" data-k="w${esc(x.name)}${s.id}" title="${cap(say)}" aria-label="Scene ${no(q)}: ${say}"><img src="${url(current(s)?.thumb)}" alt=""><span>${no(q)}${{other:" ≠",same:icon("check"),fine:icon("check"),unclear:" ?"}[q.state]}</span></button>`;}).join("")}</div>`
-      +(odd.length?`<ul class="small">${odd.map(q=>`<li><b>Scene ${no(q)}:</b> ${esc(q.clash)}</li>`).join("")}</ul>`+(like&&can("references")?`<button type="button" data-act="alike" data-v="${esc(x.name)}" data-id="${like.id}" data-k="a${esc(x.name)}"${off} title="${x.id?"They are made again from the picture in the cast":`Takes the look from scene ${no(like)} into the cast`}">${icon("redo")}Make ${inScenes(odd.map(no))} match</button>`:""):"")+`</article>`;};
+      +(odd.length?`<ul class="small">${odd.map(q=>`<li><b>Scene ${no(q)}:</b> ${esc(q.clash)}</li>`).join("")}</ul>`+(saved?`<button type="button" data-act="alike" data-v="${esc(x.name)}" data-id="" data-k="l${esc(x.name)}"${off} title="${shows?"They are made again from its picture there":"This film has another picture now. It takes the one from the library, and every scene that shows it is made again"}">${icon("redo")}Make ${inScenes(odd.map(no))} match the library</button>`:"")
+      +(like&&!shows&&can("references")?`<button type="button" data-act="alike" data-v="${esc(x.name)}" data-id="${like.id}" data-k="a${esc(x.name)}"${off} title="${x.id?"They are made again from the picture in the cast":`Takes the look from scene ${no(like)} into the cast`}">${icon("redo")}Make ${inScenes(odd.map(no))} match</button>`:""):"")+`</article>`;};
   return `<section id="looks"><h3>Do they look the same?</h3>`
     +(!got?`<p class="dust small">Slate Studio looks at the finished scenes and shows who or what looks different in one of them.${many?"":" For this, render at least two scenes."}</p>`
       :(got.fresh?"":`<p class="note small">Scenes have changed since this check.</p>`)+(got.things.map(row).join("")||`<p class="dust small">Nobody and nothing is seen clearly in two scenes.</p>`))
@@ -50,6 +52,8 @@ function castPanel(){
         +field("Name",`<input type="text" data-c="name" maxlength="60" value="${esc(c.name)}" placeholder="${{person:"Ada",place:"The lighthouse",object:"The brass key"}[c.kind]}">`)
         +field(c.kind==="person"?"How they look, in every scene":"What it looks like, in every scene",`<textarea data-c="look" placeholder="${{person:"Age, hair, face, clothes. For example: woman in her 30s, short dark hair, mustard yellow coat",place:"Building, colours, time, weather",object:"Material, colour, shape, size"}[c.kind]}">${esc(c.look)}</textarea>`)+(c.image&&c.own?`<div class="tools"><button type="button" data-act="fromphoto" ${id}>${icon("spark")}Describe it from the photo</button></div>`:"")
         +(c.kind==="person"?`<span class="lab">Voice</span><div class="mine">${c.sample&&!c.voice?listen(c.sample.wav):icon("voice")}<span>${esc(voiceName(c))||"Slate Studio picks one that fits"}</span>${voiceName(c)?`<button type="button" class="quiet" data-act="unvoice" ${id}>Remove</button>`:""}</div><div class="tools"><button type="button" data-act="voice" ${id}>${icon("mix")}Choose a voice</button><button type="button" data-act="upload" data-use="voice" ${id}>${icon("upload")}Use a recording</button></div>${slide(`data-c="speed"`,"How fast they speak",c.speed,.5,1.5,.05,"×")}`:"")
+        +(airOf(c)?`<span class="lab">Sound of this place</span><div class="mine">${listen(c.sample.wav)}<span>${esc(c.sample.name)}</span><button type="button" class="quiet" data-act="unvoice" ${id}>Remove</button></div>`:"")
+        +(c.saved?`<span class="lab">${ASPECTS[c.kind].title}</span><p class="dust small">${c.looks?.length?`${c.looks.map(l=>esc(l.name)).join(", ")}. Each scene says under Picture which one it shows.`:{person:"Short hair, a coat, ill, older: draw them in the library, then bring them here.",place:"Night, rain, the other side, and a sound that runs on under all scenes there: make them in the library, then bring them here.",object:"The back, the side, opened: draw them in the library, then bring them here."}[c.kind]}</p><div class="tools"><button type="button" data-act="filmlooks" ${id}>${icon("person")}${{person:"Get the looks from the library",place:"Get views and sound from the library",object:"Get the views from the library"}[c.kind]}</button></div>`:"")
         +`<div class="tools"><button type="button" data-act="tolibrary" ${id} title="To use them in other films">${icon("look")}${c.saved?"Update in the library":"Save to the library"}</button></div><button type="button" class="quiet" data-act="dismiss" ${id}>${icon("trash")}Remove from the film</button></div>`:"")+`</article>`;};
   return `<p class="dust small lead">People, places and things that come back. Slate Studio draws each one once and builds every scene from that picture, so they stay the same.</p>`
     +(any?check(`data-s="consistent"`,st.consistent,"Keep them the same in every scene"):"")
@@ -118,13 +122,13 @@ const filmPanels={
       +field("Sound of the recording",`<select data-s="voice_effect">${opt("","Clean",st.voice_effect)}${O.voice_effects.map(e=>opt(e,cap(e),st.voice_effect)).join("")}</select>`)
       +`<div class="tools">${namesButton()}</div><p class="note small">Characters have their own voices: open them under Cast. To hear a line, open its scene and choose Sound.</p>`);},
   music:musicPanel, text:textPanel, notes:()=>notesPanel(),
-  finish:()=>{const st=F.settings; return `<fieldset class="field rates"><legend class="lab">Pictures per second</legend>${[...O.fps,...O.fps.some(f=>f.fps===st.fps)?[]:[{fps:st.fps,about:"How this film was made"}]].map(f=>`<label><input type="radio" name="fps" data-s="fps" value="${f.fps}"${f.fps===st.fps?" checked":""}><b>${f.fps}</b><span>${f.about}</span></label>`).join("")}</fieldset>`
+  finish:()=>{const st=F.settings; return looksRow()+`<fieldset class="field rates"><legend class="lab">Pictures per second</legend>${[...O.fps,...O.fps.some(f=>f.fps===st.fps)?[]:[{fps:st.fps,about:"How this film was made"}]].map(f=>`<label><input type="radio" name="fps" data-s="fps" value="${f.fps}"${f.fps===st.fps?" checked":""}><b>${f.fps}</b><span>${f.about}</span></label>`).join("")}</fieldset>`
     +(F.scenes.some(s=>s.takes.length)?`<p class="note small">Another number means rendering the movement of every scene again.</p>`:"")
     +field("Enlarge the film to",`<select data-s="upscale">${O.upscales.map(u=>opt(u,u==="None"?"Original size":u,st.upscale)).join("")}</select>`)
     +(st.upscale==="None"?"":fineDetail(`data-s="detail"`,st.detail))
     +check(`data-s="fade"`,st.fade,"Fade in and out","The film opens from black and ends in black.")
     +check(`data-s="match"`,st.match,"Match colours between scenes","Scenes that look nearly the same get the same brightness and colours. A night stays a night.")
-    +(st.match?slide(`data-s="match_by"`,"How much",st.match_by,0,100,10,"%"):"")
+    +(st.match?slide(`data-s="match_by"`,"How much",st.match_by,0,100,10,"%")+check(`data-s="match_tone"`,st.match_tone,"Match contrast and black too","A pale, flat scene gets nearer to the others."):"")
     +`<h3>Sound mix</h3>`+effectsOn("From what is heard in each scene. Open a scene and choose Sound to change it or try it.")
     +slide(`data-s="vol_voice"`,"Voices",st.vol_voice,0,200,5,"%")+slide(`data-s="vol_music"`,"Music",st.vol_music,0,200,5,"%")+slide(`data-s="vol_sfx"`,"Effects",st.vol_sfx,0,200,5,"%")
     +`<h3>Quality</h3>`+check(`data-s="qc_check"`,st.qc_check,"Check every scene","Compares the picture with your description and scores it. Then compares the scenes: do people, things and places look the same in all of them?")
@@ -157,8 +161,10 @@ const paceOf=s=>`<span class="lab">Speed</span>`+chips("speed","Speed",SPEEDS.ma
 const begins=s=>F.scenes[0]===s?"":choice("enter",s.enter)+(s.enter?slide(`data-f="enter_sec"`,"How long the transition takes",s.enter_sec,...MIX,.1," s"):"");
 const ownMove=s=>(s.photo?asPhoto(s)+field("Seconds",`<input type="number" data-f="seconds" min="0.5" max="60" step="any" value="${s.seconds}">`)
     +`<span class="lab">Camera over the photo</span><div class="chips" role="group" aria-label="Camera over the photo">${["static",...Object.keys(O.glides)].map(m=>`<button type="button" class="chip" data-act="glide" data-v="${m}" data-k="g${m}" aria-pressed="${s.motion===m}">${m==="static"?"Still":nameOf("motion",m)}</button>`).join("")}</div>`
-    :paceOf(s)+`<p class="note small">Pull the edges of the clip on the timeline to trim it, or press S to split it at the play head.</p>`)
+    :paceOf(s)+slide(`data-f="closer"`,"Closer",s.closer||0,0,50,1,"%")+`<p class="note small">Pull the edges of the clip on the timeline to trim it, or press S to split it at the play head.</p>`)
   +inFrame(s.fit?s.fit==="whole":s.whole)+begins(s);
+// which model films the scene and why; paint() keeps it too
+const filmedBy=s=>s?.films?`<p class="note small">Filmed with ${esc(s.films[0])}: ${esc(s.films[1])}.</p>`:"";
 // what the video model is told. paint() keeps the note under it: only the server knows that the words are older than the description
 const agedWords=s=>s?.action&&(s.acted??s.visual)!==s.visual?`<p class="note small">Not used now: the description has changed since this was written. Change it too, or keep it.<br><button type="button" data-act="fits" data-k="fits">It still fits</button></p>`:"";
 const moving=s=>field("What moves",`<textarea data-f="action" placeholder="Optional. For example: the old man turns his head slowly, his coat moves in the wind">${esc(s.action)}</textarea>`)+`<div id="aged" role="status">${agedWords(s)}</div>`;
@@ -167,9 +173,11 @@ const leadCard=s=>!s.follow&&!can("follow")?needs("Taking the movement from a vi
   <p class="note small">${s.follow?"Slate Studio takes only the movement. Who we see, and where, stays as in the first picture."+(s.speaker&&s.narration?" The lips do not follow the voice in this scene.":"")+(s.continues?" At the start of this scene the people jump into the first pose of the video.":"")+(s.still?" The camera cannot make this move here. It can move closer, back, sideways, up or down.":""):"Film yourself, or anybody, doing it. The people in this scene move the same way, up to 30 seconds."}</p>`;
 const mini=c=>`<span class="face">${face(c)}</span>`;
 const weSee=s=>field("What we see",`<textarea data-f="visual" placeholder="Who does what, and where. English works best.">${esc(s.visual)}</textarea>`);
+// which look the people of this scene have in it; nothing chosen is how they usually look
+const looksHere=s=>F.cast.filter(c=>c.looks?.length&&s.cast.includes(c.id)).map(c=>field(`How ${esc(nameless(c))} looks here`,`<select data-w="${c.id}" data-k="w${c.id}">${opt("","As usual",s.wears[c.id]||"")}${c.looks.map(l=>opt(l.id,l.name,s.wears[c.id]||"")).join("")}</select>`)).join("");
 const sides={
   picture:s=>(onSheet()?"":weSee(s))
-    +`<span class="lab">In this scene</span><div class="chips" role="group" aria-label="In this scene">${F.cast.map(c=>chip("inscene",c.id,s.cast.includes(c.id),mini(c),nameless(c))).join("")}<button type="button" class="chip" data-act="panel" data-v="cast">${icon("plus")}${F.cast.length?"Edit cast":"Add a person, place or thing"}</button></div>`
+    +`<span class="lab">In this scene</span><div class="chips" role="group" aria-label="In this scene">${F.cast.map(c=>chip("inscene",c.id,s.cast.includes(c.id),mini(c),nameless(c))).join("")}<button type="button" class="chip" data-act="panel" data-v="cast">${icon("plus")}${F.cast.length?"Edit cast":"Add a person, place or thing"}</button></div>`+looksHere(s)
     +(can("references")||onStage(s)?goesOn(s)?"":stageCard(s):needs("Placing people exactly","FLUX.2 klein"))
     +(!goesOn(s)&&s.stage.length?"":field(can("references")?"Or in words":"Where everyone is",`<input type="text" data-f="blocking" value="${esc(s.blocking)}" placeholder="for example: Ada left, the door behind her">`))
     +`<div class="choices4">${["shot","angle","lens","light"].map(k=>choice(k,s[k])).join("")}</div>`
@@ -179,7 +187,7 @@ const sides={
     +`<span class="lab">Size</span>`+chips("textsize","Size",[["small","Small"],["medium","Medium"],["large","Large"]],s.text_size)
     +`<span class="lab">Lettering, for the whole film</span>`+chips("lettering","Lettering",O.lettering.map(l=>[l,l]),F.settings.lettering)
     +`<p class="note small">They are there as long as the clip. A title over the opening and captions of what is said are among the settings of the whole film, under Text.</p>`,
-  move:s=>joint(s)||s.photo?ownMove(s):(s.state!=="new"&&current(s)?.source?paceOf(s)+inFrame(s.whole):s.image&&s.own?asPhoto(s):"")+choice("motion",s.motion).replace(`class="choice"`,`class="choice big"`)
+  move:s=>joint(s)||s.photo?ownMove(s):(s.state!=="new"&&current(s)?.source?paceOf(s)+inFrame(s.whole):s.image&&s.own?asPhoto(s):"")+choice("motion",s.motion).replace(`class="choice"`,`class="choice big"`)+`<div id="filmedby" role="status">${filmedBy(s)}</div>`
     +(s.follow||s.talks?"":moving(s))
     +(s.talks&&s.still?`<p class="note small">The camera stands still here, because somebody speaks. ${s.continues?"In a scene that continues the previous shot it can only move closer.":"It can move closer, back, sideways, up or down."}</p>`:"")
     +(F.scenes[0]===s?"":check(`data-f="continues"`,s.continues,"Continue the previous shot","No cut: this scene starts from the last frame of the one before."))
@@ -206,10 +214,10 @@ const brings=s=>s.state!=="new"&&!!current(s)?.sound&&!s.mute;
 // what is heard in a scene besides voices and music; a video with its own sound needs none
 const noises=s=>(s.state!=="new"&&current(s)?.sound?`<h3>The sound of your video</h3>`+check(`data-f="mute"`,s.mute,"Mute it","The scene can get sound effects instead.")
     +(s.mute?"":check(`data-f="speech"`,s.speech,"Somebody speaks in it","The music goes down for them, as it does for the narrator.")):"")
-  +(brings(s)?slide(`data-f="vol"`,"How loud",s.vol,0,200,5,"%"):`<h3>Effects</h3>`+effectsOn("Rain, steps, a door: in every scene of the film.")
-  +(!F.settings.sfx?"":field("What we hear",`<textarea data-f="sound" maxlength="500" placeholder="Empty: Slate Studio goes by what we see. For example: rain on a tin roof, close, and far thunder">${esc(s.sound)}</textarea>`)
-    +(can("effects")?`<div class="btnrow line">${s.effect?.fresh?listen(s.effect.wav,"Listen to the effects"):""}<button type="button" data-act="noise"${s.sound||s.visual?"":" disabled"}>${icon("sound")}${s.effect?.fresh?"Another version":"Hear it"}</button></div>`:"")
-    +(F.scenes.some(x=>!x.sound&&!brings(x))?`<p class="note small">Described sounds fit better than those guessed from the picture.</p><button type="button" class="wide" data-act="describesounds">${icon("spark")}Let the writer describe all scenes</button>`:"")));
+  +(brings(s)?slide(`data-f="vol"`,"How loud",s.vol,0,200,5,"%"):(s.air?`<h3>The place</h3><div class="mine">${listen(s.air.wav)}<span>${esc(s.air.name)}</span></div><p class="dust small">Runs on under every scene there. You can take it out under Cast.</p>`:"")+`<h3>Effects</h3>`+effectsOn("Rain, steps, a door: in every scene of the film.")
+  +(!F.settings.sfx?"":field("What we hear",`<textarea data-f="sound" maxlength="500" placeholder="${s.air?"Empty: only the sound of the place":"Empty: Slate Studio goes by what we see"}. For example: rain on a tin roof, close, and far thunder">${esc(s.sound)}</textarea>`)
+    +(can("effects")?`<div class="btnrow line">${s.effect?.fresh?listen(s.effect.wav,"Listen to the effects"):""}<button type="button" data-act="noise"${s.sound||s.visual&&!s.air?"":" disabled"}>${icon("sound")}${s.effect?.fresh?"Another version":"Hear it"}</button></div>`:"")
+    +(F.scenes.some(x=>!x.sound&&!x.air&&!brings(x))?`<p class="note small">Described sounds fit better than those guessed from the picture.</p><button type="button" class="wide" data-act="describesounds">${icon("spark")}Let the writer describe all scenes</button>`:"")));
 const mood=s=>F.settings.music&&!F.song?field("Mood of the music here",`<input type="text" data-f="music_mood" value="${esc(s.music_mood)}" placeholder="for example: hopeful piano">`):"";
 function paintFields(){
   if(page!=="film"||!F) return; const s=scene(), el=$("#fields"), sheet=onSheet(); el.disabled=$("#first").disabled=busy(); el.hidden=sheet&&!sheetMore; $("#first").innerHTML=sheet&&!joint(s)?weSee(s):"";
