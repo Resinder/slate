@@ -58,6 +58,12 @@ function ask(title,text,yes,no="Cancel",look="stop"){
     d.innerHTML=`<h2>${esc(title)}</h2><p>${esc(text)}</p><form method="dialog" class="end"><button value="">${no}</button><button class="${look}" value="yes">${esc(yes)}</button></form>`;
     d.returnValue=""; d.onclose=()=>ok(d.returnValue==="yes"); d.showModal();});
 }
+async function stopJob(id){ // false: another device ordered it, and it goes on
+  const {from}=await api("/cancel/"+id,{}); if(!from) return true;
+  if($("#dialog").open) await closed();
+  if(!await ask("Stop it?",`This was ordered on ${from}. Whoever waits for it has to order it again. What is finished is kept.`,"Stop it","Let it go on")) return false;
+  await api("/cancel/"+id,{sure:true}); return true;
+}
 function askText(title,text,yes,free=false,was){ // -> what was typed, or null when cancelled; free: it may be nothing; was: a name to change ("" for a new one), in one line
   return new Promise(ok=>{const d=$("#dialog"); d.className="";
     d.innerHTML=`<h2>${esc(title)}</h2><form method="dialog"><p id="hint"${text?"":" hidden"}>${esc(text)}</p>${was===undefined?`<textarea${free?"":" required"}`:`<input type="text" maxlength="120" required value="${esc(was)}"`} aria-label="${esc(title)}" aria-describedby="hint">${was===undefined?"</textarea>":""}<div class="end"><button type="button" onclick="this.closest('dialog').close()">Cancel</button><button class="primary" value="yes">${esc(yes)}</button></div></form>`;
@@ -464,7 +470,7 @@ const acts=together(finishActs,craftActs,brushActs,panelActs,homeActs,worksActs,
   retake:()=>render("take",sel), animate:()=>render("animate",sel), image:()=>render("image",sel), upload:b=>choose(b.dataset.use,b.dataset.id),
   unuse:b=>{const u=b.dataset.use; change(()=>{if(u==="recording") scene().recording=false; else F[{music:"song",logo:"logo"}[u]]=false;});},
   briefmore:()=>{briefMore=!briefMore; $("#extras").hidden=!briefMore; $("[data-act=briefmore]").setAttribute("aria-expanded",briefMore);},
-  stop:async()=>{stopping=true; paint(); try{await api("/cancel/"+F.fid,{});}catch(e){stopping=false; paint(); oops(e);}},
+  stop:async()=>{stopping=true; paint(); try{if(!await stopJob(F.fid)){stopping=false; paint();}}catch(e){stopping=false; paint(); oops(e);}},
   link:b=>{const find=()=>F.scenes.find(s=>s.id===b.dataset.id), s=find(); if(joint(s)) chooser("enter",s.enter,v=>change(()=>{find().enter=v;})); else change(()=>{s.continues=!s.continues;});},
   take:b=>{const n=+b.dataset.n; old=true; watching=false; n===scene().take?paint():change(()=>{scene().take=n;});}, next:()=>{old=watching=false; paint();}, keep:()=>change(()=>{scene().keep=true;}), fine:()=>change(()=>{scene().fine=true;}), looks:()=>{board=false; panel="cast"; pick(null); $("#looks")?.scrollIntoView({block:"start"});}, disown:()=>change(()=>{scene().drop=true;}),
   hush:async()=>{try{await api("/film/"+F.fid,{error:null}); F.error=null; paint();}catch(e){oops(e);}},

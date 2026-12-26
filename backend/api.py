@@ -73,7 +73,7 @@ class Gate:
                 return await (HTMLResponse(PAIR.read_text(encoding="utf-8"),403) if path=="/" else JSONResponse({"error":"This device is not connected to Slate Studio. Scan the code on its Setup page, or type it."},403))(scope,receive,send)
             if phones.home_only(scope["method"],path): return await JSONResponse({"error":"This can only be done on the computer that Slate Studio runs on."},403)(scope,receive,send)
             if device and not phones.deletes(device) and phones.is_delete(scope["method"],path): return await JSONResponse({"error":"This device may not delete. The computer that Slate Studio runs on can allow it, under Setup, On other devices."},403)(scope,receive,send)
-            app=self.app
+            app=self.app; phones.asks.set(device)  # each request has a context of its own
         elif far:
             # letters as they are: nothing encoded and no "..", so no path can mean something else further on
             clean=re.fullmatch(ROOT+r"(/[\w-][\w.-]*)+",path,re.A) and scope.get("raw_path",path.encode())==path.encode()

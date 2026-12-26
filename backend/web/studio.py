@@ -154,7 +154,7 @@ def named(id, j):
 
 def at_work():
     """The jobs that run or wait, the running one first."""
-    return [{**(n:=named(id,j)),"step":j["step"],"active":j["active"],"left":film.left(f,j) if j["active"] and n["kind"]=="film" and (f:=film.load(id)) else 0}
+    return [{**(n:=named(id,j)),"step":j["step"],"active":j["active"],"from":phones.other(j.get("by")),"left":film.left(f,j) if j["active"] and n["kind"]=="film" and (f:=film.load(id)) else 0}
         for id,j in sorted(JOBS.items(),key=lambda x: (not x[1].get("active"),x[1]["at"])) if j["status"]=="running"]
 
 def lately():

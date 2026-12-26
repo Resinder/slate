@@ -121,7 +121,7 @@ window.addEventListener("beforeunload",e=>{if(dubOpen()){dubSave().catch(()=>{})
 const dubActs={
   dubtry:b=>{const v=$("#dubshown video"), at=v.ended?0:v.currentTime, src=`/static/examples/dub/${b.dataset.v}.mp4`;  // the same moment, in another language
     for(const x of b.parentElement.children) x.setAttribute("aria-pressed",x===b); if(v.getAttribute("src")!==src){v.src=src; v.currentTime=at;} v.play().catch(()=>{});},
-  dubshow:b=>dubShow(!!b.dataset.v), dubhalt:b=>{b.disabled=true; api("/cancel/"+dub.id,{}).catch(oops);},
+  dubshow:b=>dubShow(!!b.dataset.v), dubhalt:b=>{b.disabled=true; stopJob(dub.id).then(ok=>{b.disabled=ok;}).catch(oops);},
   dubhear:b=>{const l=dubLine(b), v=$("#dubplay"); dubVoice.pause(); v.pause(); dubShow(false); v.currentTime=l.start; v.play().then(()=>{dubEnd=l.end;}).catch(()=>toast(`Your browser cannot play this ${dubThing()}.`));},
   dubsaid:b=>{$("#dubplay").pause(); dubVoice.src=url(dubLine(b).wav); dubVoice.play().catch(oops);},
   dubmake:b=>dubStart({what:b.dataset.v,line:b.closest("li")?.dataset.id||"",...(b.dataset.v==="listen"?{lang:dub.lang,people:dub.people}:{})}),

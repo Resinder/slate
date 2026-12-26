@@ -249,6 +249,19 @@ def guest_and_typed(is_, far, ask):
         for _ in range(5): try_("x")
         assert len(said)==3
     finally: setup.HOST=""; phones.report.say=real; phones.code["until"]=0; setup.save(phones_open=True)
+def whose(is_, me):
+    """Every page says on which other device a job was ordered, and a job of another one is only stopped when somebody is sure."""
+    seen=lambda **k: next((j["from"] for j in is_(200,"GET","/health",**k)["jobs"] if j["id"]==fid),None)
+    for theirs,others,name in ((me,{},"iPhone"),({},me,phones.HERE)):
+        HOLD.clear(); fid=is_(200,"POST","/film",{"blank":True},**theirs)["fid"]; v=is_(200,"GET","/film/"+fid,**theirs); is_(200,"POST","/film/"+fid,{"rev":v["rev"],"scenes":[{"visual":"a dog","seconds":2}]},**theirs)
+        is_(200,"POST",f"/film/{fid}/render",{},**theirs); assert (seen(**theirs),seen(**others))==("",name)
+        assert is_(200,"POST","/cancel/"+fid,{},**others)=={"ok":False,"from":name} and not jobs.JOBS[fid]["cancel"]
+        if theirs: phones.change(setup.keys_of("phones")[0]["id"],name="Deniz"); assert seen(**others)=="Deniz"; phones.change(setup.keys_of("phones")[0]["id"],name="iPhone")
+        assert is_(200,"POST","/cancel/"+fid,{"sure":True} if theirs else {},**(others if theirs else theirs))=={"ok":True,"from":""}; HOLD.set()
+        for _ in range(500):
+            if jobs.JOBS[fid]["status"]!="running": break
+            time.sleep(.02)
+        assert jobs.JOBS[fid]["status"]=="cancelled",jobs.JOBS[fid]
 def test_phones():
     far={"peer":"192.168.1.7","host":"192.168.1.5:7860"}; stored=lambda: json.loads((config.DATA/"settings.json").read_text()); started=[]; studio.restart=lambda: started.append(1); studio.restart.on=False
     def is_(status,*a,**k): s,d=ask(*a,**k); assert s==status,(a,k,s,d); return d
@@ -280,6 +293,7 @@ def test_phones():
     for path in ("/","/films","/health","/setup","/static/app.js"): is_(200,"GET",path,**me)
     is_(200,"POST","/pair",{"code":""},**me); assert len(setup.keys_of("phones"))==1
     is_(200,"POST","/cancel/000000000000",{},**me); is_(403,"POST","/cancel/000000000000",{},origin="http://evil.example",**me)
+    whose(is_,me)
     for how,path in (("GET","/setup/phones"),("POST","/setup/phones"),("DELETE","/setup/phones/x"),("GET","/setup/api"),("POST","/setup/api/keys"),("POST","/setup/folders"),("POST","/setup/restart"),("POST","/setup/version"),("POST","/setup/"),("POST","//setup/api"),
         ("POST","/%73etup/api"),("HEAD","/setup/phones"),("POST","/quit"),("POST","/update"),("POST","/models/keys"),("POST","/models/keys/")): is_(403,how,path,{},**me)
     refused(403,"forbidden",ask("GET",V+"/jobs",**me)); refused(403,"forbidden",ask("GET","/",kind="websocket",**me))   # the API wants its own key
