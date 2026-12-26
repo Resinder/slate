@@ -6,7 +6,7 @@ import cv2, psutil
 import numpy as np
 from pathlib import Path
 from config import *
-import animate, draw, engines, grade, models, motion, planner, spoken
+import animate, draw, engines, grade, models, motion, planner, spoken, stills
 from draw import N
 
 # ---- HTTP helpers ----
@@ -115,7 +115,7 @@ def run_graph(graph, timeout, every):
             st = h[pid].get("status",{})
             if st.get("status_str")=="error":
                 e=next((m[1] for m in st.get("messages",[]) if m[0]=="execution_error"),None)
-                if e and "OutOfMemory" in str(e.get("exception_type")): raise RuntimeError(f"The memory of the graphics card is too small for this ({e.get('node_type')}). Try a smaller picture, a shorter video or a smaller model.")
+                if e and "OutOfMemory" in str(e.get("exception_type")): raise stills.Full(f"The memory of the graphics card is too small for this ({e.get('node_type')}). Try a smaller picture, a shorter video or a smaller model.")
                 raise RuntimeError(f"ComfyUI stopped at {e.get('node_type')}: {str(e.get('exception_message')).strip()[:400]}" if e else "ComfyUI: "+json.dumps(st)[:300])
             if st.get("completed") or st.get("status_str")=="success":
                 saved=[COMFY_OUT/it.get("subfolder","")/it["filename"] for o in h[pid].get("outputs",{}).values() for v in o.values() if isinstance(v,list)
@@ -524,20 +524,20 @@ def to_input(src, tag):
     """Copy an image into ComfyUI's input folder, return its name there."""
     dst=COMFY_IN/f"film_{tag}_{uuid.uuid4().hex[:6]}{Path(src).suffix}"; shutil.copy(src,dst); return dst.name
 
-def picture(prompt, model, w, h, lora="", weight=0.8, src=None, change=1.0):
+def picture(prompt, model, w, h, lora="", weight=0.8, src=None, change=1.0, seed=None):
     """Draw a picture -> file. src: a picture to redraw; change (0-1): how far to move away from it."""
-    return comfy_run(draw.graph(model,prompt+trigger(lora),w,h,lora,weight,src and to_input(src,"redraw"),change))
+    return comfy_run(draw.graph(model,prompt+trigger(lora),w,h,lora,weight,src and to_input(src,"redraw"),change,seed))
 def first_frame(prompt, model, w, h, tag, lora="", weight=0.8):
-    """Draw the picture a clip starts with -> its name in ComfyUI's input folder."""
-    return to_input(picture(prompt+", cinematic, highly detailed",model,w,h,lora,weight),tag)
+    """Draw the picture a clip of w×h starts with, larger than the clip (stills.py) -> its name in ComfyUI's input folder."""
+    return to_input(stills.large(lambda W,H: picture(prompt+", cinematic, highly detailed",model,W,H,lora,weight),w,h,draw.taught(model)),tag)
 
-def klein(prompt, refs, w, h):
+def klein(prompt, refs, w, h, seed=None):
     """Draw a picture with FLUX.2 klein -> file. refs: the pictures the prompt calls "image 1", "image 2", ...: people, places
     or things to show again, or the picture to change."""
     w,h=(max(256,round(x/16)*16) for x in (w,h))
     g={"m":N("UNETLoader",unet_name="flux-2-klein-4b-fp8.safetensors",weight_dtype="default"),"c":N("CLIPLoader",clip_name="qwen_3_4b.safetensors",type="flux2",device="default"),"v":N("VAELoader",vae_name="flux2-vae.safetensors"),
        "p":N("CLIPTextEncode",clip=["c",0],text=prompt),"z":N("ConditioningZeroOut",conditioning=["p",0]),"l":N("EmptyFlux2LatentImage",width=w,height=h,batch_size=1),
-       "s":N("Flux2Scheduler",steps=4,width=w,height=h),"k":N("KSamplerSelect",sampler_name="euler"),"r":N("RandomNoise",noise_seed=random.randint(1,2**31))}
+       "s":N("Flux2Scheduler",steps=4,width=w,height=h),"k":N("KSamplerSelect",sampler_name="euler"),"r":N("RandomNoise",noise_seed=random.randint(1,2**31) if seed is None else seed)}
     pos,neg=["p",0],["z",0]
     for i,f in enumerate(refs):
         g|={f"i{i}":N("LoadImage",image=to_input(f,"ref")),f"t{i}":N("ImageScaleToTotalPixels",image=[f"i{i}",0],upscale_method="lanczos",megapixels=1.0,resolution_steps=16),f"e{i}":N("VAEEncode",pixels=[f"t{i}",0],vae=["v",0]),
@@ -662,13 +662,14 @@ def comfy_i2v(start_name, prompt, frames, w=640, h=640, fps=32, end=None, model=
        "llo":{"class_type":"LoraLoaderModelOnly","inputs":{"model":["mlo",0],"lora_name":"wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors","strength_model":1.0}},
        "shi":{"class_type":"ModelSamplingSD3","inputs":{"model":["lhi",0],"shift":5.0}},
        "slo":{"class_type":"ModelSamplingSD3","inputs":{"model":["llo",0],"shift":5.0}},
-       "i2v":{"class_type":"WanImageToVideo","inputs":{"positive":["pos",0],"negative":["neg",0],"vae":["vae",0],"width":int(w),"height":int(h),"length":int(frames),"batch_size":1,"start_image":["img",0]}},
+       "i2v":{"class_type":"WanImageToVideo","inputs":{"positive":["pos",0],"negative":["neg",0],"vae":["vae",0],"width":int(w),"height":int(h),"length":int(frames),"batch_size":1,"start_image":["small",0]}},
+       "small":N("ImageScale",image=["img",0],upscale_method="lanczos",width=int(w),height=int(h),crop="center"),  # the node itself scales bilinear, which makes a large picture jagged
        "shi0":N("ModelSamplingSD3",model=["mhi",0],shift=5.0),
        "k0":N("KSamplerAdvanced",model=["shi0",0],add_noise="enable",noise_seed=seed,steps=8,cfg=2.0,sampler_name="euler",scheduler="simple",positive=["i2v",0],negative=["i2v",1],latent_image=["i2v",2],start_at_step=0,end_at_step=2,return_with_leftover_noise="enable"),
        "khi":{"class_type":"KSamplerAdvanced","inputs":{"model":["shi",0],"add_noise":"disable","noise_seed":seed,"steps":4,"cfg":1.0,"sampler_name":"euler","scheduler":"simple","positive":["i2v",0],"negative":["i2v",1],"latent_image":["k0",0],"start_at_step":1,"end_at_step":2,"return_with_leftover_noise":"enable"}},
        "klo":{"class_type":"KSamplerAdvanced","inputs":{"model":["slo",0],"add_noise":"disable","noise_seed":seed,"steps":4,"cfg":1.0,"sampler_name":"euler","scheduler":"simple","positive":["i2v",0],"negative":["i2v",1],"latent_image":["khi",0],"start_at_step":2,"end_at_step":4,"return_with_leftover_noise":"disable"}},
        "dec":{"class_type":"VAEDecode","inputs":{"samples":["klo",0],"vae":["vae",0]}}}
-    if end: g["last"]=N("LoadImage",image=end); g["i2v"]["class_type"]="WanFirstLastFrameToVideo"; g["i2v"]["inputs"]["end_image"]=["last",0]
+    if end: g["last"]=N("LoadImage",image=end); g["i2v"]["class_type"]="WanFirstLastFrameToVideo"; g["i2v"]["inputs"]["end_image"]=["lasts",0]; g["lasts"]=N("ImageScale",image=["last",0],upscale_method="lanczos",width=int(w),height=int(h),crop="center")
     if own: g["mhi"]["inputs"]["unet_name"],g["mlo"]["inputs"]["unet_name"]=(own[k].replace("/",os.sep) for k in ("high","low"))
     if own and own["fast"]:
         for k in ("lhi","llo","shi0","k0"): del g[k]
