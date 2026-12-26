@@ -33,7 +33,7 @@ README = """{title}
 Video 1: the scenes in order. The files are whole: what you trimmed off in Slate Studio is still there when you pull the ends of a clip.
 Video 2: what the film does between them: transitions, fades and the end card. Remove a piece to see a plain cut.
 Audio: {sound}, not mixed yet: the levels are the original ones, and the music is not lowered under the voice.
-Captions are in subtitles.srt{more}. The opening title and the logo are not drawn on the clips.
+Captions are in subtitles.srt{more}. The opening title and the logo are not drawn on the clips.{look}
 """
 def for_editor(j, ctx, tmp):
     st=ctx["settings"]; fps=st["fps"]; w,h=film.frame_size(ctx); takes,secs,voices,starts=film.lay(j,ctx); clips=[OUTDIR/t["clip"] for t in takes]; gains=film.even(j,ctx,takes)
@@ -58,13 +58,13 @@ def for_editor(j, ctx, tmp):
     sound=[Path(x) for x in (voice,music,sfx) if x]; files+=sound
     scenes=[(f"scene-{i+1:02}.mp4",a,f,n,w,t.get("fps",32)) for i,(t,a,f,n,w) in enumerate(zip(takes,at,first,lens,whole))]
     for i,(c,gain) in enumerate(zip(clips,gains)):  # editors do not read the colours that Slate matched, or the look, from the timeline, so they are in the pictures
-        look=finish.graph(st["finish"],*P.ff_size(c)); tint=P.tint(gain) if set(gain)!={1} else "null"
+        look=finish.graph(st["finish"],*P.ff_size(c)); tint=f"{P.tint(gain)},fps={takes[i].get('fps',32)}" if set(gain)!={1} else "null"  # fps: setpts forgets it, and the look counts with it
         if look or tint!="null": P.check_stop(); clips[i]=tmp/f"even{i}.mp4"; P.ff("-i",c,"-filter_complex",f"[0:v]{tint}[i];{look or '[i]null[o]'}","-map","[o]","-r",takes[i].get("fps",32),"-an","-c:v","libx264","-preset","fast","-crf","12",clips[i])
     timeline(tmp/"film.xml",ctx["title"],fps,(w,h),total,[scenes,pieces],[x.name for x in sound]); files.append(tmp/"film.xml")
     if ctx.get("said"): (tmp/"subtitles.srt").write_text(titles.srt(ctx["said"]),encoding="utf-8"); files.append(tmp/"subtitles.srt")
     more=film.subtitles(ctx); more=more if len(more)>1 else {}
     for lang,said in more.items(): f=tmp/f"subtitles.{lang}.srt"; f.write_text(titles.srt(said),encoding="utf-8"); files.append(f)
-    (tmp/"read me.txt").write_text(README.format(title=ctx["title"],more=", and in each language in a file of its own" if more else "",sound=", ".join(x.stem for x in sound) or "none"),encoding="utf-8"); files.append(tmp/"read me.txt")
+    (tmp/"read me.txt").write_text(README.format(title=ctx["title"],look=f"\nThe look of the film ({finish.LOOKS[st['finish']]['title']}) is in the clips. For clips without it, choose None under Finish, update the film and export again." if finish.graph(st["finish"],2,2) else "",more=", and in each language in a file of its own" if more else "",sound=", ".join(x.stem for x in sound) or "none"),encoding="utf-8"); files.append(tmp/"read me.txt")
     j["step"]="Packing"
     with zipfile.ZipFile(tmp/"export.zip","w") as z:  # stored: video does not get smaller
         for (name,*_),c in zip(scenes,clips): P.check_stop(); z.write(c,name)
