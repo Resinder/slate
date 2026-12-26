@@ -6,6 +6,7 @@ lora      how an add-on is told, by its tensors: (words in their names, a number
 blocks    or by how many double and single blocks the model has: the smallest model that has all blocks of the add-on. Those stand here from small to large
 text, vae the parts it needs, names in PARTS; type: what ComfyUI calls its text encoder
 latent    the node that makes the empty picture; by_size: True when the steps depend on the size of the picture (Flux2Scheduler)
+through   a node between the model and the sampler: (its class, its settings); without: the words about what not to draw, when they are not those of draw.py
 mp        the megapixels it was taught on: it draws at that size and the picture is scaled. The others draw at any size
 size      the bytes of a model file in full quality
 quick     (words in a file name, how to draw then): made for few steps
@@ -42,12 +43,16 @@ FAMILIES = {
         "lora":[(r"(?:input|output|middle|down|up|mid)_block.*attn2_to_k_(?:lora_down|lora_A)",768)],
         "latent":"EmptyLatentImage","mp":0.4,"size":2.1e9,"bases":{
             "SD 1.5":{"how":{**_SDXL,"steps":25,"cfg":7},"hf":"stable-diffusion-v1-5","good":"older, for small cards"}}},
+    "moss": {"file":{"shared_block_modulation.weight":None,"layers.0.proj.ffn_up_gate.weight":None},"lora":[(r"(?:^|_)layers_\d+_proj_",None)],
+        "text":("qwen3.5_9b",),"type":"moss_image","vae":"flux2-vae","latent":"EmptyFlux2LatentImage","through":("SkipLayerGuidanceDiTSimple",{"double_layers":"","single_layers":"22","start_percent":0,"end_percent":0.5}),"without":"","size":10.2e9,"bases":{
+            "MOSS Image":{"how":{"steps":25,"cfg":2.5,"sampler":"er_sde"},"hf":r"moss-?_?image","good":"anime, manga and ink drawings, slower"}}},
 }
 PARTS = {  # text encoders and VAEs that picture models share: repository, path in it, model folder, bytes
     "qwen_3_4b": (_ZIT,"split_files/text_encoders/qwen_3_4b.safetensors","text_encoders",8044982048),
     "qwen_3_8b": ("Comfy-Org/flux2-klein-9B","split_files/text_encoders/qwen_3_8b_fp8mixed.safetensors","text_encoders",8664848742),
     "t5xxl": ("comfyanonymous/flux_text_encoders","t5xxl_fp8_e4m3fn_scaled.safetensors","text_encoders",5157348688),
     "clip_l": ("comfyanonymous/flux_text_encoders","clip_l.safetensors","text_encoders",246144152),
+    "qwen3.5_9b": ("Comfy-Org/MOSS-Image","text_encoders/qwen3.5_9b_w4a8_gptq.safetensors","text_encoders",7343591088),
     "ae": (_ZIT,"split_files/vae/ae.safetensors","vae",335304388),
     "flux2-vae": ("Comfy-Org/flux2-dev","split_files/vae/flux2-vae.safetensors","vae",336213556),
 }
