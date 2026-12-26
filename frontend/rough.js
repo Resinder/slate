@@ -119,9 +119,10 @@ function tick(now){
   }
   follow(true); looped=requestAnimationFrame(tick);
 }
+const filmOn=()=>{const was=board; watching=true; board=false; if(was) paint(); else paintView();};  // the film comes on show; from the board, its timeline too
 function roll(on=!rolling){
   if(on){
-    if(F.scenes.every(bare)) return; if(playing) hear(playing); if(!onFilm()){watching=true; paintView();}
+    if(F.scenes.every(bare)) return; if(playing) hear(playing); if(!onFilm()) filmOn();
     if(T>=planned()-.05) seek(0);
     // Safari on iPhone plays a sound by itself only when its player was loaded during a tap, and this is one
     for(const x of F.sounds) if(!laid.has(x.id)) laid.set(x.id,new Audio());
@@ -138,7 +139,7 @@ function reel(by){ // J K L, as in every editing program: again is faster
   const step=now=>{if(!rewind||rolling||page!=="film") return; const t=T-rewind*Math.min(.25,(now-was)/1000); was=now; seek(t); if(t<=0){rewind=0; return;} looped=requestAnimationFrame(step);}; looped=requestAnimationFrame(step);  // without sound
 }
 function seek(t){ // the play head goes here
-  T=Math.max(0,Math.min(planned(),t)); if(!onFilm()){watching=true; paintView();}
+  T=Math.max(0,Math.min(planned(),t)); if(!onFilm()) filmOn();
   const film=finished(); if(film) film.currentTime=T; else show(); if(!film&&rolling) sounds(); follow(true);
 }
 function still(){rewind=0; if(rolling) roll(false); mute();}
