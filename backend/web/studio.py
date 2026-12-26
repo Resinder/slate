@@ -105,17 +105,27 @@ def linked(request): return phones.status(request.url.port or 80,not SERVER or S
 def setup_phones(request:Request): return linked(request)
 @router.post("/setup/phones")
 def setup_phones_open(request:Request, on:bool=Body(...,embed=True)): setup.save(phones_open=on); listen(); return linked(request)
+@router.post("/setup/phones/code")
+def setup_phones_code(request:Request, own:bool=Body(...,embed=True)):
+    """Whether the device that uses the code on show may delete."""
+    phones.for_own(own); return linked(request)
+@router.post("/setup/phones/{id}")
+def setup_phones_change(id:str, request:Request, name:str=Body(None), own:bool=Body(None)): phones.change(id,name,own); return linked(request)
 @router.delete("/setup/phones/{id}")
 def setup_phones_drop(id:str, request:Request): setup.remove_key(id,"phones"); return linked(request)
+@router.get("/device")
+def device(request:Request):
+    """The device that asks: what it is called here, and whether it may delete."""
+    x=phones.who(request.cookies.get(phones.COOKIE,"")); return {"name":x["name"] if x else "","own":not x or phones.deletes(x)}
 @router.get("/pair")
 def pair_page(): return FileResponse(FRONTEND/"pair.html",headers={"Cache-Control":"no-store"})
 @router.post("/pair")
 def pair(request:Request, code:str=Body(...,embed=True)):
     """A phone that has scanned the code gets its key, in a cookie that no script can read."""
     r=JSONResponse({"ok":True})
-    if phones.knows(request.cookies.get(phones.COOKIE,"")): return r  # it was connected already
+    if phones.who(request.cookies.get(phones.COOKIE,"")): return r  # it was connected already
     key=phones.pair(code,request.headers.get("user-agent",""))
-    if not key: raise HTTPException(403,"This code was used already, or is too old. Scan the one that is on the Setup page now.")
+    if not key: raise HTTPException(403,"This is not the code that is on the Setup page now. Each one works once, for ten minutes, and ends after five wrong tries.")
     r.set_cookie(phones.COOKIE,key,max_age=phones.KEEP,httponly=True,samesite="lax"); return r
 @router.post("/update")
 def update():

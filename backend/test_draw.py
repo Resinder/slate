@@ -3,7 +3,7 @@ import os, sys
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config, scratch; TMP=scratch.folder(); config.MODELS=TMP/"models"; config.DATA=TMP/"data"
-import draw, models
+import draw, families, models, suits
 
 # tensors that tell the families apart, with the shapes of the real files
 OWN={"text_encoders.a":[1],"vae.a":[1]}
@@ -30,7 +30,32 @@ def check(g):
         for v in n["inputs"].values(): assert not(isinstance(v,list) and len(v)==2 and isinstance(v[1],int)) or v[0] in g,(k,v)
     return g
 
+# what every family draws with, written out: a change in families.py must not change a picture unnoticed. Of its first base model: the node of its model file, what encodes its text, its VAE, the empty picture, the steps
+GRAPHS = {
+    "zimage":("UNETLoader","lumina2","ae","EmptySD3LatentImage","KSampler",8,1,"res_multistep","simple",0), "klein4":("UNETLoader","flux2","flux2-vae","EmptyFlux2LatentImage","Flux2Scheduler",4,1,"euler",None,0),
+    "klein9":("UNETLoader","flux2","flux2-vae","EmptyFlux2LatentImage","Flux2Scheduler",4,1,"euler",None,0), "flux":("UNETLoader","flux","ae","EmptySD3LatentImage","KSampler",20,1,"euler","simple",3.5),
+    "sdxl":("CheckpointLoaderSimple",None,None,"EmptyLatentImage","KSampler",28,6,"dpmpp_2m","karras",0), "sd15":("CheckpointLoaderSimple",None,None,"EmptyLatentImage","KSampler",25,7,"dpmpp_2m","karras",0)}
+def test_families():
+    """Every family of families.py: complete, told apart from the others by its files, and drawn with as GRAPHS says."""
+    real=draw.all_models,draw.missing,draw.part; got={}
+    draw.missing=lambda m: []; draw.part=lambda p: p+".safetensors"
+    for n,f in draw.FAMILIES.items():
+        shapes={k:[1,wide or 1] for k,wide in f["file"].items()}; full={**shapes,"text_encoders.a":[1],"vae.a":[1]}
+        assert draw.recognise(full)==(n,True) and draw.recognise(shapes)==((n,False) if "text" in f else (None,False)), n
+        assert set(f.get("text",()))|{f["vae"]}<=set(families.PARTS) if "text" in f else "vae" not in f, n
+        assert "blocks" in f or f["lora"], n
+        assert all(suits.full_size(b)==f["size"] and (b in suits.WHOLE)==("text" not in f) for b in f["bases"]), n
+        if "blocks" in f: assert draw.recognise_lora({f"x.double_blocks.{f['blocks'][0]-1}.a":[1],f"x.single_blocks.{f['blocks'][1]-1}.a":[1]})==n, n
+        draw.all_models=lambda: {"m":{"family":n,"whole":"text" not in f,"folder":"unet" if "text" in f else "checkpoints","file":"m.safetensors"}}; g=check(draw.graph("m","a dog",1024,1024)); i=lambda k: g[k]["inputs"] if k in g else {}
+        steps=g["s"] if "s" in g else g["a"]; said=i("a") if "s" not in g else {**i("cg"),**i("k")}
+        got[n]=(g["m"]["class_type"],i("c").get("type"),i("v").get("vae_name","").removesuffix(".safetensors") or None,g["l"]["class_type"],steps["class_type"],steps["inputs"]["steps"],said["cfg"],said["sampler_name"],said.get("scheduler"),i("fg").get("guidance",0))
+    assert got==GRAPHS, {n:(got.get(n),GRAPHS.get(n)) for n in got|GRAPHS if got.get(n)!=GRAPHS.get(n)}
+    assert draw.recognise_lora({"x.double_blocks.7.a":[1],"x.single_blocks.47.a":[1]}) is None  # FLUX.2 dev: larger than all that Slate draws with
+    for rx,b in families.HF_BASES: assert b in families.BASES
+    draw.all_models,draw.missing,draw.part=real
+
 if __name__=="__main__":
+    test_families()
     for f in FILES: put(f)
     assert {n:m["family"] for n,m in draw.all_models().items()}=={"z":"zimage","sub/klein":"klein4","klein9":"klein9","fluxwhole":"flux","xl":"sdxl","xl-lightning":"sdxl","old":"sd15"}
     assert {n:l["family"] for n,l in draw.all_loras().items()}=={"zstyle":"zimage","xlstyle":"sdxl","kstyle":"klein4"}

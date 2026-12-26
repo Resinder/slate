@@ -1,6 +1,6 @@
 """Slate Studio — HTTP: what there is to choose from, and models from Civitai and Hugging Face."""
 from pathlib import Path
-import animate, brands, draw, film, finds, finish, library, logo, looks, planner, poster, room, stage, titles
+import animate, brands, draw, families, film, finds, finish, library, logo, looks, planner, poster, room, stage, titles
 import models as M
 import pipeline as P
 from config import *
@@ -16,7 +16,7 @@ def options():
             "poses":[{"name":k,"group":p["group"],"about":p["words"],"tags":p["tags"],"thing":p.get("thing"),"tall":p.get("tall",1.75)} for k,p in stage.POSES.items()],
             "actions":[{"name":k,"about":p["words"],"from":p["from"],"to":p["to"],"path":p.get("path",[0,0,0])} for k,p in stage.ACTIONS.items()],"gazes":stage.GAZES,"most_on_stage":stage.MOST,
             "fps":[{"fps":k,"about":v} for k,v in FPS_ABOUT.items()],"voice_design":VOICE_DESIGN,"voice_effects":list(VOICE_EFFECTS),"voice_how":{k:list(v) for k,v in VOICE_HOW.items()},"keys":KEYS,"kinds":planner.KINDS,"facts":library.FACTS,"look_ideas":{k:list(v) for k,v in looks.IDEAS.items()},"formats":[{"name":k,"w":w,"h":h} for k,(w,h) in FORMATS.items()],
-            "upscales":["None",*film.LARGE],"captions":{k:v["about"] for k,v in titles.CAPTIONS.items()},"places":titles.PLACES,"corners":titles.CORNERS[1:],"lettering":list(titles.LETTERING),"text_sizes":{f:{k:v*x[1] for k,v in titles.TEXTS.items()} for f,x in titles.LETTERING.items()},"max_sounds":film.SOUNDS_MAX,"marks":list(logo.MARKS),"layouts":logo.LAYOUTS,"poster_sizes":[{"id":k,"name":v[0],"w":v[1],"h":v[2]} for k,v in poster.SIZES.items()],"poster_styles":poster.STYLES,"poster_sides":poster.SIDES,"langs":LANG_NAMES,"defaults":film.DEFAULTS,"max_pictures":MAX_PICTURES,"max_scenes":MAX_SCENES,"platforms":PLATFORMS}
+            "upscales":["None",*film.LARGE],"captions":{k:v["about"] for k,v in titles.CAPTIONS.items()},"places":titles.PLACES,"corners":titles.CORNERS[1:],"lettering":list(titles.LETTERING),"text_sizes":{f:{k:v*x[1] for k,v in titles.TEXTS.items()} for f,x in titles.LETTERING.items()},"max_sounds":film.SOUNDS_MAX,"marks":list(logo.MARKS),"layouts":logo.LAYOUTS,"poster_sizes":[{"id":k,"name":v[0],"w":v[1],"h":v[2]} for k,v in poster.SIZES.items()],"poster_styles":poster.STYLES,"poster_sides":poster.SIDES,"langs":LANG_NAMES,"defaults":film.DEFAULTS,"max_pictures":MAX_PICTURES,"max_scenes":MAX_SCENES,"platforms":PLATFORMS,"good":families.GOOD}
 
 @router.get("/models")
 def models():
@@ -51,12 +51,13 @@ def models_installed():
     for i in r["items"]:
         m=mine.get(i["path"]); i["works"]=bool(m) or i["path"] in loras; i["use"]=use.get(i["path"])
         i["needs"]=[{"file":Path(PARTS[p][1]).name,"size":PARTS[p][3]} for p in (draw.missing(m) if m else [])]
+        if not (i["works"] or i["mine"] or i["damaged"] or i["kind"]=="part"): i["base"]=M.base_of(i["base"] or "",i["file"]); i["unused"]=M.unused(i["kind"],i["base"],f"{i['name'] or ''} {i['file']}")
     by={i["path"]:i for i in r["items"]}
     for n,m in animate.all_models().items():  # two files, shown as one model. pair: its name; other: the file of the half that is not here
         both=[by[p] for p in animate.halves(m) if p in by]
         if not both: continue
         i=both[0]; told=next((x for x in both if x["name"]),i)
-        i|={**{k:told[k] for k in ("name","by","about","base","words","images","ads","licence","url","site")},"kind":"video","works":True,"use":["vidmodel",n],"pair":n,"other":m["other"].rsplit("/",1)[-1],"fast":animate.fast(n,m),
+        i|={**{k:told[k] for k in ("name","by","about","base","words","images","ads","licence","url","site")},"kind":"video","works":True,"unused":None,"use":["vidmodel",n],"pair":n,"other":m["other"].rsplit("/",1)[-1],"fast":animate.fast(n,m),
             "halves":[{k:x[k] for k in ("path","file","size")} for x in both],"needs":[{"file":Path(f[1]).name,"size":f[3]} for f in animate.missing(n,m)],"size":sum(x["size"] for x in both),"fit":max((x["fit"] for x in both),key=M.FITS.index)}
         for x in both[1:]: r["items"].remove(x)
     return {**r,"bases":bases(),"families":list(draw.OF_BASE),"parts":parts(),"own":finds.here(),"rows":room.rows(r)}

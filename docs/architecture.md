@@ -3,7 +3,7 @@
 ## Layout
 ```
 backend/    (one short group per line: add a file to its group, so that two branches seldom meet on a line)
-            config.py, engines.py, draw.py, stills.py, animate.py, pipeline.py
+            config.py, engines.py, families.py, draw.py, stills.py, animate.py, pipeline.py
             planner.py, props.py, pens.py, writer.py, reviewer.py
             film.py, motion.py, stage.py, posed.py
             titles.py, grade.py, finish.py, export.py, review.py (with review.html)
@@ -53,9 +53,11 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   `tidy()` removes what Slate sent to ComfyUI and got back when a job ends, and what a crash left behind at the start: only files
   with the names Slate gives (`OURS`; a new file name or `filename_prefix` belongs there too).
   `asked(id)` goes around a request: when the connection breaks off it raises `Fell`, a sentence with the exit code and the last words. `comfy_run` and `_say` then ask once more,
-  after `ready` has started the engine again; `film._retry` does not repeat a `Fell`. The log of the last run that fell at work stays as `<name>.old.log`, also for the report.
+  after `ready` has started the engine again; `film._retry` does not repeat a `Fell`. A ComfyUI that still answers but lost the graphics card (sleep, a driver reset; `LOST` in pipeline.py) is stopped by `lost` and goes the same way. The log of the last run that fell at work stays as `<name>.old.log`, also for the report.
   An engine that ends three times in a row stays off, and the page shows its last words. Nothing starts before `start()`,
   so tests and scripts can import everything.
+- **families.py**: the kinds of picture models Slate can draw with, as data: how a file and an add-on are told, the parts, the settings, the words on the page. A new kind
+  is one entry there and one line in `test_draw.py`.
 - **draw.py**: ComfyUI graphs for pictures from words. Knows which family a model file belongs to, which text encoders and
   VAE it still needs, and which style add-ons go with it.
 - **stills.py**: how large a film's pictures are drawn: at about 1.6 megapixels in the film's shape (`size`), because at 832x480 faces and hands get too few
@@ -162,6 +164,10 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   (`/object_info`): inputs that come from another node are left out, and words, files, models and sizes stand first (`main`). `fill()` puts the values in, checked
   against that description, with a new seed and output names of our own (`slate_flow…`, so `engines.tidy` finds them). Each file of a run becomes a work of its own;
   its note has `asked: {flow, values}`. shortcut: it reads the API format only; the editor's own format would need ComfyUI's page to convert it.
+  `inside()` refuses a workflow whose fields lead out of ComfyUI's folders: it is a stranger's file. It is asked when one is read and again before every run.
+- **rig.py**: such a workflow as a picture or video model. `find()` follows the links to tell which field is the words, the first and last picture, the width, height and length; the user corrects it.
+  `filled()` puts a scene in: the shape of the film at the number of pixels the workflow came with, frames in the steps its node takes, never more than its own length, and without the
+  pictures that nobody gives (`spare`). `trial()` runs it once in the job queue and measures the result. What works is kept as `use` in the workflow's file; one from a backup has to be tried again.
 - **looks.py**: other looks of a person in the library, always drawn from the base picture. `draw` tries up to three times: the close-up of the face joins in when it was somebody else,
   stronger words when nothing changed (`STILL`, measured in a trial). `library.mark` says what the page tells about it.
   Places and things have them too (`view`): the light of a place comes from its picture, another side is made up once (`made`), and the light of that side is drawn from it (`after`). `sight` knows whether a place is a room (rain then stays behind the panes) and what stands on its other side: the writer looks at the
@@ -195,7 +201,8 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   after a restart from the files in `outputs/`. By default the server listens on 127.0.0.1 and `Gate` only checks the Host. With `api_open` or `phones_open`
   in `data/settings.json` it listens on the network (`setup.listens`). Whatever is not plainly this computer (another peer address, another Host, a
   forwarding header) then gets `/api/v1` with a valid key, or the pages with the cookie of a connected device; the rest is refused before the body is read. `setup.py` keeps both kinds of keys as hashes, in two lists.
-- **phones.py**: connecting a device. The Setup page draws a QR code (OpenCV makes it) with an address and a code that works once, for ten minutes; `pair.html` sends the code and gets the cookie.
+- **phones.py**: connecting a device. The Setup page draws a QR code (OpenCV makes it) with an address and a code that works once, for ten minutes; `pair.html` sends the code and gets the cookie. A device without a camera types a short one, which five wrong tries end, from wherever they come.
+  `is_delete` names what a device may do only when it is marked `own`; `Gate` asks for each request. `ours` puts network cards before virtual ones and VPNs. `SLATE_HOST` (for example `0.0.0.0`) is for a server without a screen: it listens there, and the log says a code.
   `home_only` names what a connected device may not do, because nothing is encrypted on the way: setup, updates, shutting down, keys. In the pages `FAR` hides the same things. It covers a site that points its own name at this computer too: a browser sends the cookie only to the address that set it.
 - **mcp.py**: the same API as tools for AI assistants, at `/api/v1/mcp`. A tool is a model and a function of `api.py`, so a new field or kind of
   job shows up by itself. It is stateless and written by hand, because it needs only a few messages of the protocol: `modern()` tells the version of
@@ -207,6 +214,7 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
 - **series.py**: a project whose episodes have the same cast, in `DATA/series.json`. `cast` reads who is in it from the episodes, and how each person looks from the last scene that shows them, unless the
   user said otherwise since. `keep` puts people that only an episode knows into the library, `begin` dresses a new episode. An ad, or a version of an episode, is none.
   `tell` lets the writer sum up each episode, never over the user's words; `writers` gives a new episode at most 400 words of it and the cast as it looks now. The film's own synopsis does not hold them.
+  `library.newer` compares a film's copies with the library (`base`, and `of` of looks and sounds); `take_newer` and `leave_newer` do what the user decides.
 - **trash.py**: what the user deletes moves to `deleted/<id>/` beside `outputs/`, all of its files or none, and is gone for good after 30 days. What is kept (library, brands, presets, workflows) goes there too: the name of the note in the folder says what it was, and its own module brings it back. **stars.py**: the ids of the favourites. **projects.py**: which project each id belongs to; a project is only a name. The page puts in what is new (`gather` in works.js, called wherever something is ordered); a copy, a poster of a film and a turntable follow their original (`projects.follow`).
 - **awake.py**: `awake(why)` keeps the computer from going to sleep by itself; the job queue and the downloads hold it while they work.
 - **report.py**: `data/slate.log`, which gets what Slate prints (without the page's own requests); `say()`, for the few lines that the user sees in Slate's window; and the report of a problem, without keys and the user's name.
@@ -293,6 +301,8 @@ memory.
   Long clips are drawn in pieces of about 49 frames, because all frames of a piece are in memory at once.
 - **Sound effects**: made once from what is heard in a scene (`sound`, or its picture's description), so they do not follow the
   action to the moment. A new take keeps them while the words are the same and they are long enough.
+  Another version keeps the ones before it (`noises` of the scene, the last `VERSIONS` made from the same words). The view offers those that are
+  long enough (`effect.versions`; `effect.from`: the scene they were made for), and an edit with `noise` in that scene puts one back into the film.
   The sound goes on where the picture does (`goes_on`: the scene continues, or both are parts of one split clip). Scenes in a row that go on and
   sound the same share one recording (`shares_sound`), up to a minute long, made for the first of them; `recordings` says which one a scene has and
   where in it the scene begins, and nothing of that is stored. Other words: the old sound goes on under the new one and they cross with equal power
@@ -307,6 +317,8 @@ memory.
   (`VOICE_HOW` in config.py has a direction for each word that was tried). A narrator has one only where the story turns, in other words than those; `planner.normalize_plan` drops them all when more than a third of the lines have one.
 - **One breath**: the narrator's lines that follow each other are asked for together, up to `BREATH` letters, and cut at the rests between them (`film.breaths`, `P.g_lines`). A changed line is said with the ones
   beside it, which keep their recordings. When a line's end cannot be told, `g_lines` gives None and each line is said alone; so it is with an effect on the voice, which fills the rests.
+- **Versions of a line**: a line said again keeps the recordings before it (`voices` of the scene: single lines, the last `VERSIONS` of each `narr_key`). `/render` `voice` with `text` says one line of a
+  conversation again, by its number. The view offers what fits the take (`line.versions`, one list per line), and an edit with `spoken` (one file name per line) puts them into the film; no picture is made for it.
 - **Rests**: `P.rests` puts the rests of a recording beside the marks in the text. `breathe` brings each to the length its mark asks for (`rest`), and leaves it alone when it is already between the shortest and the
   longest. A long rest without a mark is a reason for another take. Not for acted lines, and not for dubs, which have times of their own.
   A line with a `how` is Drama 3's when it is installed: `script()` writes the sounds of the body into it (`ACTING` in config.py), so
@@ -447,7 +459,7 @@ Somebody who says only a few words gets a voice that is less like theirs. The so
 - `solid.js`: the 3D room's result, `<id>.glb`, shown by Google's model-viewer (`viewer/`, loaded with the first object). `solid.py` makes it and
   also draws `<id>.view.png`, which stands for it in lists; `yaw` in its note is the side it is first seen from. What goes on into another room is the view on the screen (`solidSeen`).
 - `dub.js`: the dubbing room: `#/make/dub` starts one and lists them, `#/make/dub/<id>` is its video and the lines to correct.
-- `flow.js`: the workflow room: `#/make/flow` adds and lists them, `#/make/flow/<id>` is the form of one, or a work it made with the settings of that work.
+- `flow.js`: the workflow room: `#/make/flow` adds and lists them, `#/make/flow/<id>` is the form of one, or a work it made with the settings of that work; `#flowrig` below the form makes it a model (rig.py).
 - `looks.js`: the looks of a person, above the form of an entry; kept at once, without its Save button.
 - `library.js`: `#/library`, recording a voice, and saving to and adding from the library.
   `models.js`: `#/models`. `freeing.js`: deleting models, one or many (room.py counts the same way). `finds.js`: what fits the card and newer versions, on that page. `accounts.js`: the keys of the two sites, on the Setup page. `setup.js`: `#/setup`, where a new user begins. `place.js`: its part about the folder of the films. `phone.js`: its section about phones and other devices, and what those see instead of the Setup page. `connect.js`: its section about the API, other computers and keys.

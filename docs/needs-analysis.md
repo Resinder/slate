@@ -126,8 +126,9 @@ picture on an RTX 5070 Ti. The video step did not change.
 | LTX-2, two passes | 1280×704 | 60 to 62 s | 15.5 to 15.7 GB | Sharper, and makes up less. Still strays more: somebody turns away first, the camera jumps closer |
 
 Slate's own check cannot tell them apart (98.6 to 99.2 of 100): it looks at one picture, and these faults are in the movement. So Wan 2.2 stays what
-Automatic takes, and LTX-2 in two passes can be chosen. MiniMax H3 accepts reference pictures and sound, but according to Video Producer's README its
-licence excludes the EU, the UK, the US and South Korea.
+Automatic takes, and LTX-2 in two passes can be chosen. MiniMax H3 makes video with sound from reference
+pictures, clips and sounds, and ComfyUI runs it, but Slate leaves it out: its licence of August 2, 2026 does not hold in the EU, the UK, the US and South Korea (I.5), its
+outputs may not be shown there (V.4), and whoever offers a product with it must bind the users and keep safeguards (V.2, V.5). Look again when the licence changes.
 
 **The camera is where they differ (December 2026).** One scene of 5 seconds at 832×480 on an RTX 5070 Ti, once from a wide first picture and once from a medium shot. One seed each:
 

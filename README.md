@@ -43,7 +43,7 @@ The full list is in [docs/features.md](docs/features.md).
 
 ![Slate Studio on a phone: the first page, a film on the timeline, its storyboard, and everything you made](docs/media/phone.webp)
 
-Switch on **On your phone** on the setup page and scan the code. The computer does the work; the phone in the same Wi-Fi writes, orders, trims, watches and downloads.
+Switch on **On other devices** on the setup page and scan the code, or type it on another computer. The computer does the work; the phone in the same Wi-Fi writes, orders, trims, watches and downloads.
 
 <details><summary>More pictures of the program</summary>
 

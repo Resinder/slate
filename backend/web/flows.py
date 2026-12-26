@@ -1,7 +1,7 @@
 """Slate Studio — HTTP: the user's own ComfyUI workflows."""
 import os, json, re, shutil, uuid, time
 from pathlib import Path
-import film, flow, solid
+import film, flow, rig, solid
 import pipeline as P
 from config import OUTDIR
 from fastapi import APIRouter, Form, Body, File, UploadFile, HTTPException
@@ -20,11 +20,37 @@ def flows(): return {"items":flow.entries()}
 @router.post("/flows")
 def flow_add(file:UploadFile=File(...)): return {"id":of_flow(flow.add,file.file.read(flow.BIG+1),Path(file.filename or "").stem or "Workflow")}
 @router.get("/flows/{id}")
-def flow_show(id:str): return of_flow(flow.show,id)
+def flow_show(id:str): return {**of_flow(flow.show,id),**of_flow(rig.shown,id)}
 @router.post("/flows/{id}")
 def flow_rename(id:str, name:str=Body(...,embed=True)): from_library(flow.rename,id,name); return {"ok":True}
 @router.delete("/flows/{id}")
-def flow_delete(id:str): from_library(flow.delete,id); return {"ok":True}
+def flow_delete(id:str):
+    """The clip of its trial goes at once; what the trial measured stays with the workflow, for when it is brought back."""
+    try: clip=((flow.get(id).get("use") or {}).get("tried") or {}).get("file")
+    except (KeyError,ValueError): clip=None  # gone already, or damaged
+    from_library(flow.delete,id)
+    if clip: film.discard(clip)
+    return {"ok":True}
+
+@router.post("/flows/{id}/try")
+def flow_try(id:str, as_:str=Body(...,alias="as"), at:dict[str,str]=Body(...), values:dict[str,str|bool|int|float]=Body({})):
+    """Try a workflow as a picture or video model. at: which field is what, see rig.ROLES; values: the rest of the form as it should stay. Only when the trial works is it kept."""
+    d=from_library(flow.get,id); said=of_flow(flow.specs,d["graph"]); form={f["key"]:f for f in flow.fields(d["graph"],said)}
+    use={"as":as_,"at":from_library(rig.checked,d["graph"],said,as_,at),"values":{k:v for k,v in values.items() if k in form and form[k]["kind"]!="seed"}}
+    from_library(rig.filled,d["graph"],said,use,"x",dict.fromkeys(r for r in ("first","last") if r in use["at"]),(1280,720),2)  # what does not fit is refused before it waits
+    jid=uuid.uuid4().hex[:12]
+    def work(j):
+        got=rig.trial(j,d["graph"],said,use,OUTDIR/f"try_{jid}")
+        try: old=rig.keep(id,{**use,"tried":got})
+        except KeyError: film.discard(got["file"]); raise RuntimeError("This workflow was deleted meanwhile.")
+        if old: film.discard(old)
+        return got["file"]
+    return start_job(jid,work,kind="flow",title=f"{d['name']}, a trial")
+@router.delete("/flows/{id}/use")
+def flow_unuse(id:str):
+    """It is only for its own page again."""
+    if old:=from_library(rig.keep,id,None): film.discard(old)
+    return {"ok":True}
 
 def flow_file(file, kind, jid, label):
     """An uploaded file for a field of a workflow, as ComfyUI can read it."""
