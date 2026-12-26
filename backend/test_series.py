@@ -7,8 +7,9 @@ import backup, filmfile, library, planner, presets, projects, series
 from fastapi import UploadFile
 from web import serials
 
+def nobody(*a,**k): raise OSError("no writer")  # also where a real one runs
 def test_series():
-    config.DATA=TMP/"data"; fake_engines(); one=lambda n="Ferry / 1": api("GET","/series/one?name="+urllib.parse.quote(n,safe="")); names=lambda: api("GET","/series")["names"]
+    config.DATA=TMP/"data"; fake_engines(); planner._llm_chat=nobody; one=lambda n="Ferry / 1": api("GET","/series/one?name="+urllib.parse.quote(n,safe="")); names=lambda: api("GET","/series")["names"]
     threading.Thread(target=lambda: uvicorn.run(server.app,host="127.0.0.1",port=PORT,log_level="error"),daemon=True).start()
     for _ in range(50):
         try: assert names()==[]; break

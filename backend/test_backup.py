@@ -38,7 +38,7 @@ def with_json(raw, change, more=()):
 def test_backup():
     here,there=TMP/"data",TMP/"other"; config.DATA=here; assert backup.kept()=={k:[] for k in ("library","brands","presets","names","flows","series")} and backup.unpack(io.BytesIO(saved()))["library"]==[0,0]
     ada,cup,b=fill(); (here/"keys.json").write_text('{"civitai":"secret"}'); was=tree(); raw=saved(); assert b"secret" not in raw and tree()==was
-    assert kept.backup_counts()=={"library":2,"brands":2,"presets":1,"names":2,"flows":1}
+    assert kept.backup_counts()=={"library":2,"brands":2,"presets":1,"names":2,"flows":1,"series":0}
 
     # on another computer everything is as it was, under the same ids, and a second time nothing comes twice
     config.DATA=there; assert backup.unpack(io.BytesIO(raw))=={"library":[2,0],"brands":[2,0],"presets":[1,0],"flows":[1,0],"names":[2,0],"series":[0,0]}
