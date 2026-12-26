@@ -56,6 +56,8 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   things up when it is told little: it gets the action first and the whole description after it. An empty `action` is as before, so older films stay as
   they are. When the description changes and the action does not, `acted` keeps the description it was written for, and the action is not used until it
   is changed, confirmed (`fits`), or the description comes back. `SLATE_MOTION_WORDS=0` is the old way; `tools/compare_motion.py` makes both with the same seeds.
+  `animate.films` picks the model for a scene's camera move: with Automatic, a move up into the air goes to LTX-2 when it is there. `config.STARTS` says how
+  the first picture has to look for a move that begins elsewhere (down begins high up). `film.filmed` tells the page who films a scene and why.
 - **reviewer.py**: scores a frame against its description (`verify_scene`) and decides about retries (`improve`). `describe` puts a picture into words.
   `notes` says who and what is in a picture, and `compare` finds in the notes of all scenes who has to look the same and where they do not. The
   model sees one picture at a time and only describes; whether a difference counts is decided in code (`_apart`), because the model calls the same

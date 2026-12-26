@@ -42,11 +42,11 @@ def run_job(j, jid, p):
             if P.probe(src)[1] and not p["sfx"]: sfx=P.own_sound(src,OUTDIR/f"{jid}_sound.wav")
         else:
             if src: start=P.to_input(P.own_photo(src,OUTDIR/f"{jid}_start.png"),jid)
-            else: j["step"]="Drawing the first image"; start=P.first_frame(p["scene"],p["imgmodel"],w,h,jid,p["lora"])
+            else: j["step"]="Drawing the first image"; start=P.first_frame(p["first"],p["imgmodel"],w,h,jid,p["lora"])
             if voice and p["lips"]:
                 j["step"]="Animating, the lips follow the voice"; video=P.talk(start,voice,f'{p["topic"]}. The person speaks, the lips clearly forming the words: "{p["voicetext"]}"',p["seconds"],w,h,OUTDIR/f"{jid}_raw.mp4",fps); P.glide(video,p["motion"])
                 voice=P.build_track([(None,P.LEAD),(voice,P.ff_dur(video))],P.ff_dur(video),OUTDIR/f"{jid}_said.wav"); tmp.append(voice)
-            else: video=P.render_one_scene(bp,frames,start,w,h,f"{jid}_raw",lambda part:j.__setitem__("step","Animating"+(f", {part}" if part else "")),fps,model=p["vidmodel"])
+            else: video=P.render_one_scene(bp,frames,start,w,h,f"{jid}_raw",lambda part:j.__setitem__("step","Animating"+(f", {part}" if part else "")),fps,model=animate.films(p["vidmodel"],p["motion"]))
             if p["motion"]=="handheld": P.handheld(video)
         if p["detail"]: tmp.append(video); video=P.detail(video,OUTDIR/f"{jid}_large.mp4",fps,lambda part:j.__setitem__("step","Drawing fine detail"+(f", {part}" if part else "")))
         dur=P.ff_dur(video); tmp.append(video)
@@ -109,9 +109,10 @@ def generate(kind:str=Form("video"),topic:str=Form(""),motion:str=Form("static")
             src.unlink(); raise HTTPException(400,f"This file is not {'music' if kind=='music' else 'a picture' if kind=='image' else 'a picture or video'} Slate Studio can read.")
         if restyle and got!="video": src.unlink(); raise HTTPException(400,"Choose a video to change, not a picture.")
     elif restyle: raise HTTPException(400,"Choose the video that should be changed.")
+    told=lambda seen: ", ".join(x for x in (LOOKS.get(look),SHOTS.get(shot),seen,topic.rstrip(" ,"),LIGHTS.get(light),LENSES.get(lens),"on a plain light background, nothing else in the picture" if cutout else "") if x)
     p=dict(asked=asked,take=max(0,take),kind=kind,topic=topic,cutout=cutout,name=Path(file.filename).stem if src else "",restyle=restyle and topic.rstrip(" .")+(f". Give the whole video this look: {LOOKS[look]}" if look in LOOKS else ""),motion=motion,seconds=max(1,min(60,seconds)),imgmodel=imgmodel,vidmodel=vidmodel,lora=lora,sfx=sfx,music=music,musicstyle=musicstyle,
         voicetext=voicetext,musicseconds=max(5,min(240,musicseconds)),w=w,h=h,upscale=upscale,detail=detail and upscale in film.LARGE and min(w,h)<P.LARGE,src=src,change=max(0.05,min(1,change)),
-        fps=fps,lips=lips,scene=", ".join(x for x in (LOOKS.get(look),SHOTS.get(shot),ANGLES.get(angle),topic.rstrip(" ,"),LIGHTS.get(light),LENSES.get(lens),"on a plain light background, nothing else in the picture" if cutout else "") if x),refs=[receive(f,jid) for f in refs] if kind=="image" or restyle else [],
+        fps=fps,lips=lips,scene=told(ANGLES.get(angle)),first=told(angle not in ("high","overhead") and STARTS.get(motion) or ANGLES.get(angle)),refs=[receive(f,jid) for f in refs] if kind=="image" or restyle else [],
         song={k:v for k,v in (("tempo",tempo and max(40,min(220,tempo))),("key",key),("beat",beat if beat!="4" else ""),("lyrics",lyrics.strip()[:4000]),("language",lyrics_lang if lyrics.strip() else "")) if v},
         speech=said)
     for f in p["refs"]:

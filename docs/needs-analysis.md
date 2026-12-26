@@ -129,6 +129,19 @@ Slate's own check cannot tell them apart (98.6 to 99.2 of 100): it looks at one 
 Automatic takes, and LTX-2 in two passes can be chosen. MiniMax H3 accepts reference pictures and sound, but according to Video Producer's README its
 licence excludes the EU, the UK, the US and South Korea.
 
+**The camera is where they differ (December 2026).** One scene, the same first picture and seed, 5 seconds at 832×480 on an RTX 5070 Ti:
+
+| Camera move | Wan 2.2 | LTX-2 |
+|---|---|---|
+| static | good | good |
+| aerial | does not climb | very good |
+| crane up | does not climb | very good |
+| crane down | does not sink | went up. Since then the first picture is drawn from high up and the words only say down; not tried again yet |
+| truck left | good | the person walks through the picture and the place becomes another one |
+| truck right | moves a little | as truck left |
+
+So Automatic gives aerial and crane up to LTX-2 when it is installed, and everything else to Wan. `tools/compare_motion.py moves` tries it again, with more moves.
+
 **5. Two of the three engines could go, and are gone (December 2026).** SwarmUI only passed work on to ComfyUI, and of
 VoiceStudio only the speech model was used. ComfyUI is worth keeping. The reasons and the steps are in #60 and in [architecture.md](architecture.md).
 
