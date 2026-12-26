@@ -2,6 +2,7 @@
 
 Other tools (n8n, Make, scripts, your own apps) can order films, videos, pictures, logos, 3D models, music, speech and dubbed videos from Slate Studio, and run your own ComfyUI workflows in it. The address is
 `http://127.0.0.1:7860/api/v1`. JSON goes in, JSON comes out. On the computer that Slate Studio runs on, no key is needed.
+With [another port](../README.md#good-to-know) (`SLATE_PORT`), write that one instead of 7860 in every example here, also for MCP. The Setup page shows the examples with the right one.
 
 All calls with all their fields: `http://127.0.0.1:7860/api/v1/docs` (opens only on this computer, and loads its viewer from the internet),
 or `/api/v1/openapi.json` for a program.

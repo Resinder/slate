@@ -42,7 +42,8 @@ def no_marking():
     if k.GetConsoleMode(window,ctypes.byref(mode)): k.SetConsoleMode(window,mode.value&~0x40|0x80)  # without quick edit; 0x80: this counts
 def keep():
     no_marking(); DATA.mkdir(exist_ok=True); sys.stdout,sys.stderr=Both(sys.stdout),Both(sys.stderr); logging.getLogger("asyncio").addFilter(lambda r: not hung_up(r))
-    print(f"\n  SLATE STUDIO\n\n  Open it   http://127.0.0.1:7860\n  End it    close this window\n  Details   {LOG}\n",file=sys.stdout.out,flush=True); say("Slate Studio starts")
+    print(f"\n  SLATE STUDIO\n\n  Open it   http://127.0.0.1:{setup.PORT}\n  End it    close this window\n  Details   {LOG}\n",file=sys.stdout.out,flush=True); say("Slate Studio starts")
+    if setup.ASKED and setup.ASKED!=str(setup.PORT): say(f"SLATE_PORT is “{setup.ASKED}”, which Slate Studio cannot use: it takes {setup.PORT}. Choose a number from 1024 to 65535, but not {COMFY_PORT} to {COMFY_PORT+3}.")
 
 def tail(f, n):
     try:

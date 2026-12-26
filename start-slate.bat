@@ -1,6 +1,7 @@
 @echo off
 rem Starts Slate, which starts its engines itself, and starts it again after a crash. Close the window to end everything.
 rem start-slate.bat quiet: without opening the browser, for example at every login.
+rem Another port than 7860: setx SLATE_PORT 7980, once, then start Slate again.
 title Slate Studio
 cd /d "%~dp0"
 if not exist backend\server.py (
@@ -10,10 +11,11 @@ if not exist backend\server.py (
 )
 set "OPEN=--open"
 if /i "%~1"=="quiet" set "OPEN="
+if not defined SLATE_PORT set "SLATE_PORT=7860"
 
-curl -s -f -o nul --max-time 3 http://127.0.0.1:7860/health
+curl -s -f -o nul --max-time 3 "http://127.0.0.1:%SLATE_PORT%/health"
 if not errorlevel 1 (
-  if defined OPEN start "" http://127.0.0.1:7860
+  if defined OPEN start "" "http://127.0.0.1:%SLATE_PORT%"
   exit /b 0
 )
 
