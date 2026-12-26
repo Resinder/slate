@@ -91,5 +91,5 @@ const paintActs={
     paintOver({...(was?{src:URL.createObjectURL(was.file),file:was.file}:{src:mine.image,name:mine.image}),use:async got=>{const file=await paintedFile(got,"picture.png"); if(E!==mine) return; if(was) URL.revokeObjectURL(was.url);
       Object.assign(mine,{photo:{file,name:file.name,url:URL.createObjectURL(file),invented:was?was.invented:true},touched:true}); paintEntry();}});},  // who agreed to the photo has agreed to this one
   paintlook:()=>{const mine=E, id=mine.open, l=mine.looks.find(l=>l.id===id);
-    paintOver({src:l.file,name:l.file,use:async got=>{const fd=new FormData(); fd.set("file",await paintedFile(got,"picture.png")); looked(mine,await api(`/library/${mine.id}/looks/${id}/photo`,fd)); if(E===mine) paintEntry();}});},
+    paintOver({src:l.file,name:l.file,use:async got=>{const fd=new FormData(); fd.set("file",await paintedFile(got,"picture.png")); fd.set("painted",true); looked(mine,await api(`/library/${mine.id}/looks/${id}/photo`,fd)); if(E===mine) paintEntry();}});},
 };

@@ -95,6 +95,11 @@ def test_everywhere():
     # somebody in the library
     e=many("/library",{"photo":png(mine)},name="Mara"); got=job(order(mask=png(m),name=e["image"],words="a scar")); assert seen(fetch("/outputs/"+got))[300,400].tolist()==list(NEW) and seen(fetch(e["image"]))[300,400].tolist()==mine[300,400].tolist()
 
+    # a look of theirs: painting over the coat is not saying "this is them", which a photo of the user's own is
+    import looks
+    l=looks.keep(e["id"],"",name="Coat",words="coat",changes={"clothes":"coat"},how="",file=picture("look.png",png(mine)),of="",alike=.1,still=False,made=False,agreed=False)["looks"][0]; to=f"/library/{e['id']}/looks/{l['id']}"; mark=lambda x: x["looks"][0]["mark"]
+    assert mark(next(x for x in api("GET","/library")["items"] if x["id"]==e["id"]))=="other"; assert mark(many(to+"/photo",{"file":png(mine)},painted=True))=="other"; assert mark(many(to+"/photo",{"file":png(mine)}))=="agreed"
+
 REAL_KLEIN=P.klein
 if __name__=="__main__":
     for t in (test_only_the_part,test_at_the_border_and_all_of_it,test_taking_out,test_what_is_refused,test_graph,test_everywhere): t(); print("ok:",t.__name__,flush=True)

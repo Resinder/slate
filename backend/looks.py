@@ -153,9 +153,10 @@ def make(j, eid, ideas=(), words="", name="", lid="", after=""):
             pic=turned(j,e,YAW[new["view"]],Path(tmp)) if set(new)=={"view"} and new["view"] in YAW and e["kind"]=="object" and M.has("solid") else None
             made=not pic and "view" in new; pic=pic or view(j,base,e,new,here,after)
         return keep(eid,lid,changes=new,how=how,file=Path(pic),of=of,after=after,made=made,alike=like,still=still,agreed=False,words=said,name=name)
-def photo(eid, lid, pic):
-    """The user's own picture of a look."""
-    e=library.get(eid); one(e,lid); base=e["image"] and library.file(eid,e["image"]); return keep(eid,lid,file=pic,of="",alike=likeness(base,pic) if base and e["kind"]=="person" else None,still=False,made=False,agreed=True)
+def photo(eid, lid, pic, painted=False):
+    """The user's own picture of a look. painted: it is the picture of the look with a part drawn anew, so what is known about that one stays, and only the face is compared again."""
+    e=library.get(eid); old=one(e,lid); base=e["image"] and library.file(eid,e["image"]); like=likeness(base,pic) if base and e["kind"]=="person" else None
+    return keep(eid,lid,file=pic,alike=old["alike"] if like is None else like) if painted else keep(eid,lid,file=pic,of="",alike=like,still=False,made=False,agreed=True)
 
 def heard(eid):
     """The entry, when it can have an ambience."""
