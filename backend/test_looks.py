@@ -1,0 +1,89 @@
+"""Self-check for looks.py: a look comes from the base picture, is measured, drawn again when it is somebody else or has not changed, and kept in the entry. Run: python test_looks.py"""
+import copy, sys, os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from test_film import *
+import faces, filmfile, library, looks
+from fastapi import HTTPException, UploadFile
+from web import films, kept, jobs
+
+REAL=planner.plan_film  # fake_engines puts another one in its place
+def test_looks():
+    config.DATA=TMP/"looks"; fake_engines(); base=TMP/"base.png"; base.write_bytes(b"base"); scores=[]; asked=[]; made=iter(range(99))
+    def klein(prompt,refs,w,h): asked.append((prompt,[Path(r).name for r in refs])); f=TMP/f"look{next(made)}.png"; f.write_bytes(f.name.encode()); return f
+    P.klein=klein; faces.ready=lambda: True; faces.known=lambda p: (Path(p).name,(0,0,99,99)); faces.alike=lambda a,b: scores.pop(0); up=TMP/"up.png"; faces.close_up=lambda p: up; chat=planner._llm_chat
+    e=library.put(image=base,name="Ayşe",kind="person",facts={"who":"young woman","age":"34","hair":"long"}); eid=e["id"]; assert e["look"].startswith("young woman, age 34")
+    def go(*s,**k): scores[:]=s; asked.clear(); r=looks.make({"step":""},eid,**k); assert not scores,scores; return r["looks"][-1]
+    says=lambda x: library.show(library.get(eid))["looks"][-1]["mark"]==x
+
+    # good at once: one picture, drawn from the base with the close-up, and nothing in the words brings the old hair back
+    x=go(.6,ideas=["Short hair"]); words,refs=asked[0]; assert (len(asked),refs,x["name"],x["changes"],x["alike"],x["of"])==(1,[e["image"],"up.png"],"Short hair",{"hair":"hair cut very short"},.6,e["image"]) and says("same"),x
+    assert words.startswith("The young woman from image 1 seen from head to knees") and "the same clothes" in words and "long" not in words and "same hair" not in words and library.file(eid,x["file"]).is_file(),words
+    # somebody else: again; of three that miss, the likest is kept and marked
+    x=go(.1,.3,.25,ideas=["Ill"]); assert len(asked)==3 and x["alike"]==.3 and x["how"]=="weak and slow" and says("close"),x
+    x=go(.1,.05,.15,ideas=["Ill"]); assert x["alike"]==.15 and says("other"); assert looks.keep(eid,x["id"],agreed=True) and says("agreed")
+    # nothing has changed: the words get stronger, the close-up stays away; one that did change counts more than a higher number
+    x=go(.95,.7,ideas=["Heavier"]); assert [len(r) for _,r in asked]==[1,1] and "easy to see" in asked[1][0] and "easy to see" not in asked[0][0] and x["alike"]==.7 and not x["still"],asked
+    x=go(.95,.3,.94,ideas=["Thinner"]); assert x["alike"]==.3 and not x["still"]; x=go(.92,.88,.9,ideas=["Thinner"]); assert x["still"] and x["alike"]==.88 and says("still")  # the one that changed most
+    x=go(.95,ideas=["Winter coat"]); assert says("same") and "the same hair" in asked[0][0] and "same clothes" not in asked[0][0]  # another coat may leave the whole face as it is
+    # older is asked by the age itself
+    go(.4,ideas=["Older"]); assert "at 54, greying hair" in asked[0][0]; assert looks.older({"age":"70"}).startswith("at 90, white") and looks.older({}).startswith("about 20") and looks.older({"age":"6"}).startswith("about 20")
+    # the user's own words go through the writer; without it they are taken as they are
+    planner._llm_chat=lambda m,**k: json.dumps({"state":"pale skin","hair":"none","how":"kısık"}); x=go(.5,ideas=["Short hair"],words="hasta"); assert x["changes"]=={"hair":"hair cut very short","state":"pale skin"} and x["how"]=="kısık" and x["words"]=="Short hair, hasta",x
+    def down(*a,**k): raise OSError("no Ollama")
+    planner._llm_chat=down; x=go(.5,words="a scar on the cheek"); assert x["changes"]=={"state":"a scar on the cheek"},x
+    # again: the same look, the same place in the list, no writer; a new base picture is told, and a look follows it when it is drawn again
+    n=len(library.get(eid)["looks"]); first=library.get(eid)["looks"][0]; go(.5,lid=first["id"]); y=library.get(eid)["looks"][0]; assert (y["id"],y["changes"],y["name"])==(first["id"],first["changes"],"Short hair") and y["file"]!=first["file"] and len(library.get(eid)["looks"])==n
+    new=TMP/"new.png"; new.write_bytes(b"other"); library.put(eid,new); assert library.show(library.get(eid))["looks"][0]["mark"]=="old"; go(.5,lid=first["id"]); assert library.show(library.get(eid))["looks"][0]["mark"]=="same"
+    # without the face models nothing is claimed
+    faces.ready=lambda: False; x=go(ideas=["Tired"]); assert x["alike"] is None and says(""),x
+
+    # over HTTP
+    def refused(code,do):
+        try: do()
+        except HTTPException as e: assert e.status_code==code,e
+        else: raise AssertionError("not refused")
+    cup=library.put(name="Cup",kind="object",image=base)["id"]; bare=library.put(name="Bo",kind="person")["id"]; draw=lambda i=eid,ideas=(),words="",look="": kept.look_draw(i,list(ideas),words,"",look)
+    refused(400,lambda: draw()); refused(400,lambda: draw(ideas=["Evil"])); refused(400,lambda: draw(cup,["Ill"])); refused(400,lambda: draw(bare,["Ill"])); refused(404,lambda: draw("0"*12,["Ill"])); refused(404,lambda: draw(look="ffffff"))
+    jid=draw(ideas=["Festive"])["job_id"]
+    while jobs.JOBS[jid]["status"]=="running": time.sleep(.05)
+    shown=jobs.JOBS[jid]["result"]; assert shown["looks"][-1]["name"]=="Festive" and shown["looks"][-1]["file"].startswith(f"/library/{eid}/more/"),jobs.JOBS[jid]
+    lid=shown["looks"][-1]["id"]; mine=TMP/"mine.png"; P.ff("-f","lavfi","-i","color=red:s=64x64","-frames:v","1",mine)
+    with mine.open("rb") as f: x=kept.look_photo(eid,lid,UploadFile(f,filename="mine.png"))["looks"][-1]; assert x["mark"]=="agreed" and x["id"]==lid and x["file"]!=shown["looks"][-1]["file"],x
+    with (TMP/"up.txt").open("wb+") as f: refused(400,lambda: kept.look_photo(eid,lid,UploadFile(f,filename="up.txt")))
+    assert kept.look_change(eid,lid,{"name":"Wedding","file":"entry.json","id":"x"})["looks"][-1]["name"]=="Wedding" and library.get(eid)["looks"][-1]["file"]
+    refused(404,lambda: kept.look_change(eid,"ffffff",{"name":"x"})); refused(400,lambda: kept.look_change(eid,lid,{"name":5})); assert len(kept.look_drop(eid,lid)["looks"])==n+1; refused(404,lambda: kept.look_drop(eid,lid))
+    planner._llm_chat=chat
+
+def test_worn():
+    """A scene says which look it shows: its picture, its words and its way of speaking are used there and nowhere else."""
+    config.DATA=TMP/"worn"; pic=lambda n: (f:=TMP/f"{n}.png").write_bytes(n.encode()) and f; faces.ready=lambda: False
+    look=lambda n,**k: {"name":n,"file":pic(n),"alike":.7,**k}
+    e=library.put(image=pic("ada"),name="Ada",kind="person",facts={"who":"woman","hair":"long","clothes":"green coat"},looks=[look("Ill",changes={"state":"pale"},how="weak"),look("Short",changes={"hair":"very short"}),look("Odd",changes={"hair":"red"},alike=.1),look("Odd but fine",changes={"hair":"blue"},alike=.1,agreed=True)]); eid=e["id"]
+    ill,short,odd,fine=(l["id"] for l in e["looks"])
+    # the writer is offered every look that is still her, and names them by name
+    asked=[]; chat=planner._llm_chat; planner.plan_film=REAL; plan={"title":"t","style":"s","cast":[{"name":"Tom","look":"a man","looks":"x"}],"scenes":[{"visual":"Ada wakes","cast":["Ada"]},{"visual":"Ada and Tom walk","cast":["Ada","Tom"],"wears":{"Ada":"Ill"}},{"visual":"Ada runs","cast":["Ada"]}]}
+    worn=[{"1":{"ada":"ILL"},"2":{"Ada":"Odd","Tom":"Ill"},"3":"no","9":{"Ada":"Ill"}}]
+    planner._llm_chat=lambda m,**k: asked.append(m[1]["content"]) or json.dumps(worn[0] if "other looks" in m[1]["content"] else plan)
+    ctx=films.new_film("x","film","",3,{"lang":"en"},"",known=[library.get(eid)]); planner._llm_chat=chat
+    said=next(a for a in asked if "other looks" in a); assert '"Ada": "Ill", "Short", "Odd but fine"\n' in said and "1. Ada wakes" in said and len(asked)==2,said
+    ada=next(c for c in ctx["cast"] if c["name"]=="Ada"); cid=ada["id"]; one_,two,three=ctx["scenes"]; assert [s["wears"] for s in ctx["scenes"]]==[{cid:ill},{},{}] and len(ada["looks"])==4,ctx["scenes"]
+    p=planner.normalize_plan(copy.deepcopy(plan)); planner._llm_chat=lambda *a,**k: "no idea"; planner.who_wears(p,[library.get(eid)]); assert [s["wears"] for s in p["scenes"]]==[{}]*3  # no answer: everybody as usual
+    planner._llm_chat=lambda *a,**k: 1/0; planner.who_wears(p,[{"name":"Ada","looks":[]}]); planner._llm_chat=chat  # nobody has other looks: not asked
+    # what a scene shows, says and is drawn from
+    assert "pale" in film.describe(ctx,one_) and "pale" not in film.describe(ctx,two) and film.members(ctx,one_)[0]["image"]==ada["looks"][0]["file"]!=ada["image"]==film.members(ctx,three)[0]["image"]
+    three["wears"]={cid:short}; assert "very short" in film.describe(ctx,three) and "long" not in film.describe(ctx,three) and "green coat" in film.describe(ctx,three)
+    one_.update(speaker=cid,narration="Hello",how="whispering"); three.update(speaker=cid,narration="Hello"); assert film.voice_of(ctx,one_)[2]["how"]=="weak, whispering" and "how" not in film.voice_of(ctx,three)[2] and "(weak, whispering)" in film.spoken(ctx,one_)
+    # choosing another look draws the scene again; who leaves the scene, or a look nobody has, is forgotten; a page from before does not change it
+    one_.update(takes=[{"clip":"x.mp4","thumb":"x.jpg","image":None,"follows":None,"size":[64,64],"sec":1}],take=0); send=lambda **k: film.edit(ctx,{"scenes":[{**s,**(k if s["id"]==one_["id"] else {})} for s in map(dict,ctx["scenes"])]})["scenes"][0]
+    assert not send()["stale"] and send(wears={cid:short})["stale"] and send(wears={cid:"ffffff"})["wears"]=={} and send(wears={cid:ill})["wears"]=={cid:ill}
+    old={k:v for k,v in ctx["scenes"][0].items() if k!="wears"}; film.edit(ctx,{"scenes":[old,*ctx["scenes"][1:]]}); assert ctx["scenes"][0]["wears"]=={cid:ill}; assert send(cast=[],speaker="")["wears"]=={}; send(cast=[cid],wears={cid:ill})
+    # the library has other looks now: what is new comes, what is the same stays the same file, what a scene still shows is not lost
+    files={l["id"]:l["file"] for l in ada["looks"]}; ls=library.get(eid)["looks"]; library.put(eid,looks=[{**ls[1],"file":pic("short2")},ls[3],look("Coat")]); ada["saved"]=eid; ctx["scenes"][0]["stale"]=False
+    library.looks_to_film(ctx,cid); now={l["id"]:l for l in ada["looks"]}; assert {ill,short,fine}<set(now) and odd not in now and len(now)==4 and now[ill]["file"]==files[ill] and now[fine]["file"]==files[fine] and now[short]["file"]!=files[short] and not ctx["scenes"][0]["stale"],now
+    # a film file carries them; a name in it that is no file of the film is not believed
+    film.save(ctx); f=TMP/"a.slate"; f.write_bytes(b"".join(filmfile.pack(ctx))); got=filmfile.unpack(f); c=next(c for c in got["cast"] if c["name"]=="Ada"); assert len(c["looks"])==4 and all((OUT/l["file"]).is_file() and l["file"].startswith(got["fid"]) for l in c["looks"]) and got["scenes"][0]["wears"]=={cid:ill}
+    bad=copy.deepcopy(ctx); next(c for c in bad["cast"] if c["name"]=="Ada")["looks"][0]["file"]="../secret.png"; f.write_bytes(b"".join(filmfile.pack(bad))); assert len(next(c for c in filmfile.unpack(f)["cast"] if c["name"]=="Ada")["looks"])==3
+    # somebody else in her place brings their own looks
+    bo=library.put(image=pic("bo"),name="Bo",kind="person")["id"]; library.to_film(ctx,bo,cid); assert ada["looks"]==[] and ctx["scenes"][0]["wears"]=={}
+
+if __name__=="__main__": test_looks(); test_worn(); shutil.rmtree(TMP,ignore_errors=True); print("looks self-check OK")
