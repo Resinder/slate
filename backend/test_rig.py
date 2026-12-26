@@ -34,10 +34,11 @@ def test_fill():
 def test_nodes_that_hold_a_value():
     """Words, a size and the seconds that stand in nodes of their own; one text for two encoders."""
     d=moving(**{"1":node("Double",clip_l="x",t5xxl=["20",0]),"20":node("Words",value="a boat"),"21":node("PrimitiveInt","Duration",value=5),"22":node("PrimitiveInt",value=640),"23":node("Math",a=["21",0]),
-        "6":node("Animate",positive=["1",0],negative=["2",0],width=["22",0],height=360,length=["23",0],start_image=["3",0])}); del d["4"],d["5"],d["15"]
+        "5":node("Scale",image=["3",0],width=["22",0],height=360),
+        "6":node("Animate",positive=["1",0],negative=["2",0],width=["22",0],height=360,length=["23",0],start_image=["5",0])}); del d["4"],d["15"]
     g,said=parsed(d); found=rig.find(g,said)["video"]; words=found.pop("words"); assert found=={"first":"3.image","width":"22.value","height":"6.height","length":"21.value"} and words in ("20.value","1.clip_l"),(words,found)
     c,asked=rig.filled(g,said,{"as":"video","at":{**found,"words":"1.clip_l"},"values":{}},"W",{"first":"f.png"},(720,1280),2)
-    assert asked["length"]==2==c["21"]["inputs"]["value"] and c["22"]["inputs"]["value"]==asked["width"]<asked["height"]==c["6"]["inputs"]["height"] and c["1"]["inputs"]["clip_l"]=="W",asked
+    assert asked["length"]==2==c["21"]["inputs"]["value"] and c["22"]["inputs"]["value"]==asked["width"]<asked["height"]==c["6"]["inputs"]["height"]==c["5"]["inputs"]["height"] and c["1"]["inputs"]["clip_l"]=="W",asked
 
 def test_picture():
     """A picture that no scene could give is left out where that is possible; else the workflow is refused by the name of the field."""

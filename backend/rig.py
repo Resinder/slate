@@ -125,8 +125,7 @@ def filled(graph, said, use, words, files, size=None, sec=None):
     if size and "width" in at:
         pair=at["width"],at["height"]; own=[int(now(k)) for k in pair]; k=(own[0]*own[1]/(size[0]*size[1]))**.5
         want=[stepped(x*k,max(16,int(told(graph,said,key).get("step") or 1)),0) for x,key in zip(size,pair)]; asked.update(width=want[0],height=want[1])
-        for two in {pair,*sizes(graph,form)}:  # a node that brings the first picture to this size, or plans the steps for it
-            if [int(now(x)) for x in two]==own: given.update(zip(two,want))
+        for two in [two for two in {pair,*sizes(graph,form)} if [int(now(x)) for x in two]==own]: given.update(zip(two,want))  # also a node that brings the first picture to this size, or plans the steps for it
     if sec and "length" in at:
         all_=lengths(graph,form); key=at["length"]; own=now(key); inseconds=all_.get(key,bool(SECONDS.search(form[key]["label"])))
         want=min(own,sec) if inseconds else min(own,stepped(sec*RATE,max(1,int(told(graph,said,key).get("step") or 1)),int(own),up=True)); asked["length"]=want
