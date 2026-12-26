@@ -43,7 +43,7 @@ function boardBar(){ // over the board, and over the film: which of the two, and
   return `<div class="seg" role="group" aria-label="View">${tab("1","board","Storyboard")}${tab("","film","Timeline")}</div>`+(on?`<div class="seg" role="group" aria-label="Show as">${as("small","Pictures")}${as("cards","Cards")}</div>${step("undo","Undo","Ctrl+Z",run||!past.length)}${step("redo","Redo","Ctrl+Y",run||!future.length)}${n>1?`<span class="small many">${n} selected</span>`:""}<span class="grow"></span><button data-act="printboard" data-k="print" title="On paper or as a PDF, for whoever has to approve it">${icon("download")}<span>Print or PDF</span></button>`:"");
 }
 function goBoard(on){ // what is chosen stays chosen, and the board is where it was
-  still(); board=on; watching=false; if(on) tone=null; paint(); paintFields(); if(on) $(".board")&&sel&&showCard(sel); else{follow(true); $(`#strip [data-k="${sel}"]`)?.scrollIntoView({block:"nearest",inline:"nearest"});}
+  still(); board=on; watching=false; if(on) tone=block=null; paint(); paintFields(); if(on) $(".board")&&sel&&showCard(sel); else{follow(true); $(`#strip [data-k="${sel}"]`)?.scrollIntoView({block:"nearest",inline:"nearest"});}
 }
 
 // ---------------- moving ----------------

@@ -48,6 +48,16 @@ def load(fid):
         if "settings" not in ctx: ctx=migrate(ctx); save(ctx)
         return complete(ctx)
 
+def begin(ctx, what, scene, again):
+    """Note in the film which job works on it now, so that it is known after a crash. scene: the one scene (or cast member) it is about. again: [the last part of the address, the body] of the request that goes on with it.
+    The job saves the film as it has it, so the note belongs in the job's own ctx."""
+    ctx["began"]={"what":what,"scene":scene,"again":again,"takes":sum(len(s["takes"]) for s in ctx["scenes"])}; save(ctx)
+def ended(fid):
+    """The job came to an end that the user was told about: done, stopped or failed."""
+    with lock:
+        ctx=load(fid)
+        if ctx and ctx.pop("began",None): save(ctx)
+
 def complete(ctx):
     """Give a film from before some feature what it does not have yet, so that it stays as it was made."""
     for k,v in {**DEFAULTS,"fps":32,"match":False,"match_tone":False,"finish":"none"}.items(): ctx["settings"].setdefault(k,v)
@@ -182,7 +192,7 @@ def edit(ctx, e):
     st=ctx["settings"]; style=ctx["style"]; size=frame_size(ctx); before={s["id"]:(dict(s),told(ctx,s)) for s in ctx.get("removed",[])+ctx["scenes"]}
     for k in ("title","style","synopsis"):
         if k in e: ctx[k]=str(e[k]).strip()[:4000]
-    if "error" in e and not e["error"]: ctx["error"]=None  # read, and closed
+    if "error" in e and not e["error"]: ctx["error"]=None; ctx.pop("began",None)  # read, and closed
     for k,v in (e.get("settings") or {}).items():
         if k in DEFAULTS: st[k]=type(DEFAULTS[k])(v)
     if st["fps"] not in FPS or st["key"] not in ("",*KEYS) or st["beat"] not in ("2","3","4","6"): raise ValueError("unknown choice")
@@ -679,10 +689,27 @@ def view(ctx, job=None, brief=False):
     kept=beside(ctx["fid"])
     built=bool(f and set(states)<={"ok"} and ctx.get("built")==signature(ctx))  # the file has every change in it, also while a job makes something from it
     status=("running" if job else "done" if built else "changed" if f else "partial" if set(states)-{"new"} else "draft")
-    return {**{k:ctx.get(k) for k in ("fid","title","synopsis","mode","cta","style","settings","error","failed","brand")},"sounds":ctx.get("sounds",[]),**{k:(ctx.get(k) or {}).get("name") for k in ("song","narrator")},"narrator_file":(ctx.get("narrator") or {}).get("wav"),"teller":None if ctx["settings"]["voice"] or ctx.get("narrator") else (teller(ctx) or {}).get("wav"),"logo":ctx.get("logo"),"music":(m if (m:=ctx.get("score")) and m["tags"]==music_key(ctx) else None) or ctx.get("song"),"subtitles":list(subtitles(ctx)) if f else [],**{k:kept.get(k) for k in ("post","cover","review")},"file":f,"built":built,"exports":[x for x in ctx.get("exports",[]) if x["film"]==f],"status":status,
+    return {**{k:ctx.get(k) for k in ("fid","title","synopsis","mode","cta","style","settings","error","failed","brand")},"sounds":ctx.get("sounds",[]),**{k:(ctx.get(k) or {}).get("name") for k in ("song","narrator")},"narrator_file":(ctx.get("narrator") or {}).get("wav"),"teller":None if ctx["settings"]["voice"] or ctx.get("narrator") else (teller(ctx) or {}).get("wav"),"logo":ctx.get("logo"),"music":(m if (m:=ctx.get("score")) and m["tags"]==music_key(ctx) else None) or ctx.get("song"),"subtitles":list(subtitles(ctx)) if f else [],**{k:kept.get(k) for k in ("post","cover","review")},"file":f,"built":built,"exports":[x for x in ctx.get("exports",[]) if x["film"]==f],"status":status,"interrupted":None if job else interrupted(ctx,status,states),
             "cast":ctx["cast"],"tunes":[{"wav":t["wav"],"sec":t["sec"],"used":t["wav"]==(ctx.get("score") or {}).get("wav")} for t in ctx["tunes"]],"references":with_klein(ctx),"same":compared(ctx),
             "size":frame_size(ctx),**({} if brief else {"change_time":round(change_time(ctx)),"estimate":round(estimate(ctx)),"rev":mark(ctx)}),"scenes":scenes,
             "job":job and {"what":job.get("what"),"part":job.get("part"),"step":job["step"],"scene":job.get("scene"),"eta":left(ctx,job)}}
+def interrupted(ctx, status, states):
+    """What a crash or a power cut broke off, see begin(): {what, scene: where it goes on, again}, or None when nothing of it is missing. Nothing goes on by itself."""
+    if not (b:=ctx.get("began")): return None
+    what,sid,again=b["what"],b["scene"],b["again"]; ids=[s["id"] for s in ctx["scenes"]]
+    if sid and sid not in ids+[c["id"] for c in ctx["cast"]]: return None  # deleted since then
+    if what in ("take","animate","rest","change"):  # each of its scenes gets one take; those that have it are not made again
+        i=ids.index(sid); end=i+1
+        while what=="rest" and end<len(ids) and ctx["scenes"][end]["continues"]: end+=1
+        i+=max(0,sum(len(s["takes"]) for s in ctx["scenes"])-b["takes"])
+        if i<end: sid=ids[i]; again=[again[0],{**again[1],"scene":sid}]
+        elif not ctx.get("file"): return None
+        else: what,sid,again="film",None,["render",{"what":"film","scene":"","text":"","who":[]}]  # only the film is still to be put together
+    if what=="export": return {"what":what,"scene":None,"again":again} if status=="done" else None  # changed since then: it has to be updated first
+    if what=="film":
+        if status=="done": return None
+        sid=next((s["id"] for s,state in zip(ctx["scenes"],states) if state!="ok"),None)
+    return {"what":what,"scene":sid,"again":again}
 def left(ctx, job):
     """Seconds until the job is done. A film is saved after every step, so what is missing and the time of the last save tell it."""
     if job.get("what")!="film": return max(0,round(job.get("eta",0)-time.time()))
@@ -833,6 +860,10 @@ def first_said(ctx, key, just=()):
     said=[{**x,"wav":x.get("plain") or x["wav"]} for x in [n for s in ctx["scenes"] for n in recorded(s)]+list(just) if not (x.get("own") or x.get("parts")) and x["key"][1:3]==key[1:3]]
     return min((x for x in said if (OUTDIR/x["wav"]).is_file()),key=lambda x: "how" in (x["key"][3:] or [{}])[0],default=None)
 
+def words_in(ctx, s, like):
+    """What is said in the recording that this line's voice is copied from, for g_voice; nothing when nobody knows, or when the user chose ZONOS3-Mini for the narrator."""
+    words=like and (like.get("said") or "how" not in (like.get("key",[])[3:] or [{}])[0] and like.get("key",[""])[0])
+    return {"words":words} if words and (speaker(ctx,s) or not steady(ctx)) else {}
 def voice_file(ctx, s): return OUTDIR/f"{ctx['fid']}_{s['id']}_{uuid.uuid4().hex[:6]}_voice.wav"
 def lines_of(n):
     """A scene's recording as the recordings of its lines."""
@@ -883,7 +914,7 @@ def tell(j, ctx, s):
     if len(words)<80: words=SAMPLE.get(ctx["settings"]["lang"],words)
     P.check_stop(); j["scene"]=s["id"]; j["step"]="Finding the narrator's voice"; wav=OUTDIR/f"{ctx['fid']}_{uuid.uuid4().hex[:6]}_teller.wav"
     os.replace(_retry(lambda: P.g_voice(words,instruct=tone(ctx)[0],steady=False,lang=ctx["settings"]["lang"])),wav)
-    ctx.setdefault("tellers",[]).append({"wav":wav.name,"sec":P.ff_dur(wav),"made":tone(ctx)}); save(ctx)  # the earlier ones stay: undo asks for them
+    ctx.setdefault("tellers",[]).append({"wav":wav.name,"sec":P.ff_dur(wav),"made":tone(ctx),"said":words}); save(ctx)  # the earlier ones stay: undo asks for them
 BREATH = 300  # letters that are spoken at once: with more the engine loses its way
 def breaths(ctx, scenes):
     """The narrator's lines that are still to be said and can be said in one breath with those beside them: [(all of them, the ones to be said)]."""
@@ -904,14 +935,14 @@ def in_one_breath(j, ctx, all_, new):
     key=narr_key(ctx,new[0]); sample,_,more=voice_of(ctx,new[0]); like=sample or first_said(ctx,key)
     if not like: return
     P.check_stop(); j["scene"]=new[0]["id"]; j["step"]="Recording narration"
-    for s,f in zip(all_,_retry(lambda: P.g_lines([turns(s)[0]["narration"] for s in all_],OUTDIR/like["wav"],**more,steady=steady(ctx),lang=ctx["settings"]["lang"])) or ()):
+    for s,f in zip(all_,_retry(lambda: P.g_lines([turns(s)[0]["narration"] for s in all_],OUTDIR/like["wav"],**more,**words_in(ctx,new[0],like),steady=steady(ctx),lang=ctx["settings"]["lang"])) or ()):
         if not any(s is x for x in new): discard(f.name); continue
         wav=voice_file(ctx,s); os.replace(f,wav); put_voice(ctx,s,{"key":narr_key(ctx,s),"wav":wav.name,"sec":P.ff_dur(wav)})
 def record(j, ctx, s, just):
     """One line, spoken. just: the lines of the same scene that were recorded before it."""
     P.check_stop(); j["step"]="Recording narration"; key=narr_key(ctx,s); sample,_,more=voice_of(ctx,s)
     # speak like the sample, or keep the voice of the film's first recording of this person
-    like=(x:=sample or first_said(ctx,key,just)) and OUTDIR/x["wav"]
+    like=(x:=sample or first_said(ctx,key,just)) and OUTDIR/x["wav"]; more={**more,**words_in(ctx,s,x)}
     if not speaker(ctx,s): more={**more,"steady":steady(ctx)}
     elif not like and (new:=first_voice(speaker(ctx,s)["look"])): more={**more,"instruct":new}
     wav=voice_file(ctx,s); plain={}

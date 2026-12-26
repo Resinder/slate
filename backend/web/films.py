@@ -29,11 +29,14 @@ def shown(ctx, was):
 def idle(fid):
     if running(fid): raise HTTPException(409,"This film is rendering. Stop it first, or wait until it is done.")
 
-def film_job(ctx, work, **extra):
-    """Start a job of this film; if it fails, the film says why."""
+def film_job(ctx, work, again, **extra):
+    """Start a job of this film; if it fails, the film says why. again: see film.begin."""
     def failed(msg):
         with film.lock: c=film.load(ctx["fid"]); c.update(error=msg,failed=extra); film.save(c)
-    ctx["error"]=None; film.save(ctx); start_job(ctx["fid"], work, failed, kind="film", **extra)
+    def done(): film.ended(ctx["fid"]); ctx.pop("began",None)  # also in the one that the answer to the page is made from
+    ctx["error"]=None; film.begin(ctx,extra["what"],extra.get("scene"),again)
+    try: start_job(ctx["fid"], work, failed, done, kind="film", **extra)
+    except HTTPException: done(); raise
 
 @router.get("/films")
 def films():
@@ -294,7 +297,7 @@ def film_render(fid:str, what:str=Body("film"), scene:str=Body(""), text:str=Bod
             except filmfile.Problem as e: raise HTTPException(507,str(e))
         was=film.snapshot(ctx)
         if what=="alike" and not scene: from_library(library.base_to_film,ctx,next(x["id"] for x in film.compared(ctx)["things"] if x["name"]==text)); film.save(ctx)  # the picture in the library counts
-        film_job(ctx, lambda j: film.render(j,ctx,what,scene,text.strip()[:1000],who), what=what, scene=scene or None)
+        film_job(ctx, lambda j: film.render(j,ctx,what,scene,text.strip()[:1000],who), ["render",{"what":what,"scene":scene,"text":text,"who":who}], what=what, scene=scene or None)
     return shown(ctx,was)
 
 @router.get("/film/{fid}/unused")
@@ -317,7 +320,7 @@ def film_export(fid:str, to:str|list[str]=Body(...), look:str=Body("fill")):
         idle(fid); ctx=get_film(fid)
         if not to or not {*to}<={"editor","review",*PLATFORMS} or look not in ("fill","fit"): raise HTTPException(400,"unknown export")
         if film.view(ctx)["status"]!="done": raise HTTPException(400,"The film is not up to date. Update it first.")
-        film_job(ctx, lambda j: export.make(j,ctx,to,look), what="export")
+        film_job(ctx, lambda j: export.make(j,ctx,to,look), ["export",{"to":to,"look":look}], what="export")
     return show(ctx)
 
 @router.post("/film/{fid}/notes")
@@ -484,7 +487,7 @@ def film_translate_subtitles(fid:str, langs:list[str]=Body(...,embed=True)):
         def work(j):
             for lang in dict.fromkeys(langs):
                 if lang not in have: P.check_stop(); film.translated(j,ctx,words,lang)
-        film_job(ctx, work, what="export")
+        film_job(ctx, work, ["subtitles",{"langs":langs}], what="export")
     return show(ctx)
 
 @router.post("/film/{fid}/voice")

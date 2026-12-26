@@ -9,7 +9,7 @@ backend/    (one short group per line: add a file to its group, so that two bran
             titles.py, grade.py, finish.py, export.py, review.py (with review.html)
             logo.py, poster.py, brands.py
             solid.py
-            dub.py, split.py, spoken.py, enhance.py, stretch.py
+            dub.py, split.py, natural.py, spoken.py, enhance.py, stretch.py
             library.py, looks.py, faces.py
             webpage.py, screenplay.py, scriptfile.py
             projects.py, series.py, presets.py, stars.py, trash.py
@@ -23,7 +23,7 @@ backend/    (one short group per line: add a file to its group, so that two bran
 frontend/   (plain JavaScript, no build step)
             index.html, pair.html, app.css, app.js, icons.js
             home.js, works.js, search.js, trash.js, kept.js
-            timeline.js, insert.js, rough.js, finish.js, trim.js, tones.js, stretch.js, enhance.js
+            channels.js, timeline.js, insert.js, rough.js, finish.js, trim.js, tones.js, stretch.js, enhance.js
             panels.js, craft.js, stage.js, cast.js
             quick.js, pictures.js, brushes.js, vector.js
             logo.js, poster.js, brands.js, print.js
@@ -47,7 +47,8 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   one; `read_note` (one film, brand, person…) refuses a damaged one, so that only that one is missing. `/health` names them all in `broken`.
 - **engines.py**: finds, starts, watches and stops ComfyUI and the speech engine. ComfyUI runs on Slate's own port with its own
   folders in `data/engine/`, without the user's add-ons. Speech is llama.cpp's `llama-server`, with VoxCPM2 (`voice`),
-  ZONOS3-Mini (`steady`) or Drama 3 (`acting`); the last two are a choice on the Models page. Each starts with the first line it has to say, and is stopped when ComfyUI needs
+  ZONOS3-Mini (`steady`) or Drama 3 (`acting`), or FireRedTTS3 (`natural`), which **natural.py** runs in ComfyUI's Python with its makers' own code (`data/natural/`, one commit, checked by hash);
+  the last three are a choice on the Models page. Each starts with the first line it has to say, and is stopped when ComfyUI needs
   the memory, when another one speaks and the card has no room for both, or after five quiet minutes; that last one only by the Slate that started it, because another Slate may be using it. One that a killed
   Slate left behind is used again, and ends when its memory is needed or with a click on Stop. `asked(id)` goes around each request: an engine that ends or hangs meanwhile is started again and asked once more. `ready(id)` waits for an engine and starts it when a job needs it.
   `tidy()` removes what Slate sent to ComfyUI and got back when a job ends, and what a crash left behind at the start: only files
@@ -232,6 +233,8 @@ memory.
   back. When the words of a rendered scene, the look and the format come back too, its take and picture are valid again
   (`taken_back`). What the server changes itself (a file, a voice, a brand, a render) answers with `was`, a name for the film before it;
   `POST /film/{id}/back` goes there and keeps what was rendered since. The page has both kinds in one undo list. These names are gone after a restart.
+- **Interrupted**: a job notes in the manifest what it is (`began`, see `film.begin`), and every end that the user is told about, done, stopped or failed, takes the
+  note away (`film.ended`). A note without a running job is a crash or a power cut: `film.interrupted` says where it was and which request goes on, and the page offers that. Nothing starts by itself.
 - **Two windows on one film**: every view of a film has a `rev` (`film.mark`), and an edit says from which one it started. When the film
   was changed since then the answer is 409, and the page shows the newest and offers its own as an undo step (`catchUp` in app.js, also called when
   the window comes to the front). An edit without `rev` is taken as it is. Lists, logos and posters are read again then too (`repaint` in trash.js).
@@ -331,6 +334,10 @@ memory.
   that spoke another language. `spoken.py` writes Turkish numbers as words, which both models misread, and names as they sound: the list in `data/names.json` counts for every
   film, voice and dub, because `P.g_voice` asks it. Subtitles keep the name as written. `film.narr_key` and `dub.said_as` hold the respelled line only when it differs, so a new name
   makes the lines it stands in count as not spoken yet, and no others.
+- **The natural voice**: FireRedTTS3, once installed, reads the narrator and every calm line of a character. It needs a recording to copy *and its words*: `film.words_in` knows them for lines
+  of the film and for a made narrator (`tellers[].said`), not for a recording that the user brought; that one goes on with VoxCPM2 or ZONOS3-Mini. `natural.py` loads the makers' code as it is and sets three things from outside:
+  sdpa in place of flash_attn, the language model in bfloat16, and no word tables in the codec (1.6 GB that speech never reads). Where torchaudio is missing it stands in for the two functions that are used.
+  On an RTX card with 16 GB a passage took about 2.2 times its length, and the model 8 GB. It sometimes goes on as another person: `P._say` compares how high each take speaks (`P.height`) with the recording, takes up to four, and keeps the nearest.
 - **Uploads** (`POST /film/{id}/upload`): `use` says what the file is for.
   - `picture`: a picture becomes the scene's start picture. A video becomes a take with a `source`; it is never scored
     or redone, and is refitted from its source when the format or the narration changes. Without `scene`, a new scene
@@ -425,6 +432,7 @@ Somebody who says only a few words gets a voice that is less like theirs. The so
   A transition starts at the cut and never changes how long the film is: under it the clip before goes on with what is trimmed off
   its end, picture and sound (`concat_clips`, `film.tracks`). Sliding a clip over the one before trims that one by as much (`overlap`, `blend`).
 - `insert.js`: the + between two clips and at both ends: a scene from a sentence, files, a title, a black moment. A title and a black moment are photos of black, made in the browser.
+- `channels.js`: the sound channels under the clips. `blocks()` says what lies where (a line, effects that may run on under several scenes, the music) and whether it is made; the panel of a block makes another version of it alone or takes an earlier one (`spoken`, `noise` and `tune` in what is saved). `muted` and `solo` are only for listening: while one is on, the quick preview plays instead of the finished film.
 - `tones.js`: the user's own sounds under the clips: their lane, their settings, moving, trimming and splitting them.
 - `stretch.js`: a sound longer than its file or at another speed (`POST /film/{fid}/sound/{sid}`), its fades and the line for how loud, and `carryTones`: when clips change, the sounds
   that begin in a clip stay with its picture. `change`, `upload` and a pulled edge call it; one switch turns it off, kept in the browser.

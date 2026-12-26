@@ -68,6 +68,12 @@ async function walk(name){
     for(const t of ["Undo","Split","Delete"]){const b=await page.locator("#tools button").filter({hasText:t}).boundingBox(); assert(b.width>=44&&b.height>=44,t+" is too small for a finger");}
     await press("[data-act=moretools]"); await page.locator("#deeds").getByText("Freeze the picture").waitFor(); await page.keyboard.press("Escape");
   });
+  await does("makes one line again and takes the first one back, and hears one channel alone",async()=>{
+    await open("film/"+fid); const line=async()=>(await get("film/"+fid)).scenes[0].line, was=(await line()).wav, takes=async()=>JSON.stringify((await get("film/"+fid)).scenes.map(s=>s.takes)), drawn=await takes();
+    if(look.hasTouch) await page.locator("#which select").selectOption("narr"); await press("#rows [data-ch=narr]"); await press("[data-act=blockagain]"); await until("another version",async()=>(await line()).wav!==was); await until("it is shown",()=>page.evaluate(()=>!busy()&&document.querySelectorAll("#fields .tries li").length===2));
+    await press("[data-act=blockuse]"); await until("the first version",async()=>(await line()).wav===was); assert.equal(await takes(),drawn,"a picture was made again");
+    await press("[data-act=chsolo]"); assert(await page.evaluate(()=>rough()&&silent("music")&&!silent("narr")),"the music is still heard"); await press("[data-act=challs]"); assert(!await page.evaluate(()=>quieted()));
+  });
   await does("exports it",async()=>{await press("[data-act=exports]"); await page.locator("dialog[open]").waitFor(); const zip=page.locator("dialog [data-v=editor]"); assert(!await zip.isVisible(),"the rest is not folded"); await press("[data-fold=editor] summary"); await zip.waitFor(); await page.keyboard.press("Escape"); await page.locator("dialog[open]").waitFor({state:"hidden"});});
   await does("edits files of its own",async()=>{
     await open("make/edit"); const [choose]=await Promise.all([page.waitForEvent("filechooser"),press("main [data-act=startedit]")]), clips=path.join(__dirname,"../frontend/examples/cameras/");

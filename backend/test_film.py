@@ -391,7 +391,7 @@ def test_direction():
     mara,attic=v["cast"]; assert got[0][-1] is True and v["references"] and v["settings"]["fps"]==24 and v["scenes"][0]["cast"]==[mara["id"],attic["id"]] and v["scenes"][0]["talks"] and not v["scenes"][1]["talks"], v
     v=run(v); a,b=v["scenes"]; mara,attic=v["cast"]
     assert CALLS.count("klein")==4 and "image" not in CALLS and [c[0] for c in CALLS if len(c)==2]==["talk","clip"] and v["status"]=="done" and "24 fps" in probe(v["file"]), (CALLS,v)
-    said=[x for x in ASKED if isinstance(x[1],dict)]; assert said[0][1]=={"instruct":film.STORYTELLER,"steady":False} and said[1:3]==[("What is this?",{"instruct":"female, elderly"}),("Nobody knew.",{"steady":False})], said
+    said=[x for x in ASKED if isinstance(x[1],dict)]; assert said[0][1]=={"instruct":film.STORYTELLER,"steady":False} and said[1:3]==[("What is this?",{"instruct":"female, elderly"}),("Nobody knew.",{"steady":False,"words":said[0][0]})], said  # the narrator is copied from the first recording, whose words go along
     drawn=[x for x in ASKED if isinstance(x[1],list) and x[1]]; assert drawn[0][1]==[mara["image"],attic["image"]] and drawn[0][0].startswith("Mara is the person from image 1. Attic is the place from image 2. ") and drawn[1][1]==[attic["image"]], drawn
     assert a["line"]["fresh"] and a["takes"][0]["lead"]==P.LEAD and [x[0] for x in ASKED if '"What is this?"' in x[0]]==['an old woman in a red coat. This person speaks, the lips clearly forming the words: "What is this?"'], (a,ASKED)
 
@@ -413,7 +413,7 @@ def test_direction():
     LIKE.clear(); v=run(v); assert LIKE==[film.load(fid)["cast"][0]["sample"]["wav"]] and v["status"]=="done", LIKE
     # how a line is said: only that line is said again, and the next ones copy a normal one instead of the whisper
     s=v["scenes"]; s[1]["how"]="whispering"; v=edit(v,scenes=s); assert states(v)==["ok","ok"] and [x["line"]["fresh"] for x in v["scenes"]]==[True,False], v
-    v=run(v,"voice",b["id"]); assert ASKED==[("Nobody.",{"how":"whispering","steady":False})] and v["scenes"][1]["line"]["fresh"], ASKED
+    v=run(v,"voice",b["id"]); assert ASKED==[("Nobody.",{"how":"whispering","steady":False,"words":said[0][0]})] and v["scenes"][1]["line"]["fresh"], ASKED
     ctx=film.load(fid); who=film.narr_key(ctx,ctx["scenes"][1])[1:3]; clear=lambda x,**more: {"wav":f"{x}.wav","key":["x",*who,more]}
     ctx["scenes"]=[{"narr":clear("a",how="whispering")},{"narr":{**clear("b"),"plain":"b.plain.wav"}}]; [(OUT/x).write_bytes(b"") for x in ("a.wav","b.plain.wav")]
     key=clear("c")["key"]; assert film.first_said(ctx,key)["wav"]=="b.plain.wav"; (OUT/"b.plain.wav").unlink(); assert film.first_said(ctx,key)["wav"]=="a.wav"; (OUT/"a.wav").unlink(); assert not film.first_said(ctx,key)
@@ -638,6 +638,8 @@ def test_quick():
     g=api("GET","/gallery")["items"][0]; assert g["file"]==out and g["kind"]=="voice" and g["title"]=="a dog" and g["at"]>0, g
     assert {k:g["asked"][k] for k in ("topic","how","speed","cw","files")}=={"topic":"a dog","how":" sad ","speed":0.8,"cw":64,"files":False} and "voicetext" not in g["asked"], g
     with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/wave/{out}") as r: drawn=r.read().decode(); assert r.headers["Content-Type"]=="image/svg+xml" and drawn.count("M")==90, drawn[:300]
+    with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/wave/{out}?n=30&c=7ed491") as r: drawn=r.read().decode(); assert drawn.count("M")==30 and "#7ed491" in drawn, drawn[:300]
+    api("GET",f"/wave/{out}?c=x%22",fail=422)
     note=OUT/(out[:12]+".json"); note.unlink(); g=api("GET","/gallery")["items"][0]; assert (g["kind"],g["title"],g["asked"])==("voice","",None), g  # made before notes were kept
     # a name of the user's own: also for what has no note, and it keeps its place in the list
     name=lambda id,title,fail=None: api("POST",f"/item/{id}/name",{"title":title},fail=fail); item=lambda f: next(g for g in api("GET","/gallery")["items"] if g["file"]==f)
@@ -818,6 +820,62 @@ def test_disk_full():
             send(f"/film/{fid}/upload",photo,507); send("/film/pictures",None,507,refs=[photo]); send("/library",photo,507,_field="photo",name="Ada")
         finally: P.own_photo,film.prepare=real
 
+def test_interrupted():
+    """A crash or a power cut in the middle of a job: the film says what was broken off and where, and how to go on. A job that ended in any other way leaves nothing."""
+    def starts(v, path, body, until):
+        """Begin a job, and take what the disk has when until(film) is true. The job is stopped then: the engines are held."""
+        api("POST",f"/film/{v['fid']}/{path}",body); end=time.time()+90
+        while not until(w:=api("GET",f"/film/{v['fid']}")): assert time.time()<end and w["status"]=="running",w; time.sleep(.02)
+        assert w["interrupted"] is None,w; note=film.manifest(v["fid"]).read_bytes(); api("POST",f"/cancel/{v['fid']}"); w=wait(v["fid"]); assert w["interrupted"] is None,w  # stopped: a normal end
+        return note
+    def crash(v, *a): note=starts(v,*a); film.put(film.manifest(v["fid"]),note); return api("GET",f"/film/{v['fid']}")
+    at=lambda sid: lambda w: (w["job"] or {}).get("scene")==sid and w["job"]["step"].startswith("Animating")
+    v=api("POST","/film",{"synopsis":"a robot","settings":{"fmt":"Custom","cw":64,"ch":64,"narrate":False,"music":False,"qc_check":False}}); a,b,c=(s["id"] for s in v["scenes"]); f=f"/film/{v['fid']}"; assert v["interrupted"] is None,v
+    film_=["render",{"what":"film","scene":"","text":"","who":[]}]
+    try:
+        # the film, at its first scene. Nothing begins by itself, and it goes on with what the film says
+        HOLD.clear(); v=crash(v,*film_,at(a)); assert v["interrupted"]=={"what":"film","scene":a,"again":film_} and v["status"]!="running" and not v["error"],v
+        api("GET","/films"); copy=api("POST",f+"/copy",{}); assert copy["interrupted"] is None,copy  # nobody works on the copy
+        HOLD.set(); v=run(v); assert v["status"]=="done" and v["interrupted"] is None and "began" not in film.load(v["fid"]),v
+        # at a later scene, and closed by the user
+        s=v["scenes"]; s[2]["visual"]="a tree"; v=edit(v,scenes=s); HOLD.clear(); v=crash(v,*film_,at(c)); assert v["interrupted"]["scene"]==c,v
+        assert edit(v,title="x")["interrupted"] and edit(v,error=None)["interrupted"] is None and api("GET",f)["interrupted"] is None
+        HOLD.set(); v=run(v); assert v["status"]=="done",v
+        # one scene: the same once more. When its take was finished, only putting the film together is left: no second take
+        one=["render",{"what":"take","scene":b,"text":"","who":[]}]; HOLD.clear(); v=crash(v,*one,at(b)); assert v["interrupted"]=={"what":"take","scene":b,"again":one},v
+        real=film.mix; film.mix=lambda j,ctx: [(P.check_stop(),time.sleep(.02)) for _ in iter(int,1)]; HOLD.set()
+        try: v=crash(v,*one,lambda w: len(w["scenes"][1]["takes"])==2)
+        finally: film.mix=real
+        assert v["interrupted"]=={"what":"film","scene":None,"again":film_} and states(v)==["ok"]*3,v
+        n=len(v["scenes"][1]["takes"]); v=run(v); assert v["status"]=="done" and len(v["scenes"][1]["takes"])==n and not clips(),v
+        # a shot of several scenes goes on at the one that is missing
+        go=P.comfy_i2v; made=[]
+        def second(*x,**k):
+            if made:
+                while True: P.check_stop(); time.sleep(.02)
+            made.append(1); return go(*x,**k)
+        P.comfy_i2v=second
+        try: v=crash(v,"render",{"what":"rest","scene":a},at(b))
+        finally: P.comfy_i2v=go
+        assert v["interrupted"]=={"what":"rest","scene":b,"again":["render",{"what":"rest","scene":b,"text":"","who":[]}]},v
+        assert (w:=edit(v,scenes=[s for s in v["scenes"] if s["id"]!=a]))["interrupted"] is None,w  # what it was about is gone
+        v=run(edit(v,scenes=v["scenes"])); assert v["status"]=="done",v
+        # an export
+        real=film.lay; film.lay=lambda j,ctx: [(P.check_stop(),time.sleep(.02)) for _ in iter(int,1)]; to=["export",{"to":["editor"],"look":"fit"}]
+        try: v=crash(v,*to,lambda w: w["status"]=="running")
+        finally: film.lay=real
+        assert v["interrupted"]=={"what":"export","scene":None,"again":to},v
+        # an error is a normal end, and so is a job that is refused
+        good=P.comfy_i2v; P.comfy_i2v=lambda *x,**k: 1/0
+        try: api("POST",f+"/render",{"what":"take","scene":c}); v=wait(v["fid"],ok=False)
+        finally: P.comfy_i2v=good
+        assert v["error"] and v["interrupted"] is None and "began" not in film.load(v["fid"]),v
+        models.leaving=True
+        try: api("POST",f+"/render",{"what":"film"},409)
+        finally: models.leaving=False
+        assert api("GET",f)["interrupted"] is None
+    finally: HOLD.set()
+
 if __name__ == "__main__":
     stills.MP=0  # the films here are 64 pixels wide, and large pictures for them only take time; test_stills() has them
-    test_film(); test_stills(); test_small(); test_later(); test_media(); test_photos(); test_between(); test_uploads(); test_back(); test_direction(); test_talk(); test_again(); test_versions(); test_called(); test_cut_title(); test_trim(); test_motion(); test_match(); test_same(); test_leftovers(); test_quick(); test_migrate(); test_disk_full(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")
+    test_film(); test_stills(); test_small(); test_later(); test_media(); test_photos(); test_between(); test_uploads(); test_back(); test_direction(); test_talk(); test_again(); test_versions(); test_called(); test_cut_title(); test_trim(); test_motion(); test_match(); test_same(); test_leftovers(); test_quick(); test_migrate(); test_disk_full(); test_interrupted(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")

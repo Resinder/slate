@@ -32,6 +32,26 @@ def test_pauses():
     f=spoken("a.wav",1.5,-1.32,1.7,-.18,.35,-.15,1.4); P.breathe(f,text); a=P.read_wav(f); s,e=P.quiet(a)[0]; assert abs(a[int((s+.03)*RATE):int((e-.03)*RATE)]).max()<.004
     f=spoken("a.wav",-.5); P.breathe(f,plain); f=spoken("a.wav",2); P.breathe(f,plain); P.breathe(f,"")  # nothing to do
 
+def test_person():
+    """How high somebody speaks tells whether a copied voice is still the same person."""
+    def person(hz, sec=2, rough=.02):  # a throat: a buzz with overtones that get weaker, a melody around its own height, a rest and some hiss
+        t=np.arange(round(sec*RATE))/RATE; at=2*np.pi*np.cumsum(hz*(1+.12*np.sin(2*np.pi*.8*t)))/RATE
+        a=sum(np.sin(k*at)/k for k in range(1,12))*.1; a[len(a)//3:len(a)//3+RATE//4]=0; return (a+np.random.default_rng(1).normal(0,rough,len(a))).astype(np.float32)
+    for hz in (85,130,210,300,380): assert abs(12*np.log2(P.height(person(hz))/hz))<1,(hz,P.height(person(hz)))
+    assert not P.height(np.zeros(RATE,np.float32)) and not P.height(np.zeros(0,np.float32)) and not P.height(np.random.default_rng(1).normal(0,.1,RATE).astype(np.float32))  # a whisper has none
+    # the natural voice now and then goes on as somebody else: then another take, at most four, and the nearest stays
+    asked=[]; answers=[]; real=P.post,P.engines.ready; P.engines.ready=lambda *a: None
+    def post(url, body, timeout=0): asked.append(body["seed"]); return answers.pop(0)
+    def wav(hz): f=OUT/"p.wav"; P.write_wav(f,person(hz)); return f.read_bytes()
+    P.post=post; ref=OUT/"ref.wav"; ref.write_bytes(wav(210)); out=OUT/"said.wav"; say=lambda me: (asked.clear(),P._say("x"*30,30,ref,7,out,me,"tr","","y"))
+    try:
+        answers[:]=[wav(225)]; say("natural"); assert asked==[7]
+        answers[:]=[wav(120),wav(215)]; say("natural"); assert asked==[7,8] and abs(P.height(P.read_wav(out))-215)<13,(asked,P.height(P.read_wav(out)))
+        answers[:]=[wav(120),wav(150),wav(320),wav(100)]; say("natural"); assert asked==[7,8,9,10] and abs(P.height(P.read_wav(out))-150)<9
+        answers[:]=[wav(120)]; say("voice"); assert asked==[7]  # the others may be asked for a mood, which lifts a voice
+        ref.write_bytes(spoken("hiss.wav",-2).read_bytes()); answers[:]=[wav(120)]; say("natural"); assert asked==[7]  # nothing to compare with
+    finally: P.post,P.engines.ready=real; [f.unlink(missing_ok=True) for f in (OUT/"p.wav",ref,out,OUT/"hiss.wav")]
+
 def test_asked():
     """Which engine reads, how often it is asked, and lines in one breath."""
     asked=[]; answers=[]; has=P.models.has; P.models.has=lambda sid: sid in ("steady","acting"); real=P.post,P.engines.ready,P.release; P.engines.ready=lambda *a: None; P.release=lambda e: None
@@ -72,7 +92,7 @@ def test_film():
     try:
         ctx=new(long,"Kimse onun adını bilmez.","Ama herkes onu tanır.",manner="dry documentary")
         got=speak(ctx); made=got[0]; assert made[0]=="one" and made[2] is None and made[3]["instruct"]=="dry documentary" and made[3]["steady"] is False and long in made[1] and len(made[1])>80,got
-        teller=film.teller(ctx); assert got[1:]==[("breath",[s["narration"] for s in ctx["scenes"]],teller["wav"],{"steady":False,"lang":"tr"})],got
+        teller=film.teller(ctx); assert got[1:]==[("breath",[s["narration"] for s in ctx["scenes"]],teller["wav"],{"steady":False,"lang":"tr","words":made[1]})],got  # what the voice to copy says goes along
         assert film.view(ctx)["teller"]==teller["wav"] and not film.view(ctx)["narrator"] and all(film.view(ctx)["scenes"][i]["line"]["fresh"] for i in range(3))
         assert not speak(ctx)
         # one line changed: the ones beside it are said with it, but keep their recordings
@@ -90,10 +110,10 @@ def test_film():
         ctx=new(long,"Kimse bilmez.",manner="dry documentary"); mine=OUT/f"{ctx['fid']}_mine.wav"; mine.write_bytes(spoken("x.wav",3).read_bytes()); film.attach(ctx,"voice","",{"wav":mine.name,"name":"Me","sec":3})
         assert speak(ctx)==[("breath",[long,"Kimse bilmez."],mine.name,{"steady":False,"lang":"tr"})] and not film.view(ctx)["teller"]
         # ZONOS3-Mini for who picks it
-        ctx["settings"]["reader"]="steady"; assert not film.view(ctx)["scenes"][0]["line"]["fresh"] and speak(ctx)[0][3]["steady"] is True
+        ctx["settings"]["reader"]="steady"; assert not film.view(ctx)["scenes"][0]["line"]["fresh"] and speak(ctx)[0][3]["steady"] is True and "words" not in said[0][3]
         # a film from before: its recordings are still right, and a new line copies them
         ctx=new(long,"Kimse bilmez."); a=ctx["scenes"][0]; w=OUT/f"{ctx['fid']}_old.wav"; w.write_bytes(spoken("x.wav",1).read_bytes()); a["narr"]={"key":[long,"tr",""],"wav":w.name,"sec":1}
-        got=speak(ctx); assert len(got)==1 and got[0][2]==w.name and a["narr"]["wav"]==w.name and not film.view(ctx)["teller"],got
+        got=speak(ctx); assert len(got)==1 and got[0][2]==w.name and got[0][3]["words"]==long and a["narr"]["wav"]==w.name and not film.view(ctx)["teller"],got
     finally: P.g_voice,P.g_lines,P.release=real
 
 def test_writer():
