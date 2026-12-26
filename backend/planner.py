@@ -94,7 +94,7 @@ def normalize_scene(s):
     pick=lambda k,table,none="": v if (v:=str(s.get(k) or "").lower().strip()) in table else none
     return {"visual":str(s.get("visual","")).strip(),"action":str(s.get("action") or "").strip()[:1000],"motion":pick("motion",MOTION_EN,"static"),"shot":pick("shot",SHOTS),"angle":pick("angle",ANGLES),
         "lens":pick("lens",LENSES),"light":pick("light",LIGHTS),"enter":pick("enter",TRANSITIONS),"enter_sec":round(max(0.2,min(3,float(s.get("enter_sec") or 0.6))),2),"blocking":str(s.get("blocking") or "").strip()[:500],"ending":str(s.get("ending") or "").strip()[:1000],
-        "cast":list(dict.fromkeys(str(c) for c in s.get("cast") or [] if isinstance(c,str)))[:8],"speaker":str(s.get("speaker") or ""),"lips":s.get("lips") is not False,
+        "cast":list(dict.fromkeys(str(c) for c in s.get("cast") or [] if isinstance(c,str)))[:8],"wears":{str(k):v for k,v in w.items() if isinstance(v,str)} if isinstance(w:=s.get("wears"),dict) else {},"speaker":str(s.get("speaker") or ""),"lips":s.get("lips") is not False,
         "photo":photo,"seconds":round(max(0.5,min(60,sec)),2) if photo else max(2,min(30,int(sec))),  # photo: a still picture, no video model
         "narration":str(s.get("narration","")).strip(),"how":str(s.get("how") or "").strip()[:120],"music_mood":"" if NO_MOOD.fullmatch(mood:=str(s.get("music_mood") or "").strip()) else mood,"sound":str(s.get("sound") or "").strip()[:500],
         "replies":[{"speaker":str(r.get("speaker") or ""),"narration":str(r.get("narration") or "").strip()[:1000],"how":str(r.get("how") or "").strip()[:120]} for r in s.get("replies") or [] if isinstance(r,dict)][:REPLIES_MAX],  # what is said after the first line, in the same fields
@@ -117,6 +117,7 @@ def normalize_plan(plan):
         if not s["visual"]: continue
         s["cast"]=[c for c in dict.fromkeys(who(n) for n in raw.get("cast") or []) if c]; s["speaker"]=who(raw.get("speaker"))
         s["replies"]=[{**r,"speaker":who(r["speaker"])} for r in s["replies"] if r["narration"]]
+        s["wears"]={}  # asked apart, see who_wears
         for x in (s,*s["replies"]):
             if not x["speaker"]: x["how"]="" if any(w.strip().lower() in ACTING for w in x["how"].split(",")) else x["how"]  # a narrator tells it and does not act it, unless the user wants it otherwise
             elif x["speaker"] not in s["cast"]: s["cast"].insert(0,x["speaker"])
@@ -173,6 +174,21 @@ def _chosen(known):
     if not known: return ""
     return ("\nThe user has already chosen these for the cast:\n"+"\n".join(f'- "{k["name"]}", {k["kind"]}'+(f': {k["look"]}' if k["look"] else "") for k in known)
         +'\nEach of them is in the cast and in at least one scene, and what happens is about them. Use exactly these names, also in the "visual", never a second name for the same one. Add others to the cast only when the story needs them.\n')
+
+def who_wears(plan, known, story=""):
+    """Which look the chosen people have in each scene of a plan: fills "wears" with {cast id: look id}. A question of its own: asked together with the storyboard, a local model forgets it.
+    Without an answer everybody looks as usual."""
+    ids={known_as(c["name"]):c["id"] for c in plan["cast"]}; looks={known_as(k["name"]):{known_as(l["name"]):l for l in k.get("looks") or [] if l["name"]} for k in known}; can=[k for k in known if looks[known_as(k["name"])]]
+    if not can: return
+    ask=((f"The story: {story[:3000]}\n" if story else "")+"The scenes of the film:\n"+"\n".join(f'{n}. {s["visual"]}'+(f' | Said: {said}' if (said:=" ".join(x["narration"] for x in (s,*s["replies"]) if x["narration"])) else "") for n,s in enumerate(plan["scenes"],1))
+        +"\n\nThere are pictures of these people with other looks:\n"+"\n".join(f'"{k["name"]}": '+", ".join(f'"{l["name"]}"'+(f" ({l['words'][:80]})" if l["words"] not in ("",l["name"]) else "") for l in looks[known_as(k["name"])].values()) for k in can)
+        +"\n\nGo through the scenes one by one. In which does somebody have one of these looks, because the scene or the story says so? What changes for long, such as cut hair, stays in the scenes after it; an illness ends when they are well again. At most one look for each person in a scene. Leave out the scenes where they look as usual. "
+         'Use exactly these names. Answer with JSON, the number of the scene first: {"2":{"name of the person":"name of the look"}}, or {} when nobody looks different.')
+    try: got=json.loads(re.search(r"\{.*\}",_llm_chat([{"role":"system","content":"You watch over the continuity of a film: hair, clothes and health. Output ONLY valid JSON."},{"role":"user","content":ask}],as_json=True),re.S).group(0))
+    except Exception as e: print("who_wears:", repr(e)[:200]); return
+    got=got["scenes"] if isinstance(got.get("scenes"),dict) else got
+    for n,s in enumerate(plan["scenes"],1):
+        w=got.get(str(n)); s["wears"]={ids[known_as(p)]:looks[known_as(p)][known_as(l)]["id"] for p,l in (w if isinstance(w,dict) else {}).items() if known_as(p) in ids and known_as(l) in looks.get(known_as(p),{})}
 
 def for_brand(brief, b):
     """The brief, and above it whose it is and what the writer should know about them. b: a brand, what a film keeps of one, or None.
@@ -290,14 +306,28 @@ def poster(brief, lang=SAME, pages=1):
 
 def sorted_out(look, kind, fields):
     """One text about somebody or something as {field: words}, of which nothing is lost or made up. The last field takes what fits nowhere else."""
-    ask=(f"Sort this description of a {kind} into the fields {', '.join(fields)}. Use only words of the description, in its own language. Leave a field out when the description does not say it. "
+    ask=(f"Sort this description of a {kind} into the fields {', '.join(fields)}. Use only words of the description, in its own language. Leave a field out when the description does not say it. {fields[0]} is a noun with what belongs to it, such as {'old fisherman' if fields[0]=='who' else 'brass lamp'}. "
          f"Everything it says stands in exactly one field; what fits no other goes to {fields[-1]}. Output ONLY JSON: {{\"field\": \"words\"}}.\n\n{look}")
     for _ in range(2):
         try:
             got=json.loads(re.search(r"\{.*\}",_llm_chat([{"role":"system","content":"You sort descriptions into fields. Output ONLY valid JSON."},{"role":"user","content":ask}],as_json=True),re.S).group(0))
-            if out:={k:v for k in fields if (v:=", ".join(map(str,x)) if isinstance(x:=got.get(k),list) else str(x or "").strip())}: return out
+            if out:={k:v for k in fields if (v:=", ".join(map(str,x)) if isinstance(x:=got.get(k),list) else str(x or "").strip())}:
+                bag={k:set(re.findall(r"\w+",v.casefold())) for k,v in out.items()}  # "short white beard" is no height: what stands in another field already is made up. Only who or what it is always stays
+                return {k:v for n,(k,v) in enumerate(out.items()) if k==fields[0] or not any(bag[k]<bag[o] or bag[k]==bag[o] and m<n for m,o in enumerate(out) if o!=k)}
         except Exception as e: print("sorted_out:", repr(e)[:200])
     raise RuntimeError("The writer did not answer. Is Ollama running? You can also fill in the fields yourself.")
+
+def look_change(words, who="person"):
+    """What a user says is different about somebody -> ({hair, build, clothes, state, age}, how they speak now), in English and as things that can be seen; None when the writer does not answer."""
+    ask=(f"A picture model draws the same {who} again, but: {words}\nSay what is to be seen, in English, in these fields: hair, build, clothes, state, age. Leave out what does not change, and never describe the face itself. "
+         "build: name the parts, such as round full cheeks, double chin, broad waist. state: illness, tiredness or a wound shown by the skin, the eyes and the hair, such as pale skin, dark circles under the eyes, sweaty forehead; never a red nose. "
+         "age: the age and its signs, such as at 50, first grey hairs, fine lines round the eyes. how: how the voice sounds then, in at most five words of the language of the user, or empty when it stays the same. "
+         "Output ONLY JSON: {\"hair\":\"\",\"build\":\"\",\"clothes\":\"\",\"state\":\"\",\"age\":\"\",\"how\":\"\"}")
+    try:
+        got=json.loads(re.search(r"\{.*\}",_llm_chat([{"role":"system","content":"You describe pictures of people. Output ONLY valid JSON."},{"role":"user","content":ask}],as_json=True),re.S).group(0))
+        say=lambda k: v if (v:=" ".join(str(got.get(k) or "").split()))[:200] and not NO_MOOD.fullmatch(v) else ""
+        out={k:v[:200] for k in ("hair","build","clothes","state","age") if (v:=say(k))}; return (out,say("how")[:120]) if out else None
+    except Exception as e: print("look_change:", repr(e)[:200])
 
 def in_english(words):
     """A description of a voice, of how somebody speaks, of sounds or of a change to a video, in English. None when the writer does not answer."""

@@ -112,11 +112,13 @@ def new_film(synopsis, mode, cta, scenes, settings, style, blank=False, seen=(),
         if (b and b["about"] or own and own!=synopsis.strip()) and not exact and lang not in LANG_NAMES: lang=planner.tongue(own or synopsis)
         ln=LANG_NAMES.get(lang,planner.SAME); n=max(1,min(MAX_SCENES,scenes))
         known=[look_at(e) for e in known]
+        known=[{**e,"looks":[l for l in e["looks"] if library.mark(l,e["image"]) in ("same","close","agreed","")]} for e in known]  # the writer takes none that looks like somebody else
         talk=settings.get("dialogue") is True
         if exact:
             plan=planner.plan_script(lines["scenes"],mode=="ad",known); settings={**settings,"dialogue":any(l["speaker"] for s in lines["scenes"] for l in s["lines"])}
             if plan: plan["title"]=lines["title"] or plan["title"]
         else: plan=planner.plan_ad(asked,n,ln,cta,talk,seen=seen,known=known) if mode=="ad" else planner.plan_film(asked,n,ln,talk,seen=seen,known=known)
+        if plan: planner.who_wears(plan,known,own)
         if not plan: raise HTTPException(502,"The writer (Ollama) did not answer with a storyboard. Check that Ollama is running, or start with a blank storyboard.")
     if lang not in LANG_NAMES: lang=plan.get("lang") or "en"
     settings={"lyrics_lang":lang,**settings,"lang":lang}
@@ -126,6 +128,7 @@ def new_film(synopsis, mode, cta, scenes, settings, style, blank=False, seen=(),
     ctx["fid"]=fid or ctx["fid"]
     if ours: from_library(library.to_film,ctx,voice[4:],voice=True)
     for e in known: from_library(library.to_film,ctx,e["id"],next((c["id"] for c in ctx["cast"] if planner.known_as(c["name"])==planner.known_as(e["name"])),""))
+    for s,p in zip(ctx["scenes"],plan["scenes"]): s["wears"]=film.fitting(ctx,{**s,"wears":p.get("wears")})  # only now they have their looks
     if brand:
         if mode=="ad": ctx["settings"]["card"]=settings.get("card",True)
         from_library(lambda: brands.on_film(ctx,brands.get(brand),new=True))
@@ -438,6 +441,13 @@ def film_bring(fid:str, entry:str=Body(...), member:str=Body(""), voice:bool=Bod
     """Put someone or something from the library in the film; see library.to_film."""
     with film.lock:
         idle(fid); ctx=get_film(fid); was=film.snapshot(ctx); from_library(library.to_film,ctx,entry,member,voice); film.save(ctx)
+    return shown(ctx,was)
+
+@router.post("/film/{fid}/looks")
+def film_looks(fid:str, member:str=Body(...,embed=True)):
+    """Take over the looks that a cast member has in the library now; see library.looks_to_film."""
+    with film.lock:
+        idle(fid); ctx=get_film(fid); was=film.snapshot(ctx); from_library(library.looks_to_film,ctx,member); film.save(ctx)
     return shown(ctx,was)
 
 @router.post("/film/{fid}/brand")
