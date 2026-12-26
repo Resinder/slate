@@ -212,7 +212,7 @@ async function filmPage(id){
   page="film"; clearTimeout(pollTimer); app.innerHTML=`<p class="page dust">Opening…</p>`;
   let v; try{v=await api("/film/"+id);}catch(e){if(location.hash!=="#/film/"+id) return; page="lost"; app.innerHTML=`<div class="page"></div>`; return failed(app.firstChild,e,["#/work","Your work"]);}
   if(location.hash!=="#/film/"+id) return;
-  F=v; stopping=false; goal=""; sel=tone=null; also.clear(); board=F.mode!=="edit"&&(busy()||!F.file); T=0; watching=ahead=false; zoom=0; panel="look"; side="picture"; member=null; forget(); rewritten.clear(); pending=false; document.body.classList.add("infilm");
+  F=v; stopping=false; goal=""; sel=tone=block=null; muted.clear(); solo.clear(); also.clear(); board=F.mode!=="edit"&&(busy()||!F.file); T=0; watching=ahead=false; zoom=0; panel="look"; side="picture"; member=null; forget(); rewritten.clear(); pending=false; document.body.classList.add("infilm");
   $("#slot").innerHTML=`<a class="btn quiet icon" href="#/make/${madeIn(F.mode).id}" title="Back" aria-label="Back">${icon("left")}</a><input type="text" id="title" aria-label="Title" data-g="title" value="${esc(F.title)}" maxlength="120"><span id="state" class="dust small"></span><button type="button" class="quiet icon" popovertarget="deeds" data-act="filmmenu" title="Copy, save, project, delete" aria-label="More for this film" aria-haspopup="menu">${icon("more")}</button><div id="acts"></div>`;
   app.innerHTML=`<div class="film"><h1 class="sr">${madeIn(F.mode).name}</h1><div id="prog" aria-live="polite"></div><section id="view" aria-label="Viewer"><div id="vtabs"></div><div class="screen" id="screen"></div><div id="trim"></div><div id="cap"></div></section><div id="strip" role="group" aria-label="Timeline">${TIMELINE}</div>
     <aside id="side" aria-label="Settings"><div id="whylocked"></div><div id="info"></div><fieldset id="first" aria-describedby="whylocked"></fieldset><div id="more"></div><fieldset id="fields" aria-describedby="whylocked"></fieldset></aside></div>`;
@@ -289,7 +289,7 @@ const slim=matchMedia("(max-width:700px)"), onSheet=()=>slim.matches&&!!scene()&
 let sheetMore=false;                 // the rest of the sheet is open
 slim.addEventListener("change",()=>{if(page==="film"&&F){paint(); paintFields();}});
 function paintInfo(){ // the selected scene's takes and actions
-  const s=scene(), run=busy()?" disabled":"", x=heldTone(), sheet=onSheet(); $("#side").classList.toggle("ofscene",sheet); if(!sheet) put($("#more"),""); if(x) return put($("#info"),toneInfo(x)); if(!s) return put($("#info"),`<div class="shead"><h2>${F.mode==="edit"?"Project":"Film"}</h2></div><div class="rail" role="group" aria-label="Film settings">${PANELS.filter(([v])=>v!=="story"||F.mode!=="edit").map(([v,pic,n])=>`<button data-act="panel" data-v="${v}" data-k="p${v}" aria-pressed="${panel===v}">${icon(pic)}${n}</button>`).join("")}</div>`);
+  const s=scene(), run=busy()?" disabled":"", x=heldTone(), sheet=onSheet(); $("#side").classList.toggle("ofscene",sheet); if(!sheet) put($("#more"),""); if(x) return put($("#info"),toneInfo(x)); const b=heldBlock(); if(b) return put($("#info"),blockInfo(b)); if(!s) return put($("#info"),`<div class="shead"><h2>${F.mode==="edit"?"Project":"Film"}</h2></div><div class="rail" role="group" aria-label="Film settings">${PANELS.filter(([v])=>v!=="story"||F.mode!=="edit").map(([v,pic,n])=>`<button data-act="panel" data-v="${v}" data-k="p${v}" aria-pressed="${panel===v}">${icon(pic)}${n}</button>`).join("")}</div>`);
   const tool=(act,pic,name,hint,more="")=>`<button class="tool" data-act="${act}" data-k="${act}"${run} title="${hint}"${more}>${icon(pic)}${name}</button>`;
   const edit=F.mode==="edit", i=F.scenes.indexOf(s), t=current(s), chained=i&&s.continues, q=t?.qc, done=s.state!=="new", pic=next(s), seen=pic&&!old, after=F.scenes[i+1]?.continues&&F.scenes[i+1].take!==null&&F.scenes[i+1];
   let h=sheet?"":`<div class="shead"><h2>${clipName(i)}</h2>
@@ -328,12 +328,12 @@ function paintInfo(){ // the selected scene's takes and actions
 let aiOpen=false;                    // the AI tools for a clip of the user's own
 function pick(id){ // in the Edit room the viewer stays on the film
   const was=sel, back=!id&&was&&slim.matches&&$("#side").contains(document.activeElement); if(!id) sheetMore=false;
-  sel=id||null; tone=null; old=false; also.clear(); watching=F.mode==="edit"; if(sel&&!watching) T=starts()[F.scenes.indexOf(scene())]; paint(); paintFields(); $("#side").scrollTop=0; document.querySelector(`#strip [data-k="${sel||"whole"}"]`)?.scrollIntoView({block:"nearest",inline:"nearest"});
+  sel=id||null; tone=block=null; old=false; also.clear(); watching=F.mode==="edit"; if(sel&&!watching) T=starts()[F.scenes.indexOf(scene())]; paint(); paintFields(); $("#side").scrollTop=0; document.querySelector(`#strip [data-k="${sel||"whole"}"]`)?.scrollIntoView({block:"nearest",inline:"nearest"});
   if(back) $(`#strip [data-k="${was}"]`)?.focus({preventScroll:true});}  // the sheet is closed
 
 // ---- saving: one request at a time; what the server derives is merged back, what you type is not touched ----
 let pending=false, saving=null, saveTimer=0;
-const ONCE=["tune","back","unown","unsaid","keep","fine","fits","drop","unend","unlead"];  // said once, with the change itself. back: the names of files that undo wants again
+const ONCE=["tune","back","unown","unsaid","keep","fine","fits","drop","unend","unlead","noise","spoken"];  // said once, with the change itself. back: the names of files that undo wants again
 function dirty(){pending=true; clearTimeout(saveTimer); saveTimer=setTimeout(()=>settle().catch(oops),600);}
 async function settle(){while(saving||pending) await (saving||flush());}
 function flush(){
@@ -341,7 +341,7 @@ function flush(){
   // files are named only when removed: a tab left open must not remove a newer one
   const sent={rev:f.rev,title:f.title,style:f.style,synopsis:f.synopsis,settings:f.settings,tune:f.tune,
     cast:f.cast.map(c=>({id:c.id,kind:c.kind,name:c.name,look:c.look,voice:c.voice,speed:c.speed,own:c.unown?false:c.back?.own,sample:c.unsaid?false:c.back?.sample})),
-    scenes:f.scenes.map(s=>({...words(s),id:s.id,like:s.like,seconds:+s.seconds||5,continues:s.continues,take:s.take,keep:s.keep,fine:s.fine,fits:s.fits,own:s.drop?false:s.back?.own,end_own:s.unend?false:s.back?.end_own,follow:s.unlead?false:s.back?.follow,recording:s.recording===false?false:s.back?.recording,mute:s.mute,speech:s.speech,closer:s.closer||0,trims:trims(s)})),
+    scenes:f.scenes.map(s=>({...words(s),id:s.id,like:s.like,seconds:+s.seconds||5,continues:s.continues,take:s.take,keep:s.keep,fine:s.fine,fits:s.fits,own:s.drop?false:s.back?.own,end_own:s.unend?false:s.back?.end_own,follow:s.unlead?false:s.back?.follow,recording:s.recording===false?false:s.back?.recording,mute:s.mute,speech:s.speech,closer:s.closer||0,trims:trims(s),noise:s.noise,spoken:s.spoken})),
     sounds:f.sounds.map(({id,like,at,from,len,vol,talk,fade,fade_in,fade_out})=>({id,like,at,from,len,vol,talk,fade,fade_in:fade_in??null,fade_out:fade_out??null}))};
   for(const k of ["song","narrator","logo"]) if(f[k]===false) sent[k]=false; else if(f.back?.[k]) sent[k]=f.back[k];
   if(f.again) sent.narrator=f.again;  // undone
@@ -403,7 +403,7 @@ function step(from,to){
   typedLast=""; const now=asnow(); while(from.at(-1)===now) from.pop();  // a field that got its old value back is no step
   if(busy()||leaping||!from.length) return paintTools(); if(JSON.parse(from.at(-1)).at) return leap(from,to); to.push(now); ahead=true; const had={...F}, spoke=F.narrator_file, tune=f=>f.tunes.find(t=>t.used)?.wav; delete F.again; Object.assign(F,JSON.parse(from.pop()));
   fetchBack("film",F,had); for(const kind of ["cast","scenes"]) for(const x of F[kind]) fetchBack(kind,x,had[kind].find(y=>y.id===x.id));
-  if(tune(F)!==tune(had)) F.tune=tune(F);
+  if(tune(F)!==tune(had)) F.tune=tune(F); rechoose(had);
   if(spoke!==F.narrator_file){if(F.narrator_file) F.again=F.narrator_file; else F.narrator=false;}
   if(!scene()) sel=null; also.clear(); rewritten.clear(); $("#toast").hidden=true; paint(); paintFields(); dirty();
 }
@@ -431,7 +431,7 @@ function poll(){
         paintFields(); if(!DONE[goal]) $(":is(#info,#more) [aria-pressed=true]")?.scrollIntoView({block:"nearest",inline:"nearest"});  // the new take
         const jump=F.scenes.findIndex(s=>s.broken)+1, done=goal==="same"?compared():DONE[goal]?DONE[goal]:goal==="film"||!goal?"Your film is ready.":F.file?"The new take is in the film.":"The new take is ready.";
         if(!v.error) stopping?toast("Stopped. Everything finished so far is kept."):goal==="export"?toast(done,"exports","Open"):jump?toast(`${done} Scene ${jump} no longer starts where scene ${jump-1} ends.`,"repair","Redo it"):odd().length&&!DONE[goal]?toast(goal==="same"?done:`${done} ${compared()}`,"looks","Compare"):toast(done);
-        const made={voice:"line",sound:"effect"}[goal], wav=made&&!v.error&&!stopping&&F.scenes.find(s=>s.id===about)?.[made]?.wav; if(wav&&playing!==wav) hear(wav);
+        const made={voice:"line",sound:"effect"}[goal], wav=made&&!v.error&&!stopping&&(heldBlock()?.scenes.includes(about)&&heldBlock().wav||F.scenes.find(s=>s.id===about)?.[made]?.wav); if(wav&&playing!==wav) hear(wav);
         stopping=false; goal="";
       }
     }catch(e){if(e.status===404) return route();}
@@ -457,7 +457,7 @@ function paintEngines(){
 
 // ================= events =================
 const together=(...parts)=>parts.reduce((all,p)=>{for(const k in p){if(k in all) throw new Error(`Two buttons are called ${k}`); all[k]=p[k];} return all;},{});
-const acts=together(finishActs,craftActs,brushActs,panelActs,homeActs,worksActs,keptActs,quickActs,logoActs,posterActs,brandActs,solidActs,dubActs,flowActs,libraryActs,lookActs,trimActs,toneActs,timelineActs,insertActs,stretchActs,tidyActs,writerActs,presetActs,namesActs,pictureActs,castActs,scriptActs,exportActs,reviewActs,postActs,fileActs,parcelActs,stageActs,tellActs,trashActs,{
+const acts=together(finishActs,craftActs,brushActs,panelActs,homeActs,worksActs,keptActs,quickActs,logoActs,posterActs,brandActs,solidActs,dubActs,flowActs,libraryActs,lookActs,trimActs,toneActs,channelActs,timelineActs,insertActs,stretchActs,tidyActs,writerActs,presetActs,namesActs,pictureActs,castActs,scriptActs,exportActs,reviewActs,postActs,fileActs,parcelActs,stageActs,tellActs,trashActs,{
   skip:intoPage, tryagain:()=>route(), example:b=>{DRAFT.synopsis=b.textContent.trim(); paintBrief(); $("#synopsis").focus();}, 
   penstop:b=>{b.disabled=true; if(pen) api("/cancel/"+pen,{}).catch(oops);},
   blank:()=>DRAFT.mode==="edit"?startEdit([]):newFilm(true),
@@ -472,7 +472,7 @@ const acts=together(finishActs,craftActs,brushActs,panelActs,homeActs,worksActs,
   hush:async()=>{try{await api("/film/"+F.fid,{error:null}); F.error=null; paint();}catch(e){oops(e);}},
   undo:()=>undo(), aitools:()=>{aiOpen=!aiOpen; paintInfo();}, scenemore:()=>{sheetMore=!sheetMore; paintInfo(); $("#fields").hidden=!sheetMore;},
   add:()=>{change(()=>{const c=blankScene({}); F.scenes.push(c); sel=c.id; also.clear(); watching=false;}); $("#side textarea").focus();},
-  printboard:printBoard, board:b=>{board=!!b.dataset.v; watching=false; if(sel) pick(null); else paint();}, panel:b=>{panel=b.dataset.v; sel?pick(null):(paintInfo(),paintFields());},
+  printboard:printBoard, board:b=>{board=!!b.dataset.v; watching=false; if(sel) pick(null); else paint();}, panel:b=>{panel=b.dataset.v; sel||block?pick(null):(paintInfo(),paintFields());},
   fmt:b=>{const v=b.dataset.v; if(page==="quick") return pickShape(b.form,v); if(page==="films"){DRAFT.settings.fmt=v; paintBrief();} else{F.settings.fmt=v; dirty(); paintFields();} $(`.shapes [data-k="${v}"]`).focus();},
   words:b=>{side="sound"; sheetMore=true; pick(b.dataset.id); if(onSheet()) $("#fields").scrollIntoView();}, hears:b=>{side="sound"; sheetMore=true; pick(b.dataset.id); $("#fields [data-f=sound]")?.focus();},
   settings,

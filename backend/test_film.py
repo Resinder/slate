@@ -638,6 +638,8 @@ def test_quick():
     g=api("GET","/gallery")["items"][0]; assert g["file"]==out and g["kind"]=="voice" and g["title"]=="a dog" and g["at"]>0, g
     assert {k:g["asked"][k] for k in ("topic","how","speed","cw","files")}=={"topic":"a dog","how":" sad ","speed":0.8,"cw":64,"files":False} and "voicetext" not in g["asked"], g
     with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/wave/{out}") as r: drawn=r.read().decode(); assert r.headers["Content-Type"]=="image/svg+xml" and drawn.count("M")==90, drawn[:300]
+    with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/wave/{out}?n=30&c=7ed491") as r: drawn=r.read().decode(); assert drawn.count("M")==30 and "#7ed491" in drawn, drawn[:300]
+    api("GET",f"/wave/{out}?c=x%22",fail=422)
     note=OUT/(out[:12]+".json"); note.unlink(); g=api("GET","/gallery")["items"][0]; assert (g["kind"],g["title"],g["asked"])==("voice","",None), g  # made before notes were kept
     # a name of the user's own: also for what has no note, and it keeps its place in the list
     name=lambda id,title,fail=None: api("POST",f"/item/{id}/name",{"title":title},fail=fail); item=lambda f: next(g for g in api("GET","/gallery")["items"] if g["file"]==f)
