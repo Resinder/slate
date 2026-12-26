@@ -4,7 +4,7 @@
 ```
 backend/    (one short group per line: add a file to its group, so that two branches seldom meet on a line)
             config.py, engines.py, draw.py, stills.py, animate.py, pipeline.py
-            planner.py, pens.py, writer.py, reviewer.py
+            planner.py, props.py, pens.py, writer.py, reviewer.py
             film.py, motion.py, stage.py, posed.py
             titles.py, grade.py, finish.py, export.py, review.py (with review.html)
             logo.py, poster.py, brands.py
@@ -90,6 +90,9 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   is changed, confirmed (`fits`), or the description comes back. `SLATE_MOTION_WORDS=0` is the old way; `tools/compare_motion.py` makes both with the same seeds.
   `animate.films` picks the model for a scene's camera move: with Automatic, a move up into the air goes to LTX-2 when it is there and the
   picture is wide. `motion.begins` gives the first picture the shot and angle such a move needs (wide; down begins high up), unless a closer shot was chosen. `film.filmed` tells the page who films a scene and why.
+- **props.py**: whether the things in a scene stay the same while somebody handles them. The vision model notes each thing (open or closed, colour) in three pictures
+  of the clip, each alone; code decides what is a change: open or closed only once and only when the words say so, the colour never (one clean change that all three pictures agree on; dark colours count as one, so do pale ones). `film.check` then
+  counts the take as weak, and animates it again from the same picture when that was good.
 - **reviewer.py**: scores a frame against its description (`verify_scene`) and decides about retries (`improve`). `describe` puts a picture into words.
   `notes` says who and what is in a picture, and `compare` finds in the notes of all scenes who has to look the same and where they do not. The
   model sees one picture at a time and only describes; whether a difference counts is decided in code (`_apart`), because the model calls the same

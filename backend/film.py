@@ -5,7 +5,7 @@ import copy, hashlib, json, os, re, shutil, threading, time, uuid
 from pathlib import Path
 import cv2
 import numpy as np
-import faces, finish, grade, models, motion, planner, reviewer, stage, titles
+import faces, finish, grade, models, motion, planner, props, reviewer, stage, titles
 import stills as sizes  # stills() here gives scenes their first picture
 import pipeline as P
 from config import *
@@ -572,7 +572,7 @@ def estimate(ctx):
         if finer(ctx) and (new or not t or redraws(ctx,t) and not large(ctx,t).is_file()): w,h=P.larger(*frame_size(ctx)); sec+=(t["sec"] if t and not new else s["seconds"])*st["fps"]*w*h/1e6*P.DETAIL_RATE
         if new and not s["image"] and not (i and s["continues"]): sec+=still+6*(st["qc_check"] and st["autofix"])
         if st["narrate"] and not recording(s): had=[n["key"] for n in recorded(s)]; sec+=11*sum(narr_key(ctx,x) not in had for x in turns(s))
-        if st["qc_check"] and (new and s["visual"] and not s["photo"] or unchecked(ctx,s)): sec+=7
+        if st["qc_check"] and (new and s["visual"] and not s["photo"] or unchecked(ctx,s)): sec+=7+6*bool(handled(ctx,s))
         if st["sfx"] and i in mute: sec+=2+8*(i==mute[0])  # the first one loads the model
     if (n:=sum(to_render(ctx,s) for s in ctx["scenes"])) and st["qc_check"] and ctx["mode"]!="edit" and len(ctx["scenes"])>1: sec+=10+2*n
     if st["music"] and (ctx.get("score") or {}).get("tags")!=music_key(ctx): sec+=15
@@ -1045,17 +1045,27 @@ def alter(j, ctx, s, text, who):
 def unchecked(ctx, s):
     t=take(ctx,s); return ctx["settings"]["qc_check"] and t and not t["qc"] and not t.get("source") and s["visual"] and not s["photo"]
 
+def handled(ctx, s): return [c["name"] for c in seen(ctx,s) if c["kind"]=="object" and c["name"]]  # the things in the scene that must stay as they are
+
 def check(j, ctx, i, fix, more=False):
     """QC a scene's take unless that is done; with fix, redo a low score from a new image and keep the best take. Between two scenes that stay it is only animated again, so that it still fits there."""
     s=ctx["scenes"][i]; t=take(ctx,s); st=ctx["settings"]
     if not unchecked(ctx,s): return
-    def verdict(t, more=False): t["qc"]=look(j,ctx,s,t["thumb"],"Checking the picture against the script",more); save(ctx); return t["qc"]
+    things=handled(ctx,s); good=st["qc_threshold"]; steady=[]  # steady: takes with a good picture, in which only a thing changes
+    def verdict(t, more=False):
+        q=look(j,ctx,s,t["thumb"],"Checking the picture against the script",more or bool(things))
+        if things:
+            j["step"]="Checking that things stay the same"; odd=props.look(OUTDIR/t["clip"],t["sec"],things,". ".join(x for x in (motion.action(s) or s["visual"],s["ending"]) if x),more)
+            if q and odd:
+                if q["match"]>=good: steady.append(t); q["match"]=max(0,good-1)
+                q["issues"]=odd if re.match(r"none\b|$",q["issues"],re.I) else f"{odd}. {q['issues']}"
+        t["qc"]=q; save(ctx); return q
     q=verdict(t,more)
     if not (q and fix and st["autofix"]) or q["match"]>=st["qc_threshold"]: return
     if more: reviewer.unload()
     first=s["take"]
     def attempt(n):
-        if not s["own"]: s["image"]=None
+        if not s["own"] and take(ctx,s) not in steady: s["image"]=None  # the picture was fine when only a thing changed
         new_take(j,ctx,i,chain=meets(ctx,i))
         return s["take"], verdict(s["takes"][s["take"]])
     try: reviewer.improve(q, st["qc_threshold"], st["qc_retries"], attempt)
