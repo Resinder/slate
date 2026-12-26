@@ -289,6 +289,8 @@ memory.
   Long clips are drawn in pieces of about 49 frames, because all frames of a piece are in memory at once.
 - **Sound effects**: made once from what is heard in a scene (`sound`, or its picture's description), so they do not follow the
   action to the moment. A new take keeps them while the words are the same and they are long enough.
+  Another version keeps the ones before it (`noises` of the scene, the last `VERSIONS` made from the same words). The view offers those that are
+  long enough (`effect.versions`; `effect.from`: the scene they were made for), and an edit with `noise` in that scene puts one back into the film.
   The sound goes on where the picture does (`goes_on`: the scene continues, or both are parts of one split clip). Scenes in a row that go on and
   sound the same share one recording (`shares_sound`), up to a minute long, made for the first of them; `recordings` says which one a scene has and
   where in it the scene begins, and nothing of that is stored. Other words: the old sound goes on under the new one and they cross with equal power

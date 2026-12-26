@@ -93,11 +93,32 @@ def test_made_once():
     before=film.estimate(ctx); film.effects({},ctx); assert MADE==[("rain",8),("wind",4),("wind",4)] and before>film.estimate(ctx)==0, (MADE,before)
     seen=lambda: [(e:=s["effect"])["fresh"] and (e["wav"],round(e["at"],2)) for s in film.view(ctx)["scenes"]]; one,two,*rest=seen(); assert one[0]==two[0] and (one[1],two[1])==(0,4) and rest[0]!=rest[1], seen()
     film.effects({},ctx); assert len(MADE)==3, "made again"
-    film.render({},ctx,"sound",ctx["scenes"][1]["id"]); assert MADE[3:]==[("rain",8)] and seen()[0][0]==seen()[1][0]!=one[0] and not (OUT/one[0]).exists(), (MADE,seen())
+    film.render({},ctx,"sound",ctx["scenes"][1]["id"]); assert MADE[3:]==[("rain",8)] and seen()[0][0]==seen()[1][0]!=one[0] and (OUT/one[0]).is_file(), (MADE,seen())
     # tried in the second scene before the first has one: it is heard in both
     ctx=made({"words":"rain"},same); MADE.clear(); film.render({},ctx,"sound",ctx["scenes"][1]["id"]); assert MADE==[("rain",8)] and all(seen()), MADE
     # a minute is the most; then another one takes over
     ctx=made(*[{"words":"rain","sec":25,"continues":n>0} for n in range(3)]); MADE.clear(); film.effects({},ctx); assert MADE==[("rain",50),("rain",25)] and all(seen()), MADE
+
+def test_versions():
+    """The effects from before stay: one of them can go into the film again, and nothing is made for that."""
+    P.in_english=lambda x: x; n=[0]
+    def g_sfx(words, sec): n[0]+=1; MADE.append((words,sec)); return OUT/tone(f"version{n[0]}.wav",300,sec+1)
+    P.g_sfx=g_sfx; first=tone("first.wav",200,9); ctx=made({"words":"rain","wav":first},{"words":"rain","continues":True}); a,b=(s["id"] for s in ctx["scenes"]); MADE.clear()
+    view=lambda: film.view(ctx)["scenes"]; has=lambda i=0: [x["wav"] for x in view()[i]["effect"]["versions"]]; now=lambda: view()[0]["effect"]["wav"]
+    use=lambda wav,sid=a: film.edit(ctx,{"scenes":[{**s,**({"noise":wav} if s["id"]==sid else {})} for s in view()]})
+    assert has()==[first], "a film from before has one version"
+    film.render({},ctx,"sound",b); second=now(); assert has()==has(1)==[first,second] and view()[1]["effect"]["from"]==a, view()
+    was=film.signature(ctx); use(first); assert now()==first and view()[1]["effect"]["wav"]==first and has()==[first,second] and len(MADE)==1 and film.signature(ctx)!=was
+    use("other.wav"); use("../first.wav"); assert now()==first, "only a version of its own"
+    # undo brings the choice back, and forgets no version
+    shot=json.dumps(ctx); film.render({},ctx,"sound",a); assert len(has())==3 and now()!=first; film.go_back(ctx,shot); assert now()==first and len(has())==3, has()
+    # a copy of the scene has a file of its own
+    copy=film.twin(ctx["scenes"][0],"abcdef"); assert copy["sfx"]["wav"]!=first and (OUT/copy["sfx"]["wav"]).is_file() and "noises" not in copy
+    # one that is too short for the scenes is not offered
+    ctx["scenes"][0]["noises"].append({"of":"rain","wav":tone("short.wav",300,5),"sec":5}); assert "short.wav" not in has(); ctx["scenes"][0]["noises"].pop()
+    for _ in range(film.VERSIONS): film.render({},ctx,"sound",a)
+    assert len(has())==film.VERSIONS and first not in has() and not (OUT/first).exists() and not (OUT/second).exists() and all((OUT/x).is_file() for x in has()), has()
+    old=has(); film.edit(ctx,{"scenes":[{**s,"sound":"wind"} for s in view()]}); film.effects({},ctx); assert len(has())==1 and not any((OUT/x).exists() for x in old), "made from other words"
 
 def test_older_film():
     """A film from before keeps its recordings. It wants a new mix only when that would sound different."""
