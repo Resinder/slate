@@ -4,7 +4,7 @@
 const STAGE={s:null,from:"",later:false,talks:false,end:false,who:"",list:false,find:"",view:{},error:"",touched:false,drag:null,eye:null,asked:0,timer:0,grip:"",hold:null};
 const FIGURES=["#5b8fdc","#e08a50","#57b56a","#b45fb0"];  // the mannequins' colours in backend/stage.py
 const LOOKING={ahead:"Straight ahead",camera:"Into the camera",left:"To their left",right:"To their right",up:"Up",down:"Down"};
-const HEAD=[["Turned to their left",73,-73],["Tilted to their left",40,-40],["Chin down",60,-65]];  // how far a neck goes: NECK in backend/stage.py
+const HEAD=[["Head turned to their left",73,-73],["Head tilted to their left",40,-40],["Head down",60,-65]];  // how far a neck goes: NECK in backend/stage.py
 const GRIPS={head:"Head",neck:"Upper body",lelb:"Left elbow",lwri:"Left hand",relb:"Right elbow",rwri:"Right hand",lkne:"Left knee",lank:"Left foot",rkne:"Right knee",rank:"Right foot"};
 const POSE_GROUPS={standing:"Standing",sitting:"Sitting",moving:"Moving",gestures:"Gestures",ground:"On the ground",things:"Things"};
 const poseGroups=()=>[...new Set([...Object.keys(POSE_GROUPS),...O.poses.map(p=>p.group)])].map(g=>[g,POSE_GROUPS[g]||cap(g)]);  // a new folder of poses needs no line here
