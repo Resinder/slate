@@ -23,7 +23,7 @@ def test_looks():
     x=go(.1,.05,.15,ideas=["Ill"]); assert x["alike"]==.15 and says("other"); assert looks.keep(eid,x["id"],agreed=True) and says("agreed")
     # nothing has changed: the words get stronger, the close-up stays away; one that did change counts more than a higher number
     x=go(.95,.7,ideas=["Heavier"]); assert [len(r) for _,r in asked]==[1,1] and "easy to see" in asked[1][0] and "easy to see" not in asked[0][0] and x["alike"]==.7 and not x["still"],asked
-    x=go(.95,.3,.94,ideas=["Thinner"]); assert x["alike"]==.3 and not x["still"]; x=go(.95,.95,.95,ideas=["Thinner"]); assert x["still"] and says("still")
+    x=go(.95,.3,.94,ideas=["Thinner"]); assert x["alike"]==.3 and not x["still"]; x=go(.92,.88,.9,ideas=["Thinner"]); assert x["still"] and x["alike"]==.88 and says("still")  # the one that changed most
     x=go(.95,ideas=["Winter coat"]); assert says("same") and "the same hair" in asked[0][0] and "same clothes" not in asked[0][0]  # another coat may leave the whole face as it is
     # older is asked by the age itself
     go(.4,ideas=["Older"]); assert "at 54, greying hair" in asked[0][0]; assert looks.older({"age":"70"}).startswith("at 90, white") and looks.older({}).startswith("about 20") and looks.older({"age":"6"}).startswith("about 20")
@@ -61,11 +61,14 @@ def test_worn():
     e=library.put(image=pic("ada"),name="Ada",kind="person",facts={"who":"woman","hair":"long","clothes":"green coat"},looks=[look("Ill",changes={"state":"pale"},how="weak"),look("Short",changes={"hair":"very short"}),look("Odd",changes={"hair":"red"},alike=.1),look("Odd but fine",changes={"hair":"blue"},alike=.1,agreed=True)]); eid=e["id"]
     ill,short,odd,fine=(l["id"] for l in e["looks"])
     # the writer is offered every look that is still her, and names them by name
-    asked=[]; chat=planner._llm_chat; planner.plan_film=REAL; plan={"title":"t","style":"s","cast":[{"name":"Tom","look":"a man","looks":"x"}],"scenes":[{"visual":"Ada wakes","cast":["Ada"],"wears":{"ada":"ILL"}},{"visual":"Ada and Tom walk","cast":["Ada","Tom"],"wears":{"Ada":"Odd","Tom":"Ill"}},{"visual":"Ada runs","cast":["Ada"],"wears":"no"}]}
-    planner._llm_chat=lambda m,**k: asked.append(m[1]["content"]) or json.dumps(plan)
+    asked=[]; chat=planner._llm_chat; planner.plan_film=REAL; plan={"title":"t","style":"s","cast":[{"name":"Tom","look":"a man","looks":"x"}],"scenes":[{"visual":"Ada wakes","cast":["Ada"]},{"visual":"Ada and Tom walk","cast":["Ada","Tom"],"wears":{"Ada":"Ill"}},{"visual":"Ada runs","cast":["Ada"]}]}
+    worn=[{"1":{"ada":"ILL"},"2":{"Ada":"Odd","Tom":"Ill"},"3":"no","9":{"Ada":"Ill"}}]
+    planner._llm_chat=lambda m,**k: asked.append(m[1]["content"]) or json.dumps(worn[0] if "other looks" in m[1]["content"] else plan)
     ctx=films.new_film("x","film","",3,{"lang":"en"},"",known=[library.get(eid)]); planner._llm_chat=chat
-    said=next(a for a in asked if "already chosen" in a); assert '"Ada" can also look like: "Ill", "Short", "Odd but fine".' in said and '"wears":{"name"' in said,said
+    said=next(a for a in asked if "other looks" in a); assert '"Ada": "Ill", "Short", "Odd but fine"\n' in said and "1. Ada wakes" in said and len(asked)==2,said
     ada=next(c for c in ctx["cast"] if c["name"]=="Ada"); cid=ada["id"]; one_,two,three=ctx["scenes"]; assert [s["wears"] for s in ctx["scenes"]]==[{cid:ill},{},{}] and len(ada["looks"])==4,ctx["scenes"]
+    p=planner.normalize_plan(copy.deepcopy(plan)); planner._llm_chat=lambda *a,**k: "no idea"; planner.who_wears(p,[library.get(eid)]); assert [s["wears"] for s in p["scenes"]]==[{}]*3  # no answer: everybody as usual
+    planner._llm_chat=lambda *a,**k: 1/0; planner.who_wears(p,[{"name":"Ada","looks":[]}]); planner._llm_chat=chat  # nobody has other looks: not asked
     # what a scene shows, says and is drawn from
     assert "pale" in film.describe(ctx,one_) and "pale" not in film.describe(ctx,two) and film.members(ctx,one_)[0]["image"]==ada["looks"][0]["file"]!=ada["image"]==film.members(ctx,three)[0]["image"]
     three["wears"]={cid:short}; assert "very short" in film.describe(ctx,three) and "long" not in film.describe(ctx,three) and "green coat" in film.describe(ctx,three)

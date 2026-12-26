@@ -108,7 +108,7 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
 - **looks.py**: other looks of a person in the library, always drawn from the base picture. `draw` tries up to three times: the close-up of the face joins in when it was somebody else,
   stronger words when nothing changed (`STILL`, measured in a trial). `library.mark` says what the page tells about it.
   In a film a member has copies (`library.dress`) and a scene says who wears what (`wears`). `film.members` hands out the member as the scene shows it (`dressed`),
-  so drawing, words, face check and stage follow by themselves; `film.acted` adds how somebody speaks who looks like that. The writer names looks, only those that are still the person.
+  so drawing, words, face check and stage follow by themselves; `film.acted` adds how somebody speaks who looks like that. `planner.who_wears` asks the writer after the storyboard who looks how in which scene, and offers only looks that are still the person.
 - **library.py** (what it grows into: [library.md](library.md)): people, places, things and voices for every film, one folder each in `data/library/`, shaped like cast
   members. A film gets copies (`to_film`), so the library can change without changing a film. `lib:<id>` is a voice id
   wherever a voice can be chosen, except in a film's manifest.

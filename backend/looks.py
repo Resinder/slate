@@ -7,7 +7,7 @@ import pipeline as P
 TRIES = 3
 STILL = 0.88  # from a trial with 36 looks: what came back unchanged scored 0.886 at least, what had changed nearly always under 0.83
 IDEAS = {"Short hair":{"hair":"hair cut very short"}, "Long hair":{"hair":"long hair that falls over the shoulders"},
-    "Ill":{"state":"very pale skin with a grey tint, dark circles under tired eyes, sweaty forehead, dull untidy hair","how":"weak and slow"},
+    "Ill":{"state":"pale, tired face, dark circles under half closed eyes, slightly sweaty, dull untidy hair","how":"weak and slow"},
     "Tired":{"state":"dark circles under half closed eyes, untidy hair","how":"slow, flat"},
     "Thinner":{"build":"much thinner: hollow cheeks, sharp cheekbones, thin neck, narrow shoulders, the clothes hang loosely"},
     "Heavier":{"build":"much heavier: round full cheeks, double chin, thick neck, broad waist, the clothes sit tightly"},
@@ -54,7 +54,7 @@ def draw(j, base, e, new):
         still=like is not None and like>=STILL and set(new)!={"clothes"}; got.append((pic,like,still))
         if like is None or like>=faces.SAME and not still: return got[-1]
         strong,near=(True,False) if still else (strong,True)
-    return max(got,key=lambda x:(x[1]>=faces.STRANGER,not x[2],x[1]))
+    return max(got,key=lambda x:(x[1]>=faces.STRANGER,not x[2],-x[1] if x[2] else x[1]))  # of those that hardly changed, the one that changed most
 
 def keep(eid, lid, **more):
     """Change one look, or add it when there is none with this id. The list is read anew: another look may have come while this one was drawn."""
