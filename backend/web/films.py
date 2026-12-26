@@ -126,7 +126,7 @@ def new_film(synopsis, mode, cta, scenes, settings, style, blank=False, seen=(),
             plan=planner.plan_script(lines["scenes"],mode=="ad",told); settings={**settings,"dialogue":any(l["speaker"] for s in lines["scenes"] for l in s["lines"])}
             if plan: plan["title"]=lines["title"] or plan["title"]
         else: plan=planner.plan_ad(asked,n,ln,cta,talk,seen=seen,known=told) if mode=="ad" else planner.plan_film(asked,n,ln,talk,seen=seen,known=told)
-        if plan: planner.who_wears(plan,known,own)
+        if plan: planner.who_wears(plan,known,own,{e["name"]:next((l["name"] or l["words"] for l in e["looks"] if l["id"]==looks.get(e["id"])),"") for e in known if e["kind"]=="person"} if series else {})
         if not plan: raise HTTPException(502,"The writer (Ollama) did not answer with a storyboard. Check that Ollama is running, or start with a blank storyboard.")
     if lang not in LANG_NAMES: lang=plan.get("lang") or "en"
     settings={"lyrics_lang":lang,**settings,"lang":lang}
@@ -137,7 +137,7 @@ def new_film(synopsis, mode, cta, scenes, settings, style, blank=False, seen=(),
     if ours: from_library(library.to_film,ctx,voice[4:],voice=True)
     for e in known: from_library(library.to_film,ctx,e["id"],next((c["id"] for c in ctx["cast"] if planner.known_as(c["name"])==planner.known_as(e["name"])),""))
     for s,p in zip(ctx["scenes"],plan["scenes"]): s["wears"]=film.fitting(ctx,{**s,"wears":p.get("wears")})  # only now they have their looks
-    if series: from_library(serial.begin,ctx,series,looks)
+    if series: from_library(serial.begin,ctx,series,looks,[[i for i,l in (p.get("wears") or {}).items() if l==""] for p in plan["scenes"]])
     if brand:
         if mode=="ad": ctx["settings"]["card"]=settings.get("card",True)
         from_library(lambda: brands.on_film(ctx,brands.get(brand),new=True))
@@ -272,10 +272,11 @@ def film_render(fid:str, what:str=Body("film"), scene:str=Body(""), text:str=Bod
         if what=="same" and sum(bool(film.take(ctx,s)) for s in ctx["scenes"])<2: raise HTTPException(400,"Render at least two scenes first.")
         if what=="alike" and not any(x["name"]==text and (any(q["id"]==scene and q["state"]=="same" for q in x["scenes"]) or not scene and x["id"]) and any(q["state"]=="other" for q in x["scenes"]) for x in (film.compared(ctx) or {"things":[]})["things"]): raise HTTPException(400,"Check the scenes again first.")
         if what=="voice" and not (one and film.turns(one)): raise HTTPException(400,"There is no line to say yet.")
+        if what=="voice" and text and not (re.fullmatch(r"\d{1,2}",text) and int(text)<len(film.turns(one))): raise HTTPException(400,"unknown line")
         if what=="sound" and not (one and film.sounds(ctx,one)): raise HTTPException(400,"Say first what is heard in this scene.")
         if (what=="sound" or ctx["settings"]["sfx"] and what in ("film","take","animate","rest")) and not M.has("effects"):  # said now, not after an hour of work
             raise HTTPException(400,"Sound effects need Stable Audio 3. You can download it on the Models page, or turn the effects off under Finish.")
-        if what in ("take","animate") or what in ("film","rest") and not all(film.take(ctx,s) for s in ctx["scenes"]): can_animate(ctx["settings"]["vidmodel"])
+        for model in {film.mover(ctx,s) for s in ctx["scenes"] if (s["id"]==scene if what in ("take","animate") else what in ("film","rest") and not film.take(ctx,s))}: can_animate(model)
         if what=="film" and film.finer(ctx) and not M.has("detail"): raise HTTPException(400,NO_DETAIL)
         if what=="end" and not (one and (one["ending"] or one["stage_end"] and one["motion"]!="orbit")): raise HTTPException(400,"Describe first how the scene ends.")
         if what=="cast" and not (someone["look"] if someone else not scene and any(c["look"] for c in ctx["cast"])): raise HTTPException(400,"Describe first how they look.")
@@ -499,6 +500,17 @@ def film_looks(fid:str, member:str=Body(...,embed=True)):
     """Take over the looks that a cast member has in the library now; see library.looks_to_film."""
     with film.lock:
         idle(fid); ctx=get_film(fid); was=film.snapshot(ctx); from_library(library.looks_to_film,ctx,member); film.save(ctx)
+    return shown(ctx,was)
+
+@router.get("/film/{fid}/newer")
+def film_newer(fid:str):
+    """Who of the cast is newer in the library; see library.all_newer. Nothing changes by itself."""
+    return {"items":library.all_newer(get_film(fid))}
+@router.post("/film/{fid}/newer")
+def film_take_newer(fid:str, member:str=Body(...), take:bool=Body(...)):
+    """Take over what is newer in the library, or leave the film as it is; then it is not said again until the library changes once more."""
+    with film.lock:
+        idle(fid); ctx=get_film(fid); was=film.snapshot(ctx); from_library(library.take_newer if take else library.leave_newer,ctx,member); film.save(ctx)
     return shown(ctx,was)
 
 @router.post("/film/{fid}/brand")

@@ -32,9 +32,8 @@ class Site(BaseHTTPRequestHandler):
         name=json.loads(self.rfile.read(int(self.headers["Content-Length"])))["model"]
         if self.path=="/api/chat":
             b=json.dumps({"error":"unknown model architecture: 'old'"} if name=="old" else {"message":{"content":"yes"},"done":True}).encode(); self.send_response(500 if name=="old" else 200); self.send_header("Content-Length",str(len(b))); self.end_headers(); return self.wfile.write(b)
-        pulls.append(name); self.send_response(200); self.end_headers()
+        pulls.append(name); len(pulls)>1 and have.append(name); self.send_response(200); self.end_headers()  # before the last line is sent, as Slate asks at once
         for x in ({"status":"pulling manifest"},{"digest":"a","total":10,"completed":4},{"digest":"b","total":5},{"digest":"a","total":10,"completed":10},*([{"error":"no such model"}] if len(pulls)==1 else [{"status":"success"}])): self.wfile.write(json.dumps(x).encode()+b"\n")
-        if len(pulls)>1: have.append(name)
     def do_DELETE(self):
         name=json.loads(self.rfile.read(int(self.headers["Content-Length"])))["model"]; TAGS[:]=[m for m in TAGS if m["name"]!=name]; self.send_response(200); self.send_header("Content-Length","0"); self.end_headers()
 TAGS=[{"name":n,"size":s,"capabilities":c,**more} for n,s,c,more in (("gemma4:e4b",6e9,["completion","vision"],{}),("mine",5e9,["completion","vision"],{}),("old",5e9,["completion","vision"],{}),("blind",5e9,["completion"],{}),("far",1,["completion","vision"],{"remote_host":"https://ollama.com"}))]

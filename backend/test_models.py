@@ -94,7 +94,7 @@ def main():
 
     # the folder comes from the tensors
     for keys,folder in ((["lora_unet_x.lora_down.weight"],"loras"),(["model.diffusion_model.a","first_stage_model.b"],"checkpoints"),(["model.diffusion_model.a"],"diffusion_models"),
-        (["double_blocks.0"],"diffusion_models"),(["model.layers.0.a"],"text_encoders"),(["encoder.a","decoder.b"],"vae")): assert M.folder_of(keys)==folder,(keys,M.folder_of(keys))
+        (["double_blocks.0"],"diffusion_models"),(["model.layers.0.a"],"text_encoders"),(["encoder.a","decoder.b"],"vae"),([*(f"decoder.{n}" for n in range(30)),"latents_mean","latents_std"],"vae")): assert M.folder_of(keys)==folder,(keys,M.folder_of(keys))
     assert M.safe_name("..\\..\\a,b:c.safetensors")=="a_b_c.safetensors"
     try: M.safe_name("run.exe"); assert False
     except M.Problem: pass

@@ -105,9 +105,10 @@ def set_folders(folders):
 def set_writer(name): pens.checked(name); save(writer=name); pens.use(name)
 
 # ---------------- other computers: keys for the API, and phones (phones.py) ----------------
+HOST=os.environ.get("SLATE_HOST","").strip()  # for a server without a screen: where to listen, whatever the settings say
 def listens():
     """The address the server listens on: this computer alone, or its networks as well."""
-    return "0.0.0.0" if SETTINGS.get("api_open") or SETTINGS.get("phones_open") else "127.0.0.1"
+    return HOST or "0.0.0.0" if HOST or SETTINGS.get("api_open") or SETTINGS.get("phones_open") else "127.0.0.1"
 def networks():
     """The addresses of this computer, each with the name of its network connection."""
     up={n for n,s in psutil.net_if_stats().items() if s.isup}; all=[(a.address,n) for n,some in psutil.net_if_addrs().items() if n in up for a in some if a.family==socket.AF_INET]
@@ -117,9 +118,9 @@ def keys_of(kind):
     return [{k:x[k] for k in ("id","name","at")} for x in SETTINGS.get(kind,[])]
 def api_status(): return {"on":bool(SETTINGS.get("api_open")),"keys":keys_of("api_keys"),"addresses":[*networks()]}
 def digest(key): return hashlib.sha256(key.encode()).hexdigest()  # enough without salt: a key is 32 random bytes, not a password
-def new_key(name, kind="api_keys"):
+def new_key(name, kind="api_keys", **more):
     key="slate_"+secrets.token_urlsafe(32)
-    with M.lock: save(**{kind:[*SETTINGS.get(kind,[]),{"id":uuid.uuid4().hex[:12],"name":name.strip()[:60],"hash":digest(key),"at":time.time()}]})
+    with M.lock: save(**{kind:[*SETTINGS.get(kind,[]),{"id":uuid.uuid4().hex[:12],"name":name.strip()[:60],"hash":digest(key),"at":time.time(),**more}]})
     return key
 def remove_key(id, kind="api_keys"):
     with M.lock: save(**{kind:[x for x in SETTINGS.get(kind,[]) if x["id"]!=id]})

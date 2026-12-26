@@ -11,7 +11,7 @@ const cap=s=>s?s[0].toUpperCase()+s.slice(1):"";
 let O=null;                          // options: formats, languages, cameras, defaults
 let M={image_models:[],video_models:[],loras:[],voices:[],can:{}};   // what the engines offer; filled in when they answer
 let F=null, sel=null;                // the open film, and the selected scene id (null = the whole film)
-let page="", pollTimer=0;
+let pollTimer=0;
 
 // ================= server =================
 const FAR=!["127.0.0.1","localhost"].includes(location.hostname);  // a phone or another computer (phones.py): programs, folders and keys are not its business
@@ -120,9 +120,11 @@ const glow=(el,file)=>el?.style.setProperty("--amb",file?`url("${url(file)}")`:"
 const opt=(v,name,cur)=>`<option value="${esc(v)}"${v===cur?" selected":""}>${esc(name)}</option>`;
 const opts=(list,cur,names={})=>(cur&&!list.includes(cur)?[cur,...list]:list).map(v=>opt(v,names[v]||v,cur)).join("");
 const langs=cur=>Object.entries(O.langs).map(([k,v])=>opt(k,v,cur)).join("");
-const models=cur=>opt("auto","Auto",cur)+opts(M.image_models,cur==="auto"?"":cur,M.image_titles);
-const animators=cur=>opt("auto","Auto",cur)+opts(M.video_models||[],cur==="auto"?"":cur,M.video_titles);
-const animator=(attrs,cur)=>M.video_models?.length||cur!=="auto"?brush("vidmodel",attrs,cur):"";  // only a question when there is more than one
+const flowsAs=as=>(M.flows||[]).filter(x=>x.as===as);  // the user's workflows that worked as a picture or video model
+const either=(list,titles,as,cur)=>opt("auto","Auto",cur)+opts([...(list||[]),...flowsAs(as).map(x=>x.id)],cur==="auto"?"":cur,{...titles,...Object.fromEntries(flowsAs(as).map(x=>[x.id,x.name]))});
+const models=cur=>either(M.image_models,M.image_titles,"picture",cur);
+const animators=cur=>either(M.video_models,M.video_titles,"video",cur);
+const animator=(attrs,cur)=>M.video_models?.length||flowsAs("video").length||cur!=="auto"?brush("vidmodel",attrs,cur):"";  // only a question when there is more than one
 const loras=cur=>opt("","None",cur)+(cur&&!M.loras.some(l=>l.id===cur)?opt(cur,cur,cur):"")+M.loras.map(l=>opt(l.id,l.name,cur)).join("");
 const voices=cur=>opt("",page==="quick"?"As described below":page==="films"&&brandList().find(b=>b.id===DRAFT.brand)?.voice?"Voice of the brand":"Automatic voice",cur)+M.voices.map(v=>opt(v.id,v.name,cur)).join("")+(cur&&!M.voices.some(v=>v.id===cur)?opt(cur,"Saved voice",cur):"");
 const formats=cur=>opts([...O.formats.map(f=>f.name),"Custom"],cur);
@@ -484,7 +486,7 @@ const acts=together(finishActs,craftActs,brushActs,panelActs,homeActs,worksActs,
 });
 const newId=()=>[...crypto.getRandomValues(new Uint8Array(3))].map(b=>b.toString(16).padStart(2,"0")).join("");
 // everything the user says about a scene; its files and takes are the server's
-const WORDS={wears:{},visual:"",action:"",motion:"static",narration:"",how:"",replies:[],music_mood:"",sound:"",shot:"",angle:"",lens:"",light:"",enter:"",enter_sec:.6,blocking:"",ending:"",speaker:"",lips:false,photo:false,cast:[],stage:[],stage_end:[],vol:100,fit:"",text:"",text_at:"bottom",text_size:"medium"};
+const WORDS={wears:{},visual:"",action:"",motion:"static",narration:"",how:"",replies:[],music_mood:"",sound:"",shot:"",angle:"",lens:"",light:"",enter:"",enter_sec:.6,blocking:"",ending:"",speaker:"",lips:false,photo:false,cast:[],stage:[],stage_end:[],vol:100,fit:"",text:"",text_at:"bottom",text_size:"medium",imgmodel:"",vidmodel:""};
 const words=s=>Object.fromEntries(Object.keys(WORDS).map(k=>[k,structuredClone(s[k])]));
 const blankScene=f=>({...words(WORDS),seconds:5,continues:false,...f,id:newId(),takes:[],take:null,stale:false,state:"new",broken:false,meets:false,image:null,own:false,end:null,end_own:false,follow:null,line:null,effect:null});
 

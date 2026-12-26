@@ -222,6 +222,11 @@ The settings of one workflow, and what it made.
 1. **Fill in the form.** What matters most stands first: words, pictures, models, sizes. “All settings” has the rest. When a model of the workflow is not on this computer, choose another one or get it on the Models page. <!-- #flowform -->
 2. **Run it.** The seed is a new one each time, so every run looks different; type a number to get the same result again. <!-- #flowform .send -->
 3. **Go on with the result.** Download it, or choose “Go on with it” to take it into another room or a film. The pen gives it a name. “Reuse settings” puts its settings back into the form. <!-- #result -->
+4. **Use it as a model.** Say whether the workflow draws pictures or animates a picture. Slate Studio finds the fields for the words, the pictures, the size and the length; correct what is wrong. “Try it” makes one picture or a clip of about two seconds and shows what came out. Only what worked is kept. <!-- #flowrig -->
+
+From then on it stands under “Your workflows” wherever a picture or video model is chosen: for a film (Look), for one scene (Picture, Movement), and under Picture and Video. Slate Studio never picks one by itself. A long scene is made in parts, each from the last picture of the one before. When the workflow makes sound, the scene has it, and Sound can mute it. If a model file or a node is missing, the film says so by name before it draws anything.
+
+The licence of the model in it is yours to read before you use the result for paid work. A workflow with a field that leads to a folder outside ComfyUI's own does not run.
 
 ## Your work
 <!-- work #/work -->
@@ -234,7 +239,7 @@ Everything you made, in one place.
 
 A project keeps together what belongs together, like the film, poster and music of one client. Put things in from their three dots. Open the project here to rename it, download it, or “Make something for it”: until you press Stop, all you make goes in.
 
-**A series.** Open a project and press “Make this a series”. It keeps who is in it, how each one looks now, the places and things, a preset and theme music. Whoever an episode shows comes in by itself, and into your library. “Episode 2” begins with all of that: hair that was cut in the last scene is still short. “What has happened so far” holds a few sentences for each episode. The writer adds them and reads them before the next one. What you write there yourself is never written over.
+**A series.** Open a project and press “Make this a series”. It keeps who is in it, how each one looks now, the places and things, a preset and theme music. Whoever an episode shows comes in by itself, and into your library. “Episode 2” begins with all of that: hair that was cut in the last scene is still short. “What has happened so far” holds a few sentences for each episode. The writer adds them and reads them before the next one. What you write there yourself is never written over. A film keeps its own copies: when somebody is newer in the library, Cast in the film says so, and you compare, take it over or leave it.
 
 To do one thing with many, click the round mark at the top left of a tile, then the others. Hold Shift to choose everything in between. The bar at the bottom works on all of them. Esc ends it.
 
@@ -283,11 +288,13 @@ Newer versions are looked for once a day, or when you press “Look for newer ve
 
 A file that is longer or shorter than it should be is damaged, and gives broken pictures. Slate Studio does not use it: it stands at the top of Installed, where you download it again or delete it.
 
+Some models fit your card, and Slate Studio still cannot use them. They stand together at the end of Installed, and each group says why. In Find more, Only what works here leaves them out of a search; switch it off to see them with the reasons.
+
 A download goes on after a restart.
 
 ## Setup
 <!-- setup #/setup -->
-<!-- words: install begin backup phone mobile desktop shortcut disk move key api connect kur kurulum yedek telefon cep masaüstü kısayol taşı bağla hesap -->
+<!-- words: install begin backup phone mobile network laptop computer desktop shortcut disk move key api connect kur kurulum yedek telefon cep ağ bilgisayar masaüstü kısayol taşı bağla hesap -->
 What Slate Studio needs to work: the picture engine (ComfyUI), models, and the writer (Ollama).
 
 1. **Choose what to download.** “For my first film” is about 72 GB, “Everything” that suits your card up to 215 GB. <!-- #start -->
@@ -295,7 +302,7 @@ What Slate Studio needs to work: the picture engine (ComfyUI), models, and the w
 3. **Connect your accounts.** Paste the free keys of Civitai and Hugging Face here once. The page says whether they work, and then looks for more models that fit your card. Everything else works without them. <!-- #accounts -->
 4. **Use another disk.** Move your films to it here. Below you can say where programs and models are. <!-- #filmsat -->
 5. **Save a backup.** Your library, brands, presets, series, names and workflows as one file. Bring it back here, or drop it on any page: it only adds what is missing. <!-- #backup -->
-6. **Use your phone.** Scan the code, and these pages open on it. Off until you switch it on. <!-- #phones -->
+6. **Use other devices.** Scan the code with a phone, or type it on another computer, and these pages open there. Off until you switch it on. Only your own devices can delete. Never open it to the internet: from elsewhere, use a VPN. <!-- #phones -->
 7. **Connect other tools.** Claude, Cursor, n8n, Make or your own scripts can order videos and films. <!-- #connect -->
 
 “Put Slate Studio on the desktop” makes a shortcut there and in the Start menu. Press it again after you have moved the folder of Slate Studio.
@@ -335,6 +342,8 @@ Picture is ComfyUI, which makes pictures, videos, music and effects. Voice speak
 “Slate Studio has stopped”: start it again with `start-slate.bat` or its shortcut. The page connects again and saves what you typed. The window that opens with it belongs to Slate Studio: closing it ends the program.
 
 “Low on memory: making room, then going on”: Slate Studio empties the memory of its picture and video models and starts the step it was at once more. You do not have to do anything.
+
+“ComfyUI lost the graphics card”: this can happen after sleep or when the driver of the card starts again. Slate Studio has already started ComfyUI again and tried once more. Try again; if it stays, stop the engines with a click on the engine lights, then restart the computer.
 
 “This computer was almost out of memory”: making room did not help. The message names the programs that use the most memory. Close them, or choose a smaller format or shorter scenes, and render again. What is finished is kept.
 

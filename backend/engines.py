@@ -172,6 +172,12 @@ def fell(id, p):
             if code is not None and e.proc is p: e.keep()
             said=e.fell[1] if e.fell[0] is p else ""
     return Fell(f"{e.name} {'did not answer any more' if p and code is None else 'stopped while it was working'}{'' if code is None else f' (exit code {code})'}. Close other programs that use the graphics card, then try again. If it happens again, click the engine lights, then “Make a report”: it holds the engine's log."+(f" Its last words: {said[-250:]}" if said else ""))
+def lost(id, p, why):
+    """The Fell to raise when an engine still answers but has lost the graphics card: only a new program gets it back. p as in fell; one that this Slate did not start is left alone."""
+    e=ALL[id]
+    with e.lock:
+        if p and e.proc is p and e.alive(): e.keep(); e.stop()
+    return Fell(f"{e.name} lost the graphics card, as happens after sleep or when its driver starts again. Try again. If it happens again, click the engine lights and stop the engines; if that does not help, restart the computer. What is finished is kept. {e.name} said: {why[:200]}")
 @contextlib.contextmanager
 def asked(id):
     """Around a request to an engine: Fell when it breaks off, or when no answer comes."""

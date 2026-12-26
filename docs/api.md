@@ -28,7 +28,7 @@ curl http://127.0.0.1:7860/api/v1/jobs -H "Content-Type: application/json" -d "{
 `kind` is `image`, `video`, `music`, `voice`, [`logo`](#a-logo), [`poster`](#a-poster), [`object`](#a-3d-model), [`film`](#a-film-in-one-call), [`versions`](#a-film-for-every-platform), [`translation`](#a-film-in-another-language), [`dub`](#a-video-in-another-language), [`tidy`](#a-video-without-its-pauses) or [`workflow`](#your-own-comfyui-workflow). For `voice` the prompt is what is said. More fields for the first four:
 
 - `fmt` (or `"fmt": "Custom"` with `cw` and `ch`), `fps`, `seconds` (video 1 to 60, music 5 to 240)
-- `look`, `shot`, `angle`, `lens`, `light`, `motion` (in `/options`: `looks`, `shots`, `angles`, `lenses`, `lights`, `cameras`), `imgmodel`, `vidmodel`, `lora` (`image_models`, `video_models`, `loras`)
+- `look`, `shot`, `angle`, `lens`, `light`, `motion` (in `/options`: `looks`, `shots`, `angles`, `lenses`, `lights`, `cameras`), `imgmodel`, `vidmodel`, `lora` (`image_models`, `video_models`, `loras`; your own workflows that you tried as a model are in `flows`)
 - `voicetext` (what is said in a video), `voice`, `instruct` (a voice in words), `how` (how it is said: words from `voice_how` in `/options`, such as `ill, whispering`, or your own), `speed`, `music`, `sfx`, `lips`
 - `musicstyle`, `tempo`, `key`, `beat`, `lyrics`, `lyrics_lang`
 - `upscale` (`1080p`, `4K`), `detail`
@@ -207,7 +207,7 @@ with every call:
 ```
 curl http://192.168.1.5:7860/api/v1/jobs -H "Authorization: Bearer slate_…"
 ```
-- With a key other computers get `/api/v1` and nothing else. The pages open only on devices that were connected under **On your phone**
+- With a key other computers get `/api/v1` and nothing else. The pages open only on devices that were connected under **On other devices**
   on the Setup page, and such a device cannot use the API without a key. A key inside the address does not count.
 - A key can do everything the API can: order, stop, and see and download all results. Remove it and it stops working at once.
 - Slate Studio keeps only a hash of a key. If you lose one, make another.

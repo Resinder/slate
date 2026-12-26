@@ -50,7 +50,7 @@ def cast(s, films):
         out.append({"id":i,"look":look if any(l["id"]==look for l in e["looks"]) else "","after":told.get(i,{}).get("after") or ""})
     return out[:MOST]
 def show(name):
-    with lock: s=get(name); films=episodes(name,s["order"]); return {**s,"name":name,"cast":cast(s,films),"told":told(s,films),"episodes":[ctx["fid"] for ctx in films],"last":[c["saved"] for c in films[-1]["cast"] if c.get("saved")] if films else [],"speaks":{k:films[-1]["settings"][k] for k in ("lang","dialogue")} if films else {}}  # a preset leaves these two to the film
+    with lock: s=get(name); films=episodes(name,s["order"]); return {**s,"name":name,"cast":cast(s,films),"told":told(s,films),"episodes":[ctx["fid"] for ctx in films],"newer":[c["name"] for c in films[-1]["cast"] if library.newer(films[-1],c)] if films else [],"last":[c["saved"] for c in films[-1]["cast"] if c.get("saved")] if films else [],"speaks":{k:films[-1]["settings"][k] for k in ("lang","dialogue")} if films else {}}  # a preset leaves these two to the film
 def whole():
     """All of them, each with everybody who is in it, for the backup."""
     with lock: return [{**(s:=show(n)),"cast":[{**c,"after":""} for c in s["cast"]]} for n in all_()]
@@ -93,15 +93,15 @@ def change(name, looks=None, add=(), out=(), preset=None):
             have[i].update(look=l,after=s["episodes"][-1] if s["episodes"] else "")
         if preset and not any(p["id"]==preset for p in presets.read()): raise KeyError(preset)
         put(name,cast=[c for i,c in have.items() if i not in out],out=[i for i in dict.fromkeys([*s["out"],*out]) if i not in add],**({} if preset is None else {"preset":preset}))
-def begin(ctx, name, looks):
-    """A new episode starts with the theme, and in the scenes that say nothing else everybody looks as at the end of the one before. looks: {entry: look}."""
+def begin(ctx, name, looks, usual=()):
+    """A new episode starts with the theme, and in the scenes that say nothing else everybody looks as at the end of the one before. looks: {entry: look}. usual: for each scene the ids of those who look as usual in it all the same."""
     s=get(name)
     if s["theme"] and (f:=folder()/s["theme"]["wav"]).is_file(): film.attach(ctx,"music","",{**s["theme"],"wav":film.keep_picture(ctx,"music",f)})
     for c in ctx["cast"]:
         l=looks.get(c.get("saved"))
         if l and c["kind"]=="person" and any(x["id"]==l for x in c.get("looks") or []):
-            for x in ctx["scenes"]:
-                if c["id"] in x["cast"]: x["wears"]={c["id"]:l,**(x.get("wears") or {})}
+            for n,x in enumerate(ctx["scenes"]):
+                if c["id"] in x["cast"] and c["id"] not in (usual[n] if n<len(usual) else ()): x["wears"]={c["id"]:l,**(x.get("wears") or {})}
 def add(name, fid, busy=lambda fid: False):
     with film.lock, lock:
         keep(name,busy); s=show(name); projects.put([fid],name); put(name,cast=s["cast"],order=list(dict.fromkeys([*s["order"],*s["episodes"],fid])))

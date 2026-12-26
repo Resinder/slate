@@ -118,7 +118,7 @@ def test_film():
     s=v["scenes"]; old=s[2]["effect"]; assert old["fresh"] and (OUT/old["wav"]).is_file(), s[2]
     s[2]["sound"]="wind in a pipe"; v=edit(v,scenes=s); assert v["status"]=="changed" and states(v)==["ok"]*3 and not v["scenes"][2]["effect"]["fresh"] and v["estimate"]>0, v
     v=run(v); new=v["scenes"][2]["effect"]; assert CALLS==["sfx"] and ASKED[0][0]=="wind in a pipe" and new["fresh"] and new["wav"]!=old["wav"] and not (OUT/old["wav"]).exists() and v["status"]=="done", (CALLS,v)
-    v=run(v,"sound",c["id"]); assert CALLS==["sfx"] and v["scenes"][2]["effect"]["wav"]!=new["wav"] and not (OUT/new["wav"]).exists() and v["status"]=="changed", (CALLS,v)
+    v=run(v,"sound",c["id"]); assert CALLS==["sfx"] and v["scenes"][2]["effect"]["wav"]!=new["wav"] and (OUT/new["wav"]).is_file() and v["status"]=="changed", (CALLS,v)
     has=models.has; models.has=lambda sid: sid in HAVE; api("POST",f"/film/{fid}/render",{"what":"film"},400); api("POST",f"/film/{fid}/render",{"what":"sound","scene":c["id"]},400); models.has=has
     v=run(v); assert not CALLS and v["status"]=="done", CALLS
     # scene 2 goes on from scene 1 and stays as it is: a new take of scene 1 ends on its first picture. Both takes fit
@@ -721,7 +721,7 @@ def test_talk():
     assert sorted(s["cast"])==sorted((mara,tom)) and [(r["speaker"],r["narration"],r["how"]) for r in s["replies"]]==[(tom,"At the harbour.","whispering"),(mara,"All the night?","")] and not s["talks"], s
     LIKE.clear(); v=run(v); assert v["status"]=="done" and "talk" not in [c[0] for c in CALLS] and said()==["Nobody knew.","Where were you?","All the night?","At the harbour."], (CALLS,ASKED)
     n=narr(); a,b,c=n["parts"]; assert LIKE==[None,v["teller"],None,a["wav"],None], LIKE  # first a voice is made for the narrator; her second line copies her first one; Tom has not spoken yet
-    assert [p["at"] for p in n["parts"]]==[0,round(a["sec"]+film.ANSWER,3),round(a["sec"]+b["sec"]+2*film.ANSWER,3)] and abs(n["sec"]-c["at"]-c["sec"])<.05 and v["scenes"][0]["line"]["parts"][1]=={"at":b["at"],"sec":b["sec"]}, n
+    assert [p["at"] for p in n["parts"]]==[0,round(a["sec"]+film.ANSWER,3),round(a["sec"]+b["sec"]+2*film.ANSWER,3)] and abs(n["sec"]-c["at"]-c["sec"])<.05 and v["scenes"][0]["line"]["parts"][1]=={"at":b["at"],"sec":b["sec"],"wav":b["wav"]}, n
     assert loud(n["wav"],b["at"]-.25,b["at"]-.1)<-60<-30<loud(n["wav"],b["at"]+.1,b["at"]+b["sec"]-.1), n
     lines=film.load(v["fid"])["said"]; at=lines[0][0]; assert [x[2] for x in lines]==["Where were you?","At the harbour.","All the night?","Nobody knew."] and all(abs(x[0]-at-p["at"])<.03 and abs(x[1]-p["sec"])<.03 for x,p in zip(lines,n["parts"])), lines
     # only the line that changed is said again
@@ -733,6 +733,57 @@ def test_talk():
     s=v["scenes"]; s[0]["replies"]=[{"speaker":tom,"narration":"No.","how":""}]; v=run(edit(v,scenes=s),"voice",s[0]["id"]); s=v["scenes"]; v=edit(v,scenes=[*s,{**s[0],"id":"abc123","like":s[0]["id"]}])
     x,_,y=film.load(v["fid"])["scenes"]; files=lambda s: {n["wav"] for n in film.recorded(s)}; assert len(files(x))==len(files(y))==3 and not files(x)&files(y) and all((OUT/f).is_file() for f in files(y)), (x,y)
     v=edit(v,cast=[c for c in v["cast"] if c["id"]!=tom]); assert v["scenes"][0]["replies"][0]["speaker"]=="" and not v["scenes"][0]["line"]["fresh"], v
+
+def test_again():
+    """"Say it again" says it again: the same words, another recording, and nothing else is made anew, however long the new one is."""
+    v=api("POST","/film",{"synopsis":"a robot","settings":{"fmt":"Custom","cw":64,"ch":64,"sfx":False,"music":False,"qc_check":False}}); fid=v["fid"]; v=run(wait(fid)); a=v["scenes"][0]; assert v["status"]=="done"
+    v=run(v,"voice",a["id"]); b=v["scenes"][0]; assert CALLS==["voice"] and b["line"]["wav"]!=a["line"]["wav"] and b["line"]["fresh"] and LIKE[-1]==v["teller"] and v["status"]=="changed", (CALLS,LIKE,v["status"])
+    v=run(v); assert not CALLS and v["status"]=="done" and v["scenes"][0]["takes"]==a["takes"], CALLS
+    # one that comes out longer than the clip is said a little faster: the picture is not made again for it
+    say=P.g_voice; sec=v["scenes"][0]["takes"][0]["sec"]
+    def slowly(*x, **k): f=say(*x,**k); g=f.with_suffix(".slow.wav"); P.ff("-f","lavfi","-i",f"sine=duration={sec+.6}",g); os.replace(g,f); return f
+    P.g_voice=slowly; v=run(v,"voice",a["id"]); P.g_voice=say; assert sec-.1<v["scenes"][0]["line"]["sec"]<=sec, v["scenes"][0]["line"]
+    v=run(v); assert not clips() and "image" not in CALLS and v["status"]=="done" and len(v["scenes"][0]["takes"])==1, CALLS
+    # people who answer each other: all of them
+    s=v["scenes"]; s[0]["replies"]=[{"speaker":"","narration":"Who is there?","how":""}]; v=run(edit(v,scenes=s),"voice",a["id"]); assert CALLS==["voice"], CALLS  # the line that is new
+    was={n["wav"] for n in film.recorded(film.load(fid)["scenes"][0])}; v=run(v,"voice",a["id"]); now=film.recorded(film.load(fid)["scenes"][0]); assert CALLS==["voice"]*2 and len(now)==3 and not was&{n["wav"] for n in now} and v["scenes"][0]["line"]["fresh"], CALLS
+    # a character without a voice of their own keeps the first one: said again and again it is no copy of a copy
+    s=v["scenes"]; s[0].update(replies=[],speaker="abcabc",lips=False); v=run(edit(v,cast=[{"id":"abcabc","kind":"person","name":"Mara","look":"an old woman"}],scenes=s),"voice",a["id"]); one=v["scenes"][0]["line"]["wav"]; LIKE.clear()
+    for _ in range(3): v=run(v,"voice",a["id"])
+    assert LIKE==[one]*3 and (OUT/one).is_file() and v["scenes"][0]["line"]["wav"]!=one, (one,LIKE)
+    # that first one may be another line's: its words go with it, also when that line is deleted
+    s=v["scenes"]; s[0].update(narration="Come in.",replies=[{"speaker":"abcabc","narration":"Sit down.","how":""}]); v=run(edit(v,scenes=s),"voice",a["id"]); one=v["scenes"][0]["line"]["parts"][0]["wav"]; v=run(v,"voice",a["id"]); x,y=film.load(fid)["scenes"][0]["narr"]["parts"]
+    assert x["plain"]==y["plain"]==one and x["said"]==y["said"]=="Come in.", (one,x,y)
+    s=v["scenes"]; s[0].update(narration="Sit down.",replies=[]); v=run(edit(v,scenes=s),"voice",a["id"]); assert not CALLS, "that line has its recording"
+    LIKE.clear(); v=run(v,"voice",a["id"]); n=film.load(fid)["scenes"][0]["narr"]; assert LIKE==[one] and n["said"]==x["said"] and all(m.get("words",x["said"])==x["said"] for _,m in ASKED), (LIKE,n,ASKED)
+    # stopped or failed: the recording from before stays
+    P.g_voice=lambda *x,**k: 1/0; api("POST",f"/film/{fid}/render",{"what":"voice","scene":a["id"]}); w=wait(fid,ok=False); P.g_voice=say; assert w["error"] and w["scenes"][0]["line"]==v["scenes"][0]["line"] and (OUT/w["scenes"][0]["line"]["wav"]).is_file(), w
+
+def test_versions():
+    """What was said before stays: each line can go back to an earlier recording, alone, and nothing is made for it."""
+    v=api("POST","/film",{"synopsis":"a robot","settings":{"fmt":"Custom","cw":64,"ch":64,"sfx":False,"music":False,"qc_check":False}}); fid=v["fid"]; v=wait(fid); s=v["scenes"][:1]
+    s[0].update(narration="Hello.",replies=[{"speaker":"","narration":"Who is there?","how":""}]); v=run(edit(v,scenes=s)); one=s[0]["id"]; takes=v["scenes"][0]["takes"]
+    line=lambda: v["scenes"][0]["line"]; now=lambda: [p["wav"] for p in line()["parts"]]; has=lambda: [[x["wav"] for x in l] for l in line()["versions"]]
+    use=lambda v,wavs: edit(v,scenes=[{**v["scenes"][0],"spoken":wavs}]); a,b=now(); assert has()==[[a],[b]] and "voices" not in v["scenes"][0], line()
+    # one line of a conversation, said again alone
+    say=lambda n: run(v,"voice",one,text=n); v=say("1"); c=now()[1]; assert CALLS==["voice"] and now()==[a,c]!=[a,b] and has()==[[a],[b,c]] and v["status"]=="changed", (CALLS,line())
+    for bad in ("2","-1","x"): api("POST",f"/film/{fid}/render",{"what":"voice","scene":one,"text":bad},400)
+    CALLS.clear(); v=use(v,[a,b]); assert now()==[a,b] and has()==[[a],[b,c]] and not CALLS and v["status"]=="done" and (OUT/line()["wav"]).is_file(), v["status"]  # the film has just this
+    v=use(v,[a,c]); mix=line()["wav"]; assert v["status"]=="changed" and v["scenes"][0]["takes"]==takes
+    for bad in ([a],[b,c],[a,"other.wav"],[a,None],[a,c]): v=use(v,bad); assert line()["wav"]==mix, bad
+    v=run(v); assert not CALLS and v["status"]=="done"; v=use(use(v,[a,b]),[a,c]); assert v["status"]=="done", "the same recordings in another file are the same film"
+    # undo brings the choice back, and no version is lost
+    was=api("POST",f"/film/{fid}/render",{"what":"voice","scene":one})["was"]; v=wait(fid); d=now(); assert has()==[[a,d[0]],[b,c,d[1]]] and not {a,c}&set(d), line()
+    v=api("POST",f"/film/{fid}/back",{"to":was}); assert now()==[a,c] and has()==[[a,d[0]],[b,c,d[1]]] and (OUT/line()["wav"]).is_file(), line()
+    # a line too long for the picture is not offered; only the last ones stay; other words begin anew, and the other line keeps its own
+    x=film.load(fid); x["scenes"][0]["voices"].append({**x["scenes"][0]["voices"][0],"wav":f"{fid}_long_voice.wav","sec":60}); P.ff("-f","lavfi","-i","sine=duration=60",OUT/f"{fid}_long_voice.wav"); film.save(x); v=api("GET",f"/film/{fid}"); assert len(has()[0])==2, has()
+    for _ in range(film.VERSIONS): v=say("1")
+    assert len(has()[1])==film.VERSIONS and not (OUT/b).exists() and not (OUT/c).exists() and has()[0]==[a,d[0]], has()
+    old=has()[1]; s=v["scenes"]; s[0]["replies"][0]["narration"]="Who are you?"; v=edit(v,scenes=s); assert not line()["fresh"] and not line()["versions"]; v=run(v,"voice",one); assert has()[0]==[a,d[0]] and len(has()[1])==1 and not any((OUT/x).exists() for x in old), has()
+    # a copy of the scene has files of its own
+    v=edit(v,scenes=[v["scenes"][0],{**v["scenes"][0],"id":"","like":one}]); x=film.load(fid)["scenes"]; files=[{n["wav"] for n in film.recorded(k)} for k in x]; assert not files[0]&files[1] and "voices" not in x[1]
+    # and so has a copy of the film: every version goes with it
+    v=api("POST",f"/film/{fid}/copy",{}); new=[w for l in has() for w in l]; assert [len(l) for l in has()]==[2,1] and all(w.startswith(v["fid"]) and (OUT/w).is_file() for w in new), new
 
 def test_small():
     """A film with a voice and music is made with nothing but what "For my first film" on the Setup page gets."""
@@ -757,4 +808,4 @@ def test_small():
 
 if __name__ == "__main__":
     stills.MP=0  # the films here are 64 pixels wide, and large pictures for them only take time; test_stills() has them
-    test_film(); test_stills(); test_small(); test_later(); test_media(); test_photos(); test_between(); test_uploads(); test_back(); test_direction(); test_talk(); test_called(); test_cut_title(); test_trim(); test_motion(); test_match(); test_same(); test_leftovers(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")
+    test_film(); test_stills(); test_small(); test_later(); test_media(); test_photos(); test_between(); test_uploads(); test_back(); test_direction(); test_talk(); test_again(); test_versions(); test_called(); test_cut_title(); test_trim(); test_motion(); test_match(); test_same(); test_leftovers(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")
