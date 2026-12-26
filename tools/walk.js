@@ -61,6 +61,18 @@ async function walk(name){
     await open("make/edit"); const [choose]=await Promise.all([page.waitForEvent("filechooser"),press("main [data-act=startedit]")]), clips=path.join(__dirname,"../frontend/examples/cameras/");
     await choose.setFiles([clips+"aerial.mp4",clips+"crane-up.mp4"]); await page.waitForURL(/film\/\w{12}/); await until("two clips",async()=>await page.locator(".shot").count()===2);
   });
+  await does("adds a scene and a black moment between two clips",async()=>{
+    await press("[data-act=plus][data-v='1']"); await page.locator("#pluswish").fill("A small boat on a lake"); await press("[data-act=plusscene]"); await until("the scene between them",()=>page.evaluate(()=>F.scenes.length===3&&F.scenes[1].visual==="A small boat on a lake"));
+    if(look.hasTouch) await page.evaluate(()=>pick(null));
+    await press("[data-act=plus][data-v='0']"); await press("[data-act=plusblack]"); await until("the black moment at the beginning",()=>page.evaluate(()=>F.scenes.length===4&&F.scenes[0].photo&&!pending&&!saving));
+  });
+  await does("makes a sound longer than its file",async()=>{
+    const rate=8000, wav=Buffer.alloc(44+rate*4); wav.write("RIFF",0); wav.writeUInt32LE(36+rate*4,4); wav.write("WAVEfmt ",8); wav.writeUInt32LE(16,16); wav.writeUInt16LE(1,20); wav.writeUInt16LE(1,22); wav.writeUInt32LE(rate,24); wav.writeUInt32LE(rate*2,28); wav.writeUInt16LE(2,32); wav.writeUInt16LE(16,34); wav.write("data",36); wav.writeUInt32LE(rate*4,40);
+    for(let n=0;n<rate*2;n++) wav.writeInt16LE(Math.round(8000*Math.sin(n*.2)*(n%2000<900?1:.2)),44+n*2);
+    await page.evaluate(b=>layTones([new File([Uint8Array.from(atob(b),c=>c.charCodeAt(0))],"rain.wav",{type:"audio/wav"})],0),wav.toString("base64")); await until("the sound",()=>page.evaluate(()=>F.sounds.length===1));
+    await press("[data-act=tofilmend]"); await press("dialog[open] .way[value='go on']"); await until("it lasts as long as the film",()=>page.evaluate(()=>F.sounds[0].base&&Math.abs(F.sounds[0].at+F.sounds[0].len-planned())<.1));
+    await until("undo",async()=>{await press("#tools [data-act=undo]"); return page.evaluate(()=>!F.sounds[0]?.base);});
+  });
   for(const [room,made] of [["picture","img"],["video","video"],["music","audio"],["voice","audio"]]) await does(`makes one: ${room}`,async()=>{
     const words=`Something for ${name}`; await open("make/"+room); await page.locator("#quick textarea:visible").first().fill(words); await page.evaluate(()=>document.querySelector("#quick").requestSubmit());
     await until("the result",()=>page.evaluate(([w,t])=>{const m=document.querySelector(".made"); return m?.innerText.includes(w)&&!!(m.querySelector(t)||document.querySelector(t));},[words,made]),40);

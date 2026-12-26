@@ -2,7 +2,7 @@
 import json, re, shutil, uuid
 from urllib.parse import quote
 import cv2
-import brands, export, faces, film, filmfile, library, planner, projects, review, reviewer, screenplay, scriptfile, stars, titles, webpage, writer
+import brands, export, faces, film, filmfile, library, planner, projects, review, reviewer, screenplay, scriptfile, stars, stretch, titles, webpage, writer
 import models as M
 import pipeline as P
 from config import LANG_NAMES, MAX_PICTURES, MAX_SCENES, OUTDIR, PLATFORMS
@@ -391,6 +391,21 @@ def film_upload(fid:str, file:UploadFile|None=File(None), use:str=Form("picture"
         except ValueError as e: raise HTTPException(400,str(e))
         film.save(ctx)
     return shown(ctx,was)
+
+@router.post("/film/{fid}/sound/{sid}")
+def film_sound(fid:str, sid:str, upto:float=Body(0), speed:float=Body(0)):
+    """Make one of the user's sounds last until second upto of itself, longer than its file: it goes on from a place that sounds like its end. Or play it at another speed, .8 to 1.25, at the same pitch.
+    seam in the answer: the second of the film at which it goes on for the first time."""
+    if not (0<=upto<1e6 and 0<=speed<10): raise HTTPException(400,"unknown length")
+    idle(fid); ctx=get_film(fid); find=lambda ctx: next((x for x in ctx.get("sounds",[]) if x["id"]==sid),None); x=find(ctx)
+    if not x: raise HTTPException(404,"This sound is not in the film any more.")
+    try: more,seam=stretch.fit(x,upto or x["from"]+x["len"],speed,lambda: OUTDIR/f"{fid}_{uuid.uuid4().hex[:6]}_sound.wav")
+    except ValueError as e: raise HTTPException(400,str(e))
+    with film.lock:
+        idle(fid); ctx=get_film(fid); was=film.snapshot(ctx); now=find(ctx)
+        if not now or now["wav"]!=x["wav"]: raise HTTPException(409,"The film was changed in the meantime. Try it again.")
+        now.update(more); film.save(ctx)
+    return {**shown(ctx,was),"seam":seam and round(now["at"]+seam-now["from"],3)}
 
 @router.get("/film/{fid}/text/{part}.jpg")
 def film_text(fid:str, part:str):

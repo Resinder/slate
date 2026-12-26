@@ -120,6 +120,8 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   PyTorch together, and `renew_comfy` updates that), the writer's model
   through Ollama. Folders go to `data/settings.json`. Slate finds programs only when it starts, so `changed` makes
   `web/studio.py` start it again, once no job and no such download runs.
+- **stretch.py**: a sound that lasts longer than its file. `seam` finds two places of it that have the same beat (how much louder five ranges of pitch get, compared with itself) and repeats what is between them;
+  without a beat it crosses over from the end to the beginning. `fit` always starts from the file the sound came with (`base` in the film), so that no change is made on top of another.
 - **titles.py**: captions, opening title, words on a clip, logo and end card, drawn by libass in one last pass after enlarging, so the letters
   are sharp in every size. `film.mix` keeps what is said when in the manifest (`said`); word times are estimated from the
   length of the words. The pictures in the Text panel (`/film/{fid}/text/{part}.jpg`) come from the same code. The fonts in
@@ -386,7 +388,10 @@ Somebody who says only a few words gets a voice that is less like theirs. The so
 - `timeline.js`: the timeline: its tools, the time scale, dragging, pulling edges, splitting, copying, keys and dropped files. Mouse, pen, finger and keyboard. On a phone three tools stand in front and the others are a list (`moreTools`).
   A transition starts at the cut and never changes how long the film is: under it the clip before goes on with what is trimmed off
   its end, picture and sound (`concat_clips`, `film.tracks`). Sliding a clip over the one before trims that one by as much (`overlap`, `blend`).
+- `insert.js`: the + between two clips and at both ends: a scene from a sentence, files, a title, a black moment. A title and a black moment are photos of black, made in the browser.
 - `tones.js`: the user's own sounds under the clips: their lane, their settings, moving, trimming and splitting them.
+- `stretch.js`: a sound longer than its file or at another speed (`POST /film/{fid}/sound/{sid}`), its fades and the line for how loud, and `carryTones`: when clips change, the sounds
+  that begin in a clip stay with its picture. `change`, `upload` and a pulled edge call it; one switch turns it off, kept in the browser.
 - `rough.js`: the play head (`T`), and playing a film before it is rendered: the browser shows the clips, voices and music one after another, with the words
   on a clip and the user's own sounds, and blends them as the film will (`mixed` follows the paces of ffmpeg's xfade). Titles and
   captions come with the render. When the film is up to date, the player shows the finished file, and the play head follows it.

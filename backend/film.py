@@ -77,12 +77,19 @@ def lay_sounds(ctx, want):
         sid=str(x.get("id","")); s=old.get(sid) or old.get(x.get("like"))
         if not s or sid in used or not re.fullmatch("[0-9a-f]{6}",sid): continue
         def num(k,lo,hi):
-            v=float(x.get(k,s[k]))
+            v=float(x.get(k,s.get(k)))
             if v!=v: raise ValueError("not a number")
             return round(max(lo,min(hi,v)),3)
         used.add(sid); a=num("from",0,max(0,s["sec"]-.1))
         out.append({**s,"id":sid,"at":num("at",0,36000),"from":a,"len":num("len",min(.1,s["sec"]),s["sec"]-a),"vol":int(num("vol",0,200)),"talk":bool(x.get("talk",s["talk"])),"fade":bool(x.get("fade",s["fade"]))})
+        for k in ("fade_in","fade_out"):  # seconds; fade is how older films say both
+            out[-1].pop(k,None)
+            if x.get(k,s.get(k)) is not None: out[-1][k]=num(k,0,30)
     ctx["sounds"]=out; ctx["removed_sounds"]=[x for i,x in old.items() if i not in used]
+
+def ramps(x):
+    """Seconds in which a sound of the user's comes and goes."""
+    old=min(1,x["len"]/2) if x["fade"] else 0; a,b=(old if x.get(k) is None else x[k] for k in ("fade_in","fade_out")); k=min(1,x["len"]/max(a+b,.001)); return round(a*k,3),round(b*k,3)
 
 CAST_MAX = 40
 def new_member(cid=None, **fields):
@@ -477,7 +484,7 @@ def signature(ctx):
     if st["music"] and len(ctx.get("tunes",[]))>1: more["tune"]=ctx["score"]["wav"]
     if text:=titles.key(st,logo(ctx),written(ctx)): more["text"]=text
     if any(s["vol"]!=100 for s in ctx["scenes"]): more["vol"]=[s["vol"] for s in ctx["scenes"]]
-    if ctx.get("sounds"): more["sounds"]=[[x[k] for k in ("wav","at","from","len","vol","talk","fade")] for x in ctx["sounds"]]
+    if ctx.get("sounds"): more["sounds"]=[[x[k] for k in ("wav","at","from","len","vol","talk","fade")]+([list(ramps(x))] if ramps(x)!=ramps({**x,"fade_in":None,"fade_out":None}) else []) for x in ctx["sounds"]]
     if finer(ctx): more["detail"]=True
     if st["match"] and len(ctx["scenes"])>1: more["match"]=[st["match_by"],*alike(ctx)]+["tone"]*st["match_tone"]
     if st["finish"]!="none": more["finish"]=st["finish"]
@@ -1261,7 +1268,7 @@ def join(ctx, takes, clips, gains, out, last=False):
 def tracks(ctx, takes, secs, voices, starts, dur, out):
     """The voice and the effects of the whole film, each as one wav or None. out: name -> file."""
     back=(None,-sum(secs)); loud=[s["vol"]/100 for s in ctx["scenes"]]
-    laid=lambda talk: [back]+[y for x in ctx.get("sounds",[]) if x["talk"]==talk for y in ((None,x["at"]),(OUTDIR/x["wav"],x["len"],x["from"],x["vol"]/100,x["fade"]),(None,-x["at"]-x["len"]))]
+    laid=lambda talk: [back]+[y for x in ctx.get("sounds",[]) if x["talk"]==talk for y in ((None,x["at"]),(OUTDIR/x["wav"],x["len"],x["from"],x["vol"]/100,any(ramps(x)) and tuple((max(SOFT/4,sec),"tri") for sec in ramps(x))),(None,-x["at"]-x["len"]))]
     def scenes(found):
         """found: of each scene its sound, the second of it at which the scene begins and the seconds left of it after the scene, or None. What goes on
         crosses over, one recording that runs on is not heard to change, the old sound dies away under a transition, and at a cut both only stay clear of a click."""
