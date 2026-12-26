@@ -51,12 +51,13 @@ def models_installed():
     for i in r["items"]:
         m=mine.get(i["path"]); i["works"]=bool(m) or i["path"] in loras; i["use"]=use.get(i["path"])
         i["needs"]=[{"file":Path(PARTS[p][1]).name,"size":PARTS[p][3]} for p in (draw.missing(m) if m else [])]
+        if not (i["works"] or i["mine"] or i["damaged"] or i["kind"]=="part"): i["base"]=M.base_of(i["base"] or "",i["file"]); i["unused"]=M.unused(i["kind"],i["base"],f"{i['name'] or ''} {i['file']}")
     by={i["path"]:i for i in r["items"]}
     for n,m in animate.all_models().items():  # two files, shown as one model. pair: its name; other: the file of the half that is not here
         both=[by[p] for p in animate.halves(m) if p in by]
         if not both: continue
         i=both[0]; told=next((x for x in both if x["name"]),i)
-        i|={**{k:told[k] for k in ("name","by","about","base","words","images","ads","licence","url","site")},"kind":"video","works":True,"use":["vidmodel",n],"pair":n,"other":m["other"].rsplit("/",1)[-1],"fast":animate.fast(n,m),
+        i|={**{k:told[k] for k in ("name","by","about","base","words","images","ads","licence","url","site")},"kind":"video","works":True,"unused":None,"use":["vidmodel",n],"pair":n,"other":m["other"].rsplit("/",1)[-1],"fast":animate.fast(n,m),
             "halves":[{k:x[k] for k in ("path","file","size")} for x in both],"needs":[{"file":Path(f[1]).name,"size":f[3]} for f in animate.missing(n,m)],"size":sum(x["size"] for x in both),"fit":max((x["fit"] for x in both),key=M.FITS.index)}
         for x in both[1:]: r["items"].remove(x)
     return {**r,"bases":bases(),"families":list(draw.OF_BASE),"parts":parts(),"own":finds.here(),"rows":room.rows(r)}
