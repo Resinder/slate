@@ -240,8 +240,10 @@ TALK_MOVES = {
     "dolly out":((1.25,.5,.35),(1,.5,.35)), "zoom out":((1.35,.5,.35),(1,.5,.35)),
     **dict.fromkeys(("pan left","truck left"),((1.18,1,.4),(1.18,0,.4))), **dict.fromkeys(("pan right","truck right"),((1.18,0,.4),(1.18,1,.4))),
     **dict.fromkeys(("tilt up","crane up"),((1.18,.5,1),(1.18,.5,0))), **dict.fromkeys(("tilt down","crane down"),((1.18,.5,0),(1.18,.5,1)))}
-# where a move has to begin, for the first picture: "sinks from above" in the words for the video sent the camera up
-STARTS = {"crane down":"seen from high above, looking down at the subject and the wide ground around it"}
+# moves that go up or down need room: a wide first picture, and its angle where the move has one of its own. From a medium shot LTX-2 climbs and comes back to the face;
+# "sinks from above" in the words for the video sent the camera up
+STARTS = {"aerial":"","crane up":"","crane down":"seen from high above, looking down at the subject and the wide ground around it"}
+WIDE = ("wide","extreme wide")
 SHOTS = {"extreme wide":"extreme wide shot, the subject is tiny in a vast place", "wide":"wide shot, the whole subject and its surroundings", "full":"full-length shot from some distance, the whole subject from the hair to the shoes, with room above the head and below the feet",
     "medium":"medium shot, the subject from the waist up", "close-up":"close-up, the face or object fills the frame", "extreme close-up":"extreme close-up of one detail",
     "over the shoulder":"over-the-shoulder shot, the blurred back of one person in the foreground, the other person faces the camera", "two shot":"two shot, both subjects in the frame",

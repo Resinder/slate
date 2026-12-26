@@ -129,18 +129,21 @@ Slate's own check cannot tell them apart (98.6 to 99.2 of 100): it looks at one 
 Automatic takes, and LTX-2 in two passes can be chosen. MiniMax H3 accepts reference pictures and sound, but according to Video Producer's README its
 licence excludes the EU, the UK, the US and South Korea.
 
-**The camera is where they differ (December 2026).** One scene, the same first picture and seed, 5 seconds at 832×480 on an RTX 5070 Ti:
+**The camera is where they differ (December 2026).** One scene of 5 seconds at 832×480 on an RTX 5070 Ti, once from a wide first picture and once from a medium shot. One seed each:
 
 | Camera move | Wan 2.2 | LTX-2 |
 |---|---|---|
 | static | good | good |
-| aerial | does not climb | very good |
-| crane up | does not climb | very good |
-| crane down | does not sink | went up. Since then the first picture is drawn from high up and the words only say down; not tried again yet |
-| truck left | good | the person walks through the picture and the place becomes another one |
-| truck right | moves a little | as truck left |
+| aerial, crane up, from a wide picture | does not climb | very good |
+| aerial, crane up, from a medium shot | does not climb | climbs, then comes back to the face; the place and the light change |
+| crane down, from a medium shot | does not sink | sinks, from the face to the boots |
+| truck left, truck right | holds the place well, moves little to the right | the person walks through the picture, the place changes |
+| orbit | holds the place well | the place changes |
+| zoom out | hardly moves | the place changes |
+| tilt up | hardly moves | |
 
-So Automatic gives aerial and crane up to LTX-2 when it is installed, and everything else to Wan. `tools/compare_motion.py moves` tries it again, with more moves.
+So Automatic gives aerial and crane up to LTX-2 when it is installed and the picture is wide, and everything else to Wan. When the scene names no shot, the first picture is drawn wide for these
+moves. `tools/compare_motion.py moves` tries it again.
 
 **5. Two of the three engines could go, and are gone (December 2026).** SwarmUI only passed work on to ComfyUI, and of
 VoiceStudio only the speech model was used. ComfyUI is worth keeping. The reasons and the steps are in #60 and in [architecture.md](architecture.md).

@@ -422,15 +422,16 @@ def describe(ctx, s, still=False):
     here=seen(ctx,s); here=here+[c for c in seen(ctx,s,end=True) if c not in here] if s["stage_end"] and not still else here
     return ". ".join(x for x in [s["visual"].rstrip(" .,"),where(ctx,s)]+[f"{c['name']}: {c['look'].rstrip(' .')}" for c in here if c["look"]] if x)
 def begins(s):
-    """How the first picture has to look for the camera's move, when the scene does not say so itself."""
-    return "" if stage.start(s) or s["stage_end"] or s["angle"] in ("high","overhead") else STARTS.get(s["motion"],"")
+    """The first picture's shot and angle in words, as the camera's move needs them. A stage has its own camera."""
+    return (SHOTS.get(s["shot"],""),ANGLES.get(s["angle"],"")) if stage.start(s) or s["stage_end"] else motion.begins(s["motion"],s["shot"],s["angle"])
 def prompt(ctx, s, still=False, before=False):
     """The scene in words: for its picture (still), its video, or the part of its video before what happens in the end."""
     end=". ".join(x for x in (stage.moves(s,names(ctx)),s["ending"].rstrip(" .,")) if x); angle="" if stage.start(s)+s["stage_end"] and s["angle"] in stage.ROUND else s["angle"]
     shot="" if len(stage.start(s))>1 and s["shot"]=="over the shoulder" else s["shot"]  # its words would add one more person
     act="" if still else motion.action(s); camera="" if still else MOTION_EN[s["motion"]]
     if act and not quick(ctx,s): return motion.words(camera,act,"" if before else end)
-    whole=", ".join(x for x in [ctx["style"].rstrip(" .,"), SHOTS.get(shot), still and begins(s) or ANGLES.get(angle), describe(ctx,s,still or before), LIGHTS.get(s["light"]), LENSES.get(s["lens"])]
+    seen_as=begins(s) if still and not (stage.start(s) or s["stage_end"]) else (SHOTS.get(shot),ANGLES.get(angle))
+    whole=", ".join(x for x in [ctx["style"].rstrip(" .,"), *seen_as, describe(ctx,s,still or before), LIGHTS.get(s["light"]), LENSES.get(s["lens"])]
                      +([] if still or before or act else [end and f"in the end: {end}"]) if x)
     return motion.words(camera,act,"" if before else end,whole) if act else camera+" "*bool(camera)+whole
 def people(ctx, s): return [c for c in members(ctx,s) if c["kind"]=="person"]
@@ -494,7 +495,7 @@ def lines(ctx):
     return 0 if n<=min(frame_size(ctx)) else P.LARGE if finer(ctx) else n if any((t:=take(ctx,s)) and original(t) for s in ctx["scenes"]) else 0
 def redraws(ctx, t): return finer(ctx) and not (original(t) and t.get("lines",0)>=.9*P.LARGE)  # an original that is large enough has the real detail
 def large(ctx, t): return OUTDIR/f'{Path(t["clip"]).stem}_{"large" if redraws(ctx,t) else lines(ctx)}.mp4'  # made once, so a changed film draws only what is new
-def films(ctx, s): return P.animate.films(ctx["settings"]["vidmodel"],s["motion"])
+def films(ctx, s): return P.animate.films(ctx["settings"]["vidmodel"],s["motion"],s["shot"] in WIDE or not s["shot"] and not s["own"] and not s["continues"])
 def quick(ctx, s):
     """Is it LTX-2 that animates this scene? Also when nobody chose and it is the only one, see animate.pick."""
     m=films(ctx,s); return m==P.animate.QUICK or m in ("","auto") and not models.has("video") and P.animate.usable()[:1]==[P.animate.QUICK]
@@ -507,7 +508,8 @@ def filmed(ctx, s):
     if m not in ("","auto"): return ["LTX-2" if m==P.animate.QUICK else P.animate.titles().get(m,m),"you chose it"]
     if not (models.has("video") or P.animate.usable()): return None
     if films(ctx,s)==P.animate.QUICK and (models.has("video") or len(P.animate.usable())>1): return ["LTX-2","it can take the camera up into the air, which Wan hardly does"]
-    return [P.animate.auto(),"it keeps people and places steady" if not quick(ctx,s) else "it is the only video model here"]
+    climbs=s["motion"] in P.animate.RISES and models.has("quick")
+    return [P.animate.auto(),"it keeps people and places steady"+". The camera can climb from a wide shot"*climbs if not quick(ctx,s) else "it is the only video model here"]
 def cost(ctx, s): w,h=frame_size(ctx); return 2 if s["photo"] else 25+s["seconds"]*FOLLOWED if led(s) else 15+s["seconds"]*12 if mouth(ctx,s) else s["seconds"]*QUICK if quick(ctx,s) else s["seconds"]*base_rate(ctx["settings"]["fps"])*w*h/1e6*RATE
 def change_time(ctx): w,h=frame_size(ctx); return base_rate(ctx["settings"]["fps"])*min(w*h,P.CHANGE_AREA)/1e6*P.CHANGE_RATE  # seconds for one second of video
 def to_render(ctx, s): return s["stale"] or not take(ctx,s) and not own_take(s) or outdated(ctx,s)

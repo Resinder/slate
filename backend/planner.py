@@ -25,7 +25,7 @@ SCENE=('"visual":"what the camera sees in THIS scene, English, present tense. Be
        '"action":"what MOVES from the first second of this scene to its last, for a video model that already sees the picture: who does what and how fast, then hair, cloth, water, smoke or light. English, 15-40 words, only what can happen in these few seconds. Say who by what is seen, such as the old man, never by name. No place, looks, style or camera",'
        '"cast":["names from the cast above that are visible in this scene; whatever is named here must have an entry with a look above"],'
        '"blocking":"where each one is in the frame and which way they face, under 15 words",'
-       f'"shot":"one of: {_one(SHOTS)}","angle":"one of: {_one(ANGLES)}","light":"one of: {_one(LIGHTS)}","motion":"one of: {_one(MOTION_EN)}",'
+       f'"shot":"one of: {_one(SHOTS)}; a wide shot for an aerial or crane move","angle":"one of: {_one(ANGLES)}","light":"one of: {_one(LIGHTS)}","motion":"one of: {_one(MOTION_EN)}",'
        '"sound":"what can be HEARD in this scene besides voices and music, English, 10-25 words: each thing that makes a sound and how it sounds, near or far, indoors or outdoors"')
 
 ALOUD="written to be said aloud: natural spoken sentences, with a comma or full stop where a speaker takes a breath"  # the voices rest at the marks, see pipeline.breathe

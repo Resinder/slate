@@ -38,7 +38,7 @@ def moves(to, seed, sec):
     if not (film.models.has("video") and film.models.has("quick")): sys.exit("This needs both Wan 2.2 and LTX-2.")
     to.mkdir(parents=True,exist_ok=True); own=draw.best(draw.usable()); frames=P.chunk_frames(sec*base_rate(FPS)+1)[0]; starts={}; print(f"{W}×{H}, {sec} s, seed {seed}")
     for move in MOVES:
-        s=film.new_scene(**planner.normalize_scene({**SCENES["turn"],"motion":move})); pair=[]; high=film.begins(s); name=move.replace(" ","_")
+        s=film.new_scene(**planner.normalize_scene({**SCENES["turn"],"shot":"wide","motion":move})); pair=[]; high=film.begins(s); name=move.replace(" ","_")
         c={"style":"cinematic film still","cast":[],"settings":{**film.DEFAULTS,"fps":FPS}}; auto=film.films(c,s)
         if high not in starts: starts[high]=P.first_frame(film.prompt(c,s,still=True)+", cinematic, highly detailed",own[0],W,H,f"compare_move{len(starts)}")
         for model,title in (("auto","wan"),(animate.QUICK,"ltx-2")):
