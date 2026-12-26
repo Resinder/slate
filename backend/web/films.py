@@ -275,10 +275,11 @@ def film_render(fid:str, what:str=Body("film"), scene:str=Body(""), text:str=Bod
         if what=="same" and sum(bool(film.take(ctx,s)) for s in ctx["scenes"])<2: raise HTTPException(400,"Render at least two scenes first.")
         if what=="alike" and not any(x["name"]==text and (any(q["id"]==scene and q["state"]=="same" for q in x["scenes"]) or not scene and x["id"]) and any(q["state"]=="other" for q in x["scenes"]) for x in (film.compared(ctx) or {"things":[]})["things"]): raise HTTPException(400,"Check the scenes again first.")
         if what=="voice" and not (one and film.turns(one)): raise HTTPException(400,"There is no line to say yet.")
+        if what=="voice" and text and not (re.fullmatch(r"\d{1,2}",text) and int(text)<len(film.turns(one))): raise HTTPException(400,"unknown line")
         if what=="sound" and not (one and film.sounds(ctx,one)): raise HTTPException(400,"Say first what is heard in this scene.")
         if (what=="sound" or ctx["settings"]["sfx"] and what in ("film","take","animate","rest")) and not M.has("effects"):  # said now, not after an hour of work
             raise HTTPException(400,"Sound effects need Stable Audio 3. You can download it on the Models page, or turn the effects off under Finish.")
-        if what in ("take","animate") or what in ("film","rest") and not all(film.take(ctx,s) for s in ctx["scenes"]): can_animate(ctx["settings"]["vidmodel"])
+        for model in {film.mover(ctx,s) for s in ctx["scenes"] if (s["id"]==scene if what in ("take","animate") else what in ("film","rest") and not film.take(ctx,s))}: can_animate(model)
         if what=="film" and film.finer(ctx) and not M.has("detail"): raise HTTPException(400,NO_DETAIL)
         if what=="end" and not (one and (one["ending"] or one["stage_end"] and one["motion"]!="orbit")): raise HTTPException(400,"Describe first how the scene ends.")
         if what=="cast" and not (someone["look"] if someone else not scene and any(c["look"] for c in ctx["cast"])): raise HTTPException(400,"Describe first how they look.")

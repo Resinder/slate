@@ -3,7 +3,7 @@ decides who gets in. The work is done by the functions of web/, the same that th
 import asyncio, ipaddress, json, math, os, re, shutil, socket, threading, time, urllib.request, uuid
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
-import animate, brands, draw, dub, enhance, export, film, finish, library, logo, phones, poster, reviewer, setup, titles
+import animate, brands, draw, dub, enhance, export, film, finish, library, logo, phones, poster, reviewer, rig, setup, titles
 import models as M
 import pipeline as P
 from config import *
@@ -215,8 +215,8 @@ class Workflow(BaseModel):
 def choose(**values):
     """Refuse a word that is not in the vocabulary: the pages only offer what there is, so the pages' endpoints go on without it."""
     known={"fmt":FORMATS,"finish":finish.LOOKS,"upscale":("None",*film.LARGE),"look":LOOKS,"shot":SHOTS,"angle":ANGLES,"lens":LENSES,"light":LIGHTS,"motion":MOTION_EN,"lang":LANG_NAMES,"lyrics_lang":LANG_NAMES,"font":titles.LETTERING,"mark":logo.MARKS,"style":poster.STYLES}
-    if values.get("imgmodel","auto")!="auto": known["imgmodel"]=draw.usable()
-    if values.get("vidmodel","auto")!="auto": known["vidmodel"]=animate.usable()
+    if values.get("imgmodel","auto")!="auto": known["imgmodel"]=draw.usable()+[x["id"] for x in rig.named() if x["as"]=="picture"]
+    if values.get("vidmodel","auto")!="auto": known["vidmodel"]=animate.usable()+[x["id"] for x in rig.named() if x["as"]=="video"]
     if values.get("lora"): known["lora"]=[l["id"] for l in P.loras()]
     if values.get("voice"): known["voice"]=[v["id"] for v in library.voices()]
     if values.get("brand"): known["brand"]=[b["id"] for b in brands.listed()]
