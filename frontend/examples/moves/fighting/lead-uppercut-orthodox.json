@@ -16,8 +16,8 @@
   {"role": "is hit", "at": [-0.052, 0.755, 180], "keys": [
    {"t": 0, "moment": "guard", "pose": "high guard, orthodox"},
    {"t": 0.25, "moment": "hit", "pose": "high guard, orthodox"},
-   {"t": 0.315, "moment": "the head goes along", "pose": "high guard, orthodox", "plant": "r", "ease": "even", "limbs": {"spine": [0, 1, 0], "nod": [0, 0.2, -0.75]}},
-   {"t": 0.43, "moment": "gives way", "plant": "r", "ease": "out", "pose": "hit in the face, orthodox", "limbs": {"nod": [0, 0.2, -0.75], "spine": [0, 1, -0.2]}},
+   {"t": 0.315, "moment": "the head goes along", "pose": "high guard, orthodox", "plant": "r", "ease": "even", "limbs": {"spine": [0, 1, 0], "nod": [0, 0.3, 0], "head": [0, 0, -19]}},
+   {"t": 0.43, "moment": "gives way", "plant": "r", "ease": "out", "pose": "hit in the face, orthodox", "limbs": {"head": [0, 0, -38], "nod": [0, 0.3, 0], "spine": [0, 1, -0.2]}},
    {"t": 0.83, "moment": "guard again", "pose": "high guard, orthodox", "plant": "r"}]}],
  "blows": [{"from": 0, "to": 1, "by": "lhan", "at": "chin", "t": 0.25, "delay": 0}]
 }

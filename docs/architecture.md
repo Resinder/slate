@@ -368,6 +368,7 @@ A pose is one JSON file and the picture `python backend/stage.py` draws of it:
 A limb is a direction as the person feels it: to their left, up, ahead. What a file leaves out hangs down or stands straight, and the bone lengths are in `stage.py`
 (`BONES`, for 1.75 m, scaled with `tall`), so no pose can stretch an arm, and one file serves every camera and every height. Things have `thing` (width and depth, as shares of the
 height) instead; an action has `from` and `to` (two poses) and `path` (metres to their left, metres ahead, degrees turned). A new file in the folder is a new pose, a new folder is a new group; `test_stage.py` checks it.
+`head` turns, tilts and bows the head, in degrees: to their left, to their left shoulder, down (`stage.NECK` holds how far a neck goes). Without it the head goes where `gaze` looks; with it only the eyes do, up to 35 degrees away.
 `twist` turns the chest and `hips` the hips, in degrees: below zero the left side comes forward. Tags are what people search for, in English and Turkish.
 A pose with a `stance` (`orthodox`) also exists the other way round: `stage.mirrored` makes the southpaw from it, words and tags too, so only its preview is a file. `holds` says what was measured on people
 (`elbow` of the arm that strikes, both `knees`, percent of the weight on the `front` foot: from, to) and its `source`; `test_stage.py` refuses a pose outside of it.
@@ -376,7 +377,7 @@ A pose with a `stance` (`orthodox`) also exists the other way round: `stage.mirr
 
 - `name`, `words` (what happens, for the models), `tags`, `source` (where angles and times come from, and which are estimates), and `stance` when the mirrored move exists too, as with poses.
 - `roles`: for each person `at` (metres to the left, metres ahead, degrees turned) and `keys`, the moments: `t` in seconds from 0, `moment` (its name) and any of: `pose` (a pose of the stage), `limbs` (what differs from it:
-  directions of limbs, `nod`, `twist`, `hips`), `plant` (`l` or `r`: the foot that carries on the way there and stays where it stands), `go` (metres to the left and ahead), `turn` (degrees), `ease` (`in` faster and faster, `out`, `even`; else softly).
+  directions of limbs, `head`, `nod`, `twist`, `hips`), `plant` (`l` or `r`: the foot that carries on the way there and stays where it stands), `go` (metres to the left and ahead), `turn` (degrees), `ease` (`in` faster and faster, `out`, `even`; else softly).
   A moment without a `pose` lies on the way between two that have one.
 - `blows`: who (`from`, a number in `roles`) hits whom (`to`), `by` which hand, `at` the `face`, the `chin` or the `body`, at which second (`t`), and the `delay` until it is felt.
 
