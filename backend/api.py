@@ -283,12 +283,12 @@ def renders(ctx):
 def film_job(fid, c, write):
     """One job from the storyboard, which write(j) gives, to the finished film and its versions."""
     def work(j):
-        ctx=write(j); P.check_stop(); film.save(ctx); film.render(j,ctx)
-        if c.platforms: export.make(j,ctx,list(dict.fromkeys(c.platforms)),c.frame)
+        ctx=write(j); P.check_stop(); film.begin(ctx,"film",None,["render",{"what":"film","scene":"","text":"","who":[]}]); film.render(j,ctx)
+        if to:=list(dict.fromkeys(c.platforms)): film.begin(ctx,"export",None,["export",{"to":to,"look":c.frame}]); export.make(j,ctx,to,c.frame)
     def failed(msg):
         with film.lock:
             if ctx:=film.load(fid): ctx["error"]=msg; film.save(ctx)
-    return start_job(fid,work,failed,kind="film",what="film")["job_id"]
+    return start_job(fid,work,failed,lambda: film.ended(fid),kind="film",what="film")["job_id"]
 
 def make_film(c):
     """Write the storyboard and render it. What can be refused is refused now, not after the writer has worked for minutes."""
