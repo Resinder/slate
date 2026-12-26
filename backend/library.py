@@ -130,6 +130,28 @@ def mark(look, image):
     if look["still"]: return "still"
     return "" if (n:=look["alike"]) is None else "same" if n>=faces.SAME else "close" if n>=faces.STRANGER else "other"
 
+def worded(e, l):
+    """The person with this look in words. What is different takes the place of the usual: with both, the picture model would draw either."""
+    new=l["changes"] or {"state":l["words"] or l["name"]}; gone={*new,*(("hair",) if "age" in new else ()),*(("face",) if "build" in new else ())}
+    return ". ".join(x for x in (said({k:v for k,v in e["facts"].items() if k not in gone}) or e["look"].rstrip(" ."),("" if e["facts"] else "Now different: ")+"; ".join(new.values())) if x)[:1000]
+def dress(ctx, c, e, again=True):
+    """Give a cast member copies of the looks its entry has. again: it came from this entry before. A copy that is there stays as long as its picture does; one that the library has no more stays while a scene shows it."""
+    old={l["id"]:l for l in c.get("looks") or []}; new={}
+    for l in e["looks"]:
+        if not l["file"] or not (f:=file(e["id"],l["file"])): continue
+        was=old.get(l["id"]); same=was and was["of"]==f.name and (film.OUTDIR/was["file"]).is_file()
+        new[l["id"]]={"id":l["id"],"name":l["name"],"look":worded(e,l),"how":l["how"],"of":f.name,"file":was["file"] if same else film.keep_picture(ctx,c["id"],f)}
+    for s in ctx["scenes"]:
+        i=(s.get("wears") or {}).get(c["id"])
+        if i in old and i not in new and again: new[i]=old[i]
+        elif i in old and i in new and any(old[i][k]!=new[i][k] for k in ("look","file")): film.outdate(s)
+    c["looks"]=list(new.values())
+    for s in ctx["scenes"]: s["wears"]=film.fitting(ctx,s)
+def looks_to_film(ctx, cid):
+    """The looks that somebody from the library has there now; nothing else about them changes."""
+    c=film.member(ctx,cid)
+    with lock: dress(ctx,c,get(c.get("saved") or ""))
+
 def show(e):
     at=lambda name: name and f"/library/{e['id']}/{name}"
     return {**e,"image":at(e["image"]),"small":e["image"] and at(e["image"])+"?small=1","sample":e["sample"] and {**e["sample"],"wav":at(e["sample"]["wav"])},**{k:[{**x,key:at(x[key]),**({"mark":mark(x,e["image"]),"small":x[key] and at(x[key])+"?small=1"} if k=="looks" else {})} for x in e[k]] for k,(key,_) in LISTS.items()}}
@@ -172,6 +194,8 @@ def to_film(ctx, eid, cid="", voice=False):
         if voice:
             film.attach(ctx,"voice",cid,s if c else {**s,"saved":eid}); return
         if not c: c=film.new_member(name=e["name"]); ctx["cast"].append(c)
+        again=c.get("saved")==eid
         c.update(kind=e["kind"],own=e["own"],look=e["look"] or ("" if e["image"] else c["look"]),name=c["name"] or e["name"],image=e["image"] and film.keep_picture(ctx,c["id"],folder(eid)/e["image"]),saved=eid)
         if s: c.update(sample=s,voice="",speed=e["speed"])
+        dress(ctx,c,e,again)
         film.redrawn(ctx,c)

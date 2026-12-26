@@ -92,7 +92,7 @@ def normalize_scene(s):
     pick=lambda k,table,none="": v if (v:=str(s.get(k) or "").lower().strip()) in table else none
     return {"visual":str(s.get("visual","")).strip(),"motion":pick("motion",MOTION_EN,"static"),"shot":pick("shot",SHOTS),"angle":pick("angle",ANGLES),
         "lens":pick("lens",LENSES),"light":pick("light",LIGHTS),"enter":pick("enter",TRANSITIONS),"enter_sec":round(max(0.2,min(3,float(s.get("enter_sec") or 0.6))),2),"blocking":str(s.get("blocking") or "").strip()[:500],"ending":str(s.get("ending") or "").strip()[:1000],
-        "cast":list(dict.fromkeys(str(c) for c in s.get("cast") or [] if isinstance(c,str)))[:8],"speaker":str(s.get("speaker") or ""),"lips":s.get("lips") is not False,
+        "cast":list(dict.fromkeys(str(c) for c in s.get("cast") or [] if isinstance(c,str)))[:8],"wears":{str(k):v for k,v in w.items() if isinstance(v,str)} if isinstance(w:=s.get("wears"),dict) else {},"speaker":str(s.get("speaker") or ""),"lips":s.get("lips") is not False,
         "photo":photo,"seconds":round(max(0.5,min(60,sec)),2) if photo else max(2,min(30,int(sec))),  # photo: a still picture, no video model
         "narration":str(s.get("narration","")).strip(),"how":str(s.get("how") or "").strip()[:120],"music_mood":"" if NO_MOOD.fullmatch(mood:=str(s.get("music_mood") or "").strip()) else mood,"sound":str(s.get("sound") or "").strip()[:500],
         "replies":[{"speaker":str(r.get("speaker") or ""),"narration":str(r.get("narration") or "").strip()[:1000],"how":str(r.get("how") or "").strip()[:120]} for r in s.get("replies") or [] if isinstance(r,dict)][:REPLIES_MAX],  # what is said after the first line, in the same fields
@@ -105,9 +105,10 @@ KINDS = ("person","place","object")
 def normalize_plan(plan):
     """Check and complete what the writer made: {title, lang, style, cast, scenes}, or None when there is no scene in it.
     Scenes name the cast members they show by id. Someone without a look is only a name in the scene's text."""
-    cast={}; out=[]
+    cast={}; out=[]; looks={}  # looks: what somebody from the library can look like, see _chosen
     for c in plan.get("cast") or []:
         c=c if isinstance(c,dict) else {}; name=str(c.get("name") or "").strip()[:60]; look=str(c.get("look") or "").strip(" .")
+        if name and look and known_as(name) not in cast: looks[known_as(name)]={known_as(l["name"]):l["id"] for l in c.get("looks") or [] if isinstance(l,dict) and l.get("id")}
         if name and look: cast.setdefault(known_as(name),{"id":uuid.uuid4().hex[:6],"kind":c["kind"] if c.get("kind") in KINDS else "person","name":name[:1].upper()+name[1:],"look":look})
     who=lambda name: cast.get(known_as(name),{}).get("id","")
     for raw in plan.get("scenes") or []:
@@ -115,6 +116,7 @@ def normalize_plan(plan):
         if not s["visual"]: continue
         s["cast"]=[c for c in dict.fromkeys(who(n) for n in raw.get("cast") or []) if c]; s["speaker"]=who(raw.get("speaker"))
         s["replies"]=[{**r,"speaker":who(r["speaker"])} for r in s["replies"] if r["narration"]]
+        s["wears"]={who(n):looks[known_as(n)][known_as(l)] for n,l in s["wears"].items() if known_as(l) in looks.get(known_as(n),{})}
         for x in (s,*s["replies"]):
             if not x["speaker"]: x["how"]="" if any(w.strip().lower() in ACTING for w in x["how"].split(",")) else x["how"]  # a narrator tells it and does not act it, unless the user wants it otherwise
             elif x["speaker"] not in s["cast"]: s["cast"].insert(0,x["speaker"])
@@ -169,8 +171,10 @@ def _pictures(seen):
 
 def _chosen(known):
     if not known: return ""
+    looks={k["name"]:[l for l in k.get("looks") or [] if l["name"]] for k in known}; more="; ".join(f'"{n}" can also look like: '+", ".join(f'"{l["name"]}"'+(f" ({l['words'][:80]})" if l["words"] not in ("",l["name"]) else "") for l in ls) for n,ls in looks.items() if ls)
     return ("\nThe user has already chosen these for the cast:\n"+"\n".join(f'- "{k["name"]}", {k["kind"]}'+(f': {k["look"]}' if k["look"] else "") for k in known)
-        +'\nEach of them is in the cast and in at least one scene, and what happens is about them. Use exactly these names, also in the "visual", never a second name for the same one. Add others to the cast only when the story needs them.\n')
+        +'\nEach of them is in the cast and in at least one scene, and what happens is about them. Use exactly these names, also in the "visual", never a second name for the same one. Add others to the cast only when the story needs them.\n'
+        +(f'{more}. Only in a scene where the story asks for one of these looks, add to that scene "wears":{{"name":"name of the look"}} with exactly these names, and do not describe the look in the "visual". Without it they look as usual.\n' if more else ""))
 
 def for_brand(brief, b):
     """The brief, and above it whose it is and what the writer should know about them. b: a brand, what a film keeps of one, or None.
@@ -234,7 +238,7 @@ def plan_script(shots, ad=False, known=()):
         if not answered: return None
     scenes=[]
     for n,s in enumerate(shots,1):
-        x=got.get(n,{}); line,*replies=s["lines"] or [{}]; keep={k:x[k] for k in ("cast","blocking","shot","angle","light","motion","continues") if x.get(k)}
+        x=got.get(n,{}); line,*replies=s["lines"] or [{}]; keep={k:x[k] for k in ("cast","wears","blocking","shot","angle","light","motion","continues") if x.get(k)}
         scenes.append({**keep,"visual":x.get("visual") or s["seen"] or "The same place, a moment later","sound":x.get("sound") or s["sound"],"music_mood":x.get("music_mood") or s["music"],"text":s["text"],"seconds":s["seconds"] or 4,
             **({"continues":False} if s["cut"] else {}),**{k:line.get(k,"") for k in ("speaker","how","narration")},"replies":replies,"lips":not line.get("off")})
     plan=_with(known,{**plan,"cast":cast+[{"name":n,"kind":"person","look":n} for n in speakers],"scenes":scenes}); ids={known_as(c["name"]):c for c in plan["cast"]}

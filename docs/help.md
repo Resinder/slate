@@ -215,10 +215,10 @@ What you delete can be brought back for 30 days: press Undo at once, or open “
 
 ## Library
 <!-- library #/library -->
-People, places, things and voices to use again, in any film.
+People, places, things and voices to use again.
 
-1. **Add someone or something.** A photo and a description; for a voice, a recording. You can record 29 seconds here. <!-- [data-act=entry] -->
-2. **Use it again.** Open an entry to change it. “Sort this into fields” lets you change only the hair. “Another look” draws the same person with short hair, in a coat, ill or older. Choose “From your library” when you start a film. In an open film: “Add from the library” under Cast. The three dots rename, copy, delete or mark it, or choose several. <!-- #kept -->
+1. **Add someone or something.** A photo and a description; for a voice, a recording. Record 29 seconds here. <!-- [data-act=entry] -->
+2. **Use it again.** Open an entry to change it. “Sort this into fields” lets you change only the hair. “Another look” draws the same person with short hair, in a coat, ill or older; each scene says which. Choose “From your library” when you start a film. In an open film: “Add from the library” under Cast. The three dots rename, copy, delete or mark it, or choose several. <!-- #kept -->
 
 One large, clear face works best. For a recorded voice you need permission. A film gets a copy, so a change here never changes it.
 

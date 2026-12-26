@@ -146,7 +146,7 @@ def migrate(old):
         ctx["built"]=signature(ctx) if newest<=f.stat().st_mtime else None
     return ctx
 
-DRAWN = ("visual","shot","angle","lens","light","blocking","cast","stage","stage_end")  # what a scene's picture is made from
+DRAWN = ("visual","shot","angle","lens","light","blocking","cast","wears","stage","stage_end")  # what a scene's picture is made from
 MOVED = ("motion","seconds","ending","photo","fit")                     # what its movement is made from, besides the picture
 def outdate(s, picture=True):
     """What the scene shows was changed: its take is out of date, and so is its picture unless it is the user's own."""
@@ -216,9 +216,10 @@ def edit(ctx, e):
         for x in e["scenes"]:
             sid=str(x.get("id","")); sid=sid if re.fullmatch("[0-9a-f]{6}",sid) and sid not in used else uuid.uuid4().hex[:6]
             used.add(sid); s=old.pop(sid,None) or (twin(every[x["like"]],sid) if x.get("like") in every else new_scene(sid))
-            was=dict(s); s.update(planner.normalize_scene(x)); s["cast"]=[c for c in s["cast"] if c in known]
+            was={"wears":{},**s}; s.update(planner.normalize_scene({**x,"wears":x.get("wears",was["wears"])})); s["cast"]=[c for c in s["cast"] if c in known]
             for p in s["stage"]+s["stage_end"]:  # who stands on the stage is in the scene
                 if p["who"] in known and p["who"] not in s["cast"]: s["cast"].append(p["who"])
+            s["wears"]=fitting(ctx,s)
             if any(was[k]!=s[k] for k in DRAWN): outdate(s)
             if any(was[k]!=s[k] for k in MOVED): outdate(s,picture=False)
             if x.get("follow") is False and s.get("follow"): lay_by(ctx,"follow",s["follow"]["clip"],s["follow"]); s["follow"]=None; outdate(s,picture=False)
@@ -357,7 +358,17 @@ def teller(ctx):
     return next((t for t in ctx.get("tellers",[]) if t["made"]==tone(ctx) and (OUTDIR/t["wav"]).is_file()),None)
 def voice_key(ctx):  # "": a film from before, whose narrator goes on like its first recording; "new": the voice is still to be made
     return ctx["settings"]["voice"] or (ctx.get("narrator") or teller(ctx) or {}).get("wav") or ("new" if ctx["settings"]["manner"] else "")
-def members(ctx, s): return [c for i in s["cast"] for c in ctx["cast"] if c["id"]==i]
+def fitting(ctx, s):
+    """Which look who wears in this scene, {cast id: look id}: only of those who are in it and have that look. Who is not named looks as usual."""
+    return {c["id"]:l for c in ctx["cast"] if (l:=(s.get("wears") or {}).get(c["id"])) and c["id"] in s["cast"] and any(x["id"]==l for x in c.get("looks") or [])}
+def worn(s, c): return next((l for l in c.get("looks") or [] if l["id"]==(s.get("wears") or {}).get(c["id"]) and (OUTDIR/l["file"]).is_file()),None)
+def dressed(s, c):
+    """The cast member as this scene shows it: with the picture and the words of the look it wears there. Do not change what comes back: it may be a copy."""
+    l=worn(s,c); return {**c,"look":l["look"],"image":l["file"]} if l else c
+def acted(ctx, s):
+    """How the line is said: as somebody speaks who looks like this (ill: weak and slow), and what the scene says about it."""
+    c=speaker(ctx,s); l=worn(s,c) if c else None; return ", ".join(x for x in ((l or {}).get("how"),s.get("how")) if x)
+def members(ctx, s): return [dressed(s,c) for i in s["cast"] for c in ctx["cast"] if c["id"]==i]
 def speaker(ctx, s): return next((c for c in ctx["cast"] if c["id"]==s["speaker"]),None)
 def led(s):
     """The user's video whose people show the people of this scene how to move, or None."""
@@ -431,8 +442,8 @@ def glides(s):
     return s["motion"] in TALK_MOVES and not (s["continues"] and TALK_MOVES[s["motion"]][0][0]>1)
 def spoken(ctx, s):
     """The words for a clip in which somebody speaks: only the people. Somebody alone goes without a name: a "Lighthouse Keeper" made the camera look for a lighthouse."""
-    who=speaker(ctx,s); all_=people(ctx,s); look=who["look"].rstrip(" ."); names=[c["name"]+(f": {c['look'].rstrip(' .')}" if c["look"] else "") for c in all_]
-    return (f"{len(all_)} people stay together in the picture. {'. '.join(names)}. {who['name']} speaks" if len(all_)>1 else f"{look}. This person speaks" if look else "The person speaks")+(f" ({s['how']})" if s.get("how") else "")+(
+    who=dressed(s,speaker(ctx,s)); how=acted(ctx,s); all_=people(ctx,s); look=who["look"].rstrip(" ."); names=[c["name"]+(f": {c['look'].rstrip(' .')}" if c["look"] else "") for c in all_]
+    return (f"{len(all_)} people stay together in the picture. {'. '.join(names)}. {who['name']} speaks" if len(all_)>1 else f"{look}. This person speaks" if look else "The person speaks")+(f" ({how})" if how else "")+(
         ", the lips clearly forming "+("the words: "+json.dumps(s["narration"],ensure_ascii=False) if s["narration"] else "every word"))+(f". In the end: {s['ending'].rstrip(' .,')}" if s["ending"].strip(" .,") else "")
 def music_prompt(ctx):
     return ctx["settings"]["musicstyle"] or ", ".join(dict.fromkeys(s["music_mood"] for s in ctx["scenes"] if s["music_mood"])) or ctx["synopsis"] or "cinematic"
@@ -493,7 +504,7 @@ def to_render(ctx, s): return s["stale"] or not take(ctx,s) and not own_take(s) 
 def voice_of(ctx, s):
     """Who says the scene's line: (sample to copy, what stands for this voice, engine options). "voice" of a film or a cast member
     is a voice of an engine from before: it has no sample, so it goes on like its first recording in the film."""
-    st=ctx["settings"]; c=speaker(ctx,s); more={k:v for k,v in (("speed",round(st["speed"]*(c["speed"] if c else 1),2)),("effect_preset",st["voice_effect"]),("how",s.get("how"))) if v not in (1,"",None)}
+    st=ctx["settings"]; c=speaker(ctx,s); more={k:v for k,v in (("speed",round(st["speed"]*(c["speed"] if c else 1),2)),("effect_preset",st["voice_effect"]),("how",acted(ctx,s))) if v not in (1,"",None)}
     if not c: return None if st["voice"] else ctx.get("narrator") or teller(ctx), voice_key(ctx), more
     return None if c["voice"] else c["sample"], c["voice"] or (c["sample"] or {}).get("wav") or "cast:"+c["id"], more
 def narr_key(ctx, s):
@@ -558,8 +569,9 @@ def compared(ctx):
     """The answer of same(), as far as it is still about the takes in the film, or None. fresh: nothing has changed since."""
     if not (got:=ctx.get("same")): return None
     now={s["id"]:t for s in ctx["scenes"] if (t:=take(ctx,s))}; things=[]
+    other={c["id"]:{s["id"] for s in ctx["scenes"] if worn(s,c)} for c in ctx["cast"]}  # there they are meant to look different
     for x in got["things"]:
-        there=[{**{k:q[k] for k in ("id","noted","clash")},"state":"fine" if q["state"]=="other" and now[q["id"]].get("fine") else q["state"]} for q in x["scenes"] if (now.get(q["id"]) or {}).get("clip")==q["clip"]]
+        there=[{**{k:q[k] for k in ("id","noted","clash")},"state":"fine" if q["state"]=="other" and now[q["id"]].get("fine") else q["state"]} for q in x["scenes"] if (now.get(q["id"]) or {}).get("clip")==q["clip"] and q["id"] not in other.get(x["id"],())]
         if len(there)>1: things.append({**{k:x[k] for k in ("name","kind","look")},"id":x["id"] if any(c["id"]==x["id"] for c in ctx["cast"]) else "","scenes":there})
     return {"fresh":got["key"]==same_key(ctx),"things":things}
 def one_look(j, ctx, name, sid):
@@ -769,7 +781,7 @@ def narration(j, ctx, s):
     key=narr_key(ctx,s); n=s.get("narr")
     if not current(ctx,s):
         old=[] if n and n.get("own") else recorded(s); made={}; just=[]
-        for i,x in sorted(enumerate(said),key=lambda x: bool(x[1].get("how"))):  # acted lines last, see narrations
+        for i,x in sorted(enumerate(said),key=lambda x: bool(acted(ctx,x[1]))):  # acted lines last, see narrations
             k=narr_key(ctx,x); made[i]=next((o for o in old if o["key"]==k and (OUTDIR/o["wav"]).is_file()),None)
             if not made[i]: made[i]=record(j,ctx,x,just); just.append(made[i])
         parts=[made[i] for i in range(len(said))]; n=parts[0]
@@ -790,7 +802,7 @@ def narrations(j, ctx, scenes):
     first=next((s for s in scenes if st["narrate"] and not recording(s) and not current(ctx,s) and any(not x["speaker"] for x in turns(s))),None)
     if first and not (st["voice"] or ctx.get("narrator") or teller(ctx) or first_said(ctx,narr_key(ctx,{**first,"speaker":"","replies":[]}))): tell(j,ctx,first)
     for all_,new in list(breaths(ctx,scenes)): in_one_breath(j,ctx,all_,new)
-    for s in sorted(scenes,key=lambda s: any(x.get("how") for x in turns(s))): j["scene"]=s["id"]; out[s["id"]]=narration(j,ctx,s)  # the acted lines last: they may need the other voice engine, and copy the calm ones
+    for s in sorted(scenes,key=lambda s: any(acted(ctx,x) for x in turns(s))): j["scene"]=s["id"]; out[s["id"]]=narration(j,ctx,s)  # the acted lines last: they may need the other voice engine, and copy the calm ones
     if any(s.get("narr") is not o for s,o in zip(scenes,old)): P.release("voice")
     return [out[s["id"]] for s in scenes]
 
@@ -974,7 +986,7 @@ TAKES_PLACE = {"person":"the main person","place":"the place around them","objec
 def alter(j, ctx, s, text, who):
     """A new take: what the film shows of this one, changed as the text says. who: ids of the cast to put in it. Like the user's own video it is never redone by itself."""
     t=take(ctx,s); a,b=ends(t); fps=ctx["settings"]["fps"]; w,h=t["size"]; sec=length(t); name=f"{ctx['fid']}_{s['id']}_{uuid.uuid4().hex[:6]}"
-    j["scene"]=s["id"]; j["step"]="Changing the video"; j["eta"]=time.time()+60+sec*change_time(ctx); cast=[member(ctx,c) for c in who]
+    j["scene"]=s["id"]; j["step"]="Changing the video"; j["eta"]=time.time()+60+sec*change_time(ctx); cast=[dressed(s,member(ctx,c)) for c in who]
     for n,c in enumerate(cast,1): text=re.sub(rf"\b{re.escape(c['name'])}\b",f"image {n}",text) if c["name"] else text  # a name must not be translated
     words=[P.in_english(text).rstrip(" .")] if text else []
     words+=[f"Replace {TAKES_PLACE[c['kind']]} with image {n}" for n,c in enumerate(cast,1) if f"image {n}" not in " ".join(words[:1]).lower()]

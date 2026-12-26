@@ -84,7 +84,7 @@ tags      [text]      liked  true/false      from  {fid, title}   only when a fi
 
 `image`, `look` and `sample` stay what they are: the base. The facts make the `look`, so films need to know nothing about them. When a film or an older Slate writes another look, that one counts and the fields are empty again. A look whose `of` is not the present `image` was drawn from an earlier picture. An entry without the new fields is a character with one look.
 
-In a film, a cast member gets `looks` (copies) and `of` (the files it was copied from). A scene gets `wears`: `{cast id: look id}`, for people, places and things alike; nothing there means the base.
+In a film, a cast member gets `looks`: copies `{id, name, look, how, of, file}`, with the words already put together and `of`, the file it was copied from. A scene gets `wears`: `{cast id: look id}`, for people, places and things alike; nothing there means the base.
 
 `DATA/series.json` holds, by the name of the project: the cast with each one's present look, the preset, the theme, and the story so far per episode, with who wrote it last.
 
@@ -103,7 +103,7 @@ Three things to mind in the code of today:
 ## Order of building
 
 1. **The shape**: new fields, files, backup, small pictures. Nothing new on the page yet. All the others need it.
-2. **Looks** in the library (done). Then the scene says which one.
+2. **Looks** in the library, and the scene says which one (done, for people).
 3. **Kept by themselves**: what a film makes goes to the library.
 4. **Places and things**: light, views, ambience.
 5. **Series**: cast, state, story so far.

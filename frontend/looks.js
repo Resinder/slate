@@ -27,6 +27,7 @@ document.addEventListener("change",async e=>{
   if(el.name==="lookfile"&&el.files[0]){const f=new FormData(), id=E.open; f.append("file",el.files[0]); working("photo",async mine=>looked(mine,await api(`/library/${mine.id}/looks/${id}/photo`,f)));}
 });
 const lookActs={
+  filmlooks:async b=>{const fid=F.fid, id=b.dataset.id; try{await settle(); const v=await api(`/film/${fid}/looks`,{member:id}); if(F?.fid!==fid) return; const n=v.cast.find(c=>c.id===id)?.looks?.length; took(v,n?`${n} look${n===1?"":"s"} to choose from in each scene.`:"There are no looks in the library yet.");}catch(e){oops(e);}},
   look:b=>{const id=b.dataset.id; E.open=E.open===id?"":id; paintEntry(); $("#dialog .lookopen")?.scrollIntoView({block:"nearest"});}, lookphoto:()=>$("#dialog [name=lookfile]").click(),
   lookidea:b=>{const v=b.dataset.v, had=E.ideas||[]; E.ideas=had.includes(v)?had.filter(x=>x!==v):[...had,v]; paintEntry();},
   lookdraw:()=>{const ideas=E.ideas||[], words=(E.lookWords||"").trim(); if(!ideas.length&&!words) return toast("Say first what is different."); drawLook({ideas,words},(mine,l)=>Object.assign(mine,{open:l?.id||"",ideas:[],lookWords:""}));},
