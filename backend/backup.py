@@ -37,7 +37,7 @@ def number(x, low, high): return max(low,min(high,float(x)))
 def base(e):
     if not re.fullmatch("[0-9a-f]{12}",e["id"]): raise ValueError(e["id"])
     return {"id":e["id"],"name":" ".join(words(e["name"],60).split()) or "Untitled","at":number(e["at"],0,time.time())}
-def sound(s, there): return {"wav":s["wav"],"name":words(s.get("name") or "",200),"sec":number(s.get("sec") or 0,0,1e5)} if s and there(s["wav"]) else None
+def sound(s, there): return {"wav":s["wav"],"name":words(s.get("name") or "",200),"sec":number(s.get("sec") or 0,0,1e5),**({"air":True} if s.get("air") is True else {})} if s and there(s["wav"]) else None
 
 def an_entry(e, there):
     e={**film.new_member(),**e}  # an older one knows less

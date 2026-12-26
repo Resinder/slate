@@ -1,34 +1,44 @@
 """Slate Studio — looks: the same person in other clothes, with other hair, ill, heavier or older. Every look is drawn from the base picture of the library's entry,
-never from another look: a copy of a copy drifts away from the face. How much the face still looks like the base is measured (faces.py), never promised."""
-import re
-import faces, film, library, planner
+never from another look: a copy of a copy drifts away from the face. How much the face still looks like the base is measured (faces.py), never promised.
+Places and things have looks too. The light of a place is drawn from its picture: same walls. Another side is made up, once, and then kept: its own light is drawn from
+that side (after). A thing is turned as a 3D model when there is TRELLIS.2, so that its back is the same every time; else its views are made up as well. And a place has a sound (ambience)."""
+import os, re, shutil, tempfile
+from pathlib import Path
+import cv2, numpy as np
+import faces, film, library, planner, solid
+import models as M
 import pipeline as P
 
 TRIES = 3
 STILL = 0.88  # from a trial with 36 looks: what came back unchanged scored 0.886 at least, what had changed nearly always under 0.83
-IDEAS = {"Short hair":{"hair":"hair cut very short"}, "Long hair":{"hair":"long hair that falls over the shoulders"},
+IDEAS = {"person":{"Short hair":{"hair":"hair cut very short"}, "Long hair":{"hair":"long hair that falls over the shoulders"},
     "Ill":{"state":"pale, tired face, dark circles under half closed eyes, slightly sweaty, dull untidy hair","how":"weak and slow"},
     "Tired":{"state":"dark circles under half closed eyes, untidy hair","how":"slow, flat"},
     "Thinner":{"build":"much thinner: hollow cheeks, sharp cheekbones, thin neck, narrow shoulders, the clothes hang loosely"},
     "Heavier":{"build":"much heavier: round full cheeks, double chin, thick neck, broad waist, the clothes sit tightly"},
     "Older":{"age":"about 20 years older than in image 1, greying hair, fine lines round the eyes","how":"deeper and slower"},
-    "Winter coat":{"clothes":"a thick dark winter coat and a scarf"}, "Work clothes":{"clothes":"worn work clothes"}, "Festive":{"clothes":"elegant evening clothes"}}
+    "Winter coat":{"clothes":"a thick dark winter coat and a scarf"}, "Work clothes":{"clothes":"worn work clothes"}, "Festive":{"clothes":"elegant evening clothes"}},
+  "place":{"Day":{"light":"bright daylight"}, "Evening":{"light":"low warm evening light, long soft shadows, the lamps are on"}, "Night":{"light":"night, a dark sky, only lamps and a little moonlight"},
+    "Rain":{"state":"rain outside, a grey sky, wet ground and wet windows"}, "Snow":{"state":"snow lies outside on the ground and the roofs, snow is falling, cold pale light"},
+    "The other side":{"view":"the opposite side, with the camera turned round"}},
+  "object":{"Back":{"view":"seen from behind"}, "Side":{"view":"seen from the side"}, "Opened":{"view":"opened, so that the inside can be seen"}}}
+YAW = {"seen from behind":155, "seen from the side":90}  # degrees from the front of the 3D model
+AMBIENCE = 47  # seconds that are recorded; two of them go into the seam of the loop
 
 def older(facts):
     """20 years more, told by the age itself: asked for "20 years older", the model makes everybody 70."""
     n=re.search(r"\d{1,3}",facts.get("age","")); n=int(n[0])+20 if n else 0
-    return f"at {n}, "+("a few first grey hairs, fine lines round the eyes" if n<50 else "greying hair, lines round the eyes and the mouth" if n<65 else "white hair, deep wrinkles, thin skin") if n>=30 else IDEAS["Older"]["age"]
+    return f"at {n}, "+("a few first grey hairs, fine lines round the eyes" if n<50 else "greying hair, lines round the eyes and the mouth" if n<65 else "white hair, deep wrinkles, thin skin") if n>=30 else IDEAS["person"]["Older"]["age"]
 
 def changes(e, ideas, words):
     """-> ({what: how it looks then}, how they speak then) from ready ideas and the user's own words."""
     out={}; how=[]
     for k in ideas:
-        if k not in IDEAS: raise ValueError("unknown choice")
-        for f,v in IDEAS[k].items():
+        for f,v in IDEAS[e["kind"]][k].items():
             if f=="how": how.append(v)
             else: out[f]=", ".join(x for x in (out.get(f),older(e["facts"]) if k=="Older" else v) if x)
     if words:
-        got,said=planner.look_change(words,e["facts"].get("who") or "person") or ({"state":words},"")  # without the writer their own words have to do
+        got,said=planner.look_change(words,e["facts"].get("who") or e["facts"].get("what") or {"object":"thing"}.get(e["kind"],e["kind"]),e["kind"]) or ({"state":words},"")  # without the writer their own words have to do
         for f,v in got.items(): out[f]=", ".join(x for x in (out.get(f),v) if x)
         if said: how.append(said)
     return {f:v[:200] for f,v in out.items()},", ".join(how)[:120]
@@ -37,7 +47,7 @@ def asked(e, new, strong=False, close=False):
     """The words for the picture model. What stays is only named: the looks of image 1 in words would bring the old hair and the old coat back."""
     who=e["facts"].get("who") or "person"; same=[x for x,k in (("hair","hair"),("clothes","clothes")) if k not in new and not (k=="hair" and {"state","age"}&set(new))]
     return (film.POSES["person"][0].format(f"The {who} from image 1")+". Recognisably the same person, with the same eyes, nose and mouth"+(" as in the close-up in image 2" if close else "")
-        +(f", the same {' and '.join(same)}" if same else "")+f". {'The change is large and easy to see' if strong else 'Different now'}: {'; '.join(new.values())}.")
+        +(f", the same {' and '.join(same)}" if same else "")+f". {'The change is large and easy to see' if strong and 'state' not in new else 'Different now'}: {'; '.join(new.values())}.")
 
 def likeness(base, pic):
     """How much the largest face looks like the one in the base picture, or None when that cannot be told."""
@@ -56,6 +66,25 @@ def draw(j, base, e, new):
         strong,near=(True,False) if still else (strong,True)
     return max(got,key=lambda x:(x[1]>=faces.STRANGER,not x[2],-x[1] if x[2] else x[1]))  # of those that hardly changed, the one that changed most
 
+def view(j, base, e, new):
+    """One picture of a place or a thing in another light or from another side, in the shape of the picture it is drawn from."""
+    j["step"]="Drawing it"; what=e["facts"].get("what") or e["name"]; change="; ".join(v for k,v in new.items() if k!="view"); side=new.get("view"); pose,w,h=film.POSES[e["kind"]]
+    if e["kind"]=="place":
+        a,b=P.ff_size(base); k=(w*h/a/b)**.5; w,h=(max(256,round(x*k/16)*16) for x in (a,b))
+        words=(f"Another view of the place in image 1, the {what}: {side}. It shows what image 1 does not show, in the same building, with the same materials, colours, floor and style, and things that belong there. "+(f"{change}. " if change else "The same light. ")+"Wide view, empty, no people" if side
+            else f"The place in image 1, exactly the same: the same camera, walls, windows, furniture and things, nothing moved, added or taken away. Only the light and the weather are different now: {change}. Rain and snow stay outside of rooms. No people")
+    else: words=pose.format(f"The {what} from image 1, exactly the same thing with the same material, colours and marks, "+", ".join(x for x in (side,change) if x))
+    return film.drawn(lambda w,h: P.klein(words+".",[base],w,h),w,h)
+def turned(j, e, yaw, tmp):
+    """The thing from another side, seen on its 3D model -> a picture, or None when the model does not look like its picture. The model stays beside the small pictures, so that the next side is of the same one."""
+    src=library.file(e["id"],e["image"]); glb=library.folder(e["id"])/"small"/(src.stem+".glb"); say=lambda s: j.update(step=s)
+    if not glb.is_file():
+        say("Cutting it out"); cut=P.cutout(src,tmp/"cut.png"); say("Making it solid. This takes a few minutes, once"); made=tmp/"made.glb"; solid.make(cut,made)
+        if solid.dress(cut,made,step=say) is None: return None
+        glb.parent.mkdir(exist_ok=True); shutil.copy(made,tmp/"whole.glb"); shutil.move(tmp/"whole.glb",part:=glb.with_suffix(".tmp")); os.replace(part,glb)
+    P.check_stop(); say("Turning it"); img=solid.read(solid.look(glb,tmp/"look.png",yaw)); a=img[...,3:]/255.
+    return solid.write(tmp/"side.png",(img[...,:3]*a+200*(1-a)).round().astype(np.uint8))
+
 def keep(eid, lid, **more):
     """Change one look, or add it when there is none with this id. The list is read anew: another look may have come while this one was drawn."""
     with library.lock:
@@ -67,20 +96,43 @@ def one(e, lid):
 def drop(eid, lid):
     with library.lock: e=library.get(eid); one(e,lid); return library.put(eid,looks=[x for x in e["looks"] if x["id"]!=lid])
 
-def checked(eid, lid=""):
-    """The entry, when a look can be drawn for it."""
+def checked(eid, lid="", ideas=(), after=""):
+    """The entry, when a look can be drawn for it. after: the side of a place whose light it is."""
     e=library.get(eid); lid and one(e,lid)
-    if e["kind"]!="person": raise ValueError("Only people have looks.")
-    if not e["image"]: raise ValueError("Give them a picture first. Every look is drawn from it.")
+    if e["kind"] not in IDEAS: raise ValueError("A voice has no looks.")
+    if any(i not in IDEAS[e["kind"]] for i in ideas): raise ValueError("unknown choice")
+    if not e["image"]: raise ValueError("Add a picture first. Every look is drawn from it.")
+    if after and not any(l["id"]==after for l in e["looks"]): raise ValueError("The side it was drawn from is not there any more.")
+    if after and not (e["kind"]=="place" and (x:=one(e,after))["file"] and "view" in x["changes"]): raise ValueError("unknown choice")
+    sides=[i for i in ideas if "view" in IDEAS[e["kind"]][i]]
+    if len(sides)>1 or sides and (after or len(ideas)>1): raise ValueError("Draw the other side by itself first. Its light comes after that, so that its walls stay the same.")
     if not lid and len(e["looks"])>=library.LISTS["looks"][1]: raise ValueError(f"There is room for {library.LISTS['looks'][1]} looks.")
     return e
-def make(j, eid, ideas=(), words="", name="", lid=""):
-    """Draw a look and keep it -> the entry. lid: this look again, from what is different in it, unless ideas or words say it anew."""
-    e=checked(eid,lid); old=one(e,lid) if lid else {}; new,how=old.get("changes"),old.get("how","")
+def make(j, eid, ideas=(), words="", name="", lid="", after=""):
+    """Draw a look and keep it -> the entry. lid: this look again, from what is different in it, unless ideas or words say it anew. after: see checked()."""
+    old=one(library.get(eid),lid) if lid else {}; after=after or old.get("after",""); e=checked(eid,lid,ideas,after); new,how=old.get("changes"),old.get("how","")
     if ideas or words or not new: j["step"]="Reading what is different"; new,how=changes(e,ideas,words if ideas or words else old.get("words",""))
     if not new: raise RuntimeError("Say first what is different.")
-    P.check_stop(); base=library.file(eid,e["image"]); pic,like,still=draw(j,base,e,new); said=", ".join(x for x in (*ideas,words) if x) or old.get("words","")
-    return keep(eid,lid,changes=new,how=how,file=pic,of=e["image"],alike=like,still=still,agreed=False,words=said,name=(name or old.get("name") or said)[:60])
+    if after: new={k:v for k,v in new.items() if k!="view"} or new  # its side is said already
+    P.check_stop(); of=one(e,after)["file"] if after else e["image"]; base=library.file(eid,of); said=", ".join(x for x in (*ideas,words) if x) or old.get("words",""); like=None; still=made=False
+    name=(name or old.get("name") or (f"{one(e,after)['name']}, {said}" if after else said))[:60]
+    with tempfile.TemporaryDirectory(prefix="slate_",ignore_cleanup_errors=True) as tmp:
+        if e["kind"]=="person": pic,like,still=draw(j,base,e,new)
+        else:
+            pic=turned(j,e,YAW[new["view"]],Path(tmp)) if set(new)=={"view"} and new["view"] in YAW and e["kind"]=="object" and M.has("solid") else None
+            made=not pic and "view" in new; pic=pic or view(j,base,e,new)
+        return keep(eid,lid,changes=new,how=how,file=Path(pic),of=of,after=after,made=made,alike=like,still=still,agreed=False,words=said,name=name)
 def photo(eid, lid, pic):
     """The user's own picture of a look."""
-    e=library.get(eid); one(e,lid); base=e["image"] and library.file(eid,e["image"]); return keep(eid,lid,file=pic,of="",alike=likeness(base,pic) if base else None,still=False,agreed=True)
+    e=library.get(eid); one(e,lid); base=e["image"] and library.file(eid,e["image"]); return keep(eid,lid,file=pic,of="",alike=likeness(base,pic) if base and e["kind"]=="person" else None,still=False,made=False,agreed=True)
+
+def heard(eid):
+    """The entry, when it can have an ambience."""
+    if (e:=library.get(eid))["kind"]!="place": raise ValueError("Only a place has a sound of its own.")
+    return e
+def sound(eid, src, name):
+    """Keep this recording as the ambience of a place. Its end runs into its beginning, so that it can go on for as long as a film stays there."""
+    heard(eid)
+    with tempfile.TemporaryDirectory(prefix="slate_",ignore_cleanup_errors=True) as tmp: wav=P.looped(src,Path(tmp)/"air.flac"); return library.put(eid,sample={"wav":wav,"name":name[:200],"sec":P.ff_dur(wav),"air":True})
+def ambience(j, eid, words=""):
+    e=heard(eid); words=words or e["look"] or e["name"]; j["step"]="Recording the place"; return sound(eid,P.g_sfx(f"Quiet steady background sound of a place, no voices, no music: {words}",AMBIENCE-2),words)
