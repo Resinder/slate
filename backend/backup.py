@@ -4,7 +4,7 @@ Bringing one back only adds: what is here already stays as it is. The file may c
 import json, os, re, shutil, tempfile, time, zipfile
 from contextlib import ExitStack
 from pathlib import Path
-import brands, config, film, filmfile, flow, library, poster, presets, spoken
+import brands, config, film, filmfile, flow, library, poster, presets, series, spoken
 from filmfile import Problem
 
 KNOWN = 1  # raise it when an older Slate Studio could not work with the file
@@ -12,9 +12,10 @@ WITH_FILES = {"library":library, "brands":brands}
 
 def kept():
     """All of it, or a ValueError in words when a list cannot be read: a backup without it would look whole."""
-    return {**{k:m.entries() for k,m in WITH_FILES.items()},"presets":presets.read(),"names":spoken.names(),"flows":[flow.get(f["id"]) for f in flow.entries()]}
+    return {**{k:m.entries() for k,m in WITH_FILES.items()},"presets":presets.read(),"names":spoken.names(),"flows":[flow.get(f["id"]) for f in flow.entries()],"series":series.whole()}
 def files(e): return [n for n in (e.get("image"),e.get("logo"),*((e.get(k) or {}).get("wav") for k in ("sample","voice") if not isinstance(e.get(k),str)),*library.extras(e)) if n]
 
+def themes(all): return [s["theme"]["wav"] for s in all if s["theme"]]
 def pack(d):
     """The file, piece by piece. d: what kept() says."""
     out=filmfile.Out()
@@ -27,6 +28,11 @@ def pack(d):
                     except FileNotFoundError: continue  # changed or deleted since
                     with src, z.open(zipfile.ZipInfo(f"{k}/{e['id']}/{n}"),"w",force_zip64=True) as dst:
                         while data:=src.read(1<<20): dst.write(data); yield out.take()
+        for t in themes(d["series"]):
+            try: src=(series.folder()/t).open("rb")
+            except FileNotFoundError: continue
+            with src, z.open(zipfile.ZipInfo(f"series/{t}"),"w",force_zip64=True) as dst:
+                while data:=src.read(1<<20): dst.write(data); yield out.take()
     yield out.take()
 
 # ---------------- reading what may be damaged or made up ----------------
@@ -53,6 +59,7 @@ def a_brand(b, there):
 def a_preset(p):
     st={k:type(film.DEFAULTS[k])(v) for k,v in p["settings"].items() if k in film.DEFAULTS and k not in presets.MINE}; filmfile.checked(st)
     return {**base(p),"style":words(p.get("style") or "",4000),"voice":v if re.fullmatch("lib:[0-9a-f]{12}",v:=p.get("voice") or "") else "","settings":st}
+def a_series(s, there): return {**series.clean(s,there),"name":" ".join(words(s["name"],60).split()) or "Untitled"}
 def a_flow(f): return {**base(f),"makes":sorted({*f["makes"]}&{*flow.MAKES.values()}),"graph":flow.read(json.dumps(f["graph"],ensure_ascii=False).encode())}
 
 def read(z):
@@ -66,6 +73,7 @@ def read(z):
         new[k]=[clean(e,lambda n,at=f"{k}/{e['id']}/": isinstance(n,str) and bool(re.fullmatch(rf"(more/)?[0-9a-f]{{8}}\.({filmfile.ENDS})",n)) and at+n in has) for e in d[k]]
     new.update(presets=[a_preset(p) for p in d["presets"]],flows=[a_flow(f) for f in d["flows"]]); new={k:list({e["id"]:e for e in v}.values()) for k,v in new.items()}
     new["names"]=[{k:words(n[k],120) for k in ("write","say","lang")} for n in d["names"]]
+    new["series"]=list({s["name"]:s for s in (a_series(s,lambda n: f"series/{n}" in has) for s in d.get("series") or [])}.values())  # an older backup has none
     json.dumps(new,ensure_ascii=False,allow_nan=False).encode(); return new  # what could not be written or sent later
 
 def lost(m, id):
@@ -82,18 +90,21 @@ def unpack(src):
                 new=read(z)
                 for m in WITH_FILES.values(): m.entries()  # sweeps what was deleted while it was open
                 stage=[(k,m,e) for k,m in WITH_FILES.items() for e in new[k] if lost(m,e["id"])]
-                filmfile.room(sum(z.getinfo(f"{k}/{e['id']}/{n}").file_size for k,_,e in stage for n in files(e)),"backup",config.DATA)
+                filmfile.room(sum(z.getinfo(f"{k}/{e['id']}/{n}").file_size for k,_,e in stage for n in files(e))+sum(z.getinfo(f"series/{t}").file_size for t in themes(new["series"])),"backup",config.DATA)
                 for k,_,e in stage:
                     at=tmp/k/e["id"]; at.mkdir(parents=True)
                     for n in files(e):
                         (at/n).parent.mkdir(exist_ok=True)
                         with z.open(f"{k}/{e['id']}/{n}") as a, (at/n).open("wb") as b: shutil.copyfileobj(a,b,1<<20)
                     (at/("entry.json" if k=="library" else "brand.json")).write_text(json.dumps(e),encoding="utf-8")
+                (tmp/"series").mkdir()
+                for t in themes(new["series"]):
+                    with z.open(f"series/{t}") as a, (tmp/"series"/t).open("wb") as b: shutil.copyfileobj(a,b,1<<20)
         except Problem: raise
         except OSError as e: print("backup:",repr(e)[:300]); raise Problem(f"Slate Studio cannot write to {config.DATA}. Nothing was brought back.")
         except Exception as e: print("backup:",repr(e)[:300]); raise Problem("This is not a backup of Slate Studio, or it is damaged.")
         with ExitStack() as locks:
-            for m in (presets,library,brands,spoken,flow): locks.enter_context(m.lock)  # in this order everywhere
+            for m in (series,presets,library,brands,spoken,flow): locks.enter_context(m.lock)  # in this order everywhere
             came={}; said=spoken.names(); told={(n["write"],n["lang"]) for n in said}; came["names"]=[n for n in new["names"] if (n["write"],n["lang"]) not in told]
             if len(said)+len(came["names"])>spoken.MOST: raise Problem(f"The list of how names are said holds {spoken.MOST}. Take some out under Voice in a film, then bring the backup back again.")
             if came["names"]:
@@ -106,4 +117,7 @@ def unpack(src):
             if fresh:=[p for p in new["presets"] if p["id"] not in ids and p["name"].casefold() not in called]: presets.write(mine+fresh)
             came["presets"]=fresh; came["flows"]=[f for f in new["flows"] if lost(flow,f["id"])]
             for f in came["flows"]: flow.write(f)
+            here=series.all_(); came["series"]=[s for s in new["series"] if s["name"] not in here]; series.folder().mkdir(exist_ok=True)
+            for t in themes(came["series"]): os.replace(tmp/"series"/t,series.folder()/t)
+            for s in came["series"]: series.put(s["name"],**{k:v for k,v in s.items() if k!="name"})
     return {k:[len(came[k]),len(new[k])-len(came[k])] for k in new}

@@ -1,0 +1,52 @@
+"""Self-check for series through the HTTP API, with the fake engines of test_film.py. Run: python test_series.py"""
+import sys, os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from test_film import *
+import io, urllib.parse
+import backup, filmfile, library, planner, presets, projects, series
+from fastapi import UploadFile
+from web import serials
+
+def test_series():
+    config.DATA=TMP/"data"; fake_engines(); one=lambda n="Ferry / 1": api("GET","/series/one?name="+urllib.parse.quote(n,safe="")); names=lambda: api("GET","/series")["names"]
+    threading.Thread(target=lambda: uvicorn.run(server.app,host="127.0.0.1",port=PORT,log_level="error"),daemon=True).start()
+    for _ in range(50):
+        try: assert names()==[]; break
+        except OSError: time.sleep(0.2)
+    small={"fmt":"Custom","cw":64,"ch":64,"sfx":False,"music":False,"musicstyle":"jazz"}; N="Ferry / 1"
+    def person(ctx,name,**more): c={**film.new_member(name=name,look="a woman"),"image":film.keep_picture(ctx,"x",pic),**more}; ctx["cast"].append(c); return c
+    pic=TMP/"p.png"; pic.write_bytes(media("p.png","-f","lavfi","-i","color=red:s=64x64","-frames:v","1"))
+
+    # the first episode: nobody was saved by hand
+    v=api("POST","/film",{"synopsis":"a robot","settings":small}); fid=v["fid"]; ctx=film.load(fid); ada=person(ctx,"Ada"); ctx["scenes"][0]["cast"].append(ada["id"]); ctx["scenes"][-1]["cast"].append(ada["id"])
+    song=OUT/f"{fid}_song0.wav"; song.write_bytes(media("s.wav","-f","lavfi","-i","sine=d=2")); ctx["song"]={"wav":song.name,"name":"Theme","sec":2}; film.save(ctx)
+    api("POST","/series",{"name":N},404); api("POST","/projects",{"ids":[fid],"name":N}); presets.from_film(ctx,N); mine=presets.read()[0]
+    s=api("POST","/series",{"name":N}); eid=next(e["id"] for e in library.entries() if e["name"]=="Ada"); assert [c["id"] for c in s["cast"]].count(eid)==1 and s["episodes"]==[fid] and s["theme"]["name"]=="Theme" and names()==[N],s
+    assert mine in presets.read() and len(presets.read())==2 and s["preset"]!=mine["id"]; n=len(library.entries()); assert api("POST","/series",{"name":N})==s and len(library.entries())==n
+
+    # her hair is cut in the last scene: the next episode starts like that, says so in every scene that shows her, and has the theme
+    cut=library.put(eid,looks=[{"id":"cut1","name":"Short hair","words":"short hair","file":pic}])["looks"][0]["id"]
+    ctx=film.load(fid); ada=next(c for c in ctx["cast"] if c["saved"]==eid); library.looks_to_film(ctx,ada["id"]); ctx["scenes"][-1]["wears"]={ada["id"]:cut}; film.save(ctx); assert [c["look"] for c in one()["cast"] if c["id"]==eid]==[cut]
+    planner.plan_film,old=lambda *a,**k: planner.normalize_plan({"scenes":[{"visual":"Ada walks","cast":["Ada"]},{"visual":"A boat"}],"cast":[{"name":"Ada","kind":"person","look":"a woman"}]}),planner.plan_film
+    make=lambda fail=None,**b: api("POST","/film",{"synopsis":"on","settings":small,"cast":[eid],"series":N,"looks":{eid:cut},**b},fail)
+    w=make(); c=next(c for c in w["cast"] if c["saved"]==eid); assert [x["wears"] for x in w["scenes"]]==[{c["id"]:cut},{}] and w["song"]=="Theme" and one()["episodes"]==[fid,w["fid"]] and projects.all_()[w["fid"]]==N,([(x["cast"],x["wears"]) for x in w["scenes"]],w["cast"],w["song"],one())
+    make(404,series="nobody"); make(looks={eid:"gone"},series=N)
+
+    # what the user says counts until an episode shows something else; whom they take out stays out
+    say=lambda fail=None,**b: api("POST","/series/change",{"name":N,**b},fail); look=lambda: next((c["look"] for c in one()["cast"] if c["id"]==eid),None)
+    say(looks={eid:cut}); assert look()==cut; say(looks={eid:""}); assert look()==""; x=make(); assert look()==cut and x["fid"]==one()["episodes"][-1]
+    say(404,looks={eid:"gone"}); say(404,add=["0"*12]); say(404,preset="0"*12); say(out=[eid]); assert look() is None; say(add=[eid]); assert look()==cut and one()["out"]==[]
+    # an ad and a version of an episode are no episodes
+    ctx=film.load(x["fid"]); filmfile.copy(ctx,"German"); ad=film.load(fid); ad.update(fid="ab"*6,mode="ad"); film.save(ad); projects.put(["ab"*6],N); assert len(one()["episodes"])==4
+
+    # another name, and Undo of "Remove the project"; a series stays without an episode
+    api("POST","/projects/name",{"was":N,"name":"Ferry"}); assert names()==["Ferry"]; was=one("Ferry"); gone=api("DELETE","/projects?name=Ferry"); assert names()==[]
+    api("POST","/projects",{"ids":gone["ids"],"name":"Ferry","was":gone["was"]}); assert one("Ferry")==was; api("POST","/projects",{"ids":gone["ids"][:1],"name":"Other","was":{"cast":5}},400)
+    projects.drop("Other"); assert serials.series_theme_file(was["theme"]["wav"]).status_code==200; api("GET","/series/theme/..%2Fseries.json",fail=404)
+    # the backup has it whole, also the theme; an older backup has none
+    raw=b"".join(backup.pack(backup.kept())); config.DATA=TMP/"second"; assert backup.unpack(io.BytesIO(raw))["series"]==[1,0]; s=series.get("Ferry"); assert (series.folder()/s["theme"]["wav"]).is_file() and eid in [c["id"] for c in s["cast"]] and backup.unpack(io.BytesIO(raw))["series"]==[0,1]
+    projects.save({}); assert one("Ferry")["episodes"]==[] and next(c["look"] for c in one("Ferry")["cast"] if c["id"]==eid)==cut
+    got=serials.series_theme("Ferry",None); assert got["theme"] is None; planner.plan_film=old
+
+if __name__=="__main__":
+    test_series(); print("ok: series",flush=True); P.STOP.set(); shutil.rmtree(TMP,ignore_errors=True); os._exit(0)
