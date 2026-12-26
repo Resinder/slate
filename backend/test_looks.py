@@ -94,10 +94,11 @@ def test_places():
     def klein(prompt,refs,w,h): asked.append((prompt,Path(refs[0]).name,w,h)); f=TMP/f"room{next(n)}.png"; f.write_bytes(f.name.encode()); return f
     was=library.faces.known; library.faces.known=lambda p: None; P.klein=klein; size,P.ff_size=P.ff_size,lambda p:(1000,500); base=TMP/"room.png"; base.write_bytes(b"room"); chat=planner._llm_chat
     e=library.put(image=base,name="Kiosk",kind="place",facts={"what":"wooden kiosk","light":"morning sun"}); eid=e["id"]; j={"step":""}; go=lambda **k: looks.make(j,eid,**k)["looks"][-1]; marks=lambda: [l["mark"] for l in library.show(library.get(eid))["looks"]]
-    night=go(ideas=["Night","Rain"]); words,ref,w,h=asked[-1]; assert "nothing moved" in words and "wooden kiosk" not in words and "rain outside" in words and ref==e["image"] and abs(w/h-2)<.1 and not night["made"] and night["alike"] is None and marks()==[""],(asked,night)
-    side=go(ideas=["The other side"]); assert side["made"] and marks()[-1]=="made" and "wooden kiosk" in asked[-1][0] and asked[-1][1]==e["image"]
+    looked=[]; place,reviewer.place=reviewer.place,lambda pic,words: looked.append(1) or {"inside":False,"far":"the shutter","seen":"the counter","opposite":"a plain wall, a bench"}; library.put(eid,facts={"what":"wooden kiosk","around":"harbour","light":"morning sun"})
+    night=go(ideas=["Night","Rain"]); words,ref,w,h=asked[-1]; assert "nothing moved" in words and "wooden kiosk" not in words and "it rains" in words and "room" not in words and ref==e["image"] and abs(w/h-2)<.1 and not night["made"] and night["alike"] is None and marks()==[""],(asked,night)
+    side=go(ideas=["The other side"]); assert side["made"] and marks()[-1]=="made" and "wooden kiosk" in asked[-1][0] and asked[-1][1]==e["image"] and looked==[1]
     dark=go(ideas=["Night"],after=side["id"]); assert asked[-1][1]==Path(side["file"]).name and "nothing moved" in asked[-1][0] and dark["name"]=="The other side, Night" and dark["of"]==side["file"] and marks()==["","made",""]
-    e=library.get(eid); said=library.worded(e,dark); assert "opposite side" in said and "night" in said and "morning sun" not in said and "morning sun" not in library.worded(e,night) and "morning sun" in library.worded(e,side),said
+    e=library.get(eid); said=library.worded(e,dark); assert "opposite side" in said and "a plain wall" in said and "night" in said and "morning sun" not in said and "morning sun" not in library.worded(e,night) and "morning sun" in library.worded(e,side),said
     for k in ({"ideas":["The other side","Night"]},{"ideas":["The other side"],"after":side["id"]},{"ideas":["Night"],"after":night["id"]},{"ideas":["Ill"]}):
         try: go(**k); assert 0,k
         except ValueError: pass
@@ -107,6 +108,14 @@ def test_places():
     except ValueError as x: assert "not there" in str(x)
     planner._llm_chat=lambda m,**k: json.dumps({"light":"neon light","state":"none","view":"behind the counter"}) if "ONLY JSON" in m[1]["content"] else 1/0
     own=go(words="tezgahın arkası"); assert own["changes"]=={"light":"neon light","view":"behind the counter"} and own["made"]; planner._llm_chat=chat
+    # a room: it rains behind the panes. The writer looks once at a picture; without it, or when the words leave no doubt, it goes on without
+    assert looked==[1] and library.get(eid)["sight"]["of"]==library.get(eid)["image"]; reviewer.place=lambda *a: looked.append(2); cafe=library.put(image=base,name="Cafe",kind="place",look="ein Kaffeehaus")["id"]; do=lambda i,**k: looks.make(j,i,**k)["looks"][-1]
+    do(cafe,ideas=["The other side"]); assert "camera turned round" in asked[-1][0] and looked==[1,2]; do(cafe,ideas=["Rain"]); assert "behind" not in asked[-1][0] and looked==[1,2,2]  # not known: asked again the next time
+    reviewer.place=lambda *a: looked.append(3) or {"inside":True,"far":"the windows","seen":"the windows, the door and the counter","opposite":"A plain back wall, a stove"}
+    x=do(cafe,ideas=["Rain"]); assert "behind the window panes is different: it rains outside" in asked[-1][0] and "dry floor" in asked[-1][0] and "same floor pattern" in asked[-1][0] and x["changes"]["state"].startswith("it rains outside"),asked[-1]
+    do(cafe,ideas=["Night"]); assert "a clear dry night" in asked[-1][0] and "rain" not in asked[-1][0]; x=do(cafe,ideas=["The other side"]); assert "stands at the windows of image 1" in asked[-1][0] and "door and the counter. A plain back wall" in asked[-1][0] and x["changes"]["view"].endswith("a stove") and looked[3:]==[3],asked[-1]
+    do(cafe,ideas=["Snow"],after=x["id"]); assert "No window is added" in asked[-1][0]; other=TMP/"cafe2.png"; other.write_bytes(b"cafe2"); library.put(cafe,other); do(cafe,ideas=["Night"]); assert looked[3:]==[3,3]
+    kitchen=library.put(image=base,name="K",kind="place",facts={"what":"old kitchen"})["id"]; do(kitchen,ideas=["Rain"]); assert "dry floor" in asked[-1][0] and looked[3:]==[3,3]; reviewer.place=place
     # the ambience
     def hum(words,sec): asked.append(words); f=TMP/f"hum{next(n)}.wav"; P.ff("-f","lavfi","-i",f"sine={300+next(n)}:d={sec+2}",f); return f
     P.g_sfx=hum; looks.ambience(j,eid,"fridge hum"); s=library.get(eid)["sample"]; assert s["air"] and s["name"]=="fridge hum" and "fridge hum" in asked[-1] and s["sec"]>40 and not any(v["id"]=="lib:"+eid for v in library.voices()) and library.speaks("lib:"+eid)=={}
@@ -120,11 +129,11 @@ def test_places():
     one_=ctx["scenes"][0]; one_.update(cast=[c["id"]],image="x.png"); library.base_to_film(ctx,c["id"]); assert one_["image"]=="x.png"; (OUT/c["image"]).write_bytes(b"retouched"); library.base_to_film(ctx,c["id"]); assert one_["image"] is None and (OUT/c["image"]).read_bytes()==b"room" and c["base"]==c["image"]
     # a thing: drawn, or turned on the one model that is kept beside it
     cup=library.put(image=base,name="Cup",kind="object")["id"]; x=looks.make(j,cup,["Back"])["looks"][-1]; assert x["made"] and "from behind" in asked[-1][0]
-    has,M.has=M.has,lambda k: True; mine=(P.cutout,solid.make,solid.dress,solid.look,solid.read,solid.write); did=[]; good=[(0,0),None]
-    P.cutout=lambda a,b: b; solid.make=lambda a,b: did.append("made") or b.write_bytes(b"glb"); solid.dress=lambda *a,**k: good[0]; solid.look=lambda g,f,yaw: did.append(yaw) or f; solid.read=lambda f: np.zeros((2,2,4),np.uint8); solid.write=lambda f,i: f.write_bytes(bytes(i)) and f
-    a=looks.make(j,cup,["Back"])["looks"][-1]; library.put(cup,name="Mug"); b=looks.make(j,cup,["Side"])["looks"][-1]; assert did==["made",155,90] and not a["made"] and not b["made"],did
-    assert looks.make(j,cup,["Opened"])["looks"][-1]["made"] and did==["made",155,90]; good[:]=[None]; new=TMP/"new2.png"; new.write_bytes(b"cup2"); library.put(cup,new); assert not list(library.folder(cup).glob("small/*.glb")); assert looks.make(j,cup,["Side"])["looks"][-1]["made"] and did[3:]==["made"]  # a model that is not like the picture is not used
-    P.cutout,solid.make,solid.dress,solid.look,solid.read,solid.write=mine; M.has=has
+    has,M.has=M.has,lambda k: True; mine=(P.cutout,solid.make,solid.dress,solid.look,solid.read,solid.write,solid.outline); did=[]; good=[(0,0),None]
+    P.cutout=lambda a,b: b; solid.make=lambda a,b: did.append("made") or b.write_bytes(b"glb"); solid.dress=lambda *a,**k: good[0]; solid.look=lambda g,f,yaw,zoom: did.append((yaw,round(zoom,2))) or f.write_bytes(b"x") and None; solid.read=lambda f: f.is_file() and np.zeros((100,100,4),np.uint8); solid.outline=lambda i: (20,40,80,60); solid.write=lambda f,i: f.write_bytes(bytes(i)) and f
+    a=looks.make(j,cup,["Back"])["looks"][-1]; library.put(cup,name="Mug"); b=looks.make(j,cup,["Side"])["looks"][-1]; assert did==["made",(155,.5),(155,.7),(90,.5),(90,.7)] and not a["made"] and not b["made"],did
+    assert looks.make(j,cup,["Opened"])["looks"][-1]["made"] and len(did)==5; good[:]=[None]; new=TMP/"new2.png"; new.write_bytes(b"cup2"); library.put(cup,new); assert not list(library.folder(cup).glob("small/*.glb")); assert looks.make(j,cup,["Side"])["looks"][-1]["made"] and did[5:]==["made"]  # a model that is not like the picture is not used
+    P.cutout,solid.make,solid.dress,solid.look,solid.read,solid.write,solid.outline=mine; M.has=has
     # the writer is asked for places and things apart from people
     ada=library.put(name="Ada",kind="person",image=base,looks=[{"name":"Ill","file":base}]); plan=planner.normalize_plan({"title":"t","style":"s","cast":[{"name":"Ada","look":"a"},{"name":"Kiosk","look":"b","kind":"place"}],"scenes":[{"visual":"Ada in the Kiosk at night","cast":["Ada","Kiosk"]}]}); asked.clear()
     planner._llm_chat=lambda m,**k: asked.append(m[1]["content"]) or json.dumps({"1":{"Ada":"Ill"} if "people" in m[1]["content"] else {"kiosk":"night, rain"}}); planner.who_wears(plan,[ada,library.get(eid)]); planner._llm_chat=chat

@@ -5,12 +5,13 @@ that side (after). A thing is turned as a 3D model when there is TRELLIS.2, so t
 import os, re, shutil, tempfile
 from pathlib import Path
 import cv2, numpy as np
-import faces, film, library, planner, solid
+import faces, film, library, planner, reviewer, solid
 import models as M
 import pipeline as P
 
 TRIES = 3
 STILL = 0.88  # from a trial with 36 looks: what came back unchanged scored 0.886 at least, what had changed nearly always under 0.83
+OTHER = "the opposite side, with the camera turned round"
 IDEAS = {"person":{"Short hair":{"hair":"hair cut very short"}, "Long hair":{"hair":"long hair that falls over the shoulders"},
     "Ill":{"state":"pale, tired face, dark circles under half closed eyes, slightly sweaty, dull untidy hair","how":"weak and slow"},
     "Tired":{"state":"dark circles under half closed eyes, untidy hair","how":"slow, flat"},
@@ -19,9 +20,13 @@ IDEAS = {"person":{"Short hair":{"hair":"hair cut very short"}, "Long hair":{"ha
     "Older":{"age":"about 20 years older than in image 1, greying hair, fine lines round the eyes","how":"deeper and slower"},
     "Winter coat":{"clothes":"a thick dark winter coat and a scarf"}, "Work clothes":{"clothes":"worn work clothes"}, "Festive":{"clothes":"elegant evening clothes"}},
   "place":{"Day":{"light":"bright daylight"}, "Evening":{"light":"low warm evening light, long soft shadows, the lamps are on"}, "Night":{"light":"night, a dark sky, only lamps and a little moonlight"},
-    "Rain":{"state":"rain outside, a grey sky, wet ground and wet windows"}, "Snow":{"state":"snow lies outside on the ground and the roofs, snow is falling, cold pale light"},
-    "The other side":{"view":"the opposite side, with the camera turned round"}},
+    "Rain":{"state":"it rains, a grey sky, wet ground"}, "Snow":{"state":"snow lies on the ground and the roofs, snow is falling, cold pale light"},
+    "The other side":{"view":OTHER}},
   "object":{"Back":{"view":"seen from behind"}, "Side":{"view":"seen from the side"}, "Opened":{"view":"opened, so that the inside can be seen"}}}
+INSIDE = {"Night":{"light":"night, behind the window panes it is dark, the lamps in the room are on"}, "Rain":{"state":"it rains outside, grey sky, raindrops run down the outside of the glass"},
+    "Snow":{"state":"it snows outside, snow lies out there on the ground and the roofs, cold pale light"}}  # the same in a room, where the picture model else lets it rain on the tables
+ROOM = re.compile(r"\b(room|kitchen|bedroom|bathroom|hallway|corridor|office|attic|cellar|basement|classroom|interior|indoors|inside)\b",re.I)  # only words that leave no doubt; else the writer looks at the picture
+OPEN = re.compile(r"\b(street|harbou?r|port|quay|beach|forest|field|garden|park|mountain|sea|square|road|rooftop|courtyard|bridge|alley|coast|river|lake|desert|building|facade|exterior|outdoors|outside)\b",re.I)
 YAW = {"seen from behind":155, "seen from the side":90}  # degrees from the front of the 3D model
 AMBIENCE = 47  # seconds that are recorded; two of them go into the seam of the loop
 
@@ -30,11 +35,18 @@ def older(facts):
     n=re.search(r"\d{1,3}",facts.get("age","")); n=int(n[0])+20 if n else 0
     return f"at {n}, "+("a few first grey hairs, fine lines round the eyes" if n<50 else "greying hair, lines round the eyes and the mouth" if n<65 else "white hair, deep wrinkles, thin skin") if n>=30 else IDEAS["person"]["Older"]["age"]
 
-def changes(e, ideas, words):
+def sight(j, e, whole=False):
+    """What is known about the picture of a place: {inside, and with whole also far, seen, opposite}. The writer looks at it once, and the answer is kept with the entry until it has another picture. {}: nobody can tell."""
+    told=e["facts"].get("what") or e["look"]; room,out=bool(ROOM.search(told)),bool(OPEN.search(told)); got=e["sight"] if (e["sight"] or {}).get("of")==e["image"] else None
+    if not got and (whole or room==out):
+        j["step"]="Looking at the place"; P.release("comfy")
+        if got:=reviewer.place(str(library.file(e["id"],e["image"])),", ".join(x for x in (e["name"],e["look"]) if x)): got=library.put(e["id"],sight={**got,"of":e["image"]})["sight"]
+    return {**(got or {}),**({"inside":room} if room!=out else {})}
+def changes(e, ideas, words, inside=False):
     """-> ({what: how it looks then}, how they speak then) from ready ideas and the user's own words."""
     out={}; how=[]
     for k in ideas:
-        for f,v in IDEAS[e["kind"]][k].items():
+        for f,v in (inside and INSIDE.get(k) or IDEAS[e["kind"]][k]).items():
             if f=="how": how.append(v)
             else: out[f]=", ".join(x for x in (out.get(f),older(e["facts"]) if k=="Older" else v) if x)
     if words:
@@ -66,13 +78,26 @@ def draw(j, base, e, new):
         strong,near=(True,False) if still else (strong,True)
     return max(got,key=lambda x:(x[1]>=faces.STRANGER,not x[2],-x[1] if x[2] else x[1]))  # of those that hardly changed, the one that changed most
 
-def view(j, base, e, new):
+WEATHER = re.compile(r"\b(rain|snow|storm|fog|hail)",re.I)
+def place_words(e, new, sight, after=""):
+    """What the picture model is told about a place; the words come from a trial with real pictures."""
+    what=e["facts"].get("what") or "place"; side=new.get("view"); change="; ".join(v for k,v in new.items() if k!="view"); inside=sight.get("inside"); weather=WEATHER.search(change)
+    if side:
+        turn=side.startswith(OTHER) and sight.get("opposite")
+        if not turn: return f"Another view of the place in image 1, the {what}: {side}. It shows what image 1 does not show, in the same building, with the same materials, colours, floor and style, and things that belong there. {change or 'The same light'}. Wide view, empty, no people"
+        return (f"Another view of the {what} in image 1: the camera stands at {sight['far'] or 'the far end'} of image 1 and looks the opposite way{', into the back of the room' if inside else ''}: none of these things of image 1 are in the picture: {sight['seen'] or 'what stands at its far end'}. "
+            f"{sight['opposite']}. The same materials, colours, floor and style. The light comes from behind the camera. {change+'. ' if change else ''}Wide view, empty, no people")
+    same=f"The {'room' if inside else 'place'} in image 1, exactly the same: the same camera, walls, windows, furniture and things, the same floor pattern, nothing moved, added or taken away. "
+    if not inside: return same+f"Only the light and the weather are different now: {change}. No people"
+    if weather: return (same+f"Only {'the light and ' if 'light' in new else ''}the weather behind the window panes {'are' if 'light' in new else 'is'} different: {change}. {'No window is added. ' if after else ''}"
+        "The room itself is dry: dry floor, dry tables, no drops, no rain and no snow in the air of the room. No people")
+    return same+f"Only this is different: {change}{', a clear dry night' if 'night' in change else ''}. No people"
+def view(j, base, e, new, sight=None, after=""):
     """One picture of a place or a thing in another light or from another side, in the shape of the picture it is drawn from."""
     j["step"]="Drawing it"; what=e["facts"].get("what") or e["name"]; change="; ".join(v for k,v in new.items() if k!="view"); side=new.get("view"); pose,w,h=film.POSES[e["kind"]]
     if e["kind"]=="place":
         a,b=P.ff_size(base); k=(w*h/a/b)**.5; w,h=(max(256,round(x*k/16)*16) for x in (a,b))
-        words=(f"Another view of the place in image 1, the {what}: {side}. It shows what image 1 does not show, in the same building, with the same materials, colours, floor and style, and things that belong there. "+(f"{change}. " if change else "The same light. ")+"Wide view, empty, no people" if side
-            else f"The place in image 1, exactly the same: the same camera, walls, windows, furniture and things, nothing moved, added or taken away. Only the light and the weather are different now: {change}. Rain and snow stay outside of rooms. No people")
+        words=place_words(e,new,sight or {},after)
     else: words=pose.format(f"The {what} from image 1, exactly the same thing with the same material, colours and marks, "+", ".join(x for x in (side,change) if x))
     return film.drawn(lambda w,h: P.klein(words+".",[base],w,h),w,h)
 def turned(j, e, yaw, tmp):
@@ -82,7 +107,9 @@ def turned(j, e, yaw, tmp):
         say("Cutting it out"); cut=P.cutout(src,tmp/"cut.png"); say("Making it solid. This takes a few minutes, once"); made=tmp/"made.glb"; solid.make(cut,made)
         if solid.dress(cut,made,step=say) is None: return None
         glb.parent.mkdir(exist_ok=True); shutil.copy(made,tmp/"whole.glb"); shutil.move(tmp/"whole.glb",part:=glb.with_suffix(".tmp")); os.replace(part,glb)
-    P.check_stop(); say("Turning it"); img=solid.read(solid.look(glb,tmp/"look.png",yaw)); a=img[...,3:]/255.
+    P.check_stop(); say("Turning it"); pic=tmp/"look.png"; solid.look(glb,pic,yaw,zoom=.5); img=solid.read(pic)
+    if (box:=solid.outline(img)) is None: return None
+    P.check_stop(); half=max(abs(x/img.shape[0]-.5) for x in box); solid.look(glb,pic,yaw,zoom=.5*.42/half); img=solid.read(pic); a=img[...,3:]/255.  # once more, as large as it can be with a margin
     return solid.write(tmp/"side.png",(img[...,:3]*a+200*(1-a)).round().astype(np.uint8))
 
 def keep(eid, lid, **more):
@@ -111,16 +138,19 @@ def checked(eid, lid="", ideas=(), after=""):
 def make(j, eid, ideas=(), words="", name="", lid="", after=""):
     """Draw a look and keep it -> the entry. lid: this look again, from what is different in it, unless ideas or words say it anew. after: see checked()."""
     old=one(library.get(eid),lid) if lid else {}; after=after or old.get("after",""); e=checked(eid,lid,ideas,after); new,how=old.get("changes"),old.get("how","")
-    if ideas or words or not new: j["step"]="Reading what is different"; new,how=changes(e,ideas,words if ideas or words else old.get("words",""))
+    turn=new["view"].startswith(OTHER) if new and "view" in new and not ideas and not words else "The other side" in ideas
+    here=sight(j,e,turn) if e["kind"]=="place" else {}
+    if ideas or words or not new: j["step"]="Reading what is different"; new,how=changes(e,ideas,words if ideas or words else old.get("words",""),here.get("inside"))
     if not new: raise RuntimeError("Say first what is different.")
     if after: new={k:v for k,v in new.items() if k!="view"} or new  # its side is said already
+    if turn: new={**new,"view":": ".join(x for x in (OTHER,here.get("opposite")) if x)[:200]}
     P.check_stop(); of=one(e,after)["file"] if after else e["image"]; base=library.file(eid,of); said=", ".join(x for x in (*ideas,words) if x) or old.get("words",""); like=None; still=made=False
     name=(name or old.get("name") or (f"{one(e,after)['name']}, {said}" if after else said))[:60]
     with tempfile.TemporaryDirectory(prefix="slate_",ignore_cleanup_errors=True) as tmp:
         if e["kind"]=="person": pic,like,still=draw(j,base,e,new)
         else:
             pic=turned(j,e,YAW[new["view"]],Path(tmp)) if set(new)=={"view"} and new["view"] in YAW and e["kind"]=="object" and M.has("solid") else None
-            made=not pic and "view" in new; pic=pic or view(j,base,e,new)
+            made=not pic and "view" in new; pic=pic or view(j,base,e,new,here,after)
         return keep(eid,lid,changes=new,how=how,file=Path(pic),of=of,after=after,made=made,alike=like,still=still,agreed=False,words=said,name=name)
 def photo(eid, lid, pic):
     """The user's own picture of a look."""

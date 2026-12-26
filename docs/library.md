@@ -79,6 +79,7 @@ said      the look that the facts make
 pictures  [{id, file, role}]            role: face, front, side, back, body; for places and things: a side or view
 looks     [{id, name, words, changes: {hair, build, clothes, state, age, ...}, file, of, after, made, alike, agreed, still, how}]     still: hardly changed; of: the picture it was drawn from; after: the side of a place it is the light of; made: a side that Slate made up
 samples   [{id, mood, wav, name, sec}]  more recordings of the same voice
+sight     {of, inside, far, seen, opposite}      only of a place: what the writer saw in its picture
 tags      [text]      liked  true/false      from  {fid, title}   only when a film made it
 ```
 

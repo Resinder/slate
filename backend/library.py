@@ -13,7 +13,7 @@ import config, faces, film, planner, trash
 KINDS = (*planner.KINDS,"voice")
 FACTS = {"person":("who","age","face","eyes","skin","height","build","hair","marks","clothes","rest"), "place":("what","building","colours","light","around","rest"),
          "object":("what","material","colour","shape","size","marks","rest")}  # who, what: a noun, which the picture model needs first. rest: what fits nowhere else
-MORE = {"facts":{},"said":None,"looks":[],"pictures":[],"samples":[],"tags":[],"liked":False,"from":None}  # what an older entry does not have. said: the look that the facts make
+MORE = {"facts":{},"said":None,"looks":[],"pictures":[],"samples":[],"tags":[],"liked":False,"from":None,"sight":None}  # what an older entry does not have. said: the look that the facts make; sight: what the writer saw in the picture of a place
 LISTS = {"looks":("file",40),"pictures":("file",20),"samples":("wav",12)}  # where the name of their file is, and how many there can be
 ROLES = ("","face","front","side","back","body")
 SMALL = 400  # pixels
@@ -37,6 +37,7 @@ def one(what, x, kind):
     return {**e,"name":text(x["name"],60),"words":text(x.get("words") or "",500),"changes":facts(x.get("changes") or {},kind,"state","view"),"how":text(x.get("how") or "",120),"of":text(x.get("of") or "",40),
             "alike":None if alike is None else max(-1,min(1,float(alike))),"agreed":x.get("agreed") is True,"still":x.get("still") is True,
             "after":x["after"] if re.fullmatch("[0-9a-f]{6}",x.get("after") or "") else "","made":x.get("made") is True}  # after: the side of a place it is the light of; made: a side that nobody has seen
+def sight(x): return x and {"of":text(x["of"],40),"inside":x["inside"] is True,**{k:text(x.get(k) or "",n) for k,n in (("far",60),("seen",200),("opposite",160))}}
 def extras(e): return [x[key] for k,(key,_) in LISTS.items() for x in e.get(k) or [] if x.get(key)]
 
 def folder(eid):
@@ -76,6 +77,7 @@ def put(eid="", image=None, sample=None, **more):
             more["facts"]=facts(more["facts"],more.get("kind",e["kind"])); more["said"]=None
             if more["facts"]: more["look"]=more["said"]=said(more["facts"])
             if len(more.get("look") or "")>1000: raise ValueError("The fields hold 1000 characters together. Make some of them shorter.")
+        if "sight" in more: more["sight"]=sight(more["sight"])
         if "tags" in more: more["tags"]=tags(more["tags"])
         here=set(extras(e))
         for k,(key,most) in LISTS.items():

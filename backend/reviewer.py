@@ -41,6 +41,17 @@ def describe(pic, kind, more=False):
     if form: got=json.loads(said); said=got["words"] if got["there"] else ""
     return said.strip().strip('"').rstrip(".")[:1000] or ("" if form else "a picture")
 
+def place(pic, words):
+    """What a picture of a place shows, for drawing its other side: {inside, far, seen, opposite}, or None. words: what is known about the place."""
+    got=_ask(f"""This picture shows a place: {words[:600]}
+A picture model will draw the same place in the opposite direction, so that nobody sees in it what this picture shows. In English:
+inside: true when the camera stands in a room or under a closed roof, false in the open air.
+far: what is at the far end of the picture, where the camera of the other picture will stand, in two to five words, such as "the windows", "the end of the quay".
+seen: the large fixed things of this picture that must not be in the other one, at most five, such as "the windows, the door and the counter".
+opposite: what stands on the other side, which this picture does not show. Invent it: plain, in keeping with the materials and the time of this place, with three or four things that belong there and none of those in seen. At most 25 words, such as "A plain back wall with the same plaster and dark wood panelling, a stove, a bench along the wall, a coat rack, the same tables and chairs".""",_form(inside={"type":"boolean"},far=_T,seen=_T,opposite=_T),[pic])
+    try: return got and {"inside":got["inside"] is True,**{k:" ".join(got[k].split()).strip(" .") for k in ("far","seen","opposite")}}
+    except (KeyError,TypeError,AttributeError): return None
+
 # Several pictures in one question confuse the model. So it notes down what it sees in each picture alone, and then compares the notes, which are only words.
 _T={"type":"string"}
 def _form(**fields): return {"type":"object","properties":fields,"required":list(fields)}

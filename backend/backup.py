@@ -44,7 +44,7 @@ def an_entry(e, there):
     if e["kind"] not in library.KINDS: raise ValueError(e["kind"])
     lists={k:[{**library.one(k,x,e["kind"]),key:x[key] if there(x.get(key)) else None} for x in e.get(k) or []][:most] for k,(key,most) in library.LISTS.items()}
     lists={k:[x for x in v if k=="looks" or x[library.LISTS[k][0]]] for k,v in lists.items()}; f=e.get("from")  # a look without its picture still has its words
-    return {**film.new_member(),**lists,"facts":library.facts(e.get("facts") or {},e["kind"]),"said":words(e.get("said") or "",1000) or None,"tags":library.tags(e.get("tags") or []),"liked":e.get("liked") is True,
+    return {**film.new_member(),**lists,"sight":library.sight(e.get("sight")),"facts":library.facts(e.get("facts") or {},e["kind"]),"said":words(e.get("said") or "",1000) or None,"tags":library.tags(e.get("tags") or []),"liked":e.get("liked") is True,
             "from":{"fid":f["fid"],"title":words(f["title"],200)} if f and re.fullmatch("[0-9a-f]{12}",f["fid"]) else None,**base(e),"kind":e["kind"],"look":words(e["look"],1000),"about":words(e.get("about") or "",2000),"image":e["image"] if there(e["image"]) else None,"own":bool(e["own"]),
             "sample":sound(e["sample"],there),"speed":number(e["speed"],.5,1.5),"face":None if e.get("face") is None else bool(e["face"])}
 def a_brand(b, there):
