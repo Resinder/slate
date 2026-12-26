@@ -417,6 +417,10 @@ else it happens twice.
 
 `stage.held` says in words only what was moved well away from the pose, so the text and the mannequin agree here too.
 
+**What the models are told.** `film.prompt` (and `film.spoken`, when lips move) sends every part through `film.wording`, which puts in what the user wants to say instead: `reworded` on a scene,
+`{part: {"text", "of"}}`. An empty `text` leaves the part out; `of` is what it stood in for, so the page can say when that has changed. `film.tells` runs the same functions and collects their parts for
+`GET /film/<id>/told/<scene>`, so the page (`gets.js`) cannot show anything else than what is sent. A new part needs its name in `planner.PART`, and in `film.STILL` when the picture is drawn from it.
+
 **Movement from a video.** A scene may have `follow`: a silent copy of the user's video, at most 30 s. `film.led` says whether it counts: not in a photo, and only with SCAIL-2 installed. `pipeline.follow`
 then makes the clip instead of the usual video model: SAM 3.1 finds the people in the video and in the first picture, both from left to right, and SCAIL-2 moves the second like the first, in pieces of 81 frames.
 The first picture may show another pose; the clip begins in the pose of the video. The video wins over the end pose, the words for the end and the lips. The camera makes only the moves it can make over a finished clip.
@@ -476,6 +480,7 @@ Somebody who says only a few words gets a voice that is less like theirs. The so
 - `cast.js`: who and what a new film is about (`DRAFT.cast`, ids of the library), products read from their web pages (`POST /page`), and one ad for each product.
 - `script.js`: a finished script in the brief (`DRAFT.exact`): how it is divided into scenes, shown while it is typed (`POST /script`, `/script/file`).
 - `export.js`: the Export dialog; what is not the film or a platform is a `fold`. `review.js`: the notes, in the panel Notes, in the scene and as marks above the timeline (`/film/{fid}/notes`). `post.js`: title, text and tags for the place where a film is put online (`POST /film/{fid}/post`), a picture taken out of a video, in the browser, and the poster of a film: `POST /film/{fid}/poster` in `web/posters.py` takes everything from the finished film (`writer.poster` for the words), so that both say the same. The text and the cover are kept in `<id>_post.json` beside the manifest, because a running job saves the manifest as it was. `parcel.js`: everything of a film in one zip; `web/packages.py` finds the versions by `root` in their manifests, which a copy with a name of its own gets. `filmfile.js`: copying a film, saving it as a file and opening one. `print.js`: the storyboard on paper, laid out only while the browser prints.
+- `gets.js`: what the models are told about a scene, part by part.
 - `stage.js`: placing people: what the camera sees, a plan from above to drag them on, and the poses. The server draws and calculates (`POST /stage`, `/stage/pull`, `/stage/photo`).
 - `home.js`: `#/`, the doors to the rooms. `works.js`: `#/work`, everything that was made: filter, order, and one thing done with many (`handful`: the chosen ids, marked in place). `ROOMS` lists the kinds of work: the menu, the doors, the filters
   and the addresses `#/make/<room>` come from it. `USES` says what a file can be used for. The same list serves a result ("Make it move") and the user's own

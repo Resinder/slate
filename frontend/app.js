@@ -359,7 +359,7 @@ function flush(){
       for(const k of ["takes","stale","state","broken","meets","lost","image","own","end","end_own","follow","line","effect","air","talks","still","recording","whole","acted","films"]) if(k!=="recording"||s[k]!==false||sent.scenes[i][k]===false) s[k]=n[k];
       if(moved) setTrims(s,cut);});
     if(!pending&&!grab?.on) f.sounds=v.sounds;
-    drawn++; if(F===f){if(!pending) ahead=false; paint(); samples();}
+    drawn++; if(F===f){if(!pending) ahead=false; paint(); samples(); showGets();}
   },async e=>{
     if(!e.status||e.status===409) for(const [o,was] of once) Object.assign(o,{...was,...o});
     if(!e.status) pending=true;  // no answer: keep it and send it again on reconnect
@@ -460,7 +460,7 @@ function paintEngines(){
 
 // ================= events =================
 const together=(...parts)=>parts.reduce((all,p)=>{for(const k in p){if(k in all) throw new Error(`Two buttons are called ${k}`); all[k]=p[k];} return all;},{});
-const acts=together(finishActs,craftActs,brushActs,panelActs,homeActs,worksActs,keptActs,quickActs,logoActs,posterActs,brandActs,solidActs,dubActs,flowActs,libraryActs,lookActs,trimActs,toneActs,channelActs,timelineActs,boardActs,insertActs,stretchActs,tidyActs,betterActs,writerActs,presetActs,namesActs,pictureActs,castActs,scriptActs,exportActs,reviewActs,postActs,fileActs,parcelActs,stageActs,tellActs,trashActs,{
+const acts=together(finishActs,craftActs,brushActs,panelActs,getsActs,homeActs,worksActs,keptActs,quickActs,logoActs,posterActs,brandActs,solidActs,dubActs,flowActs,libraryActs,lookActs,trimActs,toneActs,channelActs,timelineActs,boardActs,insertActs,stretchActs,tidyActs,betterActs,writerActs,presetActs,namesActs,pictureActs,castActs,scriptActs,exportActs,reviewActs,postActs,fileActs,parcelActs,stageActs,tellActs,trashActs,{
   skip:intoPage, tryagain:()=>route(), example:b=>{DRAFT.synopsis=b.textContent.trim(); paintBrief(); $("#synopsis").focus();}, 
   penstop:b=>{b.disabled=true; if(pen) api("/cancel/"+pen,{}).catch(oops);},
   blank:()=>DRAFT.mode==="edit"?startEdit([]):newFilm(true),
@@ -490,12 +490,12 @@ const acts=together(finishActs,craftActs,brushActs,panelActs,homeActs,worksActs,
 });
 const newId=()=>[...crypto.getRandomValues(new Uint8Array(3))].map(b=>b.toString(16).padStart(2,"0")).join("");
 // everything the user says about a scene; its files and takes are the server's
-const WORDS={wears:{},visual:"",action:"",motion:"static",narration:"",how:"",replies:[],music_mood:"",sound:"",shot:"",angle:"",lens:"",light:"",enter:"",enter_sec:.6,blocking:"",ending:"",speaker:"",lips:false,photo:false,cast:[],stage:[],stage_end:[],vol:100,fit:"",text:"",text_at:"bottom",text_size:"medium",imgmodel:"",vidmodel:""};
+const WORDS={wears:{},reworded:{},visual:"",action:"",motion:"static",narration:"",how:"",replies:[],music_mood:"",sound:"",shot:"",angle:"",lens:"",light:"",enter:"",enter_sec:.6,blocking:"",ending:"",speaker:"",lips:false,photo:false,cast:[],stage:[],stage_end:[],vol:100,fit:"",text:"",text_at:"bottom",text_size:"medium",imgmodel:"",vidmodel:""};
 const words=s=>Object.fromEntries(Object.keys(WORDS).map(k=>[k,structuredClone(s[k])]));
 const blankScene=f=>({...words(WORDS),seconds:5,continues:false,...f,id:newId(),takes:[],take:null,stale:false,state:"new",broken:false,meets:false,image:null,own:false,end:null,end_own:false,follow:null,line:null,effect:null});
 
 document.addEventListener("click",e=>{const b=e.target.closest("[data-act]"); if(b&&!b.disabled) acts[b.dataset.act](b,e);});
-document.addEventListener("submit",e=>{if(e.target.method==="dialog") return; e.preventDefault(); ({brief:()=>newFilm(false),quick:quickGo,dubform:dubGo,flowadd:flowAdd,flowform:flowGo,find:()=>find(),keys:saveKeys,unlock:saveKeys,places:savePlaces,filmsto:moveFilms,entry:saveEntry,pageform:usePage,siteform:useSite,helpform:askSlate,namesform:keepNames})[e.target.id](e.target);});
+document.addEventListener("submit",e=>{if(e.target.method==="dialog") return; e.preventDefault(); ({getsform:()=>reword($("#getsform").dataset.gets,$("#getsword").value),brief:()=>newFilm(false),quick:quickGo,dubform:dubGo,flowadd:flowAdd,flowform:flowGo,find:()=>find(),keys:saveKeys,unlock:saveKeys,places:savePlaces,filmsto:moveFilms,entry:saveEntry,pageform:usePage,siteform:useSite,helpform:askSlate,namesform:keepNames})[e.target.id](e.target);});
 document.addEventListener("input",e=>{
   if(e.target.dataset.trim) return trimmed(+e.target.dataset.trim,+e.target.value);
   const el=e.target, d=el.dataset, v=el.type==="checkbox"?el.checked:el.type==="number"||el.type==="range"||el.type==="radio"||d.d==="fps"?+el.value:el.value;

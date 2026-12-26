@@ -562,9 +562,10 @@ def picture(prompt, model, w, h, lora="", weight=0.8, src=None, change=1.0, seed
     """Draw a picture -> file. src: a picture to redraw; change (0-1): how far to move away from it. model: also a workflow of the user, see rig.py."""
     if model.startswith("flow:"): import rig; return rig.picture(prompt,model,w,h,lora,weight)  # here, because rig.py needs this module
     return comfy_run(draw.graph(model,prompt+trigger(lora),w,h,lora,weight,src and to_input(src,"redraw"),change,seed))
+FINE = ", cinematic, highly detailed"  # what is added to the words for a first picture
 def first_frame(prompt, model, w, h, tag, lora="", weight=0.8):
     """Draw the picture a clip of w×h starts with, larger than the clip (stills.py) -> its name in ComfyUI's input folder."""
-    return to_input(stills.large(lambda W,H: picture(prompt+", cinematic, highly detailed",model,W,H,lora,weight),w,h,draw.taught(model)),tag)
+    return to_input(stills.large(lambda W,H: picture(prompt+FINE,model,W,H,lora,weight),w,h,draw.taught(model)),tag)
 
 def klein(prompt, refs, w, h, seed=None):
     """Draw a picture with FLUX.2 klein -> file. refs: the pictures the prompt calls "image 1", "image 2", ...: people, places
