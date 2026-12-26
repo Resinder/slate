@@ -69,8 +69,9 @@ def test_film():
     assert not x["blur"] and x["aim"]==[.5,.5] and film.signature(ctx)!=was and (O/first["source"]).read_bytes()==file and not list(O.glob("*_part*"))
     # again with less: from the user's own file, not from the copy. The same once more makes nothing new
     I.apply(j,ctx,s["id"],["noise"],.7); x=film.take(ctx,s); assert x["source"]==first["source"] and x["better"]["of"]["source"]==first["source"] and x["sound"]!=first["sound"] and "aim" not in x and x["blur"]==first["blur"] and I.measure(ctx,s["id"])["on"]==["noise"]
-    sounds=len(list(O.glob("*_better.wav"))); I.apply(j,ctx,s["id"],["noise"],.7); assert len(list(O.glob("*_better.wav")))==sounds
-    I.apply(j,ctx,s["id"],[]); x=film.take(ctx,s); assert "better" not in x and (x["source"],x["sound"],x["fit"],x["trim"])==(first["source"],first["sound"],first.get("fit",""),[1,2]), x
+    sounds=len(list(O.glob("*_better.wav"))); takes=len(s["takes"]); I.apply(j,ctx,s["id"],["noise"],.7); assert len(list(O.glob("*_better.wav")))==sounds and len(s["takes"])==takes
+    film.trim(film.take(ctx,s),(1,1)); I.apply(j,ctx,s["id"],[]); x=film.take(ctx,s); assert len(s["takes"])==takes and x["clip"]==first["clip"] and x["trim"]==[1,1], "back is the user's own take, trimmed as it is now"
+    film.trim(x,(1,2)); assert "better" not in x and (x["source"],x["sound"],x.get("fit",""),x["trim"])==(first["source"],first["sound"],first.get("fit",""),[1,2]), x
     # the same over HTTP, with what is refused, and one step back
     import time
     from fastapi import HTTPException

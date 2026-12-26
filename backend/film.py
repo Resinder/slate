@@ -701,10 +701,13 @@ def fit(ctx, t, src, sec=0):
     w,h=frame_size(ctx); t["blur"]=shown_whole(ctx,t.get("fit"),t.get("shape")); name=f"{ctx['fid']}_{uuid.uuid4().hex[:6]}_own"
     fps=ctx["settings"]["fps"]; clip=P.own_clip(src, w, h, OUTDIR/f"{name}.mp4", sec, fps, t.get("speed",1), t["blur"], t.get("aim",(.5,.5))); d=P.ff_dur(clip)
     old=t.get("clip"); t.update(clip=clip.name, thumb=P.frame_at(clip, d/2, OUTDIR/f"{name}.jpg").name, size=[w,h], sec=d, fps=fps); trim(t,t.get("trim"))
-    for s in ctx["scenes"]:  # the same picture under a new name: what continues it still does
+    if old: renamed(ctx,old,clip.name)
+def renamed(ctx, old, new):
+    """The same picture under a new name: what continues it still does."""
+    for s in ctx["scenes"]:
         for x in s["takes"]:
-            if old and x["follows"]==old: x["follows"]=clip.name
-            if old and x.get("leads",[0])[0]==old: x["leads"][0]=clip.name
+            if x["follows"]==old: x["follows"]=new
+            if x.get("leads",[0])[0]==old: x["leads"][0]=new
 
 def recut(j, ctx, s, what, value):
     """Another take of the user's video: faster or slower (speed), or seen whole or filling the frame (fit). One that was made before is used again. What is trimmed off stays off."""

@@ -224,17 +224,20 @@ def apply(j, ctx, sid, kinds, strength=.7):
         if {*PICTURE}-{"upright"}&{*found}: source=redraw(OUTDIR/o["source"],OUTDIR/f"{name}_better",found,strength,tell,ctx["settings"]["fps"]).name
     aim=None
     if "upright" in found: import export; tell("Looking for faces"); aim=[round(x,3) for x in export.window([(OUTDIR/source,0,P.ff_dur(OUTDIR/source))],*film.frame_size(ctx),OUTDIR)]
-    done={}
+    done={}; made=lambda y: [y.get("source"),y.get("better"),y.get("speed",1),y.get("fit",""),y["size"],y.get("fps",32)]
     for s,x in pieces:
         speed=x.get("speed",1); fit="fill" if aim else (x.get("fit","") if not (x.get("better") or {}).get("fit") else x["better"]["fit"][0]); key=(speed,fit); new={**x,"source":source,"fit":fit}
         for k in ("better","aim","said","small"): new.pop(k,None)
         if found: new["better"]={**better,**({"fit":[(x.get("better") or {}).get("fit",[x.get("fit","")])[0]]} if aim else {})}
         if aim: new["aim"]=aim
+        at=next((n for n,y in enumerate(s["takes"]) if made(y)==made(new) and y["size"]==film.frame_size(ctx) and (OUTDIR/y["clip"]).is_file()),None)
+        if at is not None:  # made before, or the user's own: used again
+            if s["takes"][at] is not x: film.renamed(ctx,x["clip"],s["takes"][at]["clip"]); film.trim(s["takes"][at],film.ends(x))
+            s["take"]=at; s["stale"]=False; continue
         if key not in done:
-            tell("Fitting your video"); made={k:v for k,v in new.items() if k!="trim"}
-            if sound: made["sound0"]=sound; made["sound"]=sound if speed==1 else P.paced(OUTDIR/sound,speed,OUTDIR/f"{name}_{len(done)}_sound.wav").name
-            film.fit(ctx,made,OUTDIR/source); done[key]=made
-        new.update({k:done[key][k] for k in ("clip","thumb","size","sec","fps","blur",*(("sound","sound0") if sound else ()))}); film.trim(new,film.ends(x)); at=next((n for n,y in enumerate(s["takes"]) if y["clip"]==new["clip"]),None)
-        if at is None: at=len(s["takes"]); s["takes"].append(new)
-        s["take"]=at; s["stale"]=False
+            tell("Fitting your video"); fresh={k:v for k,v in new.items() if k!="trim"}
+            if sound: fresh["sound0"]=sound; fresh["sound"]=sound if speed==1 else P.paced(OUTDIR/sound,speed,OUTDIR/f"{name}_{len(done)}_sound.wav").name
+            film.fit(ctx,fresh,OUTDIR/source); done[key]=fresh
+        new.update({k:done[key][k] for k in ("clip","thumb","size","sec","fps","blur",*(("sound","sound0") if sound else ()))}); film.trim(new,film.ends(x))
+        s["take"]=len(s["takes"]); s["takes"].append(new); s["stale"]=False
     return {"pieces":len(pieces),"kinds":better["kinds"]}

@@ -31,7 +31,7 @@ function betterSum(){
 }
 async function betterDo(id,kinds,strength=.7){
   if(busy()) return; if(rolling) roll(false);
-  try{await settle(); const v=await api(`/film/${F.fid}/improve/apply`,{scene:id,kinds,strength}); turned(v); stopping=false; goal="improve"; old=false; F=v; ahead=true; paint(); paintFields(); poll();}catch(e){oops(e);}
+  try{await settle(); const v=await api(`/film/${F.fid}/improve/apply`,{scene:id,kinds,strength}); turned(v); stopping=false; goal=kinds.length?"improve":"unbetter"; old=false; F=v; ahead=true; paint(); paintFields(); poll();}catch(e){oops(e);}
 }
 document.addEventListener("change",e=>{const k=e.target.dataset?.fault; if(!bettering||!k) return; e.target.checked?bettering.on.add(k):bettering.on.delete(k); betterSum();});
 const betterActs={better,unbetter:()=>betterDo(sel,[])};
