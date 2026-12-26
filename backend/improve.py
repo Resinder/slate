@@ -224,7 +224,7 @@ def apply(j, ctx, sid, kinds, strength=.7):
     source,sound=(same["source"],same.get("sound0") or same.get("sound")) if same else (o["source"],o["sound"])
     if not same:
         if o["sound"] and {*SOUND}&{*found}: sound=clean(OUTDIR/o["sound"],OUTDIR/f"{name}_better.wav",found,strength,tell).name
-        if {*PICTURE}-{"upright"}&{*found}: source=redraw(OUTDIR/o["source"],OUTDIR/f"{name}_better",found,strength,tell,ctx["settings"]["fps"]).name
+        if {*PICTURE}-{"upright"}&{*found}: source=redraw(OUTDIR/o["source"],OUTDIR/f"{name}_better_source",found,strength,tell,ctx["settings"]["fps"]).name
     aim=None
     if "upright" in found: import export; tell("Looking for faces"); aim=[round(x,3) for x in export.window([(OUTDIR/source,0,P.ff_dur(OUTDIR/source))],*film.frame_size(ctx),OUTDIR)]
     done={}; made=lambda y: [y.get("source"),y.get("better"),y.get("speed",1),y.get("fit",""),y["size"],y.get("fps",32)]
