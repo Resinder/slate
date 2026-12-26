@@ -112,9 +112,9 @@ def dress(src, glb, clean=False, step=lambda s: None):
     finally:
         for f in tmp: f.unlink(missing_ok=True)
 
-def look(glb, view, yaw=25, pitch=15):
-    """A picture of the model in soft daylight, on a clear ground -> view."""
-    g=loaded(glb); g["cam"]=camera((yaw,pitch,30)); shown(g,"cam",1024); shown(g,"cam",1024,"way","normal"); got=pictures(g); write(view,lit(P.own_colours(got["view"][0]),got["way"][0]))
+def look(glb, view, yaw=25, pitch=15, zoom=1):
+    """Draws the model in soft daylight, on a clear ground, into the file view."""
+    g=loaded(glb); g["cam"]=camera((yaw,pitch,30,zoom)); shown(g,"cam",1024); shown(g,"cam",1024,"way","normal"); got=pictures(g); write(view,lit(P.own_colours(got["view"][0]),got["way"][0]))
 
 def seen_at(points, c, w, h):
     """Where these places are in the picture of a camera. The object's middle is 0, its widest measure 1, and y goes up."""

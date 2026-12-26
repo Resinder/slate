@@ -25,7 +25,7 @@ curl http://127.0.0.1:7860/api/v1/jobs -H "Content-Type: application/json" -d "{
 ```json
 {"id": "3f9c1a7be204", "status": "queued", "url": "http://127.0.0.1:7860/api/v1/jobs/3f9c1a7be204"}
 ```
-`kind` is `image`, `video`, `music`, `voice`, [`logo`](#a-logo), [`poster`](#a-poster), [`object`](#a-3d-model), [`film`](#a-film-in-one-call), [`versions`](#a-film-for-every-platform), [`translation`](#a-film-in-another-language), [`dub`](#a-video-in-another-language) or [`workflow`](#your-own-comfyui-workflow). For `voice` the prompt is what is said. More fields for the first four:
+`kind` is `image`, `video`, `music`, `voice`, [`logo`](#a-logo), [`poster`](#a-poster), [`object`](#a-3d-model), [`film`](#a-film-in-one-call), [`versions`](#a-film-for-every-platform), [`translation`](#a-film-in-another-language), [`dub`](#a-video-in-another-language), [`tidy`](#a-video-without-its-pauses) or [`workflow`](#your-own-comfyui-workflow). For `voice` the prompt is what is said. More fields for the first four:
 
 - `fmt` (or `"fmt": "Custom"` with `cw` and `ch`), `fps`, `seconds` (video 1 to 60, music 5 to 240)
 - `look`, `shot`, `angle`, `lens`, `light`, `motion` (in `/options`: `looks`, `shots`, `angles`, `lenses`, `lights`, `cameras`), `imgmodel`, `vidmodel`, `lora` (`image_models`, `video_models`, `loras`)
@@ -131,6 +131,15 @@ is refused. When Slate Studio hears the wrong language or number of speakers, sa
 The id of the job is the id of the dub: at `http://127.0.0.1:7860/#/make/dub/<id>` every line can be corrected and the video made again. From a video comes an MP4, from a WAV or FLAC file a WAV, from any other sound an MP3.
 `http://127.0.0.1:7860/dub/<id>/subtitles.srt` is what is said as subtitles, with `?of=text` in the original language; this address answers only on the computer itself.
 
+## A video without its pauses
+```json
+{"kind": "tidy", "start": "b81e5c0f7a36", "what": ["breath", "pause"]}
+```
+takes the breaths, long pauses, filler words, repeated words and broken starts out of an uploaded video of somebody speaking; `what` says which of `breath`, `pause`, `filler`, `repeat` and
+`false_start` (all of them without it). A long pause gets as short as this speaker's usual one, and what is only perhaps a breath or a filler stays. Words need the model Dubbing; without it only
+breaths and pauses go. `"zoom": false` leaves out the small change of size that hides the jumps. The id of the job is the id of a film, where every piece can be pulled out again.
+`platforms` and `frame` can stand here too.
+
 ## Your own ComfyUI workflow
 Add it once on the page Workflow. `/options` then lists it under `workflows`, and `GET /workflows/{id}` says which fields it has: `key`, `label`,
 `kind`, the `value` it has now, and for a choice its `options`.
@@ -167,7 +176,7 @@ Other programs take it in a file such as `.cursor/mcp.json` or `.mcp.json`:
 
 | Tool | What it does |
 |---|---|
-| `make_clip`, `make_logo`, `make_poster`, `make_object`, `make_turntable`, `make_film`, `make_versions`, `make_translation`, `make_dub`, `run_workflow` | order a job, with the fields described above |
+| `make_clip`, `make_logo`, `make_poster`, `make_object`, `make_turntable`, `make_film`, `make_versions`, `make_translation`, `make_dub`, `make_tidy`, `run_workflow` | order a job, with the fields described above |
 | `get_job` | how far it is, waiting up to 45 seconds; for a finished picture, logo, poster or 3D model also a small view, so that the assistant sees what it made |
 | `list_jobs`, `stop_job` | as above |
 | `get_options`, `get_workflow` | what can be given |

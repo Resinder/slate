@@ -23,4 +23,12 @@ const at=(i,o)=>vm.runInContext(`around(${i},${o})`,page).map(x=>x&&[x.wav,+x.at
 film({},{on:true}); same(at(1,.4),[["1.wav",.4,.71],["0.wav",4.4,.71]],"a scene that goes on"); same(at(1,1),[["1.wav",1,1],null],"after it");
 film({},{}); same(at(1,.1),[["1.wav",.1,1],null],"a cut"); film({},{enter:"dissolve",enter_sec:1}); same(at(1,.5),[["1.wav",.5,1],["0.wav",4.5,.5]],"a transition");
 film({},{on:true,effect:{wav:"0.wav",at:4,sec:12,fresh:true}}); same(at(1,.1),[["0.wav",4.1,1],null],"one recording");
+// sounds stay with the picture of their clip when clips change, and with their second when the switch is off
+const clips=(...list)=>list.map(([id,sec,cut=0])=>({id,state:"ok",take:0,vol:100,takes:[{clip:id+".mp4",sec:sec+cut,fps:24,...(cut&&{trim:[cut,0]})}]}));
+const moved=(before,after,...ats)=>vm.runInContext(`(()=>{F=${JSON.stringify({settings:{},scenes:clips(...before),sounds:ats.map((at,n)=>({id:"t"+n,at,len:1}))})}; const was=anchors(); F.scenes=${JSON.stringify(clips(...after))}; carryTones(was); return F.sounds.map(x=>Math.round(x.at*10)/10);})()`,page);
+const two=[["a",4],["b",4]]; same(moved(two,[["n",3],...two],1,5),[4,8],"a clip before them"); same(moved(two,[["a",4],["n",3],["b",4]],1,5),[1,8],"a clip between them");
+same(moved(two,[["b",4],["a",4]],1,5),[5,1],"clips change places"); same(moved(two,[["a",3,1],["b",4]],2,5),[1,4],"the beginning is cut away"); same(moved(two,[["b",4]],1,5),[1,1],"the clip is deleted");
+vm.runInContext("follows=false",page); same(moved(two,[["n",3],...two],1,5),[1,5],"the switch is off"); vm.runInContext("follows=true",page);
+// a clip that went on from the one before starts with a cut when something is put between them
+same(vm.runInContext(`(()=>{F={settings:{},sounds:[],scenes:[{id:"a"},{id:"n"},{id:"b",continues:true},{id:"c",continues:true}]}; cutIn(new Set(["a","b","c"])); return F.scenes.map(s=>!!s.continues);})()`,page),[false,false,false,true],"something between two clips of one shot");
 console.log("ok:",names.length,"scripts");

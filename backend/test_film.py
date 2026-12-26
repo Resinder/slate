@@ -4,7 +4,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config, scratch
 TMP=scratch.folder(); config.DATA=TMP/"data"; config.OUTDIR=TMP/"out"; config.COMFY_IN=TMP/"in"; config.COMFY_OUT=TMP/"back"; config.OUTDIR.mkdir(); config.COMFY_IN.mkdir()  # before the imports below copy them
-import cv2, numpy as np, engines, faces, film, models, pipeline as P, planner, posed, projects, reviewer, server, stills, trash, uvicorn
+import cv2, numpy as np, engines, faces, film, library, models, pipeline as P, planner, posed, projects, reviewer, server, stills, trash, uvicorn
 with socket.socket() as free: free.bind(("127.0.0.1",0)); PORT=free.getsockname()[1]  # several copies may be tested at once
 OUT=config.OUTDIR; CALLS=[]; SCORES=[]; LIKE=[]; MUSIC=[]; ASKED=[]; HAVE=set(); HOLD=threading.Event(); HOLD.set()
 REAL=P.comfy_i2v,P.g_music  # what fake_engines() takes the place of
@@ -40,7 +40,7 @@ def fake_engines():
         return f
     P.g_voice=say; P.g_lines=lambda *a,**k: None  # each line alone; test_voice.py has several in one breath
     P.g_music=lambda tags,sec,song=None,change=None,**more: ASKED.append((tags,more)) or MUSIC.append((song and round(P.ff_dur(song)),change)) or tone("music",sec); P.g_sfx=lambda words,sec: ASKED.append((words,sec)) or tone("sfx",sec+1)
-    reviewer.verify_scene=lambda *a: {"match":SCORES.pop(0) if SCORES else 90,"depicts":"x","issues":"none"}; reviewer.notes=lambda pic,more=False: []; reviewer.compare=lambda scenes,cast=(),more=False: []
+    film.props.look=lambda *a,**k: ""; reviewer.verify_scene=lambda *a: {"match":SCORES.pop(0) if SCORES else 90,"depicts":"x","issues":"none"}; reviewer.notes=lambda pic,more=False: []; reviewer.compare=lambda scenes,cast=(),more=False: []
     plan={"title":"Robot","style":"ink","scenes":[{"visual":"a robot","seconds":2,"narration":"Hello there."},
         {"visual":"it walks","seconds":2,"narration":"","continues":True},{"visual":"a flower","seconds":2,"narration":""}]}
     planner.plan_film=lambda *a,**k: planner.normalize_plan(plan)
@@ -582,6 +582,9 @@ def test_match():
     assert v["status"]=="done" and 2<step(v)<18 and abs(P.ff_dur(OUT/v["file"])-long)<0.03, (step(v),P.ff_dur(OUT/v["file"]),v)
     assert edit(v,settings={"match_by":999})["settings"]["match_by"]==100; api("POST",f"/film/{fid}",{"settings":{"match_by":"x"}},fail=400)
     v=run(edit(v,settings={"match":False})); assert v["status"]=="done" and step(v)>20, step(v)
+    rgb=lambda v: list(P.frame_at(OUT/v["file"],1,TMP/"g.ppm").read_bytes()[-3:]); a,_,b=rgb(v); assert abs(a-b)<6 and v["settings"]["finish"]=="natural"      # the look of the whole film: nothing is rendered for it, and text is not needed
+    v=edit(v,settings={"finish":"vintage"}); assert v["status"]=="changed" and states(v)==["ok"]*2; v=run(v); a,_,b=rgb(v); assert v["status"]=="done" and a-b>12 and not clips(), (a,b)
+    v=run(edit(v,settings={"finish":"none","title_text":"Hello"})); a,_,b=rgb(v); assert v["status"]=="done" and abs(a-b)<6, (a,b); v=run(edit(v,settings={"title_text":""}))
     v=edit(v,settings={"match":True}); assert v["status"]=="changed"; s=v["scenes"]; s[0]["light"],s[1]["light"]="moonlight","overcast"; v=run(edit(v,scenes=s)); assert step(v)>20, step(v)      # two lights
     v=edit(v,settings={"match":False}); v=run(v); p=OUT/f"{fid}.job.json"; m=json.loads(p.read_text()); del m["settings"]["match"],m["settings"]["match_by"]; p.write_text(json.dumps(m))
     v=api("GET",f"/film/{fid}"); assert v["status"]=="done" and v["settings"]["match"] is False, v
@@ -610,6 +613,11 @@ def test_same():
         answer[0]=thing("same","same","same"); v=run(v); assert len(clips())==1 and flags(v)==["same"]*3 and given[-1][1]==[("the robot","object","tin 0")] and v["status"]=="done", (CALLS,v["same"])
         # already in the cast: nothing is drawn, it is only made again
         answer[0]=thing("same","same","other"); v=run(v,"same"); v=run(v,"alike",a,"the robot"); assert len(v["cast"])==1 and states(v)==["ok","ok","stale"] and not CALLS, (CALLS,states(v))
+        # the picture in the library counts: a film that has another one takes it, and every scene that shows it is made again
+        answer[0]=thing("other","same","other"); v=run(v); render={"what":"alike","text":"the robot"}; api("POST",f"/film/{fid}/render",render,fail=404); ctx=film.load(fid); library.from_film(ctx,m["id"]); film.save(ctx)
+        api("POST",f"/film/{fid}/render",render); v=wait(fid); assert states(v)==["stale","ok","stale"] and v["cast"][0]["base"]==v["cast"][0]["image"], states(v)
+        answer[0]=thing("same","same","other"); v=run(v); (OUT/v["cast"][0]["image"]).write_bytes(b"retouched"); api("POST",f"/film/{fid}/render",render); v=wait(fid); assert states(v)==["stale"]*3 and (OUT/v["cast"][0]["image"]).read_bytes()!=b"retouched", states(v)
+        v=run(v); v=run(v,"alike",a,"the robot"); assert states(v)==["ok","ok","stale"], states(v)
         # off, or by hand without an answer; a scene that is removed leaves the rows
         answer[0]=None; n=len(given); v=run(edit(v,settings={"qc_check":False})); assert len(given)==n, given
         api("POST",f"/film/{fid}/render",{"what":"same"}); v=wait(fid,ok=False); assert "Ollama" in v["error"] and flags(v)==["same","same"], v
@@ -643,7 +651,7 @@ def test_quick():
     # projects: a name that things share. Another case is the same project, a copy goes along, and it is gone with the last thing in it
     into=lambda ids,name,fail=None: api("POST","/projects",{"ids":ids,"name":name},fail=fail); assert item(out)["project"]=="" and into([out[:12],two[:12]]," Spring \n 2027 ")=={"name":"Spring 2027"}==into([two[:12]],"spring 2027"); assert item(two)["project"]=="Spring 2027"
     into([two[:12]],"Demirci"); api("POST","/projects/name",{"was":"Spring 2027","name":"İlkbahar"}); assert (item(out)["project"],item(two)["project"])==("İlkbahar","Demirci"); into([out[:12]],""); assert item(out)["project"]=="" and [*projects.all_().values()]==["Demirci"]
-    into([out[:12]],"Demirci"); gone=api("DELETE","/projects?name=Demirci")["ids"]; assert sorted(gone)==sorted([out[:12],two[:12]]) and projects.all_()=={} and item(out)["project"]=="" and api("DELETE","/projects?name=Demirci")=={"ids":[]}; into([two[:12]],"Demirci")
+    into([out[:12]],"Demirci"); gone=api("DELETE","/projects?name=Demirci")["ids"]; assert sorted(gone)==sorted([out[:12],two[:12]]) and projects.all_()=={} and item(out)["project"]=="" and api("DELETE","/projects?name=Demirci")=={"ids":[],"was":None}; into([two[:12]],"Demirci")
     into(["../x"],"a",400); api("POST","/projects/name",{"was":"Demirci","name":" "},fail=400); projects.follow(two[:12],"f"*12); projects.follow("a"*12,"b"*12); assert projects.all_()=={two[:12]:"Demirci","f"*12:"Demirci"}; (config.DATA/"projects.json").write_text("["); assert item(two)["project"]==""
     side=OUT/f"{out[:12]}.cut.png"; side.write_bytes(b"x")  # what lies beside a result is not the result
     zipped=lambda ids: urllib.request.urlopen(f"http://127.0.0.1:{PORT}/works.zip?ids={ids}"); z=zipfile.ZipFile(io.BytesIO(zipped(f"{out[:12]},{two[:12]},{'0'*12}").read())); n=z.namelist(); assert len(n)==2 and n[0]=="My dog.wav" and n[1]!=n[0] and z.read(n[0])==(OUT/out).read_bytes(), n; side.unlink()

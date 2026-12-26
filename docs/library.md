@@ -60,7 +60,14 @@ These stand in the app, in the place where they matter:
 - **Large changes**: much heavier, thinner or older changes the face as well. The likeness is a measurement, not a proof: the eye decides.
 - **Voices**: a voice stays recognisable when it whispers or is ill, but less so when it screams.
 
-None of the numbers for looks has been measured yet. Before the looks are built, one trial on a real card is needed: six people, six looks each, and how many reach 0.363 and 0.2.
+The trial on a real card (26 December 2026, FLUX.2 klein 4B, six drawn people with six looks each, one try, 6 seconds a picture): 34 of 36 reached 0.363 and one stayed under 0.2. What it changed:
+
+- **Hair and clothes work**, with the same person every time.
+- **Heavier and thinner came back unchanged**, and so with the highest numbers (0.886 to 0.954; what did change had 0.946 at most, and nearly always under 0.83). So a very high number is no success: from 0.88 on (`looks.STILL`) a look that is not only clothes counts as "Hardly changed" and is drawn again with stronger words and without the close-up of the face, which holds the weight too.
+- **"20 years older" made everybody 70.** Older is asked by the age itself, from the age in the facts. Low numbers are normal here.
+- **A "red nose" became a clown's.** Illness is described by skin, eyes and hair.
+
+Not measured: whether the stronger words are enough, several tries, a face from the side.
 
 ## How it is kept
 
@@ -70,16 +77,17 @@ One folder per entry, as now. `entry.json` gets fields; none is renamed or taken
 facts     {age, face, eyes, skin, height, build, hair, marks, clothes, rest}   short texts, all optional; others for places and things (library.FACTS)
 said      the look that the facts make
 pictures  [{id, file, role}]            role: face, front, side, back, body; for places and things: a side or view
-looks     [{id, name, words, changes: {hair, build, clothes, state, age, ...}, file, of, alike, agreed, how}]     of: the base picture it was drawn from
+looks     [{id, name, words, changes: {hair, build, clothes, state, age, ...}, file, of, after, made, alike, agreed, still, how}]     still: hardly changed; of: the picture it was drawn from; after: the side of a place it is the light of; made: a side that Slate made up
 samples   [{id, mood, wav, name, sec}]  more recordings of the same voice
+sight     {of, inside, light, far, seen, opposite}      only of a place: what the writer saw in its picture
 tags      [text]      liked  true/false      from  {fid, title}   only when a film made it
 ```
 
 `image`, `look` and `sample` stay what they are: the base. The facts make the `look`, so films need to know nothing about them. When a film or an older Slate writes another look, that one counts and the fields are empty again. A look whose `of` is not the present `image` was drawn from an earlier picture. An entry without the new fields is a character with one look.
 
-In a film, a cast member gets `looks` (copies) and `of` (the files it was copied from). A scene gets `wears`: `{cast id: look id}`, for people, places and things alike; nothing there means the base.
+The sound of a place is its `sample`, with `air`: true, so that it is never taken for a voice. In a film, a cast member gets `looks`: copies `{id, name, look, how, of, file}`, with the words already put together and `of`, the file it was copied from. A scene gets `wears`: `{cast id: look id}`, for people, places and things alike; nothing there means the base.
 
-`DATA/series.json` holds, by the name of the project: the cast with each one's present look, the preset, the theme, and the story so far per episode, with who wrote it last.
+`DATA/series.json` holds, by the name of the project: the cast (`{id, look, after}`), whom the user took out, the preset, the theme and the order of the episodes. Whoever is in an episode belongs to it without being written there. A look that the user chose counts until a later episode than `after` shows something else. The story so far is `story`, `{episode: {title, text, by, of}}`: `by` says who wrote it last, and `of` what the writer had read, so that a changed episode is told again. `older` keeps the first episodes pulled together, as soon as all of them are more than 400 words.
 
 Three things to mind in the code of today:
 - `library.put` deletes every file in the folder that it does not know. It knows the new ones now (`library.extras`); a new list with files goes there.
@@ -96,8 +104,8 @@ Three things to mind in the code of today:
 ## Order of building
 
 1. **The shape**: new fields, files, backup, small pictures. Nothing new on the page yet. All the others need it.
-2. **Looks**, after the trial on a card. Then the scene says which one.
+2. **Looks** in the library, and the scene says which one (done).
 3. **Kept by themselves**: what a film makes goes to the library.
-4. **Places and things**: light, views, ambience.
-5. **Series**: cast, state, story so far.
+4. **Places and things**: light, views, ambience (done).
+5. **Series**: cast and state and story so far (done); "newer in the library".
 6. **Voices**, and the **starter cast** with fields, tags and more ways in: both can run beside 2 to 5 once 1 is there.
