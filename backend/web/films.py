@@ -118,6 +118,7 @@ def new_film(synopsis, mode, cta, scenes, settings, style, blank=False, seen=(),
             plan=planner.plan_script(lines["scenes"],mode=="ad",known); settings={**settings,"dialogue":any(l["speaker"] for s in lines["scenes"] for l in s["lines"])}
             if plan: plan["title"]=lines["title"] or plan["title"]
         else: plan=planner.plan_ad(asked,n,ln,cta,talk,seen=seen,known=known) if mode=="ad" else planner.plan_film(asked,n,ln,talk,seen=seen,known=known)
+        if plan: planner.who_wears(plan,known,own)
         if not plan: raise HTTPException(502,"The writer (Ollama) did not answer with a storyboard. Check that Ollama is running, or start with a blank storyboard.")
     if lang not in LANG_NAMES: lang=plan.get("lang") or "en"
     settings={"lyrics_lang":lang,**settings,"lang":lang}
