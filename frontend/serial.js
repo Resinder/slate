@@ -83,7 +83,7 @@ function newerNotes(){
 }
 function newerDialog(id){
   const x=NEWER.items.find(x=>x.id===id), c=F.cast.find(c=>c.id===id), d=$("#dialog"), name=esc(nameless(c)), n=x.scenes, pair=(was,now,what)=>`<div class="versus"><figure><span class="pic">${was?`<img src="${esc(url(was))}" alt="">`:""}</span><figcaption class="dust small">${what} in this film</figcaption></figure><figure><span class="pic"><img src="${esc(now)}" alt=""></span><figcaption class="small">${what} in the library</figcaption></figure></div>`;
-  d.className="newer"; d.onclose=()=>{d.innerHTML=""; $(`[data-k="newer${id}"]`)?.focus();};
+  d.className="overtake"; d.onclose=()=>{d.innerHTML=""; $(`[data-k="newer${id}"]`)?.focus();};
   const say=[n?`${n===1?"One scene is":n+" scenes are"} drawn again${x.sec>60?`, about ${Math.round(x.sec/60)} min for the videos`:""}.`:"",x.lines?`${x.lines===1?"One line is":x.lines+" lines are"} spoken again.`:"",n||x.lines?"That happens when you render the next time. Until then you can undo it.":"No scene has to be made again."].filter(Boolean).join(" ");
   d.innerHTML=`<div class="shead"><h2>Take over the newer ${name}?</h2><form method="dialog"><button class="icon quiet" aria-label="Close">${icon("x")}</button></form></div>
     ${x.what.includes("picture")?pair(c.image,x.image,"The picture"):""}${x.looks.map(l=>pair(l.was,l.image,`“${esc(l.name)}”`)).join("")}${x.what.includes("voice")||x.what.includes("sound")?`<p>${x.what.includes("voice")?"The voice":"The sound of this place"} is another one, too. ${listen(c.sample.wav,"Hear the one in this film")} in this film, ${listen(x.sample,"Hear the one in the library")} in the library.</p>`:""}
