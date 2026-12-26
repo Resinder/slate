@@ -38,6 +38,7 @@ function mixed(name,p){ // how a transition looks at p (0-1): the new picture, t
     "smooth":[`mask-image:linear-gradient(to left,#000 ${q*1.4-40}%,transparent ${q*1.4}%)`],"wipe":[`clip-path:inset(0 0 0 ${100-q}%)`],"slide":[`translate:${100-q}%`,`translate:${-q}%`],"push up":[`translate:0 ${100-q}%`,`translate:0 ${-q}%`],
     "circle":[`mask-image:radial-gradient(circle,#000 ${3*q-150}%,transparent ${3*q-50}%)`],"zoom":[`opacity:${1-ease(2-2*p)}`,`scale:${1/Math.max(.05,ease(1-2*p))}`]}[name]||[`opacity:${p}`];
 }
+const nearer=s=>s?.closer?`;transform-origin:50% 40%;transform:scale(${1+s.closer/100})`:"";  // as concat_clips does it
 function cue(v,at){ // the video stands at this time, or goes on from there
   const off=Math.abs(v.currentTime-at);
   if(rolling){if(v.playbackRate!==haste) v.playbackRate=haste; if(v.paused&&!v.ended) v.play().catch(()=>{}); if(off>.3&&!v.seeking) v.currentTime=at;}
@@ -54,7 +55,7 @@ function show(t=T){
   };
   const on=drawn(s,i,o), took=on?mixOf(s,i):0, was=o<took?drawn(F.scenes[i-1],i-1,span(F.scenes[i-1],i-1)+o,on):null, look=was?mixed(s.enter,o/took):[];
   if(!was&&F.scenes[i+1]) drawn(F.scenes[i+1],i+1,undefined,on);  // the next one waits at its first picture
-  for(const el of [...vids,...photos]){el.classList.toggle("on",el===on); el.classList.toggle("was",el===was); el.style.cssText=(el===on?look[0]:el===was?look[1]:"")||""; if(el!==on&&el!==was&&el.pause&&!el.paused) el.pause();}
+  for(const el of [...vids,...photos]){el.classList.toggle("on",el===on); el.classList.toggle("was",el===was); el.style.cssText=((el===on?look[0]:el===was?look[1]:"")||"")+nearer(el===on?s:el===was?F.scenes[i-1]:null); if(el!==on&&el!==was&&el.pause&&!el.paused) el.pause();}
   box.style.background=look[2]||""; txt.hidden=!!on; if(!txt.hidden) txt.textContent=s.visual||(F.mode==="edit"?"An empty clip":`Scene ${i+1} is not rendered yet.`);
   const words=F.settings.narrate?heardAt(s,i,o):""; said.hidden=!words; if(words&&said.textContent!==words) said.textContent=words; said.classList.toggle("up",!!s.text&&s.text_at==="bottom");
   put.hidden=!s.text; if(s.text){ // as titles.py writes it: a font size there is the height of a line

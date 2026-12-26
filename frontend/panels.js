@@ -157,7 +157,7 @@ const paceOf=s=>`<span class="lab">Speed</span>`+chips("speed","Speed",SPEEDS.ma
 const begins=s=>F.scenes[0]===s?"":choice("enter",s.enter)+(s.enter?slide(`data-f="enter_sec"`,"How long the transition takes",s.enter_sec,...MIX,.1," s"):"");
 const ownMove=s=>(s.photo?asPhoto(s)+field("Seconds",`<input type="number" data-f="seconds" min="0.5" max="60" step="any" value="${s.seconds}">`)
     +`<span class="lab">Camera over the photo</span><div class="chips" role="group" aria-label="Camera over the photo">${["static",...Object.keys(O.glides)].map(m=>`<button type="button" class="chip" data-act="glide" data-v="${m}" data-k="g${m}" aria-pressed="${s.motion===m}">${m==="static"?"Still":nameOf("motion",m)}</button>`).join("")}</div>`
-    :paceOf(s)+`<p class="note small">Pull the edges of the clip on the timeline to trim it, or press S to split it at the play head.</p>`)
+    :paceOf(s)+slide(`data-f="closer"`,"Closer",s.closer||0,0,50,1,"%")+`<p class="note small">Pull the edges of the clip on the timeline to trim it, or press S to split it at the play head.</p>`)
   +inFrame(s.fit?s.fit==="whole":s.whole)+begins(s);
 // what the video model is told. paint() keeps the note under it: only the server knows that the words are older than the description
 const agedWords=s=>s?.action&&(s.acted??s.visual)!==s.visual?`<p class="note small">Not used now: the description has changed since this was written. Change it too, or keep it.<br><button type="button" data-act="fits" data-k="fits">It still fits</button></p>`:"";

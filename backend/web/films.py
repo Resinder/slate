@@ -2,7 +2,7 @@
 import json, re, shutil, uuid
 from urllib.parse import quote
 import cv2
-import brands, export, faces, film, filmfile, library, planner, projects, review, reviewer, screenplay, scriptfile, stars, stretch, titles, webpage, writer
+import brands, enhance, export, faces, film, filmfile, library, planner, projects, review, reviewer, screenplay, scriptfile, stars, stretch, titles, webpage, writer
 import models as M
 import pipeline as P
 from config import LANG_NAMES, MAX_PICTURES, MAX_SCENES, OUTDIR, PLATFORMS
@@ -403,6 +403,31 @@ def film_sound(fid:str, sid:str, upto:float=Body(0), speed:float=Body(0)):
         if not now or now["wav"]!=x["wav"]: raise HTTPException(409,"The film was changed in the meantime. Try it again.")
         now.update(more); film.save(ctx)
     return {**shown(ctx,was),"seam":seam and round(now["at"]+seam-now["from"],3)}
+
+@router.post("/film/{fid}/enhance")
+def film_enhance(fid:str, scene:str=Body(...), lang:str=Body("")):
+    """Listen to a video of the user's own: a job whose result is {findings: [{id, kind, from, to, words, sure, why}], language, words, sound}. kind: pause, breath, filler, repeat or false_start; from and to are
+    seconds of the clip; from sure .7 on it is worth cutting without listening first. Nothing is changed: POST /film/{fid}/enhance/cut does that."""
+    if lang and lang not in LANG_NAMES: raise HTTPException(400,"unknown language")
+    idle(fid); ctx=get_film(fid); s=next((s for s in ctx["scenes"] if s["id"]==scene),None)
+    if not s: raise HTTPException(404,"This scene does not exist any more.")
+    t=film.take(ctx,s)
+    if not t or not t.get("source") or not t.get("sound"): raise HTTPException(400,"Choose a video of your own that has sound.")
+    def work(j): j["step"]="Listening"; return enhance.listen(ctx,scene,lang,lambda k: j.__setitem__("step",f"Writing down what is said, {min(99,int(k*100))}%"))
+    return start_job(uuid.uuid4().hex[:12],work)
+
+@router.post("/film/{fid}/enhance/cut")
+def film_enhance_cut(fid:str, scene:str=Body(...), cuts:list[tuple[float,float]]=Body(...), zoom:bool=Body(True), follow:bool=Body(True)):
+    """Take these seconds of a clip [[from, to]] out: it becomes several clips. One step to undo. zoom: every second piece is seen a little larger, so that the picture does not jump. follow: the user's own sounds
+    stay under what they lie under. cut in the answer: {cuts, seconds, left}."""
+    with film.lock:
+        idle(fid); ctx=get_film(fid); was=film.snapshot(ctx)
+        if not any(s["id"]==scene for s in ctx["scenes"]): raise HTTPException(404,"This scene does not exist any more.")
+        if not all(abs(k)<1e6 for c in cuts for k in c): raise HTTPException(400,"unknown second")
+        try: got=enhance.cut(ctx,scene,cuts,zoom,follow)
+        except ValueError as e: raise HTTPException(400,str(e))
+        film.save(ctx)
+    return {**shown(ctx,was),"cut":got}
 
 @router.get("/film/{fid}/text/{part}.jpg")
 def film_text(fid:str, part:str):
