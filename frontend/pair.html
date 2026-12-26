@@ -4,16 +4,18 @@
 <style>
   body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;background:#0b0b0c;color:#f5f3ef;font:17px/1.5 "Instrument Sans",system-ui,sans-serif}
   main{width:min(100vw - 48px,360px);padding:32px 0} svg{width:64px;display:block;margin-bottom:28px}
+  form{display:grid;gap:12px;margin:0 0 24px} input,button{font:inherit;padding:12px 14px;border-radius:12px;box-sizing:border-box;width:100%} input{background:#1b1b1e;color:#f5f3ef;border:1px solid #77736b;font-size:24px;letter-spacing:.12em;text-transform:uppercase} button{background:#ffcb3d;color:#0b0b0c;border:0;font-weight:600;cursor:pointer} :focus-visible{outline:3px solid #f5f3ef;outline-offset:2px}
   h1{font-size:30px;line-height:1.1;margin:0 0 14px;letter-spacing:-.01em} p{margin:0 0 14px;color:#b9b5ad} b{color:#f5f3ef} [hidden]{display:none}
 </style></head><body><main>
 <svg viewBox="0 0 32 32" aria-hidden="true"><g fill="#ffcb3d"><rect x="2" y="13" width="28" height="17" rx="3"/><path d="M2 13L5 13L5 16L2 16zM0.63 6.54L28.02 0.72L29.39 7.18L2 13z"/></g><path d="M6.3 5.34L10.21 4.51L8.26 11.67L4.35 12.5zM14.13 3.68L18.04 2.84L16.09 10.01L12.17 10.84zM21.95 2.01L25.86 1.18L23.91 8.34L20 9.17z" fill="#0b0b0c"/></svg>
 <div role="status"><h1 id="now">Connect this device</h1><p id="why" hidden></p></div>
-<p id="how">On the computer that Slate Studio runs on, open <b>Setup</b> and then <b>On your phone</b>. Point the camera of this device at the code there, or open the link that you can copy there.</p>
+<form id="type"><label for="code">The code that Slate Studio shows</label><input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" required><button>Connect</button></form>
+<p id="how">On the computer that Slate Studio runs on, open <b>Setup</b> and then <b>On other devices</b>. Type the code from there, or scan the square with the camera of this device.</p>
 </main><script>
 "use strict";
-const el=id=>document.getElementById(id), code=location.hash.slice(1);
-const say=(now,why)=>{el("now").textContent=now; el("why").textContent=why; el("why").hidden=el("how").hidden=!why;};
-async function connect(){
+const el=id=>document.getElementById(id);
+const say=(now,why)=>{el("now").textContent=now; el("why").textContent=why; el("why").hidden=!why;};
+async function connect(code){
   say("Connecting…","");
   try{
     const r=await fetch("/pair",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code})}), d=await r.json().catch(()=>({}));
@@ -21,6 +23,7 @@ async function connect(){
     say("Not connected",typeof d.detail==="string"?d.detail:"Slate Studio did not accept this device.");
   }catch{say("Not connected","Slate Studio does not answer. Is it running, and is this device in the same network?");}
 }
-if(location.pathname==="/pair"&&code) connect();
+el("type").onsubmit=e=>{e.preventDefault(); connect(el("code").value);};
+if(location.pathname==="/pair"&&location.hash.slice(1)) connect(location.hash.slice(1));
 addEventListener("hashchange",()=>location.reload());  // a second scan in the same tab
 </script></body></html>

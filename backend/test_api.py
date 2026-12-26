@@ -223,6 +223,32 @@ def test_access():
     two=yes("POST","/setup/api/keys",{"name":"two"})["key"]; first=yes("GET","/setup/api")["keys"][0]["id"]; assert [k["name"] for k in yes("DELETE","/setup/api/keys/"+first)["keys"]]==["two"]
     no("GET",V+"/jobs",**far,**bearer); yes("GET",V+"/jobs",**far,authorization="bearer "+two); print("api access OK")
 
+def guest_and_typed(is_, far, ask):
+    show=lambda: is_(200,"GET","/setup/phones"); try_=lambda said,status=403,peer="192.168.1.7": is_(status,"POST","/pair",{"code":said},peer=peer,host=far["host"],user_agent="Windows NT")
+    # typed: small letters and spaces are fine. Five wrong ones, from anywhere, end it, and the page says so; the one in the link goes on
+    d=show(); typed=d["typed"]; link=phones.code["is"]; assert re.fullmatch(r"[A-Z2-9]{4}-[A-Z2-9]{4}",typed) and not d["guessed"] and d["own"] is False
+    for n in range(5): try_("AAAA-AAAA",peer=f"192.168.1.{20+n}")
+    try_(typed); d=show(); assert d["guessed"] and d["typed"]!=typed and phones.code["is"]==link
+    try_(d["typed"].lower().replace("-"," "),200); guest={**far,"cookie":ask.cookie.split(";")[0]}; try_(d["typed"]); try_(link)
+    # it works, but does not delete, whatever the address looks like; a note is not a deletion
+    assert is_(200,"GET","/device",**guest)=={"name":"Windows computer","own":False} and is_(200,"GET","/device")=={"name":"","own":True}; is_(200,"GET","/films",**guest)
+    for how,path in (("DELETE","/item/000000000000"),("DELETE","//item/000000000000"),("DELETE","/deleted"),("DELETE","/%64eleted"),("DELETE","/library/x"),("DELETE","/film/x/notes/../../item/x"),("POST","/models/delete"),("POST","/models/delete/")): assert "may not delete" in is_(403,how,path,{},**guest)["error"],path
+    assert "may not delete" not in str(ask("DELETE","/film/000000000000/notes/x",**guest))
+    # the computer allows it, or takes it back, and that counts at once; it can also give it a name
+    id=show()["phones"][-1]["id"]; d=is_(200,"POST","/setup/phones/"+id,{"own":True,"name":" Desk "}); assert d["phones"][-1]["own"] and d["phones"][-1]["name"]=="Desk"
+    assert "may not delete" not in str(ask("DELETE","/item/000000000000",**guest)); is_(403,"POST","/setup/phones/"+id,{"own":True},**guest); is_(403,"POST","/setup/phones/code",{"own":True},**guest)
+    is_(200,"POST","/setup/phones/"+id,{"own":False}); is_(403,"DELETE","/item/000000000000",**guest)
+    # "my own device" is said where the code is, and holds for one device
+    is_(200,"POST","/setup/phones/code",{"own":True}); try_(show()["typed"],200); d=show(); assert d["phones"][-1]["own"] and d["own"] is False
+    # devices from before there was the choice go on as they were
+    assert phones.deletes({"id":"x"})
+    # a server without a screen: always open, always with a code, which its log says
+    said=[]; real=phones.report.say; phones.report.say=said.append; setup.HOST="0.0.0.0"; setup.save(phones_open=False)
+    try:
+        assert setup.listens()=="0.0.0.0" and phones.on(); is_(403,"GET","/films",**far); phones.announce(); now=lambda: said[-1].split(": ")[-1]; first=now(); try_(first,200); assert len(said)==2 and now()!=first and show()["fixed"]
+        for _ in range(5): try_("x")
+        assert len(said)==3
+    finally: setup.HOST=""; phones.report.say=real; phones.code["until"]=0; setup.save(phones_open=True)
 def test_phones():
     far={"peer":"192.168.1.7","host":"192.168.1.5:7860"}; stored=lambda: json.loads((config.DATA/"settings.json").read_text()); started=[]; studio.restart=lambda: started.append(1); studio.restart.on=False
     def is_(status,*a,**k): s,d=ask(*a,**k); assert s==status,(a,k,s,d); return d
@@ -230,13 +256,13 @@ def test_phones():
         d=is_(200,"GET","/setup/phones"); n,path=d["codes"][0]["drawn"]; m=np.full((n,n),255,np.uint8)
         for x,y in re.findall(r"M(\d+) (\d+)h1v1h-1z",path): m[int(y),int(x)]=0
         said=cv2.QRCodeDetectorAruco().detectAndDecode(cv2.resize(m,None,fx=8,fy=8,interpolation=cv2.INTER_NEAREST))[0]; assert said==d["codes"][0]["link"] and said.startswith(d["codes"][0]["address"]+"/pair#"),(said,d); return said.split("#")[1]
-    real=setup.networks; setup.networks=lambda: {"172.17.0.1":"Docker","192.168.1.5":"WLAN"}
+    real=setup.networks; setup.networks=lambda: {"172.16.0.2":"CloudflareWARP","172.17.0.1":"Docker","192.168.1.5":"WLAN"}
     is_(200,"POST","/setup/api",{"on":False}); setup.save(phones_open=False,phones=[])
     # off, as it comes: no code, no page, no pairing
-    assert is_(200,"GET","/setup/phones")=={"on":False,"ready":True,"phones":[],"codes":[]} and phones.pair("","")==""
+    assert is_(200,"GET","/setup/phones")=={"on":False,"ready":True,"phones":[],"fixed":False,"codes":[]} and phones.pair("","")==""
     for path in ("/","/pair","/films"): refused(403,"forbidden",ask("GET",path,**far))
     # on: a device that is not connected sees how to connect, and nothing else
-    d=is_(200,"POST","/setup/phones",{"on":True}); assert d["on"] and [(c["name"],c["address"]) for c in d["codes"]]==[("Docker","http://172.17.0.1:7860"),("WLAN","http://192.168.1.5:7860")] and started
+    d=is_(200,"POST","/setup/phones",{"on":True}); assert d["on"] and [(c["name"],c["kind"],c["address"]) for c in d["codes"]]==[("WLAN","","http://192.168.1.5:7860"),("Docker","virtual","http://172.17.0.1:7860"),("CloudflareWARP","vpn","http://172.16.0.2:7860")] and started
     assert b"Connect this device" in is_(403,"GET","/",**far) and b"Connect this device" in is_(200,"GET","/pair",**far)
     for path in ("/films","/health","/setup/phones","/outputs/x.png","/static/app.js","/docs","//pair"): assert "Scan the code" in is_(403,"GET",path,**far)["error"]
     is_(200,"GET","/"); assert ask("GET","/",host="evil.example")[0]==403   # another name for this computer is another computer
@@ -248,6 +274,7 @@ def test_phones():
     assert all(x in said.lower() for x in ("httponly","samesite=lax","path=/")),said
     is_(403,"POST","/pair",{"code":code},**far); assert scanned()!=code
     phones.code["until"]=0; old=phones.code["is"]; is_(403,"POST","/pair",{"code":old},**far); assert scanned()!=old
+    guest_and_typed(is_,far,ask); setup.save(phones=[x for x in config.SETTINGS["phones"] if x["name"]=="iPhone"])
     # connected: the pages and what they do, but not what belongs to the computer, and not from another site
     me={**far,"cookie":key}; assert [p["name"] for p in is_(200,"GET","/setup/phones")["phones"]]==["iPhone"] and key.split("=")[1] not in json.dumps(stored())
     for path in ("/","/films","/health","/setup","/static/app.js"): is_(200,"GET",path,**me)
