@@ -390,6 +390,8 @@ Slate Studio puts the words for a scene together from what you chose: what we se
 
 Click a name to go to where that part comes from. The pen says a part in your own words, and the cross leaves it out. This counts for this scene alone and changes nothing else in it. “Take it back” brings back the words of Slate Studio. When what you replaced changes later, your words stay and the list says so.
 
+You can write in any language. Picture models follow English best, so the writer puts the words for a picture into English before it is drawn, and the list shows both. Names and words you said with the pen stay exactly as they are.
+
 What stands on Automatic is not said at all: there the model decides.
 
 ## Text, captions, title and end card

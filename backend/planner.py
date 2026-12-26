@@ -415,6 +415,23 @@ def in_english(words):
     try: return " ".join(_llm_chat([{"role":"system","content":"You translate short descriptions of a voice, of a way to speak, of sounds or of a change to a video into plain English. Keep the meaning and names like image 1, and add nothing. Output ONLY the translation, in lower case."},{"role":"user","content":words}],timeout=120).split()).strip(' ."“”')[:600] or None
     except Exception as e: print("in_english:", repr(e)[:200])
 
+def names_in(names, text): return [n for n in names if re.search(rf"(?<!\w){re.escape(n)}(?!\w)",text)]
+def seen_in_english(texts, names):
+    """{text: the same in English} of descriptions that pictures are drawn from. names: of the cast, which stay. What the writer did not answer, or lost a name of, is not in it."""
+    out={}
+    for _ in range(2):
+        left=[x for x in texts if x not in out]
+        if not left: break
+        ask=("Put these descriptions of pictures into plain English for a model that draws them. Keep every person, thing, pose, action, number and colour, name things by their usual English word, and add nothing. What is English already stays word for word. "
+             +(f"These are names of people, places and things. They stay exactly as they are written here, also when they mean something: {json.dumps(names,ensure_ascii=False)}. " if names else "")
+             +f"Return a JSON object with the same keys: {json.dumps(dict(enumerate(left)),ensure_ascii=False)}")
+        try: got=json.loads(re.search(r"\{.*\}",_llm_chat([{"role":"system","content":"You translate descriptions of pictures into English. Output ONLY valid JSON."},{"role":"user","content":ask}],timeout=300,as_json=True),re.S).group(0))
+        except OSError as e: print("seen_in_english:", repr(e)[:200]); break  # nobody is there
+        except Exception as e: print("seen_in_english:", repr(e)[:200]); continue
+        for i,x in enumerate(left):
+            if isinstance(y:=got.get(str(i)),str) and (y:=" ".join(y.split()).strip(" .,")) and all(n in y for n in names_in(names,x)): out[x]=y[:4000]
+    return out
+
 def voice_for(name, look, line):
     """How the voice of somebody in a film sounds, in English: "male, elderly, deep and hoarse". Empty when the writer does not answer."""
     try: return " ".join(_llm_chat([{"role":"system","content":"You cast voices for a film. Say how the voice of this character sounds: male or female, then child, teenager, young adult, middle-aged or elderly, then two or three words that fit them. When nothing says the sex, decide by the name. Output ONLY that, in English, in lower case, such as: male, elderly, deep and hoarse"},

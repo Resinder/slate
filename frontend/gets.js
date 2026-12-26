@@ -14,14 +14,15 @@ function partRow(x){
   if(!x.slate) return "";
   if(GETS.edit===k) return `<li class="open"><form id="getsform" data-gets="${k}"><label for="getsword">${name}</label><textarea id="getsword" maxlength="2000">${esc(x.text||x.slate)}</textarea><div class="btnrow"><button class="primary">Use my words</button><button type="button" data-act="getsshut">Cancel</button></div></form></li>`;
   return `<li${x.mine?` class="own"`:""}><button type="button" class="from" data-act="getsfrom" data-v="${k}">${name}</button><span class="tools">${b("getsedit","pen","Say it differently")}${x.mine?b("getsback","undo","Take it back"):b("getsout","x","Leave it out")}</span>
-    <p>${x.text?esc(x.text):`<span class="dust">Left out</span>`}</p>${x.mine?`<p class="dust small"><b>${x.text?"Your words":"Left out by you"}.</b> ${x.moved?"What Slate Studio would say has changed since: ":"Slate Studio would say: "}${esc(x.slate)}</p>`:""}</li>`;
+    <p>${x.text?esc(x.text):`<span class="dust">Left out</span>`}</p>${x.mine?`<p class="dust small"><b>${x.text?"Your words":"Left out by you"}.</b> ${x.moved?"What Slate Studio would say has changed since: ":"Slate Studio would say: "}${esc(x.slate)}</p>`:x.text!==x.slate?`<p class="dust small">In English, from: ${esc(x.slate)}</p>`:""}</li>`;
 }
 function paintGets(){
   const box=$("#gets .gets"), s=scene(); if(!box||!s) return; const v=GETS.out?.[sideOf(s)==="move"?"movement":"picture"];
   if($("#getsword")&&GETS.of===s.id&&GETS.edit===$("#getsword").form.dataset.gets) return;  // somebody is typing
   if(GETS.error||!v||GETS.of!==s.id) return void(box.innerHTML=GETS.error?`<p class="err">${esc(GETS.error)}</p>`:`<p class="dust small">Reading…</p>`);
   const free=(v.parts||[]).filter(x=>!x.slate&&FREE.includes(x.part)), added=t=>t?`<li><b class="from">Slate Studio adds</b><p>${esc(t)}</p></li>`:"";
-  box.innerHTML=v.none?`<p class="dust small">${NOTHING[v.none]}</p>`:`<p class="dust small">In this order, for this scene. Click a name to go to where it comes from.</p><ul>${added(v.before)}${v.parts.map(partRow).join("")}${added(v.after)}${free.length?`<li><b class="from">Not said, the model decides</b><p>${free.map(x=>`<button type="button" class="from" data-act="getsfrom" data-v="${x.part}">${partName(x.part)}</button>`).join(", ")}</p></li>`:""}</ul>`;
+  const later=v.later?`<p class="dust small">What is not in English yet, the writer puts into English when the picture is drawn: picture models follow it better.</p>`:"";
+  box.innerHTML=v.none?`<p class="dust small">${NOTHING[v.none]}</p>`:`<p class="dust small">In this order, for this scene. Click a name to go to where it comes from.</p>${later}<ul>${added(v.before)}${v.parts.map(partRow).join("")}${added(v.after)}${free.length?`<li><b class="from">Not said, the model decides</b><p>${free.map(x=>`<button type="button" class="from" data-act="getsfrom" data-v="${x.part}">${partName(x.part)}</button>`).join(", ")}</p></li>`:""}</ul>`;
 }
 async function readGets(){ // the newest answer wins. What was typed is saved first: the server puts the words together
   const s=scene(); if(!GETS.open||!s||page!=="film"||!$("#gets")) return; const n=++GETS.asked, fid=F.fid; paintGets(); let out=null, error="";
@@ -32,7 +33,7 @@ function showGets(){paintGets(); if(!pending) readGets();}  // else the save tha
 const partNow=k=>Object.values(GETS.out||{}).flatMap(v=>v.parts||[]).find(x=>x.part===k);
 function reword(k,text){ // text: null takes it back
   const x=partNow(k); GETS.edit=""; if(!x) return paintGets();
-  change(()=>{const s=scene(); s.reworded={...s.reworded}; if(text===null||text.trim()===x.slate) delete s.reworded[k]; else s.reworded[k]={text,of:x.slate};}); $("#gets summary")?.focus();
+  change(()=>{const s=scene(); s.reworded={...s.reworded}; if(text===null||text.trim()===x.slate||!x.mine&&text.trim()===x.text) delete s.reworded[k]; else s.reworded[k]={text,of:x.slate};}); $("#gets summary")?.focus();
 }
 document.addEventListener("toggle",e=>{if(e.target.id==="gets"&&GETS.open!==e.target.open){GETS.open=e.target.open; readGets();}},true);
 const getsActs={
