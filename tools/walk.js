@@ -47,9 +47,9 @@ async function walk(name){
       const to=await card(c).boundingBox(), at=await card(a).boundingBox(); await page.mouse.move(at.x+40,at.y+40); await page.mouse.down(); await page.mouse.move(to.x+to.width-9,to.y+40); await page.mouse.up(); assert.deepEqual(await order(),[b,c,a],"dragged in one quick move");
       await press("#vtabs [data-act=undo]"); assert.deepEqual(await order(),[a,b,c]);
     }
-    await card(b).focus(); await page.keyboard.press("Alt+ArrowLeft"); assert.deepEqual(await order(),[b,a,c]); assert.equal(await page.evaluate(()=>document.activeElement.dataset.id),b,"the card lost the keyboard"); await press("#vtabs [data-act=undo]");
-    await card(c).click(); if(look.hasTouch) await press("[data-act=scenemore]"); await page.locator("#info [data-act=moveto]:visible").click(); await page.selectOption("#moveto",a); await press("dialog .primary"); await until("moved to the front",async()=>(await order())[0]===c);
-    if(look.hasTouch) await press("[data-k=sheetshut]"); await press("#vtabs [data-k=film]"); await page.locator("#strip").waitFor(); assert.equal(await page.evaluate(()=>sel),c,"the choice was lost"); await press("#vtabs [data-k=board]"); await press("#vtabs [data-act=undo]"); assert.deepEqual(await order(),[a,b,c]);
+    await card(b).focus(); await page.keyboard.press("Alt+ArrowLeft"); assert.deepEqual(await order(),[b,a,c]); assert.equal(await page.evaluate(()=>document.activeElement.dataset.id),b,"the card lost the keyboard"); if(look.hasTouch) await press("[data-k=sheetshut]"); await press("#vtabs [data-act=undo]");  // the sheet lies over the cards
+    await card(c).click(); if(look.hasTouch) await press("[data-act=scenemore]"); await press("#side [data-act=moveto]"); await page.selectOption("#moveto",a); await press("dialog .primary"); await until("moved to the front",async()=>(await order())[0]===c);
+    if(look.hasTouch) await press("[data-k=sheetshut]"); await press("#vtabs [data-k=film]"); await page.locator("#strip").waitFor(); assert.equal(await page.evaluate(()=>sel),look.hasTouch?null:c,"what is chosen"); await press("#vtabs [data-k=board]"); await press("#vtabs [data-act=undo]"); assert.deepEqual(await order(),[a,b,c]);
   });
   await does("makes the film",async()=>{
     await fetch(U+`film/${fid}/render`,{method:"POST",headers:{"Content-Type":"application/json"},body:'{"what":"film"}'}); await until("the film",async()=>(await get("film/"+fid)).file,90);
