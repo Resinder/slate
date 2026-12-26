@@ -97,6 +97,6 @@ function boardKey(e){ // true: this key was for the board, or would cut somethin
     if(k==="ArrowDown"||k==="ArrowUp"){const down=k==="ArrowDown", next=(down?all.slice(i+1):all.slice(0,i).reverse()).map(x=>[x,x.getBoundingClientRect()]).filter(([,q])=>down?q.top>r.top+4:q.top<r.top-4), row=next.filter(([,q])=>Math.abs(q.top-next[0][1].top)<4); to=row.sort((a,b)=>Math.abs(a[1].left-r.left)-Math.abs(b[1].left-r.left))[0]?.[0];}
     if(to){to.focus({preventScroll:true}); to.scrollIntoView({block:"nearest"}); if(e.shiftKey&&!busy()){if(!sel) sel=c.dataset.id; also.add(sel); also.add(c.dataset.id); also.add(to.dataset.id); paint(); paintFields();}} return done();
   }
-  return !e.target.closest?.("button,a,summary")&&/^(ArrowUp|ArrowDown|Home|End)$/.test(k)||/^[sqwh+=-]$/i.test(k);
+  return /^(Arrow|Home$|End$)/.test(k)||/^[sqwh+=-]$/i.test(k);  // the browser still does its own with it
 }
 const boardActs={board:b=>goBoard(!!b.dataset.v), moveto:moveTo, boardas:b=>{boardAs=b.dataset.v; try{localStorage.setItem("slate.board",boardAs);}catch{} paintView(); if(sel) showCard(sel);}};
