@@ -83,7 +83,7 @@ def plain(text): return text.translate({123:"(",125:")",92:"/"})  # { } \ are co
 def capitals(text, lang): return (text.replace("i","İ") if lang in ("tr","az") else text).upper()
 def colour(c, alpha=0): return f"&H{alpha:02X}{c[5:7]}{c[3:5]}{c[1:3]}".upper()
 def dark(c): return sum(k*int(c[i:i+2],16) for k,i in ((.299,1),(.587,3),(.114,5)))<140
-SAFE = {"top":.125,"bottom":.2,"side":.115}  # parts of an upright picture. The apps cover up to .11, .17 and .11 of it: ZONES in frontend/captions.js has each of them
+SAFE = {"top":.155,"bottom":.225,"side":.115}  # parts of an upright picture, a little more than any of the apps covers: ZONES in frontend/captions.js
 def room(w, h, at):
     """(the part of the width that stays free on each side of a caption, the part of the height under or over it). In an upright film the apps have their buttons there."""
     return (SAFE["side"],SAFE.get(at,0)) if h>1.6*w else (.07,.2 if h>w and at=="bottom" else .1 if h>w else .07)

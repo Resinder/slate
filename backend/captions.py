@@ -56,7 +56,9 @@ def heard_in(sound, tag, lang, tell):
         for x in (f,f.with_suffix(".words.json")): x.unlink(missing_ok=True)
 
 # ---------------- videos of the user's own ----------------
-def source(t): return t and (t.get("sound0") or t.get("sound"))  # the sound at the speed it came with
+def source(t):
+    """The sound at the speed it came with, and before improve.py mended it: that is as long, to the sample."""
+    return t and (((t.get("better") or {}).get("of") or {}).get("sound") or t.get("sound0") or t.get("sound"))
 def entry(ctx, s):
     """What was heard in the video that this scene shows, or None."""
     t=film.take(ctx,s); return next((x for x in ctx.get("heard") or [] if x["wav"]==source(t)),None) if film.clip_sound(t,s) else None
