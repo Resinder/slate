@@ -2,7 +2,7 @@
 
 ## Layout
 ```
-backend/    config.py, engines.py, draw.py, stills.py, animate.py, pipeline.py, planner.py, pens.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, motion.py, stage.py, posed.py, logo.py, poster.py, brands.py, solid.py, filmfile.py, review.py (with review.html), backup.py, dub.py, split.py, spoken.py, trash.py, stars.py, projects.py, report.py, awake.py, fresh.py, library.py, webpage.py, screenplay.py, scriptfile.py, presets.py, models.py, suits.py, room.py, finds.py, setup.py, place.py, help.py, flow.py, api.py, phones.py, mcp.py, server.py, web/ (the endpoints), fonts/, test_*.py (with scratch.py for their folders)
+backend/    config.py, engines.py, draw.py, stills.py, animate.py, pipeline.py, planner.py, pens.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, motion.py, stage.py, posed.py, logo.py, poster.py, brands.py, solid.py, filmfile.py, review.py (with review.html), backup.py, dub.py, enhance.py, split.py, spoken.py, trash.py, stars.py, projects.py, report.py, awake.py, fresh.py, library.py, webpage.py, screenplay.py, scriptfile.py, presets.py, models.py, suits.py, room.py, finds.py, setup.py, place.py, help.py, flow.py, api.py, phones.py, mcp.py, server.py, web/ (the endpoints), fonts/, test_*.py (with scratch.py for their folders)
 frontend/   index.html, pair.html, app.js, home.js, works.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, brushes.js, vector.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, flow.js, library.js, writer.js, presets.js, names.js, pictures.js, cast.js, script.js, export.js, review.js, post.js, filmfile.js, parcel.js, print.js, stage.js, tell.js, trash.js, kept.js, models.js, freeing.js, finds.js, accounts.js, setup.js, place.js, backup.js, phone.js, connect.js, help.js, search.js, icons.js, app.css, fonts/, examples/, viewer/ (model-viewer)
             (plain JavaScript, no build step)
 docs/       roadmap, needs analysis and design docs; help.md, which the program shows to its users
@@ -112,6 +112,10 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   with free text belongs in `WORDS`), and `film.edit` puts every setting in its bounds. Raise `KNOWN` when an older Slate Studio could not work with new files.
   `POST /film/{fid}/copy` with `lang` is a job: `writer.translate` gives every line the room its take has, so most takes stay.
 - **dub.py**: a video in another language, see [Dubbing](#dubbing). `split.py` takes the voices out of a sound; ComfyUI's Python runs it.
+- **enhance.py**: breaths, pauses, filler words, repeats and broken starts in a video of the user's own. `find` gives findings (`{id, kind, from, to, words, sure, why}`) and changes
+  nothing; `cut` makes the clip into several clips of the same file (`film.twin`), so that everything can be pulled out again. Breaths and pauses come from the sound alone, by how loud and how
+  noise-like it is against this speaker's own voice; words come from whisper (`dub.listen`), whose times are too rough to cut by, so every cut is moved to the quiet around it. `film.tracks` crosses
+  the sound over 20 ms where a recording jumps, and a scene's `closer` hides the jump in the picture. shortcut: the limits were set on made recordings (`test_enhance.py`), not on many real voices.
 - **flow.py**: the user's own ComfyUI workflows, one `data/flows/<id>.json` each. `fields()` makes the form from ComfyUI's own description of every node
   (`/object_info`): inputs that come from another node are left out, and words, files, models and sizes stand first (`main`). `fill()` puts the values in, checked
   against that description, with a new seed and output names of our own (`slate_flow…`, so `engines.tidy` finds them). Each file of a run becomes a work of its own;
@@ -347,6 +351,7 @@ Somebody who says only a few words gets a voice that is less like theirs. The so
 - `tones.js`: the user's own sounds under the clips: their lane, their settings, moving, trimming and splitting them.
 - `stretch.js`: a sound longer than its file or at another speed (`POST /film/{fid}/sound/{sid}`), its fades and the line for how loud, and `carryTones`: when clips change, the sounds
   that begin in a clip stay with its picture. `change`, `upload` and a pulled edge call it; one switch turns it off, kept in the browser.
+- `enhance.js`: “Take out breaths and pauses”: what `enhance.py` found, to choose from and to listen to, and the cut (`POST /film/{fid}/enhance`, then `/enhance/cut`).
 - `rough.js`: the play head (`T`), and playing a film before it is rendered: the browser shows the clips, voices and music one after another, with the words
   on a clip and the user's own sounds, and blends them as the film will (`mixed` follows the paces of ffmpeg's xfade). Titles and
   captions come with the render. When the film is up to date, the player shows the finished file, and the play head follows it.

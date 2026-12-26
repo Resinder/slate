@@ -101,4 +101,28 @@ def test_limits():
     try: E.cut(ctx,ctx["scenes"][0]["id"],[(1,2)]); raise SystemExit("cut an AI clip")
     except ValueError: pass
 
-if __name__=="__main__": test_found(); test_words(); test_cut(); test_limits(); print("ok: found, words, cut, limits")
+def test_web():
+    """From the page and as one job for other programs, with a real video: found, cut, undone, finished."""
+    import time, uuid, types, dub, api as A
+    from fastapi import HTTPException
+    from web import films as W, jobs
+    a,true,_,_=talk(200,-46,-27,14); clip(a); film.EDIT["upscale"]="None"; own=C.OUT/"api_0123456789ab_talk.mp4"; dub.listen=lambda *a: ("",[])
+    P=C.P; P.ff("-f","lavfi","-i",f"testsrc=s=128x72:r=24:d={len(a)/R}","-i",C.OUT/"talk.wav","-pix_fmt","yuv420p","-c:a","aac",own)
+    def end(jid):
+        for _ in range(900):
+            j=jobs.JOBS[jid]
+            if j["status"] not in ("queued","running"): break
+            time.sleep(.1)
+        assert j["status"]=="done", j; return j
+    def refused(code, fn, *a):
+        try: fn(*a); raise SystemExit(f"not refused: {a}")
+        except HTTPException as e: assert e.status_code==code, e
+    order=types.SimpleNamespace(lang="",start="0123456789ab",what=["breath","pause"],zoom=True,platforms=[],frame="fill"); jid=A.make_tidy(order); end(jid); ctx=film.load(jid); parts=ctx["scenes"]
+    assert own.exists() and len(parts)>3 and ctx["file"] and abs(P.ff_dur(C.OUT/ctx["file"])-sum(b-a for a,b in film.spans(ctx).values()))<.1 and P.ff_dur(C.OUT/ctx["file"])<len(a)/R-2, "one job from the upload to the film"
+    # the same from the page, on what is left of the first piece's recording
+    s=parts[0]; s["takes"][0]["trim"]=[0,0]; s.pop("trims",None); ctx["scenes"]=[s]; film.save(ctx); got=end(W.film_enhance(jid,s["id"],"")["job_id"])["result"]
+    assert {x["kind"] for x in got["findings"]}>={"breath","pause"} and got["words"] is False, got
+    v=W.film_enhance_cut(jid,s["id"],[(x["from"],x["to"]) for x in got["findings"] if x["sure"]>=E.SURE],True,True); assert v["cut"]["cuts"]>2 and len(v["scenes"])>2, v["cut"]
+    refused(404,W.film_enhance,jid,"nobody",""); refused(400,W.film_enhance,jid,s["id"],"xx"); refused(404,W.film_enhance_cut,jid,"nobody",[(1,2)],True,True); refused(400,W.film_enhance_cut,jid,s["id"],[(float("nan"),2)],True,True); refused(400,W.film_enhance_cut,jid,s["id"],[],True,True)
+
+if __name__=="__main__": test_found(); test_words(); test_cut(); test_limits(); test_web(); print("ok: found, words, cut, limits, web")
