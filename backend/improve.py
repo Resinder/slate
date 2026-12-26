@@ -1,7 +1,7 @@
 """Slate Studio — better sound and picture for a video of the user's own. measure() says what is wrong with it, and by how much; apply() makes an improved copy of what was chosen.
 The user's file is never changed: the copy is one more take of the clip, and taking the choice back shows the first one again. Everything here runs in ffmpeg and numpy; only the voice in
 heavy noise (Mel-Band RoFormer, dub.py) and new detail (SeedVR2, pipeline.detail) need a model."""
-import functools, json, math, os, re, subprocess, uuid
+import functools, json, math, os, re, subprocess, uuid, wave
 import numpy as np
 import dub, enhance, film, models
 import pipeline as P
@@ -129,7 +129,8 @@ def clean(src, out, found, strength, tell=lambda s:None):
         if "uneven" in found: tell("Evening out the voice"); now=level(now,new(),strength)
         gain=0
         if {"quiet","loud"}&{*found} and (i:=loudness(now))>-60: gain=max(-20,min(30,SPEECH-i))
-        end=P.ff_dur(src); P.ff("-i",now,"-af",f"volume={gain:.2f}dB:precision=float,alimiter=limit=0.89:level=0:latency=1,apad=whole_dur={end:.6f},atrim=end={end:.6f}","-ar",RATE,"-ac","2",out)
+        with wave.open(str(src),"rb") as w: n=round(w.getnframes()*RATE/w.getframerate())
+        P.ff("-i",now,"-af",f"volume={gain:.2f}dB:precision=float,alimiter=limit=0.89:level=0:latency=1,aresample={RATE},apad=whole_len={n},atrim=end_sample={n}","-ar",RATE,"-ac","2",out)
     finally:
         for f in tmp: f.unlink(missing_ok=True)
     return out
@@ -188,7 +189,7 @@ def redraw(src, out, found, strength, tell=lambda s:None, fps=30):
     try:
         if "shaky" in found:
             tell("Looking at how the camera moves"); vf.append(f"vidstabtransform=input={named(trf)}:smoothing={round(8+22*strength)}:optzoom=1:interpol=bicubic"); P.ff("-i",src,"-map","0:v:0","-vf",",".join([*first,f"vidstabdetect=result={named(trf)}:shakiness=7:accuracy=12"]),"-f","null","-")
-        if "grainy" in found: s=min(8,found["grainy"]["grain"]*.8)*(.4+.6*strength); vf.append(f"hqdn3d={s:.2f}:{s*.75:.2f}:{s*1.6:.2f}:{s*1.2:.2f}")
+        if "grainy" in found: vf.append(f"fftdnoiz=sigma={min(20,found['grainy']['grain']*1.7)*(.5+.7*strength):.1f}:block=16:overlap=.6:prev=1:next=1")
         if {"cast","dark","flat"}&{*found}: vf+=["format=rgb24",colours(found,strength)]
         tell("Improving the picture"); P.ff("-i",src,"-map","0:v:0","-an","-vf",",".join([*vf,"scale=trunc(iw/2)*2:trunc(ih/2)*2:out_color_matrix=bt709:out_range=tv","format=yuv420p"]) ,"-fps_mode","passthrough","-colorspace","bt709","-color_primaries","bt709","-color_trc","bt709","-c:v","libx264","-preset","fast","-crf","14","-f","mp4",part)
         if "detail" in found: P.detail(part,out.with_suffix(".mp4"),fps,lambda more: tell("Drawing new detail"+(f", {more}" if more else ""))); os.replace(out.with_suffix(".mp4"),out)
