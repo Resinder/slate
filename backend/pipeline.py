@@ -709,21 +709,23 @@ BLEND = 0.6  # seconds a transition takes when nothing else is chosen
 def tint(gain):
     """The filter that multiplies red, green and blue, and then sets contrast and black when gain has them (see grade.gains). setpts: the change to RGB loses how long the last frame lasts, and a later fps would drop that frame."""
     return "format=gbrp10le,colorchannelmixer=rr={:.4f}:gg={:.4f}:bb={:.4f}".format(*gain)+(",lutrgb="+":".join(f"{c}='clip(val*{gain[3]:.4f}+{gain[4]:.4f}*maxval,0,maxval)'" for c in "rgb") if len(gain)>3 else "")+",format=yuv420p,setpts=N/FR/TB"
-def concat_clips(clips, out, fps=32, enter=(), fade=False, hold=0, cuts=(), gains=(), long=(), look="none", last=False):
+def nearer(clip, by): w,h=ff_size(clip); W,H=(round(x*(1+by/100)/2)*2 for x in (w,h)); return f",scale={W}:{H}:flags=lanczos,crop={w}:{h}:{(W-w)//2}:{round((H-h)*.4)},setsar=1"
+def concat_clips(clips, out, fps=32, enter=(), fade=False, hold=0, cuts=(), gains=(), long=(), look="none", last=False, closer=()):
     """Concat clips; drop the first (shared/duplicate) frame of every clip after the first. enter: per clip the xfade transition it
     comes in with, or "", and long: the seconds it takes. Meanwhile the clip before it goes on with what was cut off its end, and then holds its last
     frame: so a transition never changes how long the film is, and the sound stays in step. fade: from and to black. hold: seconds the
     last picture stays (the end card is drawn on it, and then fades instead). cuts: per clip the seconds to leave out at its start and end.
-    gains: per clip what its red, green and blue are multiplied with. look: one of finish.LOOKS, over all of it. last: nothing is encoded after this."""
-    cuts=cuts or [(0,0)]*len(clips); gains=gains or [(1,1,1)]*len(clips)
-    if len(clips)==1 and not fade and not hold and not any(cuts[0]) and set(gains[0])=={1} and not finish.graph(look,2,2): shutil.copy(clips[0],out); return out
+    gains: per clip what its red, green and blue are multiplied with. look: one of finish.LOOKS, over all of it. last: nothing is encoded after this.
+    closer: per clip by how many per cent it is seen larger, a little above the middle, where faces are."""
+    closer=closer or [0]*len(clips); cuts=cuts or [(0,0)]*len(clips); gains=gains or [(1,1,1)]*len(clips)
+    if len(clips)==1 and not fade and not hold and not any(cuts[0]) and set(gains[0])=={1} and not closer[0] and not finish.graph(look,2,2): shutil.copy(clips[0],out); return out
     cmd=[]; parts=[]; groups=[]; same=f"fps={fps},settb=1/{fps},format=yuv420p"  # groups: clips joined by cuts, [transition, labels, seconds, how long the transition takes]
     durs=[ff_dur(c) for c in clips]; secs=[d-a-b-(1/fps if i else 0) for i,(d,(a,b)) in enumerate(zip(durs,cuts))]
     mix=[min(long[i] if long else BLEND,max(0.1,sec-0.1)) if i and i<len(enter) and enter[i] else 0 for i,sec in enumerate(secs)]+[0]
     for i,(c,d,(a,b),gain) in enumerate(zip(clips,durs,cuts,gains)):
         first=bool(i)+round(a*fps); stop=f":end_frame={round((d-b+min(b,mix[i+1]))*fps)}" if b else ""
         cmd+=["-i",c]; parts.append(f"[{i}:v]{f'fps={fps},trim=start_frame={first}{stop},' if first or stop else ''}setpts=PTS-STARTPTS,{same}"
-            +(","+tint(gain) if set(gain)!={1} else "")+f"[v{i}]")
+            +(nearer(c,closer[i]) if closer[i] else "")+(","+tint(gain) if set(gain)!={1} else "")+f"[v{i}]")
         if mix[i] or not i: groups.append([enter[i] if i else "","",0.0,mix[i]])
         groups[-1][1]+=f"[v{i}]"; groups[-1][2]+=secs[i]
     now=""; end=0.0

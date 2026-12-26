@@ -251,6 +251,7 @@ def edit(ctx, e):
             elif not recording(s) and (p:=put_back(ctx,"recording",x.get("recording"))): s["narr"]=p
             for k in ("mute","speech"):
                 if k in x: s[k]=bool(x[k])
+            if "closer" in x: s["closer"]=max(0,min(50,int(x["closer"] or 0)))
             for t,ends in zip(s["takes"],x.get("trims") or []): trim(t,ends)
             scenes.append(s)
         ctx["scenes"]=scenes; ctx["removed"]=list(old.values())  # kept, so undo brings a scene back with its takes
@@ -347,6 +348,7 @@ def sounds(ctx, s):
 def effect(ctx, s):
     """The sound effects made for this scene, if they still fit: made from the same words, and long enough."""
     x=s.get("sfx") or {}; return x if x.get("of")==heard(s) and x["sec"]>=(take(ctx,s) or {"sec":s["seconds"]})["sec"] and (OUTDIR/x["wav"]).is_file() else None
+JUMP = .02    # seconds: how long one recording crosses over to a later place of itself
 SOFT = .04    # seconds: how a sound comes and goes at a cut, so that it does not click
 CROSS = .8    # seconds in which the effects of a scene that goes on take the place of those before it
 LONGEST = 60  # seconds: no more scenes share one recording
@@ -489,6 +491,7 @@ def signature(ctx):
     # only what differs from how films used to be, so that an older film is still up to date
     more={k:st[k] for k,old in (("fps",32),("fade",False),("vol_voice",100),("vol_music",100),("vol_sfx",100)) if st[k]!=old}
     if any(come:=["" if s["continues"] else s["enter"] for s in ctx["scenes"]]): more["enter"]=come
+    if any(near:=[s.get("closer",0) for s in ctx["scenes"]]): more["closer"]=near
     if any(sec not in (0,P.BLEND) for _,sec in mixes(ctx)): more["enter_sec"]=[sec for _,sec in mixes(ctx)]
     if st["music"] and len(ctx.get("tunes",[]))>1: more["tune"]=ctx["score"]["wav"]
     if text:=titles.key(st,logo(ctx),written(ctx)): more["text"]=text
@@ -1299,7 +1302,7 @@ def enlarge(j, ctx, takes):
     return [large(ctx,t) for t in takes]
 def join(ctx, takes, clips, gains, out, last=False):
     """clips: the pictures of the takes, whole; what is trimmed off is left out here. last: no text and no larger size comes after it."""
-    st=ctx["settings"]; return P.concat_clips(clips, out, st["fps"], [TRANSITIONS.get(m,"") for m,_ in mixes(ctx)], st["fade"], titles.card_sec(st), [ends(t) for t in takes], gains, [sec for _,sec in mixes(ctx)], st["finish"], last)
+    st=ctx["settings"]; return P.concat_clips(clips, out, st["fps"], [TRANSITIONS.get(m,"") for m,_ in mixes(ctx)], st["fade"], titles.card_sec(st), [ends(t) for t in takes], gains, [sec for _,sec in mixes(ctx)], st["finish"], last, [s.get("closer",0) for s in ctx["scenes"]])
 def tracks(ctx, takes, secs, voices, starts, dur, out):
     """The voice and the effects of the whole film, each as one wav or None. out: name -> file."""
     back=(None,-sum(secs)); loud=[s["vol"]/100 for s in ctx["scenes"]]
@@ -1312,13 +1315,15 @@ def tracks(ctx, takes, secs, voices, starts, dur, out):
             on=0; how="tri"; now,came=came,(SOFT,"tri"); y=found[i+1] if i+1<len(secs) else None
             if not x: yield None,d; continue
             if y and y[0]==x[0] and abs(x[1]+d-y[1])<=1/ctx["settings"]["fps"]+.001: on=SOFT; came=(on,how)
+            elif y and y[0]==x[0] and not mixes(ctx)[i+1][1] and x[2]>JUMP: on=JUMP; how="qsin"; came=(on,how)  # something was cut out of one recording: what is behind the voice must not stop for a moment
             elif i+1<len(secs) and (sec:=mixes(ctx)[i+1][1]): on=max(0,min(sec,secs[i+1],x[2]))
             elif i+1<len(secs) and goes_on(ctx,i+1) and found is not says and (sec:=min(CROSS,d/2,secs[i+1]/2,x[2]))>SOFT: on=sec; how="qsin"; came=(on,how)
             yield OUTDIR/x[0],d+on,x[1],loud[i]*level,(now,(on or SOFT,how)); yield None,-on
-    own=lambda x,t: x and (x,*ends(t)); says=[own(speech(t,s),t) for s,t in zip(ctx["scenes"],takes)]
+    late=[(1/ctx["settings"]["fps"]) if i else 0 for i in range(len(takes))]  # the join leaves out the first picture of a clip, so its sound begins there too
+    own=lambda x,t,o: x and (x,ends(t)[0]+o,ends(t)[1]); says=[own(speech(t,s),t,o) for s,t,o in zip(ctx["scenes"],takes,late)]
     voice=P.build_track([x for (wav,_),d,(at,skip) in zip(voices,secs,starts) for x in ((None,at),(wav,d-at,skip))]+[back,*scenes(says)]+laid(True), dur, out("voice.wav"))  # back to the start: both may speak in one scene
     made=recordings(ctx) if ctx["settings"]["sfx"] else [None]*len(takes)
-    heard_in=[not speech(t,s) and own(clip_sound(t,s),t) or x and (x[0]["wav"],x[1],x[0]["sec"]-x[1]-d) for s,t,x,d in zip(ctx["scenes"],takes,made,secs)]
+    heard_in=[not speech(t,s) and own(clip_sound(t,s),t,o) or x and (x[0]["wav"],x[1],x[0]["sec"]-x[1]-d) for s,t,x,d,o in zip(ctx["scenes"],takes,made,secs,late)]
     # each place has one recording that runs on: where the film comes back to it, it goes on from where it stopped
     places=[air(ctx,s) for s in ctx["scenes"]]; under=[None]*len(takes); long={}
     for i,(x,d) in enumerate(zip(places,secs)):

@@ -9,7 +9,7 @@ backend/    (one short group per line: add a file to its group, so that two bran
             titles.py, grade.py, finish.py, export.py, review.py (with review.html)
             logo.py, poster.py, brands.py
             solid.py
-            dub.py, split.py, spoken.py
+            dub.py, split.py, spoken.py, enhance.py
             library.py, looks.py, faces.py
             webpage.py, screenplay.py, scriptfile.py
             projects.py, series.py, presets.py, stars.py, trash.py
@@ -150,6 +150,10 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   with free text belongs in `WORDS`), and `film.edit` puts every setting in its bounds. Raise `KNOWN` when an older Slate Studio could not work with new files.
   `POST /film/{fid}/copy` with `lang` is a job: `writer.translate` gives every line the room its take has, so most takes stay.
 - **dub.py**: a video in another language, see [Dubbing](#dubbing). `split.py` takes the voices out of a sound; ComfyUI's Python runs it.
+- **enhance.py**: breaths, pauses, filler words, repeats and broken starts in a video of the user's own. `find` gives findings (`{id, kind, from, to, words, sure, why}`) and changes
+  nothing; `cut` makes the clip into several clips of the same file (`film.twin`), so that everything can be pulled out again. Breaths and pauses come from the sound alone, by how loud and how
+  noise-like it is against this speaker's own voice; words come from whisper (`dub.listen`), whose times are too rough to cut by, so every cut is moved to the quiet around it. `film.tracks` crosses
+  the sound over 20 ms where a recording jumps, and a scene's `closer` hides the jump in the picture. shortcut: the limits were set on made recordings (`test_enhance.py`), not on many real voices.
 - **flow.py**: the user's own ComfyUI workflows, one `data/flows/<id>.json` each. `fields()` makes the form from ComfyUI's own description of every node
   (`/object_info`): inputs that come from another node are left out, and words, files, models and sizes stand first (`main`). `fill()` puts the values in, checked
   against that description, with a new seed and output names of our own (`slate_flow…`, so `engines.tidy` finds them). Each file of a run becomes a work of its own;
@@ -403,6 +407,7 @@ Somebody who says only a few words gets a voice that is less like theirs. The so
 - `tones.js`: the user's own sounds under the clips: their lane, their settings, moving, trimming and splitting them.
 - `stretch.js`: a sound longer than its file or at another speed (`POST /film/{fid}/sound/{sid}`), its fades and the line for how loud, and `carryTones`: when clips change, the sounds
   that begin in a clip stay with its picture. `change`, `upload` and a pulled edge call it; one switch turns it off, kept in the browser.
+- `enhance.js`: “Take out breaths and pauses”: what `enhance.py` found, to choose from and to listen to, and the cut (`POST /film/{fid}/enhance`, then `/enhance/cut`).
 - `rough.js`: the play head (`T`), and playing a film before it is rendered: the browser shows the clips, voices and music one after another, with the words
   on a clip and the user's own sounds, and blends them as the film will (`mixed` follows the paces of ffmpeg's xfade). Titles and
   captions come with the render. When the film is up to date, the player shows the finished file, and the play head follows it.

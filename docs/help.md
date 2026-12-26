@@ -82,6 +82,8 @@ The timeline of the Edit room.
 3. **Set each clip.** With a clip chosen: speed, loudness, text, and how it fits the frame. Without one: format, music, voice, captions and title. <!-- #side -->
 4. **Finish the film.** This makes one video file. After that you can export it. <!-- #acts -->
 
+“Take out breaths and pauses”, on a clip with speech, listens and shows what it found: breaths, long pauses, filler words, words said twice. Listen to each, choose, and cut them all at once. A long pause gets as short as the speaker’s usual one. Filler words and repeats need the model Dubbing. “Closer” sets how near a clip is seen.
+
 The + adds a scene from one sentence, a file, a title or a black moment.
 
 Pull the end of a sound to make it longer than its file: music goes on in time, wind without a gap, and a voice speaks slower. Its line sets how loud it is, its two dots fade it; so do its settings. Sounds move with their clips, unless you turn that off beside “T” or under Tools.

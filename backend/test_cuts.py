@@ -68,9 +68,10 @@ def test_parts_of_a_clip():
     a=tone("grows.wav",300,12,True); full=.4/2**.5
     for more in ({"sound":a,"source":"own.mp4"},{}):
         for speech in ((True,False) if more else (False,)):
+            # [4-1/24: as split() of timeline.js does it, the join leaves out the first picture of the second part
             cut=lambda trim: {"words":"rain","speech":speech,"take":{"clip":"one.mp4","sec":10,"trim":trim,**more},**({} if more else {"wav":a})}
-            x,at=heard(made(cut([0,6]),cut([4,0])),0 if speech else 1); got=[(level(x,t,t+.02),full*(t+.01)/12) for t in np.arange(3.8,4.2,.02)]
-            assert all(abs(g-w)<.01 for g,w in got) and clicks(x,3.5,4.5)<1.5*clicks(x,6,7), (more,speech,got)
+            x,at=heard(made(cut([0,6]),cut([4-1/24 if more else 4,0])),0 if speech else 1); got=[(level(x,t,t+.02),full*(t+.01)/12) for t in np.arange(3.8,4.2,.02)]
+            assert all(abs(g-w)<(.002 if more else .01) for g,w in got) and clicks(x,3.5,4.5)<1.5*clicks(x,6,7), (more,speech,got)
 
 def test_transition():
     """Under a transition the old sound dies away and the new one is there at once, as before."""
