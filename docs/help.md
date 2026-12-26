@@ -376,6 +376,8 @@ The lips of a person follow the words when the model LTX-2 is installed. The per
 ## Music and sound effects in a film
 <!-- score #/make/film -->
 <!-- words: soundtrack effect volume loud quiet noise mute müzi efekt ses düzey gürültü kıs sustur fon -->
+“Look of the whole film”, under Finish, gives all scenes one tone: natural, warm, cool, vintage, or black and white. You see it at once, and no scene is rendered again.
+
 Under Music, Slate Studio composes music that fits the scenes, or you upload your own. For sound effects, open a scene, choose Sound and say what is heard. When a scene continues the shot before it, its sound goes on too, and “Another version” changes it in all of these scenes. A place from the library can have a sound that runs on under all its scenes. At a cut to another place the sound changes with the picture. Set how loud voices, music and effects are under Finish.
 
 ## Exporting and downloading
