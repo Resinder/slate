@@ -656,7 +656,7 @@ def talk(start, wav, prompt, sec, w, h, out, fps=32):
 def smooth(g, images, times):
     """Add to a graph what draws the pictures between its frames: times as many of them -> the link to take instead."""
     if times==1: return images
-    if not models.there(MODELS/"frame_interpolation"/SMOOTH): raise RuntimeError("Smooth motion needs one more file (70 MB), which belongs to Slate Studio's video model. Download it on the Models page.")
+    if not ((f:=MODELS/"frame_interpolation"/SMOOTH).is_file() or remote.has(f)): raise RuntimeError("Smooth motion needs one more file (70 MB), which belongs to Slate Studio's video model. Download it on the Models page.")
     g|={"fm":N("FrameInterpolationModelLoader",model_name=SMOOTH),"fi":N("FrameInterpolate",interp_model=["fm",0],images=images,multiplier=times)}
     return ["fi",0]
 
