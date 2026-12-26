@@ -45,7 +45,7 @@ FAMILIES = {
             "SD 1.5":{"how":{**_SDXL,"steps":25,"cfg":7},"hf":"stable-diffusion-v1-5","good":"older, for small cards"}}},
     "moss": {"file":{"shared_block_modulation.weight":None,"layers.0.proj.ffn_up_gate.weight":None},"lora":[(r"(?:^|_)layers_\d+_proj_",None)],
         "text":("qwen3.5_9b",),"type":"moss_image","vae":"flux2-vae","latent":"EmptyFlux2LatentImage","through":("SkipLayerGuidanceDiTSimple",{"double_layers":"","single_layers":"22","start_percent":0,"end_percent":0.5}),"without":"","size":10.2e9,"bases":{
-            "MOSS Image":{"how":{"steps":25,"cfg":2.5,"sampler":"er_sde"},"hf":r"moss-?_?image"}}},
+            "MOSS Image":{"how":{"steps":25,"cfg":2.5,"sampler":"er_sde"},"hf":r"moss-?_?image","good":"anime, manga and ink drawings, slower"}}},
 }
 PARTS = {  # text encoders and VAEs that picture models share: repository, path in it, model folder, bytes
     "qwen_3_4b": (_ZIT,"split_files/text_encoders/qwen_3_4b.safetensors","text_encoders",8044982048),
