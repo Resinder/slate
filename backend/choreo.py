@@ -7,7 +7,7 @@ import stage
 from stage import V, unit, ry
 
 FOLDER = Path(__file__).parent.parent/"frontend"/"examples"/"moves"
-EASE = {"":lambda u: u*u*(3-2*u),"in":lambda u: u*u,"out":lambda u: 1-(1-u)**2,"even":lambda u: u}  # how the way to a moment is gone: softly, faster and faster, slower and slower, evenly
+EASE = {"":lambda u: u*u*(3-2*u),"in":lambda u: u*u,"out":lambda u: 1-(1-u)**2,"even":lambda u: u,"on":lambda u: u*(2+u)/3}  # how the way to a moment is gone: softly, faster and faster, slower and slower, evenly, and faster still after an "in"
 WAYS = (*stage.LIMBS,"nod"); HEAD = {"nod":(0,.3,0),"head":(0,0,0)}; TURNS = ("twist","hips"); NEAR = .06  # metres between a fist and what it lands on
 AIMS = {"face":lambda b: b.J["head"]+(b.ahead*.09-V(0,.03,0))*b.k,"chin":lambda b: b.J["head"]+(b.ahead*.08-V(0,.09,0))*b.k,"body":lambda b: (b.J["chest"]*.55+b.J["pelvis"]*.45)+b.ahead*.11*b.k}  # where a blow lands
 
@@ -29,7 +29,7 @@ def track(role):
     out=[]; keys=sorted(role["keys"],key=lambda k: k["t"]); posed=[k for k in keys if k.get("pose")]; at=V(role["at"][0],0,role["at"][1]); turn=role["at"][2]
     for k in keys:
         a=max((p for p in posed if p["t"]<=k["t"]),key=lambda p: p["t"]); b=min((p for p in posed if p["t"]>=k["t"]),key=lambda p: p["t"],default=a)  # a moment without a pose of its own lies on the way between two that have one
-        body={**between(stage.POSES[a["pose"]]|a.get("limbs",{}),stage.POSES[b["pose"]]|b.get("limbs",{}),(k["t"]-a["t"])/((b["t"]-a["t"]) or 1)),**k.get("limbs",{})}; new=turn+k.get("turn",0)
+        body={**between(stage.POSES[a["pose"]]|a.get("limbs",{}),stage.POSES[b["pose"]]|b.get("limbs",{}),k.get("way",(k["t"]-a["t"])/((b["t"]-a["t"]) or 1))),**k.get("limbs",{})}; new=turn+k.get("turn",0)
         if out:
             foot=k.get("plant"); before=out[-1]
             if foot: at=at+ry(turn)@stage.joints(before["body"])[0][foot+"toe"]*V(1,0,1)-ry(new)@stage.joints(body)[0][foot+"toe"]*V(1,0,1)
@@ -61,16 +61,16 @@ def mirrored(m):
 def wrong(m):
     """What keeps this from being a move, in words; "" when nothing does. For files that somebody else wrote."""
     real=stage.real; ways=lambda l: isinstance(l,dict) and all(k in WAYS and stage.way(v) or k in TURNS and real(v) and abs(v)<=90 or k=="head" and (v==[0,0,0] or stage.bowed(v)==v) for k,v in l.items()); roles=m.get("roles") if isinstance(m,dict) else None
-    if not (isinstance(roles,list) and 1<=len(roles)<=stage.MOST and all(isinstance(r,dict) for r in roles) and all(isinstance(m.get(k),str) and m[k].strip() for k in ("name","words","source"))): return "A move has a name, words, a source and one to four roles."
+    if not (isinstance(roles,list) and 1<=len(roles)<=stage.MOST and all(isinstance(r,dict) for r in roles) and all(isinstance(m.get(k),str) and m[k].strip() for k in ("name","words","source")) and isinstance(m.get("blows",[]),list) and isinstance(m.get("tags",[]),list) and all(isinstance(t,str) for t in m.get("tags",[])) and isinstance(m.get("stance",""),str)): return "A move has a name, words, a source and one to four roles; tags and blows are lists."
     for r in roles:
-        keys=r.get("keys"); who=r.get("role") or "somebody"
+        keys=r.get("keys"); who=r["role"] if isinstance(r.get("role"),str) and r["role"] else "somebody"
         if not (isinstance(r.get("at"),list) and len(r["at"])==3 and all(map(real,r["at"]))): return f"Where {who} stands is missing: metres to the left, metres ahead, degrees turned."
         if not (isinstance(keys,list) and len(keys)>1 and all(isinstance(k,dict) and real(k.get("t")) and 0<=k["t"]<=60 for k in keys)): return f"{who} needs at least two moments, each with its second."
         if len({k["t"] for k in keys})<len(keys) or min(k["t"] for k in keys)!=0 or not min(keys,key=lambda k: k["t"]).get("pose"): return f"The moments of {who} begin at second 0 with a pose, and no two are at the same second."
         for k in keys:
-            if k.get("pose") and (k["pose"] not in stage.POSES or "thing" in stage.POSES[k["pose"]]) or not ways(k.get("limbs",{})) or k.get("plant") not in (None,"l","r") or k.get("ease","") not in EASE or not real(k.get("turn",0)) or not (isinstance(g:=k.get("go",[0,0]),list) and len(g)==2 and all(map(real,g))): return f"The moment of {who} at {k['t']} s says something that no body does."
+            if not all(isinstance(k.get(n,""),str) for n in ("pose","ease","moment","plant")) or k.get("pose") and (k["pose"] not in stage.POSES or "thing" in stage.POSES[k["pose"]]) or not ways(k.get("limbs",{})) or k.get("plant") not in (None,"l","r") or k.get("ease","") not in EASE or not (real(k.get("turn",0)) and abs(k.get("turn",0))<=3600) or not (real(k.get("way",0)) and 0<=k.get("way",0)<=1) or not (isinstance(g:=k.get("go",[0,0]),list) and len(g)==2 and all(map(real,g))): return f"The moment of {who} at {k['t']} s says something that no body does."
     for b in m.get("blows",[]):
-        if not (isinstance(b,dict) and all(isinstance(b.get(k),int) and 0<=b[k]<len(roles) for k in ("from","to")) and b["from"]!=b["to"] and b.get("by") in ("lhan","rhan") and b.get("at") in AIMS and real(b.get("t")) and real(b.get("delay")) and b["delay"]>=0): return "A blow says who strikes whom, with which hand, where, when, and after how long it is felt."
+        if not (isinstance(b,dict) and all(type(b.get(k)) is int and 0<=b[k]<len(roles) for k in ("from","to")) and isinstance(b.get("by"),str) and isinstance(b.get("at"),str) and b["from"]!=b["to"] and b.get("by") in ("lhan","rhan") and b.get("at") in AIMS and real(b.get("t")) and real(b.get("delay")) and b["delay"]>=0): return "A blow says who strikes whom, with which hand, where, when, and after how long it is felt."
         a=bodies(m,[track(r) for r in roles],b["t"]); far=np.linalg.norm(a[b["from"]].J[b["by"]]-AIMS[b["at"]](a[b["to"]]))
         if far>NEAR: return f"The blow at {b['t']} s misses by {far*100:.0f} cm."
     return ""
