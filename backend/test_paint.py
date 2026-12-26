@@ -78,8 +78,8 @@ def test_everywhere():
     api("POST","/paint/keep",{"file":"../x.png"},404); api("POST","/paint/keep",{"file":all_[0]["file"]},404)
     # one that is here already, and one painted over twice: the first change stays
     again=job(order(mask=png(dab(800,600,100,100,40)),name=all_[0]["file"])); two=seen(fetch("/outputs/"+again)); assert two[300,400].tolist()==list(NEW)==two[100,100].tolist() and "scarf" not in asked[-1]["words"]
-    for _ in range(11): last=job(order(None,png(mine),png(m)))
-    left=[f.name for f in OUT.glob("paint_*")]; assert len(left)==10 and last in left
+    for n in range(11): f=OUT/f"paint_{n:012x}.png"; f.write_bytes(b"old"); os.utime(f,(1000+n,1000+n))
+    last=job(order(None,png(mine),png(m))); left={f.name for f in OUT.glob("paint_*")}; assert len(left)==10 and {last,again,got}<=left and "paint_000000000000.png" not in left,left
 
     # the picture of a scene and of somebody in the cast; undo brings the old one back
     v=api("POST","/film",{"blank":True,"mode":"film","settings":{"fmt":"Custom","cw":320,"ch":192}}); to=f"/film/{v['fid']}/painted"; v=send(f"/film/{v['fid']}/upload",png(mine),scene=v["scenes"][0]["id"]); s=v["scenes"][0]
