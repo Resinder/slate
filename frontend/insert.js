@@ -13,11 +13,14 @@ function plusOpen(b){
     <form method="dialog" class="end"><button>Cancel</button></form>`;
   d.showModal(); if(!noMouse) $("#pluswish").focus();
 }
+function cutIn(had){ // had: the scenes that were there. What went on from the clip before starts with a cut when something new comes between, so its video stays as it is
+  let some=false; F.scenes.forEach((s,i)=>{if(i&&s.continues&&had.has(s.id)&&!had.has(F.scenes[i-1].id)){s.continues=false; some=true;}}); return some;
+}
 async function plusScene(){
   const box=$("#pluswish"), wish=box.value.trim(); if(!wish){box.focus(); return toast("Say in a sentence what is seen, for example “a small boat on a lake”.");}
   await closed(); if(page!=="film"||busy()) return; const n=gapNow()??F.scenes.length;
-  const s=blankScene({visual:wish}); side="picture"; insert([s],n); if(F.mode!=="edit"){watching=false; paint(); paintFields();}
-  toast(F.mode==="edit"?"The scene is added. “Finish film” draws it.":"The scene is added. “Render film” draws it, or draw only this one beside the timeline.");
+  const s=blankScene({visual:wish}); side="picture"; const had=new Set(F.scenes.map(s=>s.id)); insert([s],n); cutIn(had); paint(); paintFields(); if(F.mode!=="edit"){watching=false; paint(); paintFields();}
+  toast("The scene is added. It is made with the film"+(F.mode==="edit"?".":", or now with “Render this scene”."));
 }
 function blackPicture(){ // in the shape of the film
   const [w,h]=F.size, c=document.createElement("canvas"); c.width=640; c.height=Math.max(2,Math.round(640*h/w/2)*2); const g=c.getContext("2d"); g.fillStyle="#000"; g.fillRect(0,0,c.width,c.height); return new Promise(ok=>c.toBlob(ok,"image/png"));

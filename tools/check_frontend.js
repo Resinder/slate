@@ -26,4 +26,6 @@ const moved=(before,after,...ats)=>vm.runInContext(`(()=>{F=${JSON.stringify({se
 const two=[["a",4],["b",4]]; same(moved(two,[["n",3],...two],1,5),[4,8],"a clip before them"); same(moved(two,[["a",4],["n",3],["b",4]],1,5),[1,8],"a clip between them");
 same(moved(two,[["b",4],["a",4]],1,5),[5,1],"clips change places"); same(moved(two,[["a",3,1],["b",4]],2,5),[1,4],"the beginning is cut away"); same(moved(two,[["b",4]],1,5),[1,1],"the clip is deleted");
 vm.runInContext("follows=false",page); same(moved(two,[["n",3],...two],1,5),[1,5],"the switch is off"); vm.runInContext("follows=true",page);
+// a clip that went on from the one before starts with a cut when something is put between them
+same(vm.runInContext(`(()=>{F={settings:{},sounds:[],scenes:[{id:"a"},{id:"n"},{id:"b",continues:true},{id:"c",continues:true}]}; cutIn(new Set(["a","b","c"])); return F.scenes.map(s=>!!s.continues);})()`,page),[false,false,false,true],"something between two clips of one shot");
 console.log("ok:",names.length,"scripts");
