@@ -145,10 +145,11 @@ def moved(a, b):
     for k,m,line in ((x0,c.shape[1],c[y0]),(y0,c.shape[0],c[:,x0])):
         l,t,r=line[k-1],line[k],line[(k+1)%m]; d=l-2*t+r; out.append((k-m if k>m//2 else k)+(.5*(l-r)/d if d else 0))
     return out
-def grain(y):
-    """How much the dots of a grey picture differ where nothing is drawn, in 1/255 (Immerkaer 1996), in its calmest places."""
-    n=y[:-2,:-2]+y[:-2,2:]+y[2:,:-2]+y[2:,2:]-2*(y[:-2,1:-1]+y[2:,1:-1]+y[1:-1,:-2]+y[1:-1,2:])+4*y[1:-1,1:-1]; h,w=(k//24 for k in n.shape); b=np.abs(n[:h*24,:w*24]).reshape(h,24,w,24).mean((1,3))*math.sqrt(math.pi/2)/6
-    light=y[1:-1,1:-1][:h*24,:w*24].reshape(h,24,w,24).mean((1,3)); b=b[(light>20)&(light<235)]; return float(np.percentile(b,20)) if len(b)>8 else 0.0
+def grain(y, after=None):
+    """How much the dots of a grey picture differ where nothing is drawn, in 1/255 (Immerkaer 1996), in its calmest places. after: the next picture. Cloth and grass stay between the two, grain does not."""
+    def rough(n): h,w=(k//24 for k in n.shape); return np.abs(n[:h*24,:w*24]).reshape(h,24,w,24).mean((1,3))*math.sqrt(math.pi/2)
+    lone=lambda y: rough(y[:-2,:-2]+y[:-2,2:]+y[2:,:-2]+y[2:,2:]-2*(y[:-2,1:-1]+y[2:,1:-1]+y[1:-1,:-2]+y[1:-1,2:])+4*y[1:-1,1:-1])/6
+    b=lone(y) if after is None else np.minimum(lone(y),lone(after-y)/math.sqrt(2)); h,w=b.shape; light=y[1:-1,1:-1][:h*24,:w*24].reshape(h,24,w,24).mean((1,3)); b=b[(light>20)&(light<235)]; return float(np.percentile(b,20)) if len(b)>8 else 0.0
 def look(f, frame=None):
     """What is wrong with a picture: [finding]. frame: (width, height) of the film it is in."""
     w,h=P.ff_size(f); sec=P.ff_dur(f); pre=P.even(f)+(P.sdr(f)+"," if P.sdr(f) else ""); W=WIDE if w>=h else round(WIDE*w/h/2)*2; H=round(W*h/w/2)*2; seen=[]; jumps=[]; dots=[]; out=[]
@@ -157,7 +158,7 @@ def look(f, frame=None):
         if not len(x): continue
         seen.append(x[0]); y=x.astype(np.float32)@np.float32([.299,.587,.114]); m=np.array([moved(p,q) for p,q in zip(y,y[1:]) if np.abs(p-q).mean()>.05])
         if len(m)>4: jumps.append(float(np.sqrt((np.diff(m,2,axis=0)**2).sum(1).mean()/6)))  # a camera that glides has none; a hand has one at every picture. shortcut: only what trembles is seen, not a slow sway
-        if k%3==0 and len(z:=pictures(f,t,1,pre+f"scale={w//2*2}:{h//2*2}")): dots.append(grain(z[0].astype(np.float32)@np.float32([.299,.587,.114])))
+        if k%3==0 and len(z:=pictures(f,t,2,pre+f"scale={w//2*2}:{h//2*2}")): dots.append(grain(*(z.astype(np.float32)@np.float32([.299,.587,.114]))))
     if not seen: return out
     px=np.stack(seen).reshape(-1,3)/255; light=px@[.299,.587,.114]; lo,mid,hi=(float(x) for x in np.percentile(light,[1,50,99]))
     if jumps and (j:=float(np.median(jumps))*100/W)>.12: out.append(finding("shaky",(j-.05)/.6,f"The camera trembles, by {j:.1f}% of the picture from one moment to the next" if steadies() else "The camera trembles. This ffmpeg has no vid.stab, so it cannot be held still here",*([] if steadies() else [.3]),can=steadies()))
