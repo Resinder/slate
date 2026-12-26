@@ -56,6 +56,7 @@ def test_unused():
         ("lora","Krea 2","ink","Add-ons for other kinds of models"),("lora","","ink","Nobody says what these are"),("picture","ZImageTurbo","x","The kind is right, the file is not")):
         got=S.unused(kind,base,name); assert got["title"]==want and got["text"].endswith("."),(kind,base,name,got)
     assert S.unused("video","MiniMax H3","")["url"].endswith("/LICENSE") and "url" not in S.unused("picture","Krea 2","")
+    through=lambda *a: S.unused(*a).get("flow",False); assert through("picture","Krea 2","") and through("lora","Krea 2","") and through("video","Hunyuan Video","") and not any(through(*a) for a in (("video","MiniMax H3",""),("picture","MiniMax H3",""),("lora","Wan Video 2.2 I2V-A14B","lightning"),("video","Wan Video 2.2 T2V-A14B",""),("picture","","who knows")))
     assert [S.base_of(b,n) for b,n in (("Pony","anima"),("","anima_v1"),("","panorama"),("","dasiwa_minimax_h3_x"),("","my_krea2_fp8"),("","wan2.2_t2v_low"),("","thing"))]==["Pony","Anima","","MiniMax H3","Krea 2","Wan Video 2.2 T2V-A14B",""]
 
 test_grades(); test_files(); test_versions(); test_paid(); test_unused(); print("ok: grades, the best file, the best version, what is sold, why something cannot be used")

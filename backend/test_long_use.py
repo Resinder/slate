@@ -44,7 +44,20 @@ def test_port():
                 time.sleep(.5); assert len(said)==1 and "already uses" in said[0] and "goes on by itself" in said[0] and not got,(said,got)
             other.shutdown(); other.server_close(); t.join(20)
         assert got[0].getsockname()[1]==server.PORT; got[0].close()
+        assert "SLATE_PORT" in said[0],said
     finally: server.report.say=say
+
+def test_another_port():
+    """SLATE_PORT moves Slate; what cannot be a port, or is one of the engines, does not. Two ports do not make two Slates of one folder."""
+    usable=server.setup.usable
+    assert [usable(p) for p in ("","7980","65535")]==[7860,7980,65535] and {usable(p) for p in ("80","1023","65536","99999","7980x","-7980","17860","17863")}=={7860}
+    env={**os.environ,"SLATE_PORT":"7980"}; r=subprocess.run([sys.executable,"-X","utf8","-c","import server; print(server.PORT,server.HOME)"],cwd=Path(__file__).parent,env=env,capture_output=True,text=True); assert r.stdout.split()[-2:]==["7980","http://127.0.0.1:7980"],r
+    config.DATA.mkdir(exist_ok=True); said=[]; say,runs=server.report.say,server.running; server.report.say=said.append
+    try:
+        first=server.alone(); server.running=lambda: True; assert first and server.alone() is None and not said
+        server.running=lambda: False; got=[]; t=threading.Thread(target=lambda: got.append(server.alone(.1)),daemon=True); t.start(); time.sleep(.5); assert not got and len(said)==1 and "another address" in said[0],(got,said)
+        first.close(); t.join(20); assert got and got[0]; got[0].close()
+    finally: server.report.say,server.running=say,runs
 
 def test_words():
     """What the system says reaches the user as a sentence with what to do; what was written for the user stays as it is."""

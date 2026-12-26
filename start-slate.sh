@@ -1,10 +1,11 @@
 #!/bin/sh
 # Starts Slate on Linux and macOS, which starts its engines itself, and starts it again after a crash. Ctrl+C ends everything.
 # ./start-slate.sh quiet: without opening the browser, for example at every login.
+# SLATE_PORT=7980 ./start-slate.sh: another port than 7860.
 cd "$(dirname "$0")" || exit 1
-open=--open; [ "$1" = quiet ] && open=
-if curl -sf -o /dev/null --max-time 3 http://127.0.0.1:7860/health; then
-  [ -z "$open" ] || "$(command -v xdg-open || echo open)" http://127.0.0.1:7860  # macOS has open
+here=http://127.0.0.1:${SLATE_PORT:-7860}; open=--open; [ "$1" = quiet ] && open=
+if curl -sf -o /dev/null --max-time 3 "$here/health"; then
+  [ -z "$open" ] || "$(command -v xdg-open || echo open)" "$here"  # macOS has open
   exit 0
 fi
 py=.venv/bin/python

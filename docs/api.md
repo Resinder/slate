@@ -2,6 +2,7 @@
 
 Other tools (n8n, Make, scripts, your own apps) can order films, videos, pictures, logos, 3D models, music, speech and dubbed videos from Slate Studio, and run your own ComfyUI workflows in it. The address is
 `http://127.0.0.1:7860/api/v1`. JSON goes in, JSON comes out. On the computer that Slate Studio runs on, no key is needed.
+With [another port](../README.md#good-to-know) (`SLATE_PORT`), write that one instead of 7860 in every example here, also for MCP. The Setup page shows the examples with the right one.
 
 All calls with all their fields: `http://127.0.0.1:7860/api/v1/docs` (opens only on this computer, and loads its viewer from the internet),
 or `/api/v1/openapi.json` for a program.
@@ -229,5 +230,6 @@ Every error has this shape, with a fitting HTTP status:
 | 413 | `too_large` | more than 2 GB for a file, or 1 MB for anything else |
 | 422 | `invalid` | a field is missing, has the wrong type or does not exist |
 | 500 | `internal` | a mistake in Slate Studio; `data/slate.log` says more |
+| 507 | `disk_full` | the disk is full |
 
 A job that was accepted and fails later is not an HTTP error: its `status` is `failed`.

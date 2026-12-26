@@ -18,7 +18,7 @@ class Problem(ValueError):
 def gb(n): return f"{n/1e9:.1f} GB"
 def room(size, what="film", where=None):
     free=shutil.disk_usage(where or OUTDIR).free
-    if size>free-1e9: raise Problem(f"Not enough disk space: the {what} needs {gb(size)}, and {gb(free)} are free.")
+    if size>free-1e9: raise Problem(f"Not enough disk space: the {what} needs {gb(size)}, and {gb(free)} are free. 1 GB should stay free.")
 
 def strings(x):
     if isinstance(x,str): yield x

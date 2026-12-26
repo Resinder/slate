@@ -21,7 +21,7 @@ def options():
 @router.get("/models")
 def models():
     names=draw.usable(); own=draw.best(names)
-    return {"image_models":names,"image_titles":draw.titles(),"image_about":draw.told({n:m for n,m in draw.all_models().items() if n in names}),"image_auto":own[0] if len(own)==1 else "","video_models":animate.usable(),"video_titles":animate.titles(),"video_about":animate.told(),"video_auto":animate.auto(),"flows":rig.named(),"loras":P.loras(),"voices":library.voices(),"brands":brands.listed(),"can":{k:M.has(k) for k in ("references","faces","lips","speech","steady","natural","music","effects","detail","dub","cutout","acting","pose","follow","solid","change")}}
+    return {"image_models":names,"image_titles":draw.titles(),"image_about":draw.told({n:m for n,m in draw.all_models().items() if n in names}),"image_auto":own[0] if len(own)==1 else "","video_models":animate.usable(),"video_titles":animate.titles(),"video_about":animate.told(),"video_auto":animate.auto(),"flows":rig.named(),"loras":rig.loras(),"voices":library.voices(),"brands":brands.listed(),"can":{k:M.has(k) for k in ("references","faces","lips","speech","steady","natural","music","effects","detail","dub","cutout","acting","pose","follow","solid","change")}}
 
 def more_parts(path, half=False):
     """Download the text encoders, VAE and so on that a model (its path in MODELS) still needs; half: also the other half of a video model."""
@@ -47,7 +47,7 @@ def models_found(again:bool=False):
 def models_installed():
     """What is there, whether Slate can work with it, and which files it still needs for that."""
     r=M.installed(); all_=draw.all_models(); path=lambda m:f"{m['folder']}/{m['file']}"; mine={path(m):m for m in all_.values()}; fits={m["family"] for m in mine.values()}
-    loras={"loras/"+l["file"]:n for n,l in draw.all_loras().items() if l["family"] in fits}; use={path(m):["imgmodel",n] for n,m in all_.items()}|{p:["lora",n] for p,n in loras.items()}  # use: which choice of the rooms this is
+    loras={"loras/"+l["file"]:n for n,l in draw.all_loras().items() if l["family"] in fits}; loras|={f"loras/{l['id']}.safetensors":l["id"] for l in rig.loras() if l.get("only")}; use={path(m):["imgmodel",n] for n,m in all_.items()}|{p:["lora",n] for p,n in loras.items()}  # use: which choice of the rooms this is
     for i in r["items"]:
         m=mine.get(i["path"]); i["works"]=bool(m) or i["path"] in loras; i["use"]=use.get(i["path"])
         i["needs"]=[{"file":Path(PARTS[p][1]).name,"size":PARTS[p][3]} for p in (draw.missing(m) if m else [])]

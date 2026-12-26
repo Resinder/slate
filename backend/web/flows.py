@@ -33,10 +33,11 @@ def flow_delete(id:str):
     return {"ok":True}
 
 @router.post("/flows/{id}/try")
-def flow_try(id:str, as_:str=Body(...,alias="as"), at:dict[str,str]=Body(...), values:dict[str,str|bool|int|float]=Body({})):
-    """Try a workflow as a picture or video model. at: which field is what, see rig.ROLES; values: the rest of the form as it should stay. Only when the trial works is it kept."""
+def flow_try(id:str, as_:str=Body(...,alias="as"), at:dict[str,str]=Body(...), values:dict[str,str|bool|int|float]=Body({}), base:str=Body("",max_length=60)):
+    """Try a workflow as a picture or video model. at: which field is what, see rig.ROLES; values: the rest of the form as it should stay; base: what its model is called, for its style add-ons. Only when the trial works is it kept."""
     d=from_library(flow.get,id); said=of_flow(flow.specs,d["graph"]); form={f["key"]:f for f in flow.fields(d["graph"],said)}
     use={"as":as_,"at":from_library(rig.checked,d["graph"],said,as_,at),"values":{k:v for k,v in values.items() if k in form and form[k]["kind"]!="seed"}}
+    if base.strip() and "addon" in use["at"]: use["base"]=base.strip()
     from_library(rig.filled,d["graph"],said,use,"x",dict.fromkeys(r for r in ("first","last") if r in use["at"]),(1280,720),2)  # what does not fit is refused before it waits
     jid=uuid.uuid4().hex[:12]
     def work(j):

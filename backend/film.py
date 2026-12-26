@@ -234,7 +234,7 @@ def edit(ctx, e):
             if any(was[k]!=s[k] for k in MOVED) or motion.action(was)!=motion.action(s): outdate(s,picture=False)
             for k in ("imgmodel","vidmodel"):
                 if k in x: s[k]=str(x[k] or "")[:300]
-            if was["imgmodel"]!=s["imgmodel"] and not s["own"] and not s["continues"]: outdate(s)
+            if was["imgmodel"]!=s["imgmodel"] and not s["own"] and not (scenes and s["continues"]): outdate(s)  # the first one goes on from nothing, whatever it says
             if was["vidmodel"]!=s["vidmodel"] and not s["photo"]: outdate(s,picture=False)
             if x.get("follow") is False and s.get("follow"): lay_by(ctx,"follow",s["follow"]["clip"],s["follow"]); s["follow"]=None; outdate(s,picture=False)
             elif not s.get("follow") and (p:=put_back(ctx,"follow",x.get("follow"))): s["follow"]=p; outdate(s,picture=False)
@@ -429,6 +429,11 @@ def outdated(ctx, s):
     return want not in (made,t.get("kept"))
 def drawer(ctx, s): return s["imgmodel"] or ctx["settings"]["imgmodel"]
 def mover(ctx, s): return s["vidmodel"] or ctx["settings"]["vidmodel"]
+def addon(ctx, s):
+    """The film's style add-on, or "" where the scene's picture model, or the workflow that draws, does not go with it. One that fits nothing in the whole film is said when it draws."""
+    lora=ctx["settings"].get("lora",""); m=drawer(ctx,s)
+    if not lora or m.startswith(rig.MARK): return lora if rig.takes(m,lora) else ""
+    fits=P.draw.usable(lora) if s["imgmodel"] else []; return "" if s["imgmodel"] and (not fits or m!="auto" and m not in fits) else lora
 def with_klein(ctx, s=None):
     """Draw with the cast's pictures as references? One model draws the whole film, so that its scenes belong together, except for a scene (s) that has a model of its own."""
     st=ctx["settings"]; return bool(ctx["cast"] and st["consistent"] and (drawer(ctx,s) if s else st["imgmodel"])=="auto" and not st.get("lora") and models.has("references"))
@@ -780,6 +785,41 @@ def attach(ctx, use, sid, new, at=-1):
             if y["id"]==x["of"]: s["enter"],s["enter_sec"],y["enter"]=y["enter"],y["enter_sec"],""
     if "take" in new: s["takes"].append(new["take"]); s["take"]=len(s["takes"])-1; s["stale"]=False
 
+# ---------------- the disk ----------------
+DENSE = {"take":.04,"large":.05,"step":.2,"film":.05}  # bytes for a pixel of a frame, measured with x264 on a generated film: a take, one made larger, the joined film on its way (nearly without loss, with film grain), the finished film
+def need(ctx, again=()):
+    """About how many bytes a render writes, all that is there at the same time. again: ids of scenes that are made once more although they fit."""
+    st=ctx["settings"]; w,h=frame_size(ctx); W,H=P.larger(w,h,n) if (n:=lines(ctx)) else (w,h); short=LARGE.get(st["upscale"],0); area=max(w*h,short*short*max(w,h)/min(w,h)); size=long=0
+    twice=2 if st["qc_check"] and st["autofix"] else 1  # a weak scene is made again
+    for s in ctx["scenes"]:
+        t=take(ctx,s); new=to_render(ctx,s) or s["id"] in again; sec=s["seconds"] if new or not t else t["sec"]; long+=sec
+        if new and not own_take(s): size+=sec*w*h*DENSE["take"]*twice
+        if n and (new or not t or not large(ctx,t).is_file()): size+=sec*W*H*DENSE["large"]
+    long+=titles.card_sec(st); size+=long*(2*W*H*DENSE["step"]+area*DENSE["film"])
+    return round(size*st["fps"]+long*1e6)  # and a megabyte of sound for each second
+
+ONLY_NAMED = ("follows","leads","built","notes","same","before")  # here a file is only named, to compare it: it need not be there
+def shows(x):
+    """The names of all files that something in the manifest needs."""
+    if isinstance(x,str): return {x}
+    return set().union(*(shows(y) for y in ([v for k,v in x.items() if k not in ONLY_NAMED] if isinstance(x,dict) else x))) if isinstance(x,(dict,list)) else set()
+def unused(ctx):
+    """(the film without the takes that it does not show, the files that only those needed, how many takes that are). With them go removed scenes, which only undo knows, and larger versions of clips that the film as it is set now is not made from."""
+    kept=copy.deepcopy(ctx); gone=kept.pop("removed",[]); lost=sum(len(s["takes"]) for s in gone)
+    for s in kept["scenes"]:
+        s["numbered"]=number(s); s.pop("before",None); n=s["take"]; drop=[t for i,t in enumerate(s["takes"]) if i!=n]; gone=gone+drop; lost+=len(drop)
+        if n is not None: s.update(takes=[s["takes"][n]],take=0)
+        else: s["takes"]=[]
+    stay=shows(kept)|shows(beside(ctx["fid"])); made={large(kept,t).name for s in kept["scenes"] if lines(kept) and (t:=take(kept,s))}
+    every={c for c in shows(gone)|stay if c.endswith(".mp4")}; big={f"{c[:-4]}_{size}.mp4" for c in every for size in ("large",*LARGE.values())}
+    return kept,[f for n in sorted((shows(gone)|big)-stay-made) if re.fullmatch(rf"{ctx['fid']}_[\w.-]+",n) and (f:=OUTDIR/n).is_file()],lost
+def clear_out(ctx):
+    """Delete for good what unused() finds. Returns (the film, the bytes that are free now); a file that is open in another program stays."""
+    kept,files,_=unused(ctx); save(kept); size=0  # first the film that does not name them any more
+    for f in files:
+        n=f.stat().st_size; rid(f); size+=n*(not f.exists())
+    return kept,size
+
 # ---------------- rendering (j = the job the UI follows: step, scene, eta) ----------------
 def _retry(fn, n=2):
     for a in range(n):
@@ -995,9 +1035,9 @@ def draw(j, ctx, s):
         try: pic,like=faces.likest(lambda: drawn(lambda w,h: P.klein(who+prompt(ctx,s,still=True),refs,w,h),*frame_size(ctx)),people)
         finally: plan and rid(plan)
         img=keep_picture(ctx,s["id"],pic); s["likeness"]={"image":img,"who":like}; return img
-    st=ctx["settings"]; mdl=drawer(ctx,s); lora=st.get("lora","")
-    if mdl.startswith(rig.MARK) or s["imgmodel"] not in ("","auto") and mdl not in P.draw.usable(lora): lora=""  # the film's add-on is made for the film's model
-    if mdl!="auto" and not lora: j["step"]="Drawing the first image"; return keep_picture(ctx,s["id"],COMFY_IN/_retry(lambda: P.first_frame(prompt(ctx,s,still=True),mdl,*frame_size(ctx),f"{ctx['fid']}{s['id']}")))
+    st=ctx["settings"]; mdl=drawer(ctx,s); lora=addon(ctx,s)
+    if mdl!="auto" and (not lora or mdl.startswith(rig.MARK)):
+        j["step"]="Drawing the first image"; return keep_picture(ctx,s["id"],COMFY_IN/_retry(lambda: P.first_frame(prompt(ctx,s,still=True),mdl,*frame_size(ctx),f"{ctx['fid']}{s['id']}",lora,st.get("lora_weight",0.8))))
     fits=P.image_models(lora) if lora or not ctx.get("auto_model") else [ctx["auto_model"]]
     if mdl=="auto":
         if ctx.get("auto_model") not in fits:
@@ -1065,13 +1105,17 @@ def image_changed(s):
     """The scene has a new start image: it no longer continues the previous scene, and its take is out of date."""
     s["continues"]=False; s["stale"]=bool(s["takes"])
 
+def number(s):
+    """The number in the file name of the scene's next take: never that of an earlier one, also when that one was deleted (see clear_out)."""
+    return max(len(s["takes"]),s.get("numbered",0),*(int(m[1])+1 for t in s["takes"] if (m:=re.search(r"_t(\d+)\.mp4$",t["clip"]))))
+
 def new_take(j, ctx, i, chain=True, meet=True):
     """Render scene i once more and put that take in the film. It starts from the previous scene's last frame
     when the scene continues it, else from the scene's own start image. It ends at the first picture of the next scene
     when that one continues it and is not made again; meet=False: it is, after this one.
     shortcut: clips with moving lips or a led movement end where they end; LTX-2 could take a last picture there too, the way pipeline.quick_i2v does it."""
     global RATE, FOLLOWED, QUICK
-    s=ctx["scenes"][i]; n=len(s["takes"]); w,h=frame_size(ctx); name=f"{ctx['fid']}_{s['id']}_t{n}"; follows=image=leads=None; left_out=0
+    s=ctx["scenes"][i]; n=len(s["takes"]); w,h=frame_size(ctx); name=f"{ctx['fid']}_{s['id']}_t{number(s)}"; follows=image=leads=None; left_out=0
     j["scene"]=s["id"]; j["eta"]=time.time()+cost(ctx,s)+sum(cost(ctx,x) for x in j.get("rest",[]) if x is not s)
     [(wav,wsec)]=narrations(j,ctx,[s]); said=mouth(ctx,s); fps=ctx["settings"]["fps"]; rate=base_rate(fps)
     frames=max(int(s["seconds"]*rate)+1, int((wsec+0.5)*rate)+2)  # the picture must cover the narration
@@ -1170,7 +1214,7 @@ def workflows_ready(j, ctx, what, sid):
     for (model,as_),where in asks.items():
         if not model.startswith(rig.MARK): continue
         P.check_stop(); j["step"]="Checking your workflows"
-        try: rig.ready(model,as_)
+        try: rig.ready(model,as_,l if as_=="picture" and rig.takes(model,l:=ctx["settings"].get("lora","")) else "")
         except RuntimeError as e: raise RuntimeError(f"Scene {', '.join(map(str,where))}: {e}")
 
 def render(j, ctx, what="film", sid=None, text="", who=()):
