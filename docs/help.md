@@ -315,6 +315,8 @@ To place somebody, drag them on the plan. “Turned” and “Looks” set where
 
 For a movement, choose something under “What happens until the end”, or place everyone a second time under “At the end”. The scene then moves from the first position to the last.
 
+What moves in a scene, and how fast, stands in words under Movement, “What moves”. Change them when you change the description of the picture.
+
 To show the movement yourself, open Movement in the scene and choose a video under “Movement from a video”. Film yourself or somebody else, up to 30 seconds, with the whole body in the picture. The people in the scene then move the same way; who they are and where they are stays as in the first picture. With several people, the one on the left follows the one on the left. Lips do not follow the voice in such a scene. This needs SCAIL-2 from the Models page.
 
 ## Text, captions, title and end card
