@@ -362,6 +362,11 @@ To show the movement yourself, open Movement in the scene and choose a video und
 <!-- words: subtitle caption title logo end card credits altyazı alt yazı başlık yazı kapanış jenerik -->
 Open a film, choose no scene, and open Text among the settings. There are captions in several styles and languages, an opening title, your logo and an end card. For subtitles as files (SRT), press Export. Words on one scene are set in the scene itself, under Text.
 
+## The look of the whole film
+<!-- finish #/make/film -->
+<!-- words: look tone colour color grade vintage cinematic black white görünüm renk ton sinematik siyah beyaz -->
+Look of the whole film, under Finish, gives all scenes one tone: natural, warm, cool, vintage, or black and white. You see it at once, and no scene is rendered again.
+
 ## Voices and moving lips in a film
 <!-- lips #/make/film -->
 <!-- words: narrator dialogue speak talk lip mouth emotion pronounce own voice dudak ağız anlatıcı diyalog konuş replik duygu telaffuz ses -->
@@ -376,8 +381,6 @@ The lips of a person follow the words when the model LTX-2 is installed. The per
 ## Music and sound effects in a film
 <!-- score #/make/film -->
 <!-- words: soundtrack effect volume loud quiet noise mute müzi efekt ses düzey gürültü kıs sustur fon -->
-“Look of the whole film”, under Finish, gives all scenes one tone: natural, warm, cool, vintage, or black and white. You see it at once, and no scene is rendered again.
-
 Under Music, Slate Studio composes music that fits the scenes, or you upload your own. For sound effects, open a scene, choose Sound and say what is heard. When a scene continues the shot before it, its sound goes on too, and “Another version” changes it in all of these scenes. A place from the library can have a sound that runs on under all its scenes. At a cut to another place the sound changes with the picture. Set how loud voices, music and effects are under Finish.
 
 ## Exporting and downloading
