@@ -381,6 +381,15 @@ For a movement, choose something under “What happens until the end”, or plac
 
 To show the movement yourself, open Movement in the scene and choose a video under “Movement from a video”. Film yourself or somebody else, up to 30 seconds, with the whole body in the picture. The people in the scene then move the same way. With several people, the one on the left follows the one on the left. Lips do not follow the voice in such a scene. This needs SCAIL-2 from the Models page.
 
+## What the model gets
+<!-- told #/make/film -->
+<!-- words: prompt exact words model told sent text rewrite istem komut modele giden metin ne söyleniyor -->
+Slate Studio puts the words for a scene together from what you chose: what we see, the pose, the camera, the light and how everybody looks. To read them, open a scene and then “What the model gets”, at the bottom of Picture for the picture and of Movement for the video.
+
+Click a name to go to where that part comes from. The pen says a part in your own words, and the cross leaves it out. This counts for this scene alone and changes nothing else in it. “Take it back” brings back the words of Slate Studio. When what you replaced changes later, your words stay and the list says so.
+
+What stands on Automatic is not said at all: there the model decides.
+
 ## Text, captions, title and end card
 <!-- text #/make/film -->
 <!-- words: subtitle caption title logo end card credits altyazı alt yazı başlık yazı kapanış jenerik -->

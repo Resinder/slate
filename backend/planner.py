@@ -88,6 +88,10 @@ def _llm_chat(messages, timeout=900, as_json=False):
     return json.loads(b"".join(_lines(LLM_BASE+"/chat/completions",body,timeout,LLM_KEY)))["choices"][0]["message"]["content"]  # shortcut: the whole answer within the timeout, read it as a stream too when somebody runs a slow one
 
 REPLIES_MAX = 7
+PART = re.compile(r"style|shot|angle|visual|where|look_[0-9a-f]{6}|light|lens|camera|action|moves|ending|spoken")  # of what the models are told about a scene, see film.prompt
+def reworded(x):
+    """{part: {text: what the user wants the models to be told instead, of: what it stood in for}}. An empty text leaves the part out."""
+    return {k:{"text":v["text"].strip()[:2000],"of":str(v.get("of") or "")[:4000]} for k,v in x.items() if isinstance(k,str) and PART.fullmatch(k) and isinstance(v,dict) and isinstance(v.get("text"),str)} if isinstance(x,dict) else {}
 NO_MOOD = re.compile(r"(?:none|no music|silence|silent|n/?a|null|-*)\.?",re.I)  # an answer, but nothing to compose from
 def normalize_scene(s):
     photo=s.get("photo") is True; sec=float(s.get("seconds") or 5)
@@ -101,7 +105,7 @@ def normalize_scene(s):
         "stage":stage.checked(s.get("stage")),"stage_end":stage.checked(s.get("stage_end")),
         "vol":100 if s.get("vol") is None else max(0,min(200,int(s["vol"]))),"fit":pick("fit",("fill","whole")),  # vol: how loud its own sound is; fit: how a photo sits in the frame, see film.whole
         "text":str(s.get("text") or "").strip()[:300],"text_at":pick("text_at",("top","middle","bottom"),"bottom"),"text_size":pick("text_size",("small","medium","large"),"medium"),
-        "continues":str(s.get("continues","")).lower()=="true"}
+        "continues":str(s.get("continues","")).lower()=="true","reworded":reworded(s.get("reworded"))}
 
 KINDS = ("person","place","object")
 def normalize_plan(plan):
