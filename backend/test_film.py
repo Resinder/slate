@@ -754,6 +754,32 @@ def test_again():
     # stopped or failed: the recording from before stays
     P.g_voice=lambda *x,**k: 1/0; api("POST",f"/film/{fid}/render",{"what":"voice","scene":a["id"]}); w=wait(fid,ok=False); P.g_voice=say; assert w["error"] and w["scenes"][0]["line"]==v["scenes"][0]["line"] and (OUT/w["scenes"][0]["line"]["wav"]).is_file(), w
 
+def test_versions():
+    """What was said before stays: each line can go back to an earlier recording, alone, and nothing is made for it."""
+    v=api("POST","/film",{"synopsis":"a robot","settings":{"fmt":"Custom","cw":64,"ch":64,"sfx":False,"music":False,"qc_check":False}}); fid=v["fid"]; v=wait(fid); s=v["scenes"][:1]
+    s[0].update(narration="Hello.",replies=[{"speaker":"","narration":"Who is there?","how":""}]); v=run(edit(v,scenes=s)); one=s[0]["id"]; takes=v["scenes"][0]["takes"]
+    line=lambda: v["scenes"][0]["line"]; now=lambda: [p["wav"] for p in line()["parts"]]; has=lambda: [[x["wav"] for x in l] for l in line()["versions"]]
+    use=lambda v,wavs: edit(v,scenes=[{**v["scenes"][0],"spoken":wavs}]); a,b=now(); assert has()==[[a],[b]] and "voices" not in v["scenes"][0], line()
+    # one line of a conversation, said again alone
+    say=lambda n: run(v,"voice",one,text=n); v=say("1"); c=now()[1]; assert CALLS==["voice"] and now()==[a,c]!=[a,b] and has()==[[a],[b,c]] and v["status"]=="changed", (CALLS,line())
+    for bad in ("2","-1","x"): api("POST",f"/film/{fid}/render",{"what":"voice","scene":one,"text":bad},400)
+    CALLS.clear(); v=use(v,[a,b]); assert now()==[a,b] and has()==[[a],[b,c]] and not CALLS and v["status"]=="done" and (OUT/line()["wav"]).is_file(), v["status"]  # the film has just this
+    v=use(v,[a,c]); mix=line()["wav"]; assert v["status"]=="changed" and v["scenes"][0]["takes"]==takes
+    for bad in ([a],[b,c],[a,"other.wav"],[a,None],[a,c]): v=use(v,bad); assert line()["wav"]==mix, bad
+    v=run(v); assert not CALLS and v["status"]=="done"; v=use(use(v,[a,b]),[a,c]); assert v["status"]=="done", "the same recordings in another file are the same film"
+    # undo brings the choice back, and no version is lost
+    was=api("POST",f"/film/{fid}/render",{"what":"voice","scene":one})["was"]; v=wait(fid); d=now(); assert has()==[[a,d[0]],[b,c,d[1]]] and not {a,c}&set(d), line()
+    v=api("POST",f"/film/{fid}/back",{"to":was}); assert now()==[a,c] and has()==[[a,d[0]],[b,c,d[1]]] and (OUT/line()["wav"]).is_file(), line()
+    # a line too long for the picture is not offered; only the last ones stay; other words begin anew, and the other line keeps its own
+    x=film.load(fid); x["scenes"][0]["voices"].append({**x["scenes"][0]["voices"][0],"wav":f"{fid}_long_voice.wav","sec":60}); P.ff("-f","lavfi","-i","sine=duration=60",OUT/f"{fid}_long_voice.wav"); film.save(x); v=api("GET",f"/film/{fid}"); assert len(has()[0])==2, has()
+    for _ in range(film.VERSIONS): v=say("1")
+    assert len(has()[1])==film.VERSIONS and not (OUT/b).exists() and not (OUT/c).exists() and has()[0]==[a,d[0]], has()
+    old=has()[1]; s=v["scenes"]; s[0]["replies"][0]["narration"]="Who are you?"; v=edit(v,scenes=s); assert not line()["fresh"] and not line()["versions"]; v=run(v,"voice",one); assert has()[0]==[a,d[0]] and len(has()[1])==1 and not any((OUT/x).exists() for x in old), has()
+    # a copy of the scene has files of its own
+    v=edit(v,scenes=[v["scenes"][0],{**v["scenes"][0],"id":"","like":one}]); x=film.load(fid)["scenes"]; files=[{n["wav"] for n in film.recorded(k)} for k in x]; assert not files[0]&files[1] and "voices" not in x[1]
+    # and so has a copy of the film: every version goes with it
+    v=api("POST",f"/film/{fid}/copy",{}); new=[w for l in has() for w in l]; assert [len(l) for l in has()]==[2,1] and all(w.startswith(v["fid"]) and (OUT/w).is_file() for w in new), new
+
 def test_small():
     """A film with a voice and music is made with nothing but what "For my first film" on the Setup page gets."""
     real=models.hardware; made=[]
@@ -777,4 +803,4 @@ def test_small():
 
 if __name__ == "__main__":
     stills.MP=0  # the films here are 64 pixels wide, and large pictures for them only take time; test_stills() has them
-    test_film(); test_stills(); test_small(); test_later(); test_media(); test_photos(); test_between(); test_uploads(); test_back(); test_direction(); test_talk(); test_again(); test_called(); test_cut_title(); test_trim(); test_motion(); test_match(); test_same(); test_leftovers(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")
+    test_film(); test_stills(); test_small(); test_later(); test_media(); test_photos(); test_between(); test_uploads(); test_back(); test_direction(); test_talk(); test_again(); test_versions(); test_called(); test_cut_title(); test_trim(); test_motion(); test_match(); test_same(); test_leftovers(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")

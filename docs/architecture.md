@@ -305,6 +305,8 @@ memory.
   (`VOICE_HOW` in config.py has a direction for each word that was tried). A narrator has one only where the story turns, in other words than those; `planner.normalize_plan` drops them all when more than a third of the lines have one.
 - **One breath**: the narrator's lines that follow each other are asked for together, up to `BREATH` letters, and cut at the rests between them (`film.breaths`, `P.g_lines`). A changed line is said with the ones
   beside it, which keep their recordings. When a line's end cannot be told, `g_lines` gives None and each line is said alone; so it is with an effect on the voice, which fills the rests.
+- **Versions of a line**: a line said again keeps the recordings before it (`voices` of the scene: single lines, the last `VERSIONS` of each `narr_key`). `/render` `voice` with `text` says one line of a
+  conversation again, by its number. The view offers what fits the take (`line.versions`, one list per line), and an edit with `spoken` (one file name per line) puts them into the film; no picture is made for it.
 - **Rests**: `P.rests` puts the rests of a recording beside the marks in the text. `breathe` brings each to the length its mark asks for (`rest`), and leaves it alone when it is already between the shortest and the
   longest. A long rest without a mark is a reason for another take. Not for acted lines, and not for dubs, which have times of their own.
   A line with a `how` is Drama 3's when it is installed: `script()` writes the sounds of the body into it (`ACTING` in config.py), so
