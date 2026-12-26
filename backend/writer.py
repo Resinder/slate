@@ -7,8 +7,8 @@ import pipeline as P
 from config import *
 
 TABLES = {"shot":SHOTS,"angle":ANGLES,"lens":LENSES,"light":LIGHTS,"motion":MOTION_EN}
-ENGLISH = ("visual","blocking","ending","how","music_mood","sound")
-FIELDS = ("visual","cast","blocking",*TABLES,"ending","seconds","speaker","how","narration","replies","music_mood","sound")  # what the writer may change
+ENGLISH = ("visual","action","blocking","ending","how","music_mood","sound")
+FIELDS = ("visual","action","cast","blocking",*TABLES,"ending","seconds","speaker","how","narration","replies","music_mood","sound")  # what the writer may change
 
 # ---------------- what the writer reads ----------------
 def shown(ctx, s, only=FIELDS):
@@ -27,7 +27,7 @@ def fields(ctx):
             f'{planner._line(talk,"what the narrator says in this scene in "+language(ctx)+", telling the story instead of describing the picture",language(ctx))},"music_mood":"short English music style/mood"')
 def rules(ctx):
     return ("Change nothing that the instruction does not ask for: a field that can stay as it is must NOT be in your answer. A field you do change gets its complete new text, in which everything that still holds is kept. An empty field that the instruction is about gets filled in. "
-            f'"narration" is always in {language(ctx)}, every other field in English, also when the instruction is in another language. "visual", "light", "sound" and the time of day must agree with each other.\n')
+            f'"narration" is always in {language(ctx)}, every other field in English, also when the instruction is in another language. "visual", "light", "sound" and the time of day must agree with each other. When "visual" changes, write a new "action" for it too.\n')
 
 # ---------------- what the writer answers ----------------
 def understood(ctx, s, said):

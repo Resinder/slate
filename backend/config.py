@@ -211,9 +211,9 @@ PLATFORMS = {
 }
 def base_rate(fps): up,nth=FPS[fps]; return fps*nth/up
 # what the user (or the writer) chooses by name -> the words the models are given
-# a camera move comes first in the text for the video model and says what the picture shows in the end: a short phrase at the end hardly moved the camera
+# never the name of gear: the video model drew the tripod that the camera should have stood on. A camera move comes first in the text for the video model and says what the picture shows in the end: a short phrase at the end hardly moved the camera
 MOTION_EN = {
-    "static":"The camera is locked on a tripod and does not move.",
+    "static":"Static shot, the camera does not move.",
     "dolly in":"The camera pushes in: it moves forward toward the subject until the subject fills the frame.",
     "dolly out":"The camera pulls back: it moves away from the subject, the subject gets smaller and more of the place comes into view.",
     "slow zoom":"The camera creeps closer very slowly and evenly, the subject becomes a little larger.",
@@ -224,15 +224,15 @@ MOTION_EN = {
     "whip pan":"The camera whips to the right in one very fast pan, everything smears into horizontal motion blur, then it stops on new scenery.",
     "tilt up":"The camera tilts up slowly: the ground leaves the picture at the bottom, the sky above fills most of it, the tops of the scenery stay at the bottom edge.",
     "tilt down":"The camera tilts down: it turns downward to the ground, the sky leaves the picture at the top.",
-    "truck left":"The camera trucks left: it slides sideways to the left, near things pass faster than the background.",
-    "truck right":"The camera trucks right: it slides sideways to the right, near things pass faster than the background.",
-    "crane up":"The camera cranes up: it rises high above the subject and looks down on the place from above.",
-    "crane down":"The camera cranes down: it sinks from above to just over the ground and looks up at the subject.",
+    "truck left":"The camera slides sideways to the left, near things pass faster than the background.",
+    "truck right":"The camera slides sideways to the right, near things pass faster than the background.",
+    "crane up":"The camera goes up: it rises high above the subject and looks down on the place from above.",
+    "crane down":"The camera goes down: it sinks from above to just over the ground and looks up at the subject.",
     "orbit":"The camera orbits: it circles around the subject to the other side, the background sweeps past behind.",
     "tracking":"Tracking shot: the subject walks and the camera follows close behind at the same speed, the place passes by.",
     "leading":"Leading shot: the subject walks toward us and the camera moves backward in front at the same speed, the face stays in view.",
-    "aerial":"Aerial drone shot: the camera climbs high into the air and glides over the place, the subject becomes tiny far below.",
-    "handheld":"The camera is locked on a tripod and does not move."}  # the model hardly shakes, so pipeline.handheld does it
+    "aerial":"Aerial shot: the camera climbs high into the air and glides over the place, the subject becomes tiny far below.",
+    "handheld":"Static shot, the camera does not move."}  # the model hardly shakes, so pipeline.handheld does it
 # the camera while somebody speaks: (zoom, x, y) at the first and the last frame; x and y say where in the picture the window sits, 0-1.
 # LTX-2 closes the mouth when it moves the camera, so it films standing still and pipeline.glide moves the finished picture
 TALK_MOVES = {
@@ -249,7 +249,7 @@ ANGLES = {"eye level":"eye-level angle", "low":"low angle, looking up at the sub
 LENSES = {"ultra wide":"14mm ultra wide lens, deep perspective", "wide 24mm":"24mm wide lens, everything in focus", "natural 35mm":"35mm lens", "portrait 85mm":"85mm lens, shallow depth of field, soft background",
     "telephoto 200mm":"200mm telephoto lens, the background looks large and close behind the subject and is strongly blurred", "macro":"macro lens, tiny details", "fisheye":"extreme fisheye lens, circular distortion, strongly curved horizon, straight lines bend outward", "anamorphic":"anamorphic lens, long horizontal blue lens flares across the picture, oval bokeh", "tilt-shift":"tilt-shift photograph from a high viewpoint, a thin sharp band, strong blur above and below it, everything looks like a tiny model"}
 LIGHTS = {"golden hour":"warm golden hour sunlight, long shadows", "blue hour":"blue hour dusk light", "overcast":"soft overcast daylight", "midday sun":"hard midday sun", "moonlight":"night, cold moonlight",
-    "candlelight":"warm candlelight in a dark room", "firelight":"flickering orange firelight", "window light":"soft light from a side window", "neon":"neon lights, coloured reflections at night", "studio softbox":"clean studio softbox light",
+    "candlelight":"warm candlelight in a dark room", "firelight":"flickering orange firelight", "window light":"soft light from a side window", "neon":"neon lights, coloured reflections at night", "studio softbox":"clean, soft, even studio light",
     "backlit":"strong backlight, glowing rim, silhouette", "low key":"low-key light, deep shadows, one light source", "high key":"bright high-key light, almost no shadows", "volumetric":"volumetric light beams through haze"}
 LOOKS = {  # they only fill in the film's look, which the user can go on writing
     "Modern cinema":"cinematic film still, natural colours, fine film grain", "35 mm film":"shot on 35 mm film, warm halation, visible grain, muted colours", "Film noir":"monochrome black and white photograph without any colour, 1940s film noir, high contrast, hard shadows",

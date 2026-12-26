@@ -561,6 +561,18 @@ def test_leftovers():
         with next((bin/fid).iterdir()).open("rb"): api("DELETE",f"/deleted/{fid}",fail=409)
     os.utime(bin/fid,(0,time.time()-31*86400)); trash.empty(trash.KEEP); assert not (bin/fid).exists() and api("DELETE","/deleted")["ok"] and api("GET","/disk")["deleted"]==0
 
+def test_motion():
+    """What moves goes to the video model alone; the picture is drawn from the description, and stays when only the movement changes."""
+    v=api("POST","/film",{"synopsis":"robot","settings":{"fmt":"Custom","cw":64,"ch":64,"music":False,"narrate":False,"sfx":False}}); v=run(wait(v["fid"])); first=[x[0] for x in ASKED]; assert len(first)==3 and all("ink" in x and x.endswith("highly detailed") for x in first), ASKED
+    s=v["scenes"]; s[2]["action"]="The petals open"; pic=s[2]["image"]; v=edit(v,scenes=s); assert states(v)==["ok","ok","stale"] and v["scenes"][2]["image"]==pic, v
+    v=run(v); assert [x[0] for x in ASKED]==[config.MOTION_EN["static"]+" The petals open."] and "image" not in CALLS and states(v)==["ok"]*3, (ASKED,CALLS)
+    # another description: the words are kept and not used; the user says they fit, or takes the description back
+    s=v["scenes"]; s[2]["visual"]="a tree"; v=edit(v,scenes=s); assert v["scenes"][2]["acted"]=="a flower" and v["scenes"][2]["action"]=="The petals open"
+    s=v["scenes"]; s[2]["visual"]="a flower"; v=edit(v,scenes=s); assert states(v)==["ok"]*3 and v["scenes"][2]["image"]==pic, v
+    s=v["scenes"]; s[2]["visual"]="a tree"; v=run(edit(v,scenes=s)); assert "a tree" in ASKED[0][0] and "petals" not in ASKED[0][0], ASKED
+    s=v["scenes"]; s[2]["fits"]=True; v=edit(v,scenes=s); assert states(v)[2]=="stale" and "acted" not in v["scenes"][2]; v=run(v); assert "The petals open" in ASKED[0][0] and "a tree" not in ASKED[0][0], ASKED
+    assert api("DELETE",f"/item/{v['fid']}")["ok"]
+
 def test_match():
     """Colours are matched in new films, and films from before stay as they were."""
     v=api("POST","/film",{"blank":True,"settings":{"fmt":"Custom","cw":64,"ch":64,"music":False,"narrate":False}}); fid=v["fid"]; up=f"/film/{fid}/upload"; assert v["settings"]["match"]
@@ -737,4 +749,4 @@ def test_small():
 
 if __name__ == "__main__":
     stills.MP=0  # the films here are 64 pixels wide, and large pictures for them only take time; test_stills() has them
-    test_film(); test_stills(); test_small(); test_later(); test_media(); test_photos(); test_between(); test_uploads(); test_back(); test_direction(); test_talk(); test_called(); test_cut_title(); test_trim(); test_match(); test_same(); test_leftovers(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")
+    test_film(); test_stills(); test_small(); test_later(); test_media(); test_photos(); test_between(); test_uploads(); test_back(); test_direction(); test_talk(); test_called(); test_cut_title(); test_trim(); test_motion(); test_match(); test_same(); test_leftovers(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")
