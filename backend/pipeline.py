@@ -357,6 +357,9 @@ def _say(said, letters, like, seed, out, me="voice", lang="", text=""):
 
 # ---- ffmpeg helpers ----
 FULL="No space left on device"
+def crash(code):
+    """How a program fell over, by the code it ended with; "" when it ended by itself. Windows' own codes for it begin with 0xC0; ffmpeg's errors are other large numbers there."""
+    return f"signal {-code}" if code<0 else f"0x{code:08X}" if code>>24==0xC0 else ""
 def ff(*args):
     """Run ffmpeg (overwriting the output) and return what it says; raise with its message when it fails."""
     args=[*map(str,args)]; plan=None
@@ -368,7 +371,9 @@ def ff(*args):
         while not done:
             try: said=p.communicate(timeout=.5)[1].decode("utf-8","replace"); done=not p.returncode
             except subprocess.TimeoutExpired: planner.meanwhile(); continue  # a long film takes minutes: Stop does not wait for them
-            if not done: raise RuntimeError("ffmpeg: "+(FULL if FULL in said else said[-300:]))  # the encoder's numbers come after it
+            if FULL in said and not done: raise RuntimeError("ffmpeg: "+FULL)  # the encoder's numbers come after it
+            if how:=crash(p.returncode): print(said[-900:]); raise RuntimeError(f"ffmpeg: it crashed ({how}). Try again. If it happens again with a video of your own, save that video as MP4 with another program first.")
+            if not done: raise RuntimeError("ffmpeg: "+said[-300:])
     finally:
         if p.poll() is None: p.kill(); p.communicate()
         plan and rid(plan)
