@@ -12,6 +12,12 @@ assert told(n(),n("open"),n("open")) and not told(n(),n("open"),n("open"),words=
 assert told(n(),n("open"),n("open"),words="She strokes the cover, the closed diary stays closed")
 assert "colour" in told(n(),n(),n(colour="dark blue")) and not told(n(colour="brown"),n(colour="dark brown"),n(colour="reddish brown"))
 assert told(n(),n("open"),n("open"),words="She holds the closed diary") and not told(n("open"),n(),n(),words="She shuts the diary") and not told(n(),n(),n("open"),words="The closed box is open at the end")
+# noted on real clips: a small lantern, a coat in changing light, and the diary that began all this, answered in the language of its name
+assert not told(n("neither","yellow"),n("neither","green"),n("neither","white")) and not told(n("closed","black"),n("neither","dark blue"),n("closed","dark blue"))
+assert told(n("closed","kahverengi"),n("open","white"),n("closed","kahverengi"))=="The diary changes: closed, then open, then closed"
+# a colour counts as one clean change that three clear pictures agree on; dark ones look alike, so do pale ones, and what shines has no colour of its own
+hue=lambda *c,**k: told(*(n("neither",x)|k for x in c)); assert hue("red","blue","blue") and hue("red","red","blue") and not hue("red","blue","red") and not hue("red","red","") and hue("red","dark blue","dark blue")
+assert not hue("dark brown","navy","navy") and not hue("dark grey","black","black") and not hue("white","light grey","cream") and hue("white","black","black") and not hue("red","dark red","dark red") and not hue("yellow","blue","blue",shines=True)
 # what cannot be seen well is no change, and neither is what the model cannot say
 assert not told(n(),n("open",clear=False),n()) and not told(n(),n(seen=False),n()) and not told(n(),None,n("neither","")) and not told(None,None,None) and not told(n(colour=""),n(colour="the light"),n())
 
@@ -19,7 +25,7 @@ ASKED=[]; ANSWERS=[]
 def ask(content, form, pics=(), more=False, **k): ASKED.append((content,more)); assert len(pics)==1; a=ANSWERS.pop(0); return a and {"things":[{"name":"diary",**a}]}
 reviewer._ask=ask; clip=config.OUTDIR/"c.mp4"; P.ff("-f","lavfi","-i","testsrc2=s=64x64:r=24:d=1","-pix_fmt","yuv420p",clip)
 ANSWERS[:]=[n(),n("open"),n()]; assert props.look(clip,1,["diary"],"She holds the diary")=="The diary changes: closed, then open, then closed"
-assert [m for _,m in ASKED]==[True,True,False] and "diary" in ASKED[0][0] and [f.name for f in config.OUTDIR.iterdir()]==["c.mp4"]
+assert [m for _,m in ASKED]==[True,True,False] and "diary" in ASKED[0][0] and "in English" in ASKED[0][0] and [f.name for f in config.OUTDIR.iterdir()]==["c.mp4"]
 ANSWERS[:]=[n(),None,n()]; assert props.look(clip,1,["diary"],"")==""
 
 # the film: a take in which a thing changes counts as weak, keeps the picture it began with, and the better take stays

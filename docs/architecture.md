@@ -57,7 +57,7 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   they are. When the description changes and the action does not, `acted` keeps the description it was written for, and the action is not used until it
   is changed, confirmed (`fits`), or the description comes back. `SLATE_MOTION_WORDS=0` is the old way; `tools/compare_motion.py` makes both with the same seeds.
 - **props.py**: whether the things in a scene stay the same while somebody handles them. The vision model notes each thing (open or closed, colour) in three pictures
-  of the clip, each alone; code decides what is a change: open or closed only once and only when the words say so, the colour never. `film.check` then
+  of the clip, each alone; code decides what is a change: open or closed only once and only when the words say so, the colour never (one clean change that all three pictures agree on; dark colours count as one, so do pale ones). `film.check` then
   counts the take as weak, and animates it again from the same picture when that was good.
 - **reviewer.py**: scores a frame against its description (`verify_scene`) and decides about retries (`improve`). `describe` puts a picture into words.
   `notes` says who and what is in a picture, and `compare` finds in the notes of all scenes who has to look the same and where they do not. The
