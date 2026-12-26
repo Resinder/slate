@@ -106,7 +106,7 @@ def unpack(src):
                 with z.open(i) as a, (OUTDIR/i.filename.replace(old,new,1)).open("wb") as b: shutil.copyfileobj(a,b,1<<20)
         ctx=film.complete({k:v for k,v in renamed(ctx,old,new).items() if k not in LEFT})
         for c in ctx["cast"]:  # their files are named by whoever wrote this one
-            c["looks"]=[{"id":l["id"],"file":l["file"],**{k:str(l.get(k) or "")[:n] for k,n in (("name",60),("look",1000),("how",120),("of",40))}} for l in (c.get("looks") or [])[:40] if re.fullmatch("[0-9a-f]{6}",l["id"]) and re.fullmatch(own(new),l["file"])]
+            if "looks" in c: c["looks"]=[{"id":l["id"],"file":l["file"],**{k:str(l.get(k) or "")[:n] for k,n in (("name",60),("look",1000),("how",120),("of",40))}} for l in c["looks"][:40] if re.fullmatch("[0-9a-f]{6}",l["id"]) and re.fullmatch(own(new),l["file"])]
         film.edit(ctx,{k:ctx[k] for k in ("title","style","synopsis","settings","cast","scenes","sounds") if k in ctx})  # the same bounds as for what the page sends
         film.save(ctx); film.beside(new,**renamed(more,old,new)); film.card(ctx)  # what cannot be shown must not get into the list of films
     except Problem: clear(new); raise
