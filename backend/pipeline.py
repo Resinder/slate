@@ -196,6 +196,17 @@ def breathe(f, text):
             up=np.linspace(0,1,soft); out+=[a[done:i+half-soft],a[i+half-soft:i+half]*(1-up)+a[k-half-soft:k-half]*up]; done=k-half
     if out: write_wav(f,np.concatenate([*out,a[done:]]))
 
+def height(a):
+    """How high somebody speaks in a recording (as read_wav gives it): the middle of it in Hz, 0 when nothing in it has a tone."""
+    a=a[:len(a)//3*3].reshape(-1,3).mean(1); found=[]  # 16000 a second
+    if len(a)<800: return 0
+    x=np.lib.stride_tricks.sliding_window_view(a,800)[::320]; x=x-x.mean(1,keepdims=True); loud=(x**2).mean(1); x=x[loud>max(1e-7,np.percentile(loud,90)/100)]
+    same=np.fft.irfft(abs(np.fft.rfft(x,1600))**2)[:,:267]*800/np.arange(800,533,-1)  # how much a piece is like itself some steps later: 60 to 500 Hz
+    for s in same:
+        at=np.flatnonzero((s[32:266]>=s[31:265])&(s[32:266]>=s[33:])&(s[32:266]>max(.5*s[0],.9*s[32:].max())))  # the first of the tops that are as good: the later ones are its double
+        if len(at): found.append(16000/(32+at[0]))
+    return float(np.median(found)) if len(found)>=5 else 0
+
 def pause(f):
     """The longest time in seconds that a piece is almost silent. One at its end counts double: the film would end without music."""
     raw=subprocess.run([FFMPEG,"-v","error","-i",str(f),"-ac","1","-ar","8000","-f","f32le","-"],capture_output=True).stdout
@@ -335,13 +346,14 @@ def g_lines(texts, like, lang="", **more):
     return out
 SAY = 300  # seconds for one line; a voice that needs longer hangs
 def _say(said, letters, like, seed, out, me="voice", lang="", text="", words=""):
-    """One request to one of engines.VOICES. Now and then the engine repeats itself, stops early, or rests where the text (when it is given) has no mark: then another try with the next seed; the best one stays."""
+    """One request to one of engines.VOICES. Now and then the engine repeats itself, stops early, or rests where the text (when it is given) has no mark: then another try with the next seed; the best one stays.
+    The natural voice sometimes goes on as somebody else, which is heard by its height: more than 3 semitones from like is another person."""
     url={"voice":VOICE,"steady":STEADY,"acting":ACTED,"natural":NATURAL}[me]; most=letters/6+5 if me=="acting" else letters/3+2  # seconds. Acted lines took up to 15 for 84 letters; beyond that it only made noises
-    for other in engines.VOICES:  # voice and steady need up to 15 GB together, beside what the screen takes; acting 12.5 alone, natural 12.9
+    for other in engines.VOICES:  # voice and steady need up to 15 GB together, beside what the screen takes; acting 12.5 alone, natural 8.5
         if other!=me and engines.ALL[other].state!="stopped" and models.hardware()["vram"]<(30 if {"acting","natural"}&{me,other} else 20)*models.GB: engines.ALL[other].stop()
     how={"voice":{"flow_steps":25,"cfg_scale":1.8},"steady":{},"acting":{"temperature":1.0,"top_p":0.9,"top_k":30},"natural":{"speaker_ref_text":words}}[me]
-    body={"input":said,**how,**({"lang":lang} if me in ("acting","natural") and lang or me=="steady" and lang in READS else {}),**({"speaker_ref_b64":base64.b64encode(Path(like).read_bytes()).decode()} if like else {})}; tries=[]
-    for n in range(3):
+    body={"input":said,**how,**({"lang":lang} if me in ("acting","natural") and lang or me=="steady" and lang in READS else {}),**({"speaker_ref_b64":base64.b64encode(Path(like).read_bytes()).decode()} if like else {})}; tries=[]; own=height(read_wav(like)) if me=="natural" else 0
+    for n in range(4 if own else 3):
         for again in (True,False):
             check_stop(); engines.ready(me,check_stop)
             try:
@@ -351,8 +363,8 @@ def _say(said, letters, like, seed, out, me="voice", lang="", text="", words="")
                 print("once more:",e)
         sec=ff_dur(out)
         if loudest(out)<-35: continue  # for some descriptions of a voice, about one take in 16 of VoxCPM2 is mute
-        fits=letters/30<=sec<=most; wrong=stray(out,text) if text else 0; tries.append((not fits,wrong,abs(sec-letters/14),n,out.read_bytes()))
-        if fits and not wrong: break
+        fits=letters/30<=sec<=most; wrong=stray(out,text) if text else 0; now=height(read_wav(out)) if own else 0; off=abs(12*math.log2(now/own)) if now else 0; off=off if off>3 else 0; tries.append((not fits,off,wrong,abs(sec-letters/14),n,out.read_bytes()))
+        if fits and not off and not wrong: break
     if not tries: out.unlink(); raise RuntimeError("The speech engine only gave silence for this line. Try again, or describe the voice in other words.")
     out.write_bytes(min(tries)[-1])
 

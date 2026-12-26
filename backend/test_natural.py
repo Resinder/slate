@@ -2,7 +2,7 @@
 import base64, contextlib, io, json, os, subprocess, sys, threading, urllib.error, urllib.request, wave
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
-import natural
+import engines, natural
 from config import LANG_NAMES
 
 def sound(sec, rate=24000, ways=1):
@@ -50,5 +50,11 @@ def test_languages():
     """It speaks every language that a film can have."""
     assert natural.LANGS==LANG_NAMES
 
+def test_transformers():
+    """The makers' code works with transformers below 5.40 (see NATURAL_CODE in setup.py). Asked is ComfyUI's Python, where there is one."""
+    python=engines.comfy_python() or sys.executable
+    v=subprocess.run([str(python),"-c","import importlib.util as u\nif u.find_spec('transformers'): from importlib.metadata import version; print(version('transformers'))"],capture_output=True,text=True).stdout.strip()
+    assert not v or tuple(map(int,v.split(".")[:2]))<(5,40),f"transformers {v} is here: FireRedTTS3 cannot speak with it, see NATURAL_CODE in setup.py"
+
 if __name__=="__main__":
-    test_server(); test_stand_in(); test_languages(); print("ok: speaks, refuses, goes on after an error, stands in for torchaudio, knows Slate's languages")
+    test_server(); test_stand_in(); test_languages(); test_transformers(); print("ok: speaks, refuses, goes on after an error, stands in for torchaudio, knows Slate's languages")

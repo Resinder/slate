@@ -362,7 +362,7 @@ def installed():
         for f in files: f["here"]=there(MODELS/f["path"])
         mine|={f["path"] for f in files}; card=info.get("set:"+s["id"],{})
         sets.append({**card,"id":s["id"],"name":s["name"],"job":s["job"],"ads":s.get("ads",card.get("ads")),"licence":s.get("licence",card.get("licence")),"files":files,
-            "size":sum(f["size"] for f in files),"heavy":(sum if s["id"] in ("acting","natural") else max)(f["size"] for f in files if not f["path"].startswith("text_encoders/")),"missing":sum(f["size"] for f in files if not f["here"]),"program":program(s["id"])})
+            "size":sum(f["size"] for f in files),"heavy":(sum if s["id"]=="acting" else max)(f["size"] for f in files if not f["path"].startswith("text_encoders/")),"missing":sum(f["size"] for f in files if not f["here"]),"program":program(s["id"])})
         sets[-1]["fit"]=fit(sets[-1]["heavy"],hw)  # heavy: without the text encoders, which work before the model and leave; both halves of a voice that acts work at once
     advise(sets,hw)
     items=[]

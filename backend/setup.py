@@ -32,6 +32,8 @@ DUB_BUILDS = {  # what dub.TOOLS are in: address, bytes, SHA-256. MT: needs noth
 DUB_PARTS = {  # the same on every computer
     "segmentation":(_SHERPA+"speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2",6958444,"24615ee884c897d9d2ba09bb4d30da6bb1b15e685065962db5b02e76e4996488"),
     "embedding":(_SHERPA+"speaker-recongition-models/wespeaker_en_voxceleb_resnet34_LM.onnx",26530589,"ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b")}
+# one commit of its makers' code. It gives transformers `past_key_values`, which version 5.40 drops, and ComfyUI does not say which version it wants: before that one
+# comes to people, take a newer commit here, with its sum, or cure it in natural.py. test_natural.py says when it is there
 NATURAL_CODE = "https://github.com/FireRedTeam/FireRedTTS3/archive/7a1f3a7282ff184cc1c7f070556baaf5f08b5216.tar.gz"
 NATURAL_SUM = "7f78abbfa7c950da2d5ba59e6feb001ebc3d58671c340559622d2b4f365d7e03"  # of its Python files, see unpack_natural
 OLLAMA = planner.LLM_BASE.removesuffix("/v1")

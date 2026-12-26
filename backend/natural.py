@@ -72,7 +72,7 @@ class Voice:
     def __init__(self, code, models):
         sys.path.insert(0,str(code))
         import torch
-        # shortcut: their code gives Qwen3Model `past_key_values`, which transformers 5.40 will not take any more; take a newer commit of theirs, or hand it over as `cache` here, when that version comes
+        # shortcut: their code gives Qwen3Model `past_key_values`, which transformers 5.40 will not take any more; see NATURAL_CODE in setup.py
         from transformers import AutoTokenizer, PretrainedConfig, PreTrainedModel, Qwen3Config, Qwen3Model  # noqa: F401  before the stand-in is there
         with stand_in():
             from fireredtts3.llm import fireredtts3_base as base
