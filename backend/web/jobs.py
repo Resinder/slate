@@ -41,12 +41,15 @@ def hungry():
     return f" Most of the rest is used by {' and '.join(top)}." if top else ""
 
 KEPT=" What is finished is kept."
+def full(e):
+    """Did it fail because a disk is full?"""
+    return getattr(e,"errno",None)==errno.ENOSPC or any(w.lower() in str(e).lower() for w in (P.FULL,"os error 112","not enough space on the disk"))
 def told(e):
     """What went wrong, for the user: what a system or a library says gets a sentence, with what to do."""
     said=str(e)[:600] or repr(e); n=getattr(e,"errno",None); win=getattr(e,"winerror",None); has=lambda *w: any(x.lower() in said.lower() for x in w); f=getattr(e,"filename",None); f=f"“{Path(os.fsdecode(f)).name}”" if isinstance(f,(str,bytes,os.PathLike)) else "a file"
     system=n is not None or has("ffmpeg:","os error")
     if system and place.gone(): return "The disk with your films is not connected any more. Connect it, then try again."+KEPT
-    if n==errno.ENOSPC or has(P.FULL,"os error 112","not enough space on the disk"): return "The disk is full. Make room, then try again."+KEPT
+    if full(e): return "The disk is full. Make room, then try again."+KEPT
     if isinstance(e,MemoryError) or win==1455 or has("os error 1455","paging file","cannot allocate memory","insufficient memory"): return "This computer ran out of memory. Close other programs, then try again. If it happens again, let Windows choose the size of its paging file, or choose a smaller model."+KEPT
     if has("deserializing header","incomplete metadata","safetensorerror"): return "A model file is damaged. The Models page says which one, and gets it again."
     if isinstance(e,PermissionError): return f"Slate Studio may not change {f}: another program has it open. Close that program, then try again."+KEPT

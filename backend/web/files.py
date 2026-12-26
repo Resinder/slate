@@ -3,7 +3,7 @@ import json, os, re, shutil, uuid
 import brands, dub, film, flow, library, presets, projects, series, stars, trash
 import pipeline as P
 from config import OUTDIR, mtime, read_note
-from fastapi import APIRouter, Body, HTTPException
+from fastapi import APIRouter, Body, HTTPException, Query
 from fastapi.responses import FileResponse, Response
 from web.common import KINDS, Answer, about, from_library, inside, let_go
 from web.jobs import running
@@ -17,12 +17,12 @@ def out(name:str):
     f=inside(OUTDIR,name); return FileResponse(f) if f else Answer({"error":"not found"},status_code=404)
 
 @router.get("/wave/{name}")
-def wave(name:str):
-    """A sound as a picture: how loud it is from beginning to end."""
+def wave(name:str, n:int=Query(90,ge=8,le=1500), c:str=Query("ffcb3d",pattern="^[0-9a-f]{6}$")):
+    """A sound as a picture: how loud it is from beginning to end, in n lines of the colour c."""
     f=inside(OUTDIR,name)
     if not f or KINDS.get(f.suffix[1:])!="audio": raise HTTPException(404,"There is no such sound.")
-    lines="".join(f"M{i+.5} {50-48*max(p,.03):.1f}V{50+48*max(p,.03):.1f}" for i,p in enumerate(P.peaks(f)))
-    return Response(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 100" preserveAspectRatio="none"><path d="{lines}" fill="none" stroke="#ffcb3d" stroke-width="3" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>',
+    lines="".join(f"M{i+.5} {50-48*max(p,.03):.1f}V{50+48*max(p,.03):.1f}" for i,p in enumerate(P.peaks(f,n)))
+    return Response(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {n} 100" preserveAspectRatio="none"><path d="{lines}" fill="none" stroke="#{c}" stroke-width="3" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>',
                     media_type="image/svg+xml",headers={"Cache-Control":"max-age=31536000, immutable"})  # a result never changes under its name
 
 def results():

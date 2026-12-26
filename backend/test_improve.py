@@ -88,7 +88,10 @@ def test_film():
             time.sleep(.1)
         assert j["status"]=="done", j; return j
     fid,sid=ctx["fid"],s["id"]; film.save(ctx); assert "noise" in [x["kind"] for x in end(W.film_improve(fid,sid)["job_id"])["result"]["findings"]]
+    begin=film.begin; noted=[]; film.begin=lambda ctx,*a: noted.append(a) or begin(ctx,*a)
     v=W.film_improve_apply(fid,sid,["noise"],.4); assert v["status"]=="running"; end(fid); assert film.take(c:=film.load(fid),c["scenes"][0])["better"]["kinds"]==["noise"]
+    film.begin=begin; again=["improve/apply",{"scene":sid,"kinds":["noise"],"strength":.4}]; assert noted==[("improve",sid,again)] and "began" not in c, noted
+    begin(c,*noted[0]); assert film.view(c)["interrupted"]=={"what":"improve","scene":sid,"again":again}; film.ended(fid)  # after a crash the page offers the same once more
     for code,fn,*a in ((404,W.film_improve,fid,"nobody"),(400,W.film_improve_apply,fid,sid,["magic"],.7),(400,W.film_improve_apply,fid,sid,["noise"],float("nan")),(400,W.film_improve_apply,fid,sid,["noise"],7)):
         try: fn(*a); raise SystemExit(f"not refused: {a}")
         except HTTPException as e: assert e.status_code==code, (a,e)

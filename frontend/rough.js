@@ -23,7 +23,7 @@ const starts=()=>{let at=0; return F.scenes.map((s,i)=>{const b=at; at+=span(s,i
 const mixOf=(s,i)=>i&&s.enter&&!s.continues?Math.min(s.enter_sec,Math.max(.1,span(s,i)-.1)):0;  // seconds of the transition it starts with
 const planned=()=>F.scenes.reduce((a,s,i)=>a+span(s,i),0);
 const clipAt=t=>Math.max(0,starts().findLastIndex(b=>b<=t+1e-6));
-const rough=()=>!(F.built&&!ahead);
+const rough=()=>!(F.built&&!ahead)||quieted();          // the finished film is one sound: nothing in it can be muted
 const onFilm=()=>watching||!sel&&!board;
 const finished=()=>onFilm()&&!rough()?$("#screen>video"):null;  // the rendered film, when that is what the viewer shows
 
@@ -81,7 +81,7 @@ function around(i,o){ // the sound o seconds into clip i, and that of the clip b
   return [now&&{...now,at:now.at+o,vol:now.vol*(came?1:Math.sin(q*Math.PI/2))},{...b,at:b.at+long+o,vol:b.vol*(came?1-q:Math.cos(q*Math.PI/2))}];
 }
 function sounds(){ // what is heard at the play head
-  const i=clipAt(T), s=F.scenes[i], st=F.settings, o=T-starts()[i], t=plays(s), l=spoken(s), part=x=>x/100;
+  const i=clipAt(T), s=F.scenes[i], st=F.settings, o=T-starts()[i], t=plays(s), l=spoken(s), part=x=>x/100, heardIn=c=>silent(c)?0:1;
   const hold=(a,file,at,vol)=>{
     if(!file){a.pause(); return false;}
     if(a.playbackRate!==haste) a.playbackRate=haste;
@@ -91,17 +91,18 @@ function sounds(){ // what is heard at the play head
     return true;
   };
   const at=l&&lineAt(s,i,o);
-  let talk=hold(deck.line,l&&at>=0&&at<l.sec&&l.wav,at,part(st.vol_voice));
+  const who=l&&(!s.recording&&l.parts?.length===linesOf(s).length?linesOf(s)[Math.max(0,l.parts.findLastIndex(x=>x.at<=at))]:s.recording?s:linesOf(s)[0]);
+  let talk=hold(deck.line,l&&at>=0&&at<l.sec&&l.wav,at,part(st.vol_voice)*(who?heardIn(charOf(who)?"cast":"narr"):1));
   if(t?.sound&&!s.mute&&s.speech) talk=true;
   const [now,old]=around(i,o); if(old&&deck.own.dataset.f===old.wav&&deck.tail.dataset.f!==old.wav) [deck.own,deck.tail]=[deck.tail,deck.own];  // it plays on where it is
-  hold(deck.own,now?.wav,now?.at,now?.vol); hold(deck.tail,old?.wav,old?.at,old?.vol);
-  const x=!(t?.sound&&!s.mute)&&s.air; hold(deck.air,x&&x.wav,x?(F.scenes.slice(0,i).reduce((sum,y,n)=>sum+(y.air?.wav===x.wav&&!(plays(y)?.sound&&!y.mute)?span(y,n):0),0)+o)%x.sec:0,s.vol/100*.35*part(st.vol_sfx));  // the sound of the place goes on where it stopped, as in tracks() of film.py
+  const fx=heardIn("fx"); hold(deck.own,now?.wav,now?.at,now?.vol*fx); hold(deck.tail,old?.wav,old?.at,old?.vol*fx);
+  const x=!(t?.sound&&!s.mute)&&s.air; hold(deck.air,x&&x.wav,x?(F.scenes.slice(0,i).reduce((sum,y,n)=>sum+(y.air?.wav===x.wav&&!(plays(y)?.sound&&!y.mute)?span(y,n):0),0)+o)%x.sec:0,s.vol/100*.35*part(st.vol_sfx)*fx);  // the sound of the place goes on where it stopped, as in tracks() of film.py
   for(const [id,a] of laid) if(!F.sounds.some(x=>x.id===id)){a.pause(); laid.delete(id);}
   for(const x of F.sounds){
     const p=T-x.at, on=p>=0&&p<x.len, come=ramp(x,"fade_in"), away=ramp(x,"fade_out"); if(on&&x.talk) talk=true; if(!on&&!laid.has(x.id)) continue; if(!laid.has(x.id)) laid.set(x.id,new Audio());
-    hold(laid.get(x.id),on&&x.wav,x.from+p,part(x.vol)*(x.talk?part(st.vol_voice):.7*part(st.vol_sfx))*Math.min(1,come?p/come:1,away?(x.len-p)/away:1));
+    hold(laid.get(x.id),on&&x.wav,x.from+p,heardIn("own")*part(x.vol)*(x.talk?part(st.vol_voice):.7*part(st.vol_sfx))*Math.min(1,come?p/come:1,away?(x.len-p)/away:1));
   }
-  const m=st.music&&F.music; hold(deck.music,m?.wav,m?T%m.sec:0,(talk?.35:.85)*part(st.vol_music)*Math.min(1,(planned()-T)/2));
+  const m=st.music&&F.music; hold(deck.music,m?.wav,m?T%m.sec:0,heardIn("music")*(talk?.35:.85)*part(st.vol_music)*Math.min(1,(planned()-T)/2));
 }
 function tick(now){
   if(!rolling) return; if(page!=="film"||!onFilm()) return roll(false);

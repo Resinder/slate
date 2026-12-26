@@ -226,7 +226,7 @@ The settings of one workflow, and what it made.
 3. **Go on with the result.** Download it, or choose “Go on with it” to take it into another room or a film. The pen gives it a name. “Reuse settings” puts its settings back into the form. <!-- #result -->
 4. **Use it as a model.** Say whether the workflow draws pictures or animates a picture. Slate Studio finds the fields for the words, the pictures, the size and the length; correct what is wrong. “Try it” makes one picture or a clip of about two seconds and shows what came out. Only what worked is kept. <!-- #flowrig -->
 
-From then on it stands under “Your workflows” wherever a picture or video model is chosen: for a film (Look), for one scene (Picture, Movement), and under Picture and Video. Slate Studio never picks one by itself. A long scene is made in parts, each from the last picture of the one before. When the workflow makes sound, the scene has it, and Sound can mute it. If a model file or a node is missing, the film says so by name before it draws anything.
+From then on it stands under “Your workflows” wherever a picture or video model is chosen: for a film (Look), for one scene (Picture, Movement), and under Picture and Video. Slate Studio never picks one by itself. A long scene is made in parts, each from the last picture of the one before. When the workflow makes sound, the scene has it, and Sound can mute it. A workflow that draws and has a place for a style add-on (LoRA) can also take those of a film: say what its model is, and the film offers the add-ons made for it. The one inside the workflow stays. In a scene with another picture model that the add-on does not go with, it is left out, and the scene says so. If a model file or a node is missing, the film says so by name before it draws anything.
 
 The licence of the model in it is yours to read before you use the result for paid work. A workflow with a field that leads to a folder outside ComfyUI's own does not run.
 
@@ -290,7 +290,7 @@ Newer versions are looked for once a day, or when you press “Look for newer ve
 
 A file that is longer or shorter than it should be is damaged, and gives broken pictures. Slate Studio does not use it: it stands at the top of Installed, where you download it again or delete it.
 
-Some models fit your card, and Slate Studio still cannot use them. They stand together at the end of Installed, and each group says why. In Find more, Only what works here leaves them out of a search; switch it off to see them with the reasons.
+Some models fit your card, and Slate Studio still cannot use them. They stand together at the end of Installed, and each group says why. Where it can work, “Use it through a workflow” leads to the page Workflow, which says how. In Find more, Only what works here leaves them out of a search; switch it off to see them with the reasons.
 
 A download goes on after a restart.
 
@@ -343,11 +343,15 @@ Picture is ComfyUI, which makes pictures, videos, music and effects. Voice speak
 
 “Slate Studio has stopped”: start it again with `start-slate.bat` or its shortcut. The page connects again and saves what you typed. The window that opens with it belongs to Slate Studio: closing it ends the program.
 
+“Another program already uses the address”, in that window: Stable Diffusion WebUI and similar programs want the same port, 7860. Close the other one, or give Slate Studio another port to use both: on Windows press Windows+R, enter `setx SLATE_PORT 7980`, close the window of Slate Studio and start it again. On Linux and Mac start it with `SLATE_PORT=7980 ./start-slate.sh`. Phones and other tools then need the new address, which Setup shows.
+
 “Low on memory: making room, then going on”: Slate Studio empties the memory of its picture and video models and starts the step it was at once more. You do not have to do anything.
 
 “ComfyUI lost the graphics card”: this can happen after sleep or when the driver of the card starts again. Slate Studio has already started ComfyUI again and tried once more. Try again; if it stays, stop the engines with a click on the engine lights, then restart the computer.
 
 “This computer was almost out of memory”: making room did not help. The message names the programs that use the most memory. Close them, or choose a smaller format or shorter scenes, and render again. What is finished is kept.
+
+“The render was interrupted at scene 4 of 9”: Slate Studio or the computer stopped in the middle of the work, by a crash, a power cut or an update of Windows. What was finished is kept, and nothing starts by itself: open the film and press “Go on”, and only what is missing is made.
 
 A note such as “needs FLUX.2 klein” means that a model is missing. Get it on the Models page.
 
@@ -389,6 +393,15 @@ When a brand or a person is read wrongly, choose “How names are said” under 
 
 The lips of a person follow the words when the model LTX-2 is installed. The person must be large enough in the picture. The camera stands almost still in such a scene.
 
+## Make one sound again
+<!-- sound #/make/film -->
+<!-- words: again redo only one block layer track channel narrator character voice line effect version mute solo tekrar yeniden sadece yalnız katman kanal anlatıcı konuşma karakter efekt müzik sürüm sustur -->
+Every kind of sound has its own channel on the timeline: Narrator, Characters, Effects, Your sounds and Music. Click a block and press “Another version”: only this line, these effects or the music is made again. The picture and all other sounds stay. The versions from before are listed under it; “Use” puts one back into the film, and nothing is made for that. A right click on a block offers the same.
+
+One recording of effects can run on under several scenes. It is one block, and another version changes it in all of them. “Changed” on a block means that its words are different now, “Not made yet” that the next update of the film makes it. When the lips move with a line, another version may not match them until you make a new take.
+
+M mutes a channel and S lets you hear only that one. Both are for listening and change nothing in the film. The button beside them sets the volume in the film. With the arrow keys you go from block to block and from channel to channel. On a phone you choose the channel by its name.
+
 ## Music and sound effects in a film
 <!-- score #/make/film -->
 <!-- words: soundtrack effect volume loud quiet noise mute müzi efekt ses düzey gürültü kıs sustur fon -->
@@ -410,6 +423,15 @@ Under Subtitles you get what is said as a file (SRT) for YouTube or a player. Ch
 Everything else has a download button under its result, and it is also under Your work.
 
 The three dots beside the film's title have “Copy or save”. “Make a copy” gives a second film with the same scenes, takes, voices and music, for example for another format; the first one stays as it is. Choose a language there and the writer translates what is said and what is written on the picture. Read the lines of the copy, then press “Update film”: only the voices and the words are made again, and a scene is animated again only when its new line is longer than its take, or when lips move in it. Lines you recorded yourself stay in the old language. “Save the file” puts the whole film in one .slate file, as a backup or for another computer. To open such a file, drop it on any page or choose “Start from a file” on the first page. The models are not in it.
+
+## Room on the disk
+<!-- space #/work -->
+<!-- words: disk full space free takes delete clean old storage gigabyte yer aç doldu dolu sil temizle eski çekim depolama -->
+Before a render, Slate Studio looks whether the disk has room for it, and says how much it needs instead of stopping half-way.
+
+“Free up space” under the three dots beside a film's title deletes the takes that this film does not show, the scenes you took out, and larger copies of clips that it does not need. You see first how much that frees. The film stays as it is, but these takes are gone for good, and what you changed before cannot be undone any more.
+
+Whole films that you deleted take space for 30 days, until you empty “Recently deleted” under Your work. Models are the largest files: “Free up space” on the Models page deletes those you do not need.
 
 ## Client notes and approval
 <!-- review #/work -->

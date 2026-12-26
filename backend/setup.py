@@ -32,6 +32,10 @@ DUB_BUILDS = {  # what dub.TOOLS are in: address, bytes, SHA-256. MT: needs noth
 DUB_PARTS = {  # the same on every computer
     "segmentation":(_SHERPA+"speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2",6958444,"24615ee884c897d9d2ba09bb4d30da6bb1b15e685065962db5b02e76e4996488"),
     "embedding":(_SHERPA+"speaker-recongition-models/wespeaker_en_voxceleb_resnet34_LM.onnx",26530589,"ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b")}
+# one commit of its makers' code. It gives transformers `past_key_values`, which version 5.40 drops, and ComfyUI does not say which version it wants: before that one
+# comes to people, take a newer commit here, with its sum, or cure it in natural.py. test_natural.py says when it is there
+NATURAL_CODE = "https://github.com/FireRedTeam/FireRedTTS3/archive/7a1f3a7282ff184cc1c7f070556baaf5f08b5216.tar.gz"
+NATURAL_SUM = "7f78abbfa7c950da2d5ba59e6feb001ebc3d58671c340559622d2b4f365d7e03"  # of its Python files, see unpack_natural
 OLLAMA = planner.LLM_BASE.removesuffix("/v1")
 NEWEST = "https://github.com/Comfy-Org/ComfyUI/releases/latest"  # leads to the page of the newest version. Not the API: it takes only a few questions an hour from one address
 SOURCE = "https://github.com/Comfy-Org/ComfyUI/archive/refs/tags/{}.tar.gz"
@@ -102,6 +106,10 @@ def set_writer(name): pens.checked(name); save(writer=name); pens.use(name)
 
 # ---------------- other computers: keys for the API, and phones (phones.py) ----------------
 HOST=os.environ.get("SLATE_HOST","").strip()  # for a server without a screen: where to listen, whatever the settings say
+def usable(port):
+    """The port that was asked for, else 7860: below 1024 the system may refuse it, and four belong to the engines."""
+    return int(port) if re.fullmatch("[0-9]{4,5}",port) and 1024<=int(port)<65536 and int(port) not in range(COMFY_PORT,COMFY_PORT+4) else 7860
+ASKED=os.environ.get("SLATE_PORT","").strip(); PORT=usable(ASKED)  # not in the settings: the start scripts need it too, and nobody can open Setup while the port is taken
 def listens():
     """The address the server listens on: this computer alone, or its networks as well."""
     return HOST or "0.0.0.0" if HOST or SETTINGS.get("api_open") or SETTINGS.get("phones_open") else "127.0.0.1"
@@ -175,6 +183,9 @@ def get(what):
         if not parts: raise M.Problem("Slate Studio cannot dub on this kind of computer yet.")
         for part,(url,size,sha) in {**parts,**DUB_PARTS}.items():
             if not dub.tool(part): M.add("Dubbing",url,size,sha,"",None,part,"dub")
+    elif what=="natural":
+        if not card(): raise M.Problem("FireRedTTS3 needs an NVIDIA card.")
+        M.add("FireRedTTS3",NATURAL_CODE,0,"","",None,"its program","natural")
     elif what=="writer":
         if not writer()["running"]: raise M.Problem("Ollama is not running. Install or open it, and try again.")
         if not pens.fixed(): save(writer=planner.LLM_MODEL)  # what was downloaded stays the choice, also when this computer gets another card
@@ -292,6 +303,13 @@ def unpack_dub(part, d):
     if not dub.tool(what,new.parent): damaged(part,new)
     shutil.rmtree(to,ignore_errors=True); to.parent.mkdir(parents=True,exist_ok=True); move(new,to)
 
+def unpack_natural(part, d):
+    """The code of the natural voice. Its files are checked, not the package: GitHub may pack the same files anew."""
+    d["step"]="Unpacking"; new=DATA/"natural.new"; unpack(part,new); at=next(new.glob("*/fireredtts3"),new).parent; h=hashlib.sha256()
+    for n,f in sorted((f.relative_to(at).as_posix(),f) for f in at.glob("fireredtts3/**/*.py")): h.update(n.encode()+b"\0"+f.read_bytes())
+    if h.hexdigest()!=NATURAL_SUM: damaged(part,new)
+    voices_off(d); shutil.rmtree(config.NATURAL_HOME,ignore_errors=True); config.NATURAL_HOME.parent.mkdir(parents=True,exist_ok=True); move(at,config.NATURAL_HOME); shutil.rmtree(new,ignore_errors=True)
+
 def pull(d):
     """Ollama downloads its model itself, and goes on from where it was stopped."""
     parts={}; ask=urllib.request.Request(OLLAMA+"/api/pull",json.dumps({"model":d["file"]}).encode(),{"Content-Type":"application/json"})
@@ -307,6 +325,7 @@ def pull(d):
     except urllib.error.URLError: raise M.Problem("Ollama is not running. Open it, then try again.")
     raise M.Problem("Ollama stopped in the middle. Try again: it goes on from there.")
 
-M.GET.update(comfyui=lambda d: M.transfer(d,unpack_comfy), speech=lambda d: M.transfer(d,unpack_speech), fast=lambda d: M.transfer(d,unpack_fast), dub=lambda d: M.transfer(d,unpack_dub), writer=pull)
+M.GET.update(comfyui=lambda d: M.transfer(d,unpack_comfy), speech=lambda d: M.transfer(d,unpack_speech), fast=lambda d: M.transfer(d,unpack_fast), dub=lambda d: M.transfer(d,unpack_dub), natural=lambda d: M.transfer(d,unpack_natural), writer=pull)
 M.WITH.update({s:(lambda: SPEECH.is_file(),lambda: get("speech")) for s in ("speech","steady")},
-    acting=(lambda: SPEECH.is_file() and (fast_here() or not fast()),lambda: get("fast" if fast() else "speech")), dub=(lambda: all(map(dub.tool,dub.TOOLS)),lambda: get("dub")))
+    acting=(lambda: SPEECH.is_file() and (fast_here() or not fast()),lambda: get("fast" if fast() else "speech")), dub=(lambda: all(map(dub.tool,dub.TOOLS)),lambda: get("dub")),
+    natural=(lambda: (config.NATURAL_HOME/"fireredtts3").is_dir(),lambda: get("natural")))

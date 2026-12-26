@@ -1,0 +1,22 @@
+# The programs that Slate Studio downloads, in a folder with letters outside the Windows code page. Only when something about them changed: it fetches 150 MB.
+name: letters
+on:
+  pull_request:
+    paths: [backend/setup.py, backend/dub.py, backend/engines.py, tools/check_letters.py, .github/workflows/letters.yml]
+concurrency:
+  group: letters-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  letters:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -X utf8 tools/check_letters.py

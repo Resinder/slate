@@ -9,7 +9,7 @@ backend/    (one short group per line: add a file to its group, so that two bran
             titles.py, grade.py, finish.py, export.py, review.py (with review.html)
             logo.py, poster.py, brands.py
             solid.py
-            dub.py, split.py, spoken.py, enhance.py, improve.py, stretch.py
+            dub.py, split.py, natural.py, spoken.py, enhance.py, improve.py, stretch.py
             library.py, looks.py, faces.py
             webpage.py, screenplay.py, scriptfile.py
             projects.py, series.py, presets.py, stars.py, trash.py
@@ -23,7 +23,7 @@ backend/    (one short group per line: add a file to its group, so that two bran
 frontend/   (plain JavaScript, no build step)
             index.html, pair.html, app.css, app.js, icons.js
             home.js, works.js, search.js, trash.js, kept.js
-            timeline.js, insert.js, rough.js, finish.js, trim.js, tones.js, stretch.js, enhance.js, improve.js
+            channels.js, timeline.js, insert.js, rough.js, finish.js, trim.js, tones.js, stretch.js, enhance.js, improve.js
             panels.js, craft.js, stage.js, cast.js
             quick.js, pictures.js, brushes.js, vector.js
             logo.js, poster.js, brands.js, print.js
@@ -47,7 +47,8 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   one; `read_note` (one film, brand, person…) refuses a damaged one, so that only that one is missing. `/health` names them all in `broken`.
 - **engines.py**: finds, starts, watches and stops ComfyUI and the speech engine. ComfyUI runs on Slate's own port with its own
   folders in `data/engine/`, without the user's add-ons. Speech is llama.cpp's `llama-server`, with VoxCPM2 (`voice`),
-  ZONOS3-Mini (`steady`) or Drama 3 (`acting`); the last two are a choice on the Models page. Each starts with the first line it has to say, and is stopped when ComfyUI needs
+  ZONOS3-Mini (`steady`) or Drama 3 (`acting`), or FireRedTTS3 (`natural`), which **natural.py** runs in ComfyUI's Python with its makers' own code (`data/natural/`, one commit, checked by hash);
+  the last three are a choice on the Models page. Each starts with the first line it has to say, and is stopped when ComfyUI needs
   the memory, when another one speaks and the card has no room for both, or after five quiet minutes; that last one only by the Slate that started it, because another Slate may be using it. One that a killed
   Slate left behind is used again, and ends when its memory is needed or with a click on Stop. `asked(id)` goes around each request: an engine that ends or hangs meanwhile is started again and asked once more. `ready(id)` waits for an engine and starts it when a job needs it.
   `tidy()` removes what Slate sent to ComfyUI and got back when a job ends, and what a crash left behind at the start: only files
@@ -170,6 +171,8 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   pictures that nobody gives (`spare`). `trial()` runs it once in the job queue and measures the result. What works is kept as `use` in the workflow's file; one from a backup has to be tried again.
   Then it is a model called `flow:<id>` for `pipeline.picture` and `pipeline.render_one_scene`, in a film's settings or in one scene (`imgmodel`, `vidmodel`; "" is as in the film). It is never in
   `draw.usable()` or `animate.usable()`, so Auto and the writer cannot choose it. `film.workflows_ready()` asks ComfyUI about all that a job needs, as the first step of that job.
+  A style add-on goes into a second loader behind the one in the workflow. `rig.loras()` adds those that only a workflow can use to `pipeline.loras()` (`only`); what goes together is told by `family`, for a kind
+  that Slate does not know the name of its base model. `suits.unused()` says with `flow` which kinds the Models page sends to the workflow page.
 - **looks.py**: other looks of a person in the library, always drawn from the base picture. `draw` tries up to three times: the close-up of the face joins in when it was somebody else,
   stronger words when nothing changed (`STILL`, measured in a trial). `library.mark` says what the page tells about it.
   Places and things have them too (`view`): the light of a place comes from its picture, another side is made up once (`made`), and the light of that side is drawn from it (`after`). `sight` knows whether a place is a room (rain then stays behind the panes) and what stands on its other side: the writer looks at the
@@ -220,7 +223,7 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
 - **trash.py**: what the user deletes moves to `deleted/<id>/` beside `outputs/`, all of its files or none, and is gone for good after 30 days. What is kept (library, brands, presets, workflows) goes there too: the name of the note in the folder says what it was, and its own module brings it back. **stars.py**: the ids of the favourites. **projects.py**: which project each id belongs to; a project is only a name. The page puts in what is new (`gather` in works.js, called wherever something is ordered); a copy, a poster of a film and a turntable follow their original (`projects.follow`).
 - **awake.py**: `awake(why)` keeps the computer from going to sleep by itself; the job queue and the downloads hold it while they work.
 - **report.py**: `data/slate.log`, which gets what Slate prints (without the page's own requests); `say()`, for the few lines that the user sees in Slate's window; and the report of a problem, without keys and the user's name.
-- **server.py**: the start of the program. A small process stays and runs the real one (`--served`), again when that ends with `AGAIN`: an update, a changed folder or address. `claim` takes the port before any engine starts: when Slate has it already, this one ends; when another program has it, it says which one and waits. It puts the app together: the pages, a middleware that refuses cross-site requests, `Gate`, and the routers.
+- **server.py**: the start of the program. A small process stays and runs the real one (`--served`), again when that ends with `AGAIN`: an update, a changed folder or address. `claim` takes the port before any engine starts: when Slate has it already, this one ends; when another program has it, it says which one and waits. `SLATE_PORT` chooses another port than 7860, for the start scripts too (`setup.PORT`); `alone` locks `data/slate.lock`, so that two ports do not make two Slates of one folder. It puts the app together: the pages, a middleware that refuses cross-site requests, `Gate`, and the routers.
 - **web/**: HTTP only, one module with its own `router` per kind of work: `quick`, `films`, `dubs`, `logos`, `posters`, `packages` (everything of a film in one zip), `objects` (3D), `flows`,
   `stages`, `kept` (library, brands, presets, names), `files` (what was made, and deleting it), `store` (models and options) and `studio` (setup, updates,
   engines, health, help). `jobs.py` has the queue with its one GPU lock (a job with `beside=True` only writes and does not wait for it), and `told` turns what a system or a library says into a sentence for the user; `common.py` what several of them need (files that come in, errors in
@@ -234,6 +237,8 @@ memory.
   back. When the words of a rendered scene, the look and the format come back too, its take and picture are valid again
   (`taken_back`). What the server changes itself (a file, a voice, a brand, a render) answers with `was`, a name for the film before it;
   `POST /film/{id}/back` goes there and keeps what was rendered since. The page has both kinds in one undo list. These names are gone after a restart.
+- **Interrupted**: a job notes in the manifest what it is (`began`, see `film.begin`), and every end that the user is told about, done, stopped or failed, takes the
+  note away (`film.ended`). A note without a running job is a crash or a power cut: `film.interrupted` says where it was and which request goes on, and the page offers that. Nothing starts by itself.
 - **Two windows on one film**: every view of a film has a `rev` (`film.mark`), and an edit says from which one it started. When the film
   was changed since then the answer is 409, and the page shows the newest and offers its own as an undo step (`catchUp` in app.js, also called when
   the window comes to the front). An edit without `rev` is taken as it is. Lists, logos and posters are read again then too (`repaint` in trash.js).
@@ -275,6 +280,9 @@ memory.
   notices (`Wandered`), and the film then uses a clip without moving lips.
 - **Takes**: every render of a scene is kept, and `take` says which one is in the film. Changing the picture, camera,
   length or look of a rendered scene marks it *stale*.
+- **Disk**: `need` says roughly how many bytes a render writes; `POST /film/{id}/render` answers 507 when they do not fit and 1 GB would not stay free. `DENSE` was measured with
+  x264 on a generated film. `unused` finds what the film does not show: other takes, removed scenes, `_large`/`_1080`/`_2160` clips it is not made from. A file goes only when nothing that stays
+  names it (`shows`). `DELETE /film/{id}/unused` deletes it for good and ends undo for the film; `number` never gives a new take the file name of a deleted one.
 - **Status** is derived, never stored. `signature` lists what the finished file depends on; if it differs from the one
   saved with the file, the film is out of date.
 - **Render** (`POST /film/{id}/render`) brings the film up to date and redoes only stale scenes. Work is done in stages
@@ -330,6 +338,10 @@ memory.
   that spoke another language. `spoken.py` writes Turkish numbers as words, which both models misread, and names as they sound: the list in `data/names.json` counts for every
   film, voice and dub, because `P.g_voice` asks it. Subtitles keep the name as written. `film.narr_key` and `dub.said_as` hold the respelled line only when it differs, so a new name
   makes the lines it stands in count as not spoken yet, and no others.
+- **The natural voice**: FireRedTTS3, once installed, reads the narrator and every calm line of a character. It needs a recording to copy *and its words*: `film.words_in` knows them for lines
+  of the film and for a made narrator (`tellers[].said`), not for a recording that the user brought; that one goes on with VoxCPM2 or ZONOS3-Mini. `natural.py` loads the makers' code as it is and sets three things from outside:
+  sdpa in place of flash_attn, the language model in bfloat16, and no word tables in the codec (1.6 GB that speech never reads). Where torchaudio is missing it stands in for the two functions that are used.
+  On an RTX card with 16 GB a passage took about 2.2 times its length, and the model 8 GB. It sometimes goes on as another person: `P._say` compares how high each take speaks (`P.height`) with the recording, takes up to four, and keeps the nearest.
 - **Uploads** (`POST /film/{id}/upload`): `use` says what the file is for.
   - `picture`: a picture becomes the scene's start picture. A video becomes a take with a `source`; it is never scored
     or redone, and is refitted from its source when the format or the narration changes. Without `scene`, a new scene
@@ -412,6 +424,8 @@ a mistake of the separation is heard nowhere else. The picture is not touched.
 
 whisper.cpp, sherpa-onnx and their two small models come with the model set "Dubbing" (`setup.DUB_BUILDS`, `DUB_PARTS`) and run on the
 processor. The separation, the writer and the voice need the graphics card one after the other.
+On Windows both read names in the system's code page, so they run in the folder of their models and get only plain names (`lent()`); llama.cpp's server takes any path.
+`tools/check_letters.py` starts all three in a folder named `Şükrü 日本`; CI runs it when they change.
 
 Limits: singing counts as a voice, so it goes under the dubbed lines. Two people who talk at the same time become separate lines at best.
 Somebody who says only a few words gets a voice that is less like theirs. The sound becomes stereo. Lips do not follow the new words.
@@ -422,6 +436,7 @@ Somebody who says only a few words gets a voice that is less like theirs. The so
   A transition starts at the cut and never changes how long the film is: under it the clip before goes on with what is trimmed off
   its end, picture and sound (`concat_clips`, `film.tracks`). Sliding a clip over the one before trims that one by as much (`overlap`, `blend`).
 - `insert.js`: the + between two clips and at both ends: a scene from a sentence, files, a title, a black moment. A title and a black moment are photos of black, made in the browser.
+- `channels.js`: the sound channels under the clips. `blocks()` says what lies where (a line, effects that may run on under several scenes, the music) and whether it is made; the panel of a block makes another version of it alone or takes an earlier one (`spoken`, `noise` and `tune` in what is saved). `muted` and `solo` are only for listening: while one is on, the quick preview plays instead of the finished film.
 - `tones.js`: the user's own sounds under the clips: their lane, their settings, moving, trimming and splitting them.
 - `stretch.js`: a sound longer than its file or at another speed (`POST /film/{fid}/sound/{sid}`), its fades and the line for how loud, and `carryTones`: when clips change, the sounds
   that begin in a clip stay with its picture. `change`, `upload` and a pulled edge call it; one switch turns it off, kept in the browser.

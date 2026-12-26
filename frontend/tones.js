@@ -12,7 +12,7 @@ function tonesHtml(){
   if(!F.sounds.length) return F.mode==="edit"?`<button class="score off" data-act="addtones" data-k="addtones"${run?" disabled":""}><span>${icon("sound")}${noMouse?"Add sounds":"Drop sounds here"}: a voice, an effect, another song</span></button>`:"";
   const h=[...F.sounds].sort((a,b)=>a.at-b.at).map(x=>{ // sounds at the same time lie below each other
     let r=rows.findIndex(end=>end<=x.at+.001); if(r<0) r=rows.length; rows[r]=x.at+x.len;
-    return `<div class="bit${heldTone()===x?" held":""}${x.talk?" talk":""}${x.at>=all?" past":""}" data-id="${x.id}" style="${placeTone(x)};--row:${r};--full:${x.sec}"><button class="tone" data-act="tone" data-id="${x.id}" data-k="n${x.id}" aria-current="${heldTone()===x}" aria-label="Sound ${esc(x.name)}, from ${stamp(x.at)}, ${secs(x.len)}" title="${esc(x.name)}${x.at>=all?" (the film ends before it)":""}"><img src="/wave/${encodeURIComponent(x.wav)}" alt="" draggable="false"${x.vol?"":" hidden"}><span>${esc(x.name)}</span></button>${run?"":`<i class="edge" data-edge="0"></i><i class="edge" data-edge="1"></i>${toneKnobs}`}</div>`;}).join("");
+    return `<div class="bit${heldTone()===x?" held":""}${x.talk?" talk":""}${x.at>=all?" past":""}" data-id="${x.id}" style="${placeTone(x)};--row:${r};--full:${x.sec}"><button class="tone" data-act="tone" data-id="${x.id}" data-k="n${x.id}" aria-current="${heldTone()===x}" aria-label="Sound ${esc(x.name)}, from ${stamp(x.at)}, ${secs(x.len)}" title="${esc(x.name)}${x.at>=all?" (the film ends before it)":""}"><img src="${waveUrl(x.wav,x.sec,"a79bec")}" loading="lazy" alt="" draggable="false"${x.vol?"":" hidden"}><span>${esc(x.name)}</span></button>${run?"":`<i class="edge" data-edge="0"></i><i class="edge" data-edge="1"></i>${toneKnobs}`}</div>`;}).join("");
   return `<div class="tones" style="--rows:${rows.length}">${h}</div>`;
 }
 const toneInfo=x=>`<div class="shead"><h2 class="cut">${esc(x.name)}</h2><button class="quiet icon" data-act="copy" data-k="copy" title="Duplicate" aria-label="Duplicate"${busy()?" disabled":""}>${icon("copy")}</button><button class="quiet icon" data-act="drop" data-k="drop" title="Delete" aria-label="Delete"${busy()?" disabled":""}>${icon("trash")}</button></div>`;
@@ -67,7 +67,7 @@ function pullTone(e){
   for(const k of ["at","len","from"]) g.el.style.setProperty("--"+k,x[k]); mark(caught<0?-1:0,caught);
 }
 function layDown(g,cancel){
-  $("#tracks")._html=null; if(cancel) return unmoved(); const x=F.sounds.find(y=>y.id===g.id), len=x?.len;
+  redraw(); if(cancel) return unmoved(); const x=F.sounds.find(y=>y.id===g.id), len=x?.len;
   if(g.edge===1&&len>x.sec-x.from+.02){unmoved(); sel=null; also.clear(); tone=g.id; paint(); paintFields(); return longerTone(g.id,len);}  // longer than its file: stretch.js
   sel=null; also.clear(); tone=g.id; if(F.mode!=="edit"){board=false; watching=true;} paint(); paintFields(); dirty();
 }

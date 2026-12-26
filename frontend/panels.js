@@ -117,7 +117,7 @@ const filmPanels={
     +(!st.narrate?"":field("Language",`<select data-s="lang">${langs(st.lang)}</select>`)
       +`<span class="lab">Narrator</span><div class="mine">${!name&&F.teller?listen(F.teller,"Hear the voice"):icon("voice")}<span>${esc(name)||(F.teller?"Made for this film":"Automatic voice")}</span>${name?`<button type="button" class="quiet" data-act="unvoice" data-id="">Remove</button>`:""}</div><div class="tools"><button type="button" data-act="upload" data-use="voice">${icon("upload")}Use my voice</button><button type="button" data-act="voice" data-id="">${icon("mix")}Choose a voice</button>${name||F.scenes.some(s=>s.line&&!s.speaker)?`<button type="button" data-act="tolibrary">${icon("look")}Save to the library</button>`:""}</div>`
       +(name?"":`<p class="note small">A recording of a real person sounds most natural: read a few sentences aloud, the way the film should be told.</p>`+field("How the film is told",`<input type="text" data-s="manner" maxlength="120" value="${esc(st.manner)}" placeholder="Warm storyteller, dry documentary">`)+`<p class="note small">Slate Studio makes a voice that fits these words. Other words give another voice, and the narrator is recorded again.</p>`)
-      +(can("steady")||st.reader?field("Who reads the narrator",`<select data-s="reader">${opt("","VoxCPM2, more natural",st.reader)}${opt("steady","ZONOS3-Mini, more even",st.reader)}</select>`):"")
+      +(can("steady")||st.reader?field("Who reads the narrator",`<select data-s="reader">${opt("",(can("natural")?"FireRedTTS3":"VoxCPM2")+", more natural",st.reader)}${opt("steady","ZONOS3-Mini, more even",st.reader)}</select>`):"")
       +slide(`data-s="speed"`,"Pace of all voices",st.speed,.5,1.5,.05,"×")
       +field("Sound of the recording",`<select data-s="voice_effect">${opt("","Clean",st.voice_effect)}${O.voice_effects.map(e=>opt(e,cap(e),st.voice_effect)).join("")}</select>`)
       +`<div class="tools">${namesButton()}</div><p class="note small">Characters have their own voices: open them under Cast. To hear a line, open its scene and choose Sound.</p>`);},
@@ -183,7 +183,7 @@ const sides={
     +(can("references")||onStage(s)?goesOn(s)?"":stageCard(s):needs("Placing people exactly","FLUX.2 klein"))
     +(!goesOn(s)&&s.stage.length?"":field(can("references")?"Or in words":"Where everyone is",`<input type="text" data-f="blocking" value="${esc(s.blocking)}" placeholder="for example: Ada left, the door behind her">`))
     +`<div class="choices4">${["shot","angle","lens","light"].map(k=>choice(k,s[k])).join("")}</div>`
-    +(s.own||s.continues&&F.scenes[0]!==s?"":onStage(s)&&can("references")?(s.imgmodel?`<p class="note small">FLUX.2 klein draws this scene, because only that can place people exactly.</p>`:""):ownModel("imgmodel",s)+(s.imgmodel&&s.imgmodel!=="auto"&&F.settings.consistent&&s.cast.length&&can("references")?`<p class="note small">With a model of its own, only the words say how the people and places here look.</p>`:""))
+    +(s.own||s.continues&&F.scenes[0]!==s?"":onStage(s)&&can("references")?(s.imgmodel?`<p class="note small">FLUX.2 klein draws this scene, because only that can place people exactly.</p>`:""):ownModel("imgmodel",s)+(s.imgmodel&&s.imgmodel!=="auto"&&F.settings.consistent&&s.cast.length&&can("references")?`<p class="note small">With a model of its own, only the words say how the people and places here look.</p>`:"")+(F.settings.lora&&s.imgmodel&&!matches(brushNow("lora",F.settings.lora),brushNow("imgmodel",s.imgmodel))?`<p class="note small">The style add-on of the film does not work with this model, so it is left out here.</p>`:""))
     +(s.continues&&F.scenes[0]!==s?`<p class="note small">This scene goes on where the last one ends, so the first picture is already there. These words guide its movement.</p>`:""),
   text:s=>field("Words on the picture",`<textarea data-f="text" maxlength="300" placeholder="For example: Istanbul, 1987">${esc(s.text)}</textarea>`)
     +`<span class="lab">Where</span>`+chips("textat","Where",[["top","Top"],["middle","Middle"],["bottom","Bottom"]],s.text_at)
@@ -224,7 +224,7 @@ const noises=s=>(s.state!=="new"&&current(s)?.sound?`<h3>The sound of ${current(
 const mood=s=>F.settings.music&&!F.song?field("Mood of the music here",`<input type="text" data-f="music_mood" value="${esc(s.music_mood)}" placeholder="for example: hopeful piano">`):"";
 function paintFields(){
   if(page!=="film"||!F) return; const s=scene(), el=$("#fields"), sheet=onSheet(); el.disabled=$("#first").disabled=busy(); el.hidden=sheet&&!sheetMore; $("#first").innerHTML=sheet&&!joint(s)?weSee(s):"";
-  const x=heldTone(); el.innerHTML=x?toneFields(x):s?sides[sideOf(s)](s):filmPanels[panel](); samples(); stageThumbs();
+  const x=heldTone(), b=heldBlock(); el.innerHTML=x?toneFields(x):b?blockFields(b):s?sides[sideOf(s)](s):filmPanels[panel](); samples(); stageThumbs();
 }
 const someone=b=>F.cast.find(c=>c.id===b.dataset.id);
 const WISHES=[["Night","Make it a clear night with cold moonlight."],["Winter","Make it deep winter: snow on everything and a pale grey sky."],["Rain","Make it a rainy day: wet ground, dark clouds and falling rain."],["Golden hour","Give it the low, warm light just before sunset."],
