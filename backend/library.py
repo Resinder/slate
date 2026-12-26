@@ -1,20 +1,55 @@
 """Slate Studio — the library: people, places, things and voices that are used in more than one film.
 One folder per entry under DATA/library, with entry.json, its picture and its voice; one that breaks never costs the others.
 An entry is shaped like a cast member (film.new_member), with what is true about it (about) for the writer; kind "voice" is a voice without a person.
+image, look and sample are the base. More of them (docs/library.md): facts, the look in fields; looks, the same one in other clothes or another state;
+pictures of other sides; samples of the same voice in other moods; tags. Their files are in the folder more/ of the entry, which an older Slate Studio cannot
+delete; small/ holds the picture for the lists, made when it is first asked for.
 A film always gets copies, so changing or deleting an entry never changes a film."""
-import json, re, shutil, threading, time, uuid
+import copy as copying, filecmp, json, re, shutil, threading, time, uuid
+from pathlib import Path
+import cv2, numpy as np
 import config, faces, film, planner, trash
 
 KINDS = (*planner.KINDS,"voice")
+FACTS = {"person":("age","face","eyes","skin","height","build","hair","marks","clothes","rest"), "place":("building","colours","light","around","rest"),
+         "object":("material","colour","shape","size","marks","rest")}  # rest: what fits nowhere else
+MORE = {"facts":{},"said":None,"looks":[],"pictures":[],"samples":[],"tags":[],"liked":False,"from":None}  # what an older entry does not have. said: the look that the facts make
+LISTS = {"looks":("file",40),"pictures":("file",20),"samples":("wav",12)}  # where the name of their file is, and how many there can be
+ROLES = ("","face","front","side","back","body")
+SMALL = 400  # pixels
 lock = threading.RLock()  # taken after film.lock, never before it
+
+# ---------------- what may stand in an entry; it can come from a page or from a stranger's backup ----------------
+def text(x, most):
+    if not isinstance(x,str): raise ValueError("not a text")
+    return " ".join(x.split())[:most]
+def facts(given, kind, *more): return {k:v for k in (*FACTS.get(kind,()),*more) if (v:=text(given.get(k) or "",200))}
+def said(facts):
+    """The fields as the one text that films and older versions know."""
+    return ", ".join((v if k=="rest" else f"{k} {v}").strip(" .,") for k,v in facts.items())
+def tags(given): return list({t.casefold():t for x in given if (t:=text(x,30))}.values())[:12]
+def one(what, x, kind):
+    """A look, a picture or a sample, with nothing but what belongs there. Its file is checked by the caller."""
+    e={"id":x["id"] if re.fullmatch("[0-9a-f]{6}",x.get("id") or "") else uuid.uuid4().hex[:6]}
+    if what=="pictures": return {**e,"role":x["role"] if x.get("role") in ROLES else "","name":text(x.get("name") or "",60)}
+    if what=="samples": return {**e,"mood":text(x.get("mood") or "",60),"name":text(x.get("name") or "",200),"sec":max(0,min(1e5,float(x.get("sec") or 0)))}
+    alike=x.get("alike")  # to the base picture; of: the base picture it was drawn from, so that a newer one can be told
+    return {**e,"name":text(x["name"],60),"words":text(x.get("words") or "",500),"changes":facts(x.get("changes") or {},kind,"state"),"how":text(x.get("how") or "",120),"of":text(x.get("of") or "",40),
+            "alike":None if alike is None else max(-1,min(1,float(alike))),"agreed":x.get("agreed") is True}
+def extras(e): return [x[key] for k,(key,_) in LISTS.items() for x in e.get(k) or [] if x.get(key)]
 
 def folder(eid):
     if not re.fullmatch("[0-9a-f]{12}",eid): raise KeyError(eid)
     return config.DATA/"library"/eid
 
 def get(eid):
-    try: return {"about":"",**config.read_note(folder(eid)/"entry.json","id","name","kind","at")}
+    try: e={"about":"",**copying.deepcopy(MORE),**config.read_note(folder(eid)/"entry.json","id","name","kind","at")}
     except (OSError,ValueError): raise KeyError(eid)
+    return e if e["look"]==e.get("said") else {**e,"facts":{}}  # a film or an older version wrote another look: those words count
+def file(eid, name):
+    """One of its files by the name the entry has for it, or None."""
+    d=folder(eid); d=d/"more" if name.startswith("more/") else d; f=(d/name.removeprefix("more/")).resolve()
+    return f if f.parent==d.resolve() and f.is_file() else None
 
 def entries():
     """All of them, the last changed first."""
@@ -27,19 +62,38 @@ def entries():
     return sorted(out,key=lambda e:-e["at"])
 
 def put(eid="", image=None, sample=None, **more):
-    """Create an entry (without eid), or change one. image: a file; sample: {wav: a file, name, sec}. Both are copied; False removes."""
+    """Create an entry (without eid), or change one. image: a file; sample: {wav: a file, name, sec}. Both are copied; False removes.
+    looks, pictures and samples are the whole list; the file in one is a Path that is copied, or the name it has here already. facts, unless empty, become the look."""
     if more.get("kind","person") not in KINDS: raise ValueError("unknown kind")
     with lock:
-        e=get(eid) if eid else {**film.new_member(uuid.uuid4().hex[:12]),"face":None,"about":""}
+        e=get(eid) if eid else {**film.new_member(uuid.uuid4().hex[:12]),"face":None,"about":"",**copying.deepcopy(MORE)}
         d=folder(e["id"]); d.mkdir(parents=True,exist_ok=True)
-        def keep(src): f=d/f"{uuid.uuid4().hex[:8]}{src.suffix}"; shutil.copy(src,f); return f.name  # a new name, so that no browser shows the old one
-        if image is not None: e["image"]=keep(image) if image else None
+        def keep(src,was=None,at=""):  # a new name, so that no browser shows the old one
+            if was and (d/was).is_file() and filecmp.cmp(src,d/was,shallow=False): return was  # the same picture again: its looks still fit it
+            f=d/at/f"{uuid.uuid4().hex[:8]}{src.suffix}"; f.parent.mkdir(exist_ok=True); shutil.copy(src,f); return at+f.name
+        if "facts" in more:
+            more["facts"]=facts(more["facts"],more.get("kind",e["kind"])); more["said"]=None
+            if more["facts"]: more["look"]=more["said"]=said(more["facts"])
+            if len(more.get("look") or "")>1000: raise ValueError("The fields hold 1000 characters together. Make some of them shorter.")
+        if "tags" in more: more["tags"]=tags(more["tags"])
+        here=set(extras(e))
+        for k,(key,most) in LISTS.items():
+            if k not in more: continue
+            if len(more[k])>most: raise ValueError(f"There is room for {most} {k}.")
+            fresh=[]
+            for x in more[k]:
+                f=x.get(key)
+                if f and not isinstance(f,Path) and f not in here: raise ValueError("There is no such file in this entry.")
+                fresh.append({**one(k,x,more.get("kind",e["kind"])),key:keep(f,at="more/") if isinstance(f,Path) else f or None})
+            more[k]=fresh
+        if image is not None: e["image"]=keep(image,e["image"]) if image else None
         if sample is not None: e["sample"]={**sample,"wav":keep(sample["wav"])} if sample else None
         e.update(more,at=time.time())
         e["face"]=faces.known(d/e["image"]) is not None if e["image"] and e["kind"]=="person" and faces.ready() else None
         config.put(d/"entry.json",json.dumps(e).encode())
-        for f in d.iterdir():
-            if f.name not in ("entry.json",e["image"],(e["sample"] or {}).get("wav")):
+        used={"entry.json",e["image"],(e["sample"] or {}).get("wav"),*extras(e),"small/"+Path(e["image"] or "").stem+".webp"}
+        for f in (*d.iterdir(),*d.glob("more/*"),*d.glob("small/*")):
+            if f.is_file() and f.relative_to(d).as_posix() not in used:
                 try: f.unlink()
                 except OSError: pass  # still open in a player; gone with the next change
         return e
@@ -56,9 +110,21 @@ def twin(d, name, e):
 def copy(eid):
     with lock: return twin(folder(eid),"entry.json",get(eid))
 
+def small(eid, name):
+    """The picture as the lists need it, made once. The picture itself when that fails."""
+    src=file(eid,name)
+    if not src or src.stat().st_size<30000: return src
+    to=folder(eid)/"small"/(src.stem+".webp")
+    if to.is_file(): return to
+    try:
+        im=cv2.imdecode(np.fromfile(src,np.uint8),cv2.IMREAD_UNCHANGED); k=SMALL/min(im.shape[:2])
+        data=cv2.imencode(".webp",cv2.resize(im,None,fx=k,fy=k,interpolation=cv2.INTER_AREA) if k<1 else im,[cv2.IMWRITE_WEBP_QUALITY,85])[1].tobytes()
+        to.parent.mkdir(exist_ok=True); tmp=to.with_name(uuid.uuid4().hex+".tmp"); tmp.write_bytes(data); config.swap(tmp,to); return to  # two lists may ask at once
+    except Exception as ex: print("library: no small picture",repr(ex)[:200]); return src
+
 def show(e):
-    at=lambda name: f"/library/{e['id']}/{name}"
-    return {**e,"image":e["image"] and at(e["image"]),"sample":e["sample"] and {**e["sample"],"wav":at(e["sample"]["wav"])}}
+    at=lambda name: name and f"/library/{e['id']}/{name}"
+    return {**e,"image":at(e["image"]),"small":e["image"] and at(e["image"])+"?small=1","sample":e["sample"] and {**e["sample"],"wav":at(e["sample"]["wav"])},**{k:[{**x,key:at(x[key])} for x in e[k]] for k,(key,_) in LISTS.items()}}
 
 def voices(): return [{"id":"lib:"+e["id"],"name":e["name"]} for e in entries() if e["sample"]]
 

@@ -13,7 +13,7 @@ WITH_FILES = {"library":library, "brands":brands}
 def kept():
     """All of it, or a ValueError in words when a list cannot be read: a backup without it would look whole."""
     return {**{k:m.entries() for k,m in WITH_FILES.items()},"presets":presets.read(),"names":spoken.names(),"flows":[flow.get(f["id"]) for f in flow.entries()]}
-def files(e): return [n for n in (e.get("image"),e.get("logo"),*((e.get(k) or {}).get("wav") for k in ("sample","voice") if not isinstance(e.get(k),str))) if n]
+def files(e): return [n for n in (e.get("image"),e.get("logo"),*((e.get(k) or {}).get("wav") for k in ("sample","voice") if not isinstance(e.get(k),str)),*library.extras(e)) if n]
 
 def pack(d):
     """The file, piece by piece. d: what kept() says."""
@@ -42,7 +42,10 @@ def sound(s, there): return {"wav":s["wav"],"name":words(s.get("name") or "",200
 def an_entry(e, there):
     e={**film.new_member(),**e}  # an older one knows less
     if e["kind"] not in library.KINDS: raise ValueError(e["kind"])
-    return {**film.new_member(),**base(e),"kind":e["kind"],"look":words(e["look"],1000),"about":words(e.get("about") or "",2000),"image":e["image"] if there(e["image"]) else None,"own":bool(e["own"]),
+    lists={k:[{**library.one(k,x,e["kind"]),key:x[key] if there(x.get(key)) else None} for x in e.get(k) or []][:most] for k,(key,most) in library.LISTS.items()}
+    lists={k:[x for x in v if k=="looks" or x[library.LISTS[k][0]]] for k,v in lists.items()}; f=e.get("from")  # a look without its picture still has its words
+    return {**film.new_member(),**lists,"facts":library.facts(e.get("facts") or {},e["kind"]),"said":words(e.get("said") or "",1000) or None,"tags":library.tags(e.get("tags") or []),"liked":e.get("liked") is True,
+            "from":{"fid":f["fid"],"title":words(f["title"],200)} if f and re.fullmatch("[0-9a-f]{12}",f["fid"]) else None,**base(e),"kind":e["kind"],"look":words(e["look"],1000),"about":words(e.get("about") or "",2000),"image":e["image"] if there(e["image"]) else None,"own":bool(e["own"]),
             "sample":sound(e["sample"],there),"speed":number(e["speed"],.5,1.5),"face":None if e.get("face") is None else bool(e["face"])}
 def a_brand(b, there):
     b={**brands.START,**b}; look=poster.bound({k:b[k] for k in ("font",*poster.COLOURS)}); sign=b["logo"] if there(b["logo"]) else None
@@ -60,7 +63,7 @@ def read(z):
     if isinstance(d.get("backup"),int) and d["backup"]>KNOWN: raise Problem("This backup was saved by a newer Slate Studio. Update yours, then bring it back again.")
     has={i.filename for i in z.infolist() if i.file_size}; new={}
     for k,clean in (("library",an_entry),("brands",a_brand)):
-        new[k]=[clean(e,lambda n,at=f"{k}/{e['id']}/": isinstance(n,str) and bool(re.fullmatch(rf"[0-9a-f]{{8}}\.({filmfile.ENDS})",n)) and at+n in has) for e in d[k]]
+        new[k]=[clean(e,lambda n,at=f"{k}/{e['id']}/": isinstance(n,str) and bool(re.fullmatch(rf"(more/)?[0-9a-f]{{8}}\.({filmfile.ENDS})",n)) and at+n in has) for e in d[k]]
     new.update(presets=[a_preset(p) for p in d["presets"]],flows=[a_flow(f) for f in d["flows"]]); new={k:list({e["id"]:e for e in v}.values()) for k,v in new.items()}
     new["names"]=[{k:words(n[k],120) for k in ("write","say","lang")} for n in d["names"]]
     json.dumps(new,ensure_ascii=False,allow_nan=False).encode(); return new  # what could not be written or sent later
@@ -83,6 +86,7 @@ def unpack(src):
                 for k,_,e in stage:
                     at=tmp/k/e["id"]; at.mkdir(parents=True)
                     for n in files(e):
+                        (at/n).parent.mkdir(exist_ok=True)
                         with z.open(f"{k}/{e['id']}/{n}") as a, (at/n).open("wb") as b: shutil.copyfileobj(a,b,1<<20)
                     (at/("entry.json" if k=="library" else "brand.json")).write_text(json.dumps(e),encoding="utf-8")
         except Problem: raise

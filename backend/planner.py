@@ -286,6 +286,17 @@ def poster(brief, lang=SAME, pages=1):
         except Exception as e: print("poster:", repr(e)[:200])
     raise RuntimeError("The writer did not answer. Is Ollama running? You can also write the words yourself and choose your own picture.")
 
+def sorted_out(look, kind, fields):
+    """One text about somebody or something as {field: words}, of which nothing is lost or made up. The last field takes what fits nowhere else."""
+    ask=(f"Sort this description of a {kind} into the fields {', '.join(fields)}. Use only words of the description, in its own language. Leave a field out when the description does not say it. "
+         f"Everything it says stands in exactly one field; what fits no other goes to {fields[-1]}. Output ONLY JSON: {{\"field\": \"words\"}}.\n\n{look}")
+    for _ in range(2):
+        try:
+            got=json.loads(re.search(r"\{.*\}",_llm_chat([{"role":"system","content":"You sort descriptions into fields. Output ONLY valid JSON."},{"role":"user","content":ask}],as_json=True),re.S).group(0))
+            if out:={k:v for k in fields if (v:=", ".join(map(str,x)) if isinstance(x:=got.get(k),list) else str(x or "").strip())}: return out
+        except Exception as e: print("sorted_out:", repr(e)[:200])
+    raise RuntimeError("The writer did not answer. Is Ollama running? You can also fill in the fields yourself.")
+
 def in_english(words):
     """A description of a voice, of how somebody speaks, of sounds or of a change to a video, in English. None when the writer does not answer."""
     try: return " ".join(_llm_chat([{"role":"system","content":"You translate short descriptions of a voice, of a way to speak, of sounds or of a change to a video into plain English. Keep the meaning and names like image 1, and add nothing. Output ONLY the translation, in lower case."},{"role":"user","content":words}],timeout=120).split()).strip(' ."“”')[:600] or None
