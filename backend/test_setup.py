@@ -4,7 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent)); import config, scratch
 TMP=scratch.folder(); HOME=TMP/"slate"; HOME.mkdir()
-config.HERE=HOME/"backend"; config.DATA=HOME/"data"; config.ENGINE=config.DATA/"engine"; config.MODELS=config.DATA/"models"; config.COMFY_APP=None; config.SPEECH=config.DATA/"speech/llama-server.exe"; config.DUB=config.DATA/"dub"; config.SETTINGS.clear()
+config.HERE=HOME/"backend"; config.DATA=HOME/"data"; config.ENGINE=config.DATA/"engine"; config.MODELS=config.DATA/"models"; config.COMFY_APP=None; config.SPEECH=config.DATA/"speech/llama-server.exe"; config.DUB=config.DATA/"dub"; config.NATURAL_HOME=config.DATA/"natural"; config.SETTINGS.clear()
 import dub, engines, pens, planner, reviewer, setup
 import models as M
 
@@ -44,7 +44,7 @@ ask=M.ask; M.ask=lambda url,*a,**k: ask(url.replace("https://github.com",URL),*a
 def finished(n=0):
     for _ in range(400):
         d=M.downloads()["items"][n]
-        if d["status"] not in ("waiting","running"): return d
+        if d["status"] not in ("waiting","running") and not M.begin.working: return d  # and the list is on the disk
         time.sleep(0.05)
     raise AssertionError("the download hangs")
 def refused(fn,*a):
@@ -134,6 +134,12 @@ def main():
         assert M.program("speech") and not M.program("acting"); M.WITH["acting"][1](); assert all(finished(i)["status"]=="done" for i in (0,1)),M.DOWNLOADS
         assert M.program("acting") and config.SPEECH.read_text()==f"fast{order}" and (config.SPEECH.parent/"cudart64_13.dll").is_file() and not (config.DATA/"speech.fast").exists(); M.DOWNLOADS.clear()
     setup.fast=lambda: (); config.SPEECH.with_name("ggml-cuda.dll").unlink(); assert M.program("acting")  # other cards use what there is
+
+    # the most natural voice: its makers' own code, at one commit, whose files are checked and not the package, which GitHub may pack anew
+    code={"F-1/fireredtts3/llm/a.py":b"x=1","F-1/fireredtts3/b.py":b"y=2","F-1/README.md":b"r"}; FILES["/natural"]=packed("tar",code); setup.NATURAL_CODE=URL+"/natural"; card,setup.card=setup.card,lambda: None
+    assert "NVIDIA" in refused(M.download,"set","natural") and not M.DOWNLOADS; setup.card=lambda: (13,8.9); M.download("set","natural"); assert "damaged" in finished()["error"] and not M.program("natural"); M.DOWNLOADS.clear()
+    setup.NATURAL_SUM=hashlib.sha256(b"fireredtts3/b.py\0y=2fireredtts3/llm/a.py\0x=1").hexdigest(); M.download("set","natural"); assert finished()["status"]=="done" and M.program("natural")
+    assert sorted(f.relative_to(config.NATURAL_HOME).as_posix() for f in config.NATURAL_HOME.rglob("*") if f.is_file())==["README.md","fireredtts3/b.py","fireredtts3/llm/a.py"] and not M.has("natural"); M.DOWNLOADS.clear(); setup.card=card
 
     # dubbing: two programs and two small models, each in its folder; only what is missing is fetched
     def part(path,b): FILES[path]=b; return (URL+path,len(b),hashlib.sha256(b).hexdigest())

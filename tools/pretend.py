@@ -7,8 +7,8 @@ os.environ["SLATE_LLM_BASE"]="http://127.0.0.1:9/v1"  # no real writer: a film a
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"backend"))
 import config, scratch
 # before the other modules copy them. The ports are nobody's: an engine is found, and ended, by its port
-home=scratch.folder(); config.MODELS=home/"models"; config.COMFY_APP=home/"none"; config.ENGINE=home/"engine"; config.DUB=home/"dub"; config.SPEECH=home/"speech"/"llama-server"
-config.COMFY_PORT=17890; config.COMFY,config.VOICE,config.STEADY,config.ACTED=(f"http://127.0.0.1:{p}" for p in (17890,17891,17892,17893))
+home=scratch.folder(); config.MODELS=home/"models"; config.COMFY_APP=home/"none"; config.ENGINE=home/"engine"; config.DUB=home/"dub"; config.NATURAL_HOME=home/"natural"; config.SPEECH=home/"speech"/"llama-server"
+config.COMFY_PORT=17890; config.COMFY,config.VOICE,config.STEADY,config.ACTED,config.NATURAL=(f"http://127.0.0.1:{p}" for p in (17890,17891,17892,17893,17894))
 import test_film as t  # its engines and its own folders
 import dub, engines, fresh, models, setup, uvicorn
 from web import studio

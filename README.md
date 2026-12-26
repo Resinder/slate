@@ -106,6 +106,7 @@ Browser UI (frontend/)
    server.py  (FastAPI, :7860)  ── orchestrates everything
         ├── ComfyUI (:17860) ────────── Z-Image, FLUX.2 klein, Wan 2.2, LTX-2, ACE-Step, Stable Audio 3
         ├── llama.cpp (:17861-17863) ── speech (VoxCPM2, ZONOS3-Mini says calm lines, Drama 3 acts), only while somebody speaks
+        ├── natural.py (:17864) ─────── FireRedTTS3, the most natural voice, in ComfyUI's Python
         ├── whisper.cpp, sherpa-onnx ── what is said in a video and by whom, only while a video is dubbed
         └── Ollama (:11434) ─────────── storyboards and picture checks
 ```

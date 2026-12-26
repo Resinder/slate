@@ -4,7 +4,7 @@ import json, threading, time, uuid
 import config, film, library, trash
 
 # What belongs to one film stays there, like its words, cast, uploaded song and logo. The voice is kept apart, as an entry of the library.
-MINE = ("voice","lang","dialogue","title_text","lyrics","lyrics_lang","remix","card","card_text")
+MINE = ("voice","lang","dialogue","title_text","lyrics","lyrics_lang","remix","card","card_text","told_by")
 lock = threading.RLock()  # taken after film.lock and before library.lock
 
 def read():

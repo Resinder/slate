@@ -1,15 +1,15 @@
 """Slate Studio — rig: a workflow of the user (flow.py) as a picture or video model: which of its fields are the words, the first picture, the size and the length, and a trial run
 that measures what comes out. What the user chose and what the trial showed is kept in the workflow's own file, as "use":
-{as: picture or video, at: {role: key of a field}, values: the rest of the form, tried: what the trial showed}. Without "tried" (from a backup) it does not count."""
+{as: picture or video, at: {role: key of a field}, base: what its model is called, when it takes add-ons, values: the rest of the form, tried: what the trial showed}. Without "tried" (from a backup) it does not count."""
 import functools, math, re, time
 from collections import deque
-import config, flow, pipeline as P
+import config, draw, families, flow, models, pipeline as P, suits
 
 AS={"picture":"image","video":"video"}  # what it is used for -> what it has to make
-ROLES={"picture":("words","width","height"),"video":("words","first","last","width","height","length")}
+ROLES={"picture":("words","width","height","addon"),"video":("words","first","last","width","height","length")}
 NEEDS={"picture":("words",),"video":("words","first")}
-KINDS={"words":("words","text"),"first":("picture",),"last":("picture",),"width":("number",),"height":("number",),"length":("number",)}
-CALLED={"words":"the words","first":"the first picture","last":"the last picture","width":"the width","height":"the height","length":"the length"}
+KINDS={"words":("words","text"),"first":("picture",),"last":("picture",),"width":("number",),"height":("number",),"length":("number",),"addon":("choice",)}
+CALLED={"words":"the words","first":"the first picture","last":"the last picture","width":"the width","height":"the height","length":"the length","addon":"the style add-on"}
 LENGTH=re.compile(r"length|num_?frames|frames(_number)?|video_length|duration|seconds",re.I); SECONDS=re.compile(r"duration|second",re.I)
 
 NOWORDS=re.compile(r"expression|sigmas|find|delimiter|regex\w*|pattern",re.I); ORDERS=re.compile(r"system.?prompt|^\W*you are ",re.I)  # text that is a formula or a pattern; orders for a language model inside the workflow
@@ -62,6 +62,14 @@ def lengths(graph, form):
         if f["kind"]=="number" and key.endswith(".value") and LENGTH.search(f["label"]): out.setdefault(key,bool(SECONDS.search(f["label"])))
     return dict(sorted(out.items(),key=lambda x: not x[1]))  # seconds, where there are any: frames are often made from them
 
+def loaders(graph, said, form):
+    """The keys of the fields where a node takes a style add-on for a model that comes in and goes out again, the one nearest the end first."""
+    out=[]; plug=lambda k: (said[graph[k]["class_type"]].get("output") or [""])[0]=="MODEL"
+    for k in behind(graph,[k for k,n in graph.items() if "filename_prefix" in n["inputs"] or n["class_type"] in flow.SHOWS]):
+        i=graph[k]["inputs"]
+        if flow.link(graph,i.get("model")) and "strength_model" in i and form.get(f"{k}.lora_name",{}).get("kind")=="choice" and plug(k): out.append(f"{k}.lora_name")
+    return out
+
 def find(graph, said):
     """{as: {role: key}}: what the fields of a workflow seem to be, for each use that what it makes allows."""
     form={f["key"]:f for f in flow.fields(graph,said)}; at={}; made=flow.makes(graph,said)
@@ -72,6 +80,7 @@ def find(graph, said):
     if last:=[k for k,r in pics.items() if r=="last"]: at["last"]=last[0]
     if pair:=sizes(graph,form): at["width"],at["height"]=pair[0]
     if long:=lengths(graph,form): at["length"]=next(iter(long))
+    if adds:=loaders(graph,said,form): at["addon"]=adds[0]
     return {u:{r:at[r] for r in ROLES[u] if r in at} for u,what in AS.items() if what in made}
 
 def checked(graph, said, as_, at):
@@ -82,6 +91,7 @@ def checked(graph, said, as_, at):
     at={r:k for r,k in at.items() if k}
     for r,k in at.items():
         if r not in ROLES[as_] or form.get(k,{}).get("kind") not in KINDS[r]: raise ValueError("One of these fields is not in the workflow. Choose again.")
+    if at.get("addon") and at["addon"] not in loaders(graph,said,form): raise ValueError("This field does not take a style add-on for the model. Choose again.")
     if lack:=[CALLED[r] for r in NEEDS[as_] if r not in at]: raise ValueError(f"Say which field takes {' and '.join(lack)}. Without that Slate Studio cannot use it as a {as_} model.")
     if ("width" in at)!=("height" in at): raise ValueError("Choose both, the width and the height, or none of them.")
     if len(set(at.values()))<len(at): raise ValueError("Every field can stand for one thing only.")
@@ -119,8 +129,17 @@ def stepped(n, step, own, up=False):
     rest=own%step; k=(n-rest)/step; return int((-(-(n-rest)//step) if up else round(k))*step+rest)
 SPLIT={"clip_l","clip_g","clip_h","t5xxl","llama","text_g","text_l","bert","mt5xl"}  # one text, for several encoders of one node
 
-def filled(graph, said, use, words, files, size=None, sec=None, rate=24):
-    """The workflow as it is sent -> (graph, {width, height, length} asked for). files: {"first", "last": a name in ComfyUI's input folder}; size: (width, height) wanted, at the number of pixels the workflow has; sec: seconds, never more than its own length; rate: its frames a second, as far as somebody has seen them."""
+def added(graph, said, at, addon):
+    """The graph with one more add-on (name, strength), in a node of the same kind behind the one that the user named. Those of the workflow stay: often one of them makes it fast, and a picture without that is ruined."""
+    name,weight=addon; have=addons().get(draw.plain(name)); id=at["addon"].split(".",1)[0]; new="slate_addon"; n=graph[id]; k=n["class_type"]
+    can=(flow.told(said[k],"lora_name",n["inputs"]) or ("",{}))[1].get("options") or []; file=have and next((o for o in can if str(o).replace("\\","/")==have["file"]),None)  # only a name that ComfyUI itself lists
+    if not file: raise ValueError(f"The style add-on “{name}” is not installed. Choose another one, or download it on the Models page.")
+    graph={i:{**x,"inputs":{a:[new,v[1]] if isinstance(v,list) and len(v)==2 and v[0]==id else v for a,v in x["inputs"].items()}} for i,x in graph.items()}
+    own={**n["inputs"],"lora_name":file,"model":[id,0],**{s:float(weight) for s in ("strength_model","strength_clip") if s in n["inputs"]},**({"clip":[id,1]} if "clip" in n["inputs"] else {})}
+    return {**graph,new:{**n,"inputs":own}}
+
+def filled(graph, said, use, words, files, size=None, sec=None, rate=24, addon=None):
+    """The workflow as it is sent -> (graph, {width, height, length} asked for). files: {"first", "last": a name in ComfyUI's input folder}; size: (width, height) wanted, at the number of pixels the workflow has; sec: seconds, never more than its own length; rate: its frames a second, as far as somebody has seen them; addon: (name, strength) of a style add-on."""
     at=use["at"]; graph=spare(graph,said,use["as"],at,"last" in files); form={f["key"]:f for f in flow.fields(graph,said)}; asked={}
     given={k:v for k,v in use["values"].items() if k in form and form[k]["kind"]!="seed" and form[k]["kind"] not in flow.UPLOADS.values()}; now=lambda k: given.get(k,form[k]["value"])
     id,name=at["words"].split(".",1); was=now(at["words"])
@@ -137,7 +156,7 @@ def filled(graph, said, use, words, files, size=None, sec=None, rate=24):
         for k,s in all_.items():
             if s==inseconds and now(k)==own: given[k]=want
         given[key]=want
-    return flow.fill(graph,said,given,{at[r]:f for r,f in files.items() if r in at})[0],asked
+    done=flow.fill(graph,said,given,{at[r]:f for r,f in files.items() if r in at})[0]; return added(done,said,at,addon) if addon else done,asked
 def longest(graph, said, use, rate):
     """The seconds that it makes at most at once, or None when no field says that."""
     if not (key:=use["at"].get("length")): return None
@@ -195,32 +214,57 @@ def of(model):
 def tried(model):
     """What its trial showed, or {}."""
     return ((of(model) or {}).get("use") or {}).get("tried") or {}
+# ---- style add-ons: which of them are made for the model inside a workflow. Only people and names tell: Slate Studio cannot read a model of a kind it does not know ----
+MAIN=re.compile(r"(ckpt|unet|model|diffusion_model)(_name)?"); kin=lambda base: families.OF_BASE.get(base) or base  # models of one family take each other's add-ons
+def base(graph):
+    """What the main model of a workflow is called on Civitai, by its page or its name, or ""."""
+    files=[v for k in behind(graph,list(graph)[::-1]) for i,v in graph[k]["inputs"].items() if isinstance(v,str) and MAIN.fullmatch(i)]
+    return next((b for v in files if (b:=suits.base_of(models.known(v).get("base") or "",v))),"")
+def addons():
+    """{name: {file, base, family}} of every add-on here of which somebody knows what it is made for."""
+    out={}; own=draw.all_loras()
+    for _,rel,_ in draw.files("loras"):
+        n=draw.plain(rel); b=models.known(rel,("loras",)).get("base") or ""
+        if b:=(b or draw.usual(own[n]["family"])) if n in own else suits.base_of(b,rel): out[n]={"file":rel,"base":b,"family":own[n]["family"] if n in own else kin(b)}
+    return out
+def family(model):
+    """The family whose add-ons a workflow takes, or "": it has no place for one, or nobody said what its model is."""
+    u=(of(model) or {}).get("use") or {}; return kin(u.get("base") or "") if (u.get("at") or {}).get("addon") else ""
+def takes(model, lora):
+    """Does this add-on go into that workflow? One that is gone does: then ready() says so by its name."""
+    f=family(model); a=addons().get(draw.plain(lora)); return bool(lora and f and (not a or a["family"]==f))
+def loras():
+    """pipeline.loras(), and those that only a workflow can use. only: that is so, thus Auto has no model for it."""
+    out=P.loras(); fits={f for e in named() if (f:=e["family"])}; ids={l["id"] for l in out}
+    for n,a in addons().items() if fits else ():
+        if a["family"] in fits and n not in ids: i=models.known(n,("loras",)); out.append({"id":n,"name":i.get("name") or n,"words":i.get("words") or [],"family":a["family"],"base":a["base"],"image":(i.get("images") or [""])[0],"only":True})
+    return out
 def named():
-    """Those that worked, for the lists of models: [{id, name, as}]. Never in draw.usable() or animate.usable(): what Slate Studio chooses by itself is not among them."""
-    return [{"id":m,"name":e["name"],"as":of(m)["use"]["as"]} for e in flow.entries() if tried(m:=MARK+e["id"])]
+    """Those that worked, for the lists of models: [{id, name, as, family}]; family: see there. Never in draw.usable() or animate.usable(): what Slate Studio chooses by itself is not among them."""
+    return [{"id":m,"name":e["name"],"as":of(m)["use"]["as"],"family":family(m)} for e in flow.entries() if tried(m:=MARK+e["id"])]
 def title(model): return (of(model) or {"name":"a workflow that is not here"})["name"]
 def arrives(model):
     """Can it be told the picture that a clip ends with? Slate Studio's own video models can."""
     return not model.startswith(MARK) or "last" in ((of(model) or {}).get("use") or {"at":{}})["at"]
 def pace(model): t=tried(model); return t.get("took",0)/max(.5,t.get("sec",0)) if t else 0  # seconds for one second of video
 
-def ready(model, as_):
+def ready(model, as_, lora=""):
     """(graph, what ComfyUI says about its nodes, use), or RuntimeError with what is missing, by name. Waits for ComfyUI, so only a job asks."""
     d=of(model)
     if not d: raise RuntimeError(f"The workflow that was chosen as the {as_} model is not on this computer. Choose another {as_} model.")
     use=d.get("use") or {}
     if use.get("as")!=as_ or not use.get("tried"): raise RuntimeError(f"The workflow “{d['name']}” has not been tried as a {as_} model here. Open it under Workflow and press “Try it”.")
     P.engines.ready("comfy",P.check_stop)
-    try: said=flow.specs(d["graph"]); at=checked(d["graph"],said,as_,use["at"]); filled(d["graph"],said,use,"x",{k:"x.png" for k in ("first","last") if k in at},(1280,720),2)
+    try: said=flow.specs(d["graph"]); at=checked(d["graph"],said,as_,use["at"]); filled(d["graph"],said,use,"x",{k:"x.png" for k in ("first","last") if k in at},(1280,720),2,addon=(lora,.8) if lora else None)
     except ValueError as e: raise RuntimeError(f"The workflow “{d['name']}” cannot run. {e}")
     return d["graph"],said,use
 def made(send, as_, model):
     if got:=one_of(P.comfy_run(send,3600,every=True),AS[as_]): return got
     raise RuntimeError(f"The workflow “{title(model)}” has run, but it made no {as_}.")
 
-def picture(prompt, model, w, h):
-    """A picture in the shape of w×h, as many pixels as the workflow makes -> file."""
-    graph,said,use=ready(model,"picture"); P.only(model); got=made(filled(graph,said,use,prompt,{},(w,h))[0],"picture",model); out=got.with_name(got.stem+"_f.png")
+def picture(prompt, model, w, h, lora="", weight=.8):
+    """A picture in the shape of w×h, as many pixels as the workflow makes -> file. An add-on that is made for another kind of model is left out."""
+    lora=lora if takes(model,lora) else ""; graph,said,use=ready(model,"picture",lora); P.only(model); got=made(filled(graph,said,use,prompt+(P.trigger(lora) if lora else ""),{},(w,h),addon=(lora,weight) if lora else None)[0],"picture",model); out=got.with_name(got.stem+"_f.png")
     P.ff("-i",got,"-frames:v","1","-vf",f"crop='min(iw,ih*{w}/{h})':'min(ih,iw*{h}/{w})'",out); return out
 
 def evened(src, w, h, fps, out):
@@ -257,8 +301,8 @@ def clean(use):
     """What a backup says about it, checked; it has to be tried again, as this may be another computer. None when it is not right."""
     try:
         as_,at,values=use["as"],use["at"],use["values"]; key=lambda k: isinstance(k,str) and len(k)<200
-        ok=as_ in AS and all(r in ROLES[as_] and key(k) for r,k in at.items()) and all(key(k) and isinstance(v,(str,int,float,bool)) and len(str(v))<=20000 for k,v in values.items()) and len(values)<=5000
-        return {"as":as_,"at":dict(at),"values":dict(values)} if ok else None
+        ok=as_ in AS and all(r in ROLES[as_] and key(k) for r,k in at.items()) and all(key(k) and isinstance(v,(str,int,float,bool)) and len(str(v))<=20000 for k,v in values.items()) and len(values)<=5000 and isinstance(b:=use.get("base",""),str) and len(b)<=60
+        return {"as":as_,"at":dict(at),"values":dict(values),**({"base":b} if b else {})} if ok else None
     except (KeyError,TypeError,AttributeError): return None
 
 def keep(id, use):
@@ -269,4 +313,6 @@ def shown(id):
     """What the page of the workflow shows: what was found, and what the user keeps."""
     d=flow.get(id); t=(d.get("use") or {}).get("tried")
     if t and not (config.OUTDIR/t["file"]).is_file(): t["file"]=""  # the workflow was deleted and brought back
-    return {"found":find(d["graph"],flow.specs(d["graph"])),"use":d.get("use")}
+    said=flow.specs(d["graph"]); adds=loaders(d["graph"],said,{f["key"]:f for f in flow.fields(d["graph"],said)}); own=base(d["graph"])
+    # bases: what its model can be called; those of the add-ons that are here count most
+    return {"found":find(d["graph"],said),"use":d.get("use"),"addons":adds,"base":own,"bases":sorted({own,*families.OF_BASE,*(a["base"] for a in addons().values()),*(b for b,_ in suits.GUESS[1:5])}-{""},key=str.lower) if adds else []}

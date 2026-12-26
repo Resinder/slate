@@ -35,5 +35,5 @@ function keepInside(v){
   v._loop=requestAnimationFrame(()=>{v._loop=0; keepInside(v);});
   const [a,b]=ends(t); if(!v.seeking&&(v.currentTime<a-0.05||v.currentTime>=t.sec-b)) v.currentTime=a;
 }
-document.addEventListener("play",e=>{if(e.target.matches("#screen video")) keepInside(e.target);},true);
+document.addEventListener("play",e=>{if(e.target.matches("#screen video,#shown video")) keepInside(e.target);},true);
 const trimActs={untrim:()=>{change(()=>{delete current(scene()).trim;}); $("#trim input:enabled")?.focus(); const v=$("#screen>video"); if(v?.paused) v.play();}};

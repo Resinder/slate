@@ -9,7 +9,7 @@ backend/    (one short group per line: add a file to its group, so that two bran
             titles.py, grade.py, finish.py, export.py, review.py (with review.html)
             logo.py, poster.py, brands.py
             solid.py
-            dub.py, split.py, spoken.py, enhance.py, stretch.py
+            dub.py, split.py, natural.py, spoken.py, enhance.py, improve.py, stretch.py
             library.py, looks.py, faces.py
             webpage.py, screenplay.py, scriptfile.py
             projects.py, series.py, presets.py, stars.py, trash.py
@@ -23,7 +23,7 @@ backend/    (one short group per line: add a file to its group, so that two bran
 frontend/   (plain JavaScript, no build step)
             index.html, pair.html, app.css, app.js, icons.js
             home.js, works.js, search.js, trash.js, kept.js
-            timeline.js, insert.js, rough.js, finish.js, trim.js, tones.js, stretch.js, enhance.js
+            channels.js, timeline.js, insert.js, rough.js, finish.js, trim.js, tones.js, stretch.js, enhance.js, improve.js
             panels.js, craft.js, stage.js, cast.js
             quick.js, pictures.js, brushes.js, vector.js
             logo.js, poster.js, brands.js, print.js
@@ -47,7 +47,8 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   one; `read_note` (one film, brand, person…) refuses a damaged one, so that only that one is missing. `/health` names them all in `broken`.
 - **engines.py**: finds, starts, watches and stops ComfyUI and the speech engine. ComfyUI runs on Slate's own port with its own
   folders in `data/engine/`, without the user's add-ons. Speech is llama.cpp's `llama-server`, with VoxCPM2 (`voice`),
-  ZONOS3-Mini (`steady`) or Drama 3 (`acting`); the last two are a choice on the Models page. Each starts with the first line it has to say, and is stopped when ComfyUI needs
+  ZONOS3-Mini (`steady`) or Drama 3 (`acting`), or FireRedTTS3 (`natural`), which **natural.py** runs in ComfyUI's Python with its makers' own code (`data/natural/`, one commit, checked by hash);
+  the last three are a choice on the Models page. Each starts with the first line it has to say, and is stopped when ComfyUI needs
   the memory, when another one speaks and the card has no room for both, or after five quiet minutes; that last one only by the Slate that started it, because another Slate may be using it. One that a killed
   Slate left behind is used again, and ends when its memory is needed or with a click on Stop. `asked(id)` goes around each request: an engine that ends or hangs meanwhile is started again and asked once more. `ready(id)` waits for an engine and starts it when a job needs it.
   `tidy()` removes what Slate sent to ComfyUI and got back when a job ends, and what a crash left behind at the start: only files
@@ -156,6 +157,10 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   nothing; `cut` makes the clip into several clips of the same file (`film.twin`), so that everything can be pulled out again. Breaths and pauses come from the sound alone, by how loud and how
   noise-like it is against this speaker's own voice; words come from whisper (`dub.listen`), whose times are too rough to cut by, so every cut is moved to the quiet around it. `film.tracks` crosses
   the sound over 20 ms where a recording jumps, and a scene's `closer` hides the jump in the picture. shortcut: the limits were set on made recordings (`test_enhance.py`), not on many real voices.
+- **improve.py**: better sound and picture for a video of the user's own, with findings of the same kind (`{id, kind, part, how_bad, sure, why, settings}`). `measure` changes nothing; `apply` makes a new
+  take with files of its own and `better: {of: {source, sound}, kinds, strength}`. It always starts from the user's file, never from a copy, and does every piece of the same recording together. No kinds: the way
+  back. Sound: `sift` learns the noise where nobody speaks and takes noise, late echo and sharp S out in one pass; ffmpeg does hum, clipping and loudness; a very noisy voice goes through `dub.separate`
+  when that model is there. Picture: ffmpeg, vid.stab when the build has it, SeedVR2 for detail. shortcut: the limits were set on made recordings (`test_improve.py`), not on many real ones.
 - **flow.py**: the user's own ComfyUI workflows, one `data/flows/<id>.json` each. `fields()` makes the form from ComfyUI's own description of every node
   (`/object_info`): inputs that come from another node are left out, and words, files, models and sizes stand first (`main`). `fill()` puts the values in, checked
   against that description, with a new seed and output names of our own (`slate_flow…`, so `engines.tidy` finds them). Each file of a run becomes a work of its own;
@@ -166,6 +171,8 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   pictures that nobody gives (`spare`). `trial()` runs it once in the job queue and measures the result. What works is kept as `use` in the workflow's file; one from a backup has to be tried again.
   Then it is a model called `flow:<id>` for `pipeline.picture` and `pipeline.render_one_scene`, in a film's settings or in one scene (`imgmodel`, `vidmodel`; "" is as in the film). It is never in
   `draw.usable()` or `animate.usable()`, so Auto and the writer cannot choose it. `film.workflows_ready()` asks ComfyUI about all that a job needs, as the first step of that job.
+  A style add-on goes into a second loader behind the one in the workflow. `rig.loras()` adds those that only a workflow can use to `pipeline.loras()` (`only`); what goes together is told by `family`, for a kind
+  that Slate does not know the name of its base model. `suits.unused()` says with `flow` which kinds the Models page sends to the workflow page.
 - **looks.py**: other looks of a person in the library, always drawn from the base picture. `draw` tries up to three times: the close-up of the face joins in when it was somebody else,
   stronger words when nothing changed (`STILL`, measured in a trial). `library.mark` says what the page tells about it.
   Places and things have them too (`view`): the light of a place comes from its picture, another side is made up once (`made`), and the light of that side is drawn from it (`after`). `sight` knows whether a place is a room (rain then stays behind the panes) and what stands on its other side: the writer looks at the
@@ -230,6 +237,8 @@ memory.
   back. When the words of a rendered scene, the look and the format come back too, its take and picture are valid again
   (`taken_back`). What the server changes itself (a file, a voice, a brand, a render) answers with `was`, a name for the film before it;
   `POST /film/{id}/back` goes there and keeps what was rendered since. The page has both kinds in one undo list. These names are gone after a restart.
+- **Interrupted**: a job notes in the manifest what it is (`began`, see `film.begin`), and every end that the user is told about, done, stopped or failed, takes the
+  note away (`film.ended`). A note without a running job is a crash or a power cut: `film.interrupted` says where it was and which request goes on, and the page offers that. Nothing starts by itself.
 - **Two windows on one film**: every view of a film has a `rev` (`film.mark`), and an edit says from which one it started. When the film
   was changed since then the answer is 409, and the page shows the newest and offers its own as an undo step (`catchUp` in app.js, also called when
   the window comes to the front). An edit without `rev` is taken as it is. Lists, logos and posters are read again then too (`repaint` in trash.js).
@@ -329,6 +338,10 @@ memory.
   that spoke another language. `spoken.py` writes Turkish numbers as words, which both models misread, and names as they sound: the list in `data/names.json` counts for every
   film, voice and dub, because `P.g_voice` asks it. Subtitles keep the name as written. `film.narr_key` and `dub.said_as` hold the respelled line only when it differs, so a new name
   makes the lines it stands in count as not spoken yet, and no others.
+- **The natural voice**: FireRedTTS3, once installed, reads the narrator and every calm line of a character. It needs a recording to copy *and its words*: `film.words_in` knows them for lines
+  of the film and for a made narrator (`tellers[].said`), not for a recording that the user brought; that one goes on with VoxCPM2 or ZONOS3-Mini. `natural.py` loads the makers' code as it is and sets three things from outside:
+  sdpa in place of flash_attn, the language model in bfloat16, and no word tables in the codec (1.6 GB that speech never reads). Where torchaudio is missing it stands in for the two functions that are used.
+  On an RTX card with 16 GB a passage took about 2.2 times its length, and the model 8 GB. It sometimes goes on as another person: `P._say` compares how high each take speaks (`P.height`) with the recording, takes up to four, and keeps the nearest.
 - **Uploads** (`POST /film/{id}/upload`): `use` says what the file is for.
   - `picture`: a picture becomes the scene's start picture. A video becomes a take with a `source`; it is never scored
     or redone, and is refitted from its source when the format or the narration changes. Without `scene`, a new scene
@@ -345,7 +358,7 @@ memory.
 
 ## The stage
 Seven folders of `examples/` say how a scene is filmed: cameras, angles, shots, lenses, lights, looks and transitions. The eighth,
-`poses/`, says what the people in it do: `standing`, `sitting`, `ground`, `moving`, `gestures`, `things` (a table, a car) and `actions`.
+`poses/`, says what the people in it do: `standing`, `sitting`, `ground`, `moving`, `gestures`, `fighting`, `things` (a table, a car) and `actions`.
 A pose is one JSON file and the picture `python backend/stage.py` draws of it:
 
 ```json
@@ -354,7 +367,26 @@ A pose is one JSON file and the picture `python backend/stage.py` draws of it:
 
 A limb is a direction as the person feels it: to their left, up, ahead. What a file leaves out hangs down or stands straight, and the bone lengths are in `stage.py`
 (`BONES`, for 1.75 m, scaled with `tall`), so no pose can stretch an arm, and one file serves every camera and every height. Things have `thing` (width and depth, as shares of the
-height) instead; an action has `from` and `to` (two poses) and `path` (metres to their left, metres ahead, degrees turned). A new file in the folder is a new pose; `test_stage.py` checks it.
+height) instead; an action has `from` and `to` (two poses) and `path` (metres to their left, metres ahead, degrees turned). A new file in the folder is a new pose, a new folder is a new group; `test_stage.py` checks it.
+`head` turns, tilts and bows the head, in degrees: to their left, to their left shoulder, down (`stage.NECK` holds how far a neck goes). Without it the head goes where `gaze` looks; with it only the eyes do, up to 35 degrees away.
+`twist` turns the chest and `hips` the hips, in degrees: below zero the left side comes forward. Tags are what people search for, in English and Turkish.
+A pose with a `stance` (`orthodox`) also exists the other way round: `stage.mirrored` makes the southpaw from it, words and tags too, so only its preview is a file. `holds` says what was measured on people
+(`elbow` of the arm that strikes, both `knees`, percent of the weight on the `front` foot: from, to) and its `source`; `test_stage.py` refuses a pose outside of it.
+
+**Moves.** `choreo.py`: how a body goes from pose to pose, and when. A move is a file, `frontend/examples/moves/<group>/<name>.json`, for one person or for up to four who belong together:
+
+- `name`, `words` (what happens, for the models), `tags`, `source` (where angles and times come from, and which are estimates), and `stance` when the mirrored move exists too, as with poses.
+- `roles`: for each person `at` (metres to the left, metres ahead, degrees turned) and `keys`, the moments: `t` in seconds from 0, `moment` (its name) and any of: `pose` (a pose of the stage), `limbs` (what differs from it:
+  directions of limbs, `head`, `nod`, `twist`, `hips`), `plant` (`l` or `r`: the foot that carries on the way there and stays where it stands), `go` (metres to the left and ahead), `turn` (degrees), `ease` (`in` faster and faster, `on` faster still after an `in`, `out` slower and slower, `even`; else softly).
+  A moment without a `pose` lies on the way between two that have one; `way` says how far on it, 0 to 1, else its second does.
+- `blows`: who (`from`, a number in `roles`) hits whom (`to`), `by` which hand, `at` the `face`, the `chin` or the `body`, at which second (`t`), and the `delay` until it is felt.
+
+Between two moments limbs turn, so no arm gets shorter. `choreo.wrong` says in words what keeps a file from being a move; a blow that misses by more than 6 cm is one of these. `choreo.frames` draws a move with the mannequins, `test_choreo.py` checks every file.
+A blow is fastest as it lands: the test holds the fist to the speeds measured on boxers. A file is written for two people of 1.75 m. The page does not offer moves yet.
+
+**Two people as they are.** `choreo.fit(move, tall, at, other, apart)` gives the same move for two heights, a place where the blow lands (`choreo.AIMS`: face, chin, temple, stomach, liver, glove), the stance of the one who is hit, and the metres between them; who strikes steps in or out.
+What gives, in this order: the distance, the knees as far as was measured, the arm, then deep knees. Up at a taller one the elbow of a straight punch opens first (to 160 degrees at most), then the shoulder turns; a hook and an uppercut keep their elbow. No arm goes steeper than 45 degrees from level, an estimate: beyond it the blow is refused. In opposite stances the other one stands at an angle, so that their feet do not meet. The times stretch until the fist lands as fast as before.
+When it does not work the second answer says why, and `choreo.reaches` says where the blow can land instead. The result is a move like any other, with `tall` in its roles.
 
 A scene keeps only this, for up to four people or things, at its beginning (`stage`) and its end (`stage_end`):
 `{"id", "who", "pose", "x", "z", "turn", "gaze", "tall"}`. `gaze` is a direction, the camera, or the `id` of somebody else.
@@ -385,6 +417,10 @@ else it happens twice.
 
 `stage.held` says in words only what was moved well away from the pose, so the text and the mannequin agree here too.
 
+**What the models are told.** `film.prompt` (and `film.spoken`, when lips move) sends every part through `film.wording`, which puts in what the user wants to say instead: `reworded` on a scene,
+`{part: {"text", "of"}}`. An empty `text` leaves the part out; `of` is what it stood in for, so the page can say when that has changed. `film.tells` runs the same functions and collects their parts for
+`GET /film/<id>/told/<scene>`, so the page (`gets.js`) cannot show anything else than what is sent. A new part needs its name in `planner.PART`, and in `film.STILL` when the picture is drawn from it.
+
 **Movement from a video.** A scene may have `follow`: a silent copy of the user's video, at most 30 s. `film.led` says whether it counts: not in a photo, and only with SCAIL-2 installed. `pipeline.follow`
 then makes the clip instead of the usual video model: SAM 3.1 finds the people in the video and in the first picture, both from left to right, and SCAIL-2 moves the second like the first, in pieces of 81 frames.
 The first picture may show another pose; the clip begins in the pose of the video. The video wins over the end pose, the words for the end and the lips. The camera makes only the moves it can make over a finished clip.
@@ -411,6 +447,8 @@ a mistake of the separation is heard nowhere else. The picture is not touched.
 
 whisper.cpp, sherpa-onnx and their two small models come with the model set "Dubbing" (`setup.DUB_BUILDS`, `DUB_PARTS`) and run on the
 processor. The separation, the writer and the voice need the graphics card one after the other.
+On Windows both read names in the system's code page, so they run in the folder of their models and get only plain names (`lent()`); llama.cpp's server takes any path.
+`tools/check_letters.py` starts all three in a folder named `Şükrü 日本`; CI runs it when they change.
 
 Limits: singing counts as a voice, so it goes under the dubbed lines. Two people who talk at the same time become separate lines at best.
 Somebody who says only a few words gets a voice that is less like theirs. The sound becomes stereo. Lips do not follow the new words.
@@ -421,10 +459,12 @@ Somebody who says only a few words gets a voice that is less like theirs. The so
   A transition starts at the cut and never changes how long the film is: under it the clip before goes on with what is trimmed off
   its end, picture and sound (`concat_clips`, `film.tracks`). Sliding a clip over the one before trims that one by as much (`overlap`, `blend`).
 - `insert.js`: the + between two clips and at both ends: a scene from a sentence, files, a title, a black moment. A title and a black moment are photos of black, made in the browser.
+- `channels.js`: the sound channels under the clips. `blocks()` says what lies where (a line, effects that may run on under several scenes, the music) and whether it is made; the panel of a block makes another version of it alone or takes an earlier one (`spoken`, `noise` and `tune` in what is saved). `muted` and `solo` are only for listening: while one is on, the quick preview plays instead of the finished film.
 - `tones.js`: the user's own sounds under the clips: their lane, their settings, moving, trimming and splitting them.
 - `stretch.js`: a sound longer than its file or at another speed (`POST /film/{fid}/sound/{sid}`), its fades and the line for how loud, and `carryTones`: when clips change, the sounds
   that begin in a clip stay with its picture. `change`, `upload` and a pulled edge call it; one switch turns it off, kept in the browser.
 - `enhance.js`: “Take out breaths and pauses”: what `enhance.py` found, to choose from and to listen to, and the cut (`POST /film/{fid}/enhance`, then `/enhance/cut`).
+- `improve.js`: “Improve sound and picture”: what `improve.py` measured, to choose from, how much, and the way back (`POST /film/{fid}/improve`, then `/improve/apply`).
 - `rough.js`: the play head (`T`), and playing a film before it is rendered: the browser shows the clips, voices and music one after another, with the words
   on a clip and the user's own sounds, and blends them as the film will (`mixed` follows the paces of ffmpeg's xfade). Titles and
   captions come with the render. When the film is up to date, the player shows the finished file, and the play head follows it.
@@ -440,6 +480,7 @@ Somebody who says only a few words gets a voice that is less like theirs. The so
 - `cast.js`: who and what a new film is about (`DRAFT.cast`, ids of the library), products read from their web pages (`POST /page`), and one ad for each product.
 - `script.js`: a finished script in the brief (`DRAFT.exact`): how it is divided into scenes, shown while it is typed (`POST /script`, `/script/file`).
 - `export.js`: the Export dialog; what is not the film or a platform is a `fold`. `review.js`: the notes, in the panel Notes, in the scene and as marks above the timeline (`/film/{fid}/notes`). `post.js`: title, text and tags for the place where a film is put online (`POST /film/{fid}/post`), a picture taken out of a video, in the browser, and the poster of a film: `POST /film/{fid}/poster` in `web/posters.py` takes everything from the finished film (`writer.poster` for the words), so that both say the same. The text and the cover are kept in `<id>_post.json` beside the manifest, because a running job saves the manifest as it was. `parcel.js`: everything of a film in one zip; `web/packages.py` finds the versions by `root` in their manifests, which a copy with a name of its own gets. `filmfile.js`: copying a film, saving it as a file and opening one. `print.js`: the storyboard on paper, laid out only while the browser prints.
+- `gets.js`: what the models are told about a scene, part by part.
 - `stage.js`: placing people: what the camera sees, a plan from above to drag them on, and the poses. The server draws and calculates (`POST /stage`, `/stage/pull`, `/stage/photo`).
 - `home.js`: `#/`, the doors to the rooms. `works.js`: `#/work`, everything that was made: filter, order, and one thing done with many (`handful`: the chosen ids, marked in place). `ROOMS` lists the kinds of work: the menu, the doors, the filters
   and the addresses `#/make/<room>` come from it. `USES` says what a file can be used for. The same list serves a result ("Make it move") and the user's own

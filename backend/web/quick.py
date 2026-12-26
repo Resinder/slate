@@ -15,7 +15,7 @@ router=APIRouter()
 def run_job(j, jid, p):
     src=p["src"]; draws=p["kind"]=="image" and p["topic"] and not p["refs"] or p["kind"]=="video" and not src; moves=p["kind"]=="video" and not (src and P.probe(src)[0]=="video") and not (p["lips"] and p["voicetext"].strip())
     for model,as_,on in ((p["imgmodel"],"picture",draws),(p["vidmodel"],"video",moves)):
-        if on and model.startswith(rig.MARK): j["step"]="Checking your workflow"; rig.ready(model,as_)
+        if on and model.startswith(rig.MARK): j["step"]="Checking your workflow"; rig.ready(model,as_,p["lora"] if as_=="picture" and rig.takes(model,p["lora"]) else "")
     if p["imgmodel"]=="auto" and (p["kind"]=="image" and p["topic"] or p["kind"]=="video" and not src):  # AI picks the image model from the topic
         j["step"]="Choosing an image model"; p["imgmodel"]=planner.pick_model(p["topic"], P.image_models(p["lora"]))
     if p["kind"]=="music":

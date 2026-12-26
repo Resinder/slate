@@ -1,7 +1,7 @@
 "use strict";
 // Choosing what draws and animates: a picture model, a style add-on that works with it, a video model. The value stays in a hidden <select>, so a form, a film
 // or a preset sees an ordinary field; what people see is a button with an example, and behind it all of them with theirs.
-const asBrush=as=>flowsAs(as).map(x=>({...x,base:"",family:"workflow"}));  // no add-on is made for them
+const asBrush=as=>flowsAs(as).map(x=>({...x,base:"",family:x.family||"workflow"}));  // without a family of its own no add-on goes with it
 const BRUSHES={
   imgmodel:{name:"Picture model",ask:"Which model draws?",none:"auto",icon:"picture",plain:"Automatic",list:()=>M.image_models.map(id=>({id,name:M.image_titles[id]||id,...M.image_about?.[id]})).concat(asBrush("picture"))},
   vidmodel:{name:"Video model",ask:"Which model animates?",none:"auto",icon:"motion",plain:"Automatic",list:()=>(M.video_models||[]).map(id=>({id,name:M.video_titles[id]||id,...M.video_about?.[id]})).concat(asBrush("video"))},
@@ -9,7 +9,7 @@ const BRUSHES={
 };
 const brushIn=(k,one)=>app.querySelector(one?`.brush [data-f=${k}]`:`.brush [name=${k}],.brush [data-s=${k}]`)  /* one: that of the open scene, where nothing chosen means as in the film */, brushNow=(k,v)=>BRUSHES[k].list().find(x=>x.id===v);
 const goodAt=base=>{const g=goods(); return g[base]||g[{ZImageBase:"ZImageTurbo"}[base]||(base||"").replace(/-base$/,"")]||"";};
-const matches=(lora,model)=>!lora?.family||!model?.family||lora.family===model.family;
+const matches=(lora,model)=>!lora?.family||(model?.family?lora.family===model.family:!lora.only);  // only: Auto has no model for it, just a workflow
 const sample=(x,pic)=>icon(pic)+(x?.image?`<img src="${esc(x.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:"");  // the icon stays behind it, in case the picture does not load
 function brushFace(k,v,model){
   const b=BRUSHES[k], x=brushNow(k,v), off=k==="lora"&&v&&!matches(x,brushNow("imgmodel",model));
@@ -33,7 +33,7 @@ function brushDialog(k,one){
   d.innerHTML=`<div class="shead"><h2>${b.ask}</h2>${siftBox("brush",all.length,{lora:"style add-ons",vidmodel:"video models"}[k]||"picture models","#dialog .rack .tile")}<form method="dialog"><button class="icon quiet" aria-label="Close">${icon("x")}</button></form></div>
     <div class="racks"><p class="dust sifted" role="status"></p>${one?`<button type="button" class="choice" data-act="chosen" data-v="" aria-pressed="${!cur}"><span class="ex">${icon("scenes")}</span><span class="txt">As in the film<small>${esc(F.settings[k]==="auto"?"Automatic":brushNow(k,F.settings[k])?.name||F.settings[k])}</small></span></button>`:""}<button type="button" class="choice" data-act="chosen" data-v="${b.none}" aria-pressed="${cur===b.none}"><span class="ex">${icon(k==="lora"?"x":"spark")}</span><span class="txt">${b.plain}<small>${none}</small></span></button>
     ${groups.map(([base,xs])=>`<section class="rack">${base==="flow"?"<h3>Your workflows</h3>":base?`<h3>For ${esc(baseName(base))} models</h3>`:""}<div class="grid">${xs.map(tile).join("")}</div></section>`).join("")}
-    <div class="rackend">${away?`<p class="dust">${away} more ${away===1?"works":"work"} only with other picture models than ${esc(model.name)}.</p><button type="button" data-act="brushall">Let Slate Studio choose the model, and show all</button>`:""}<button type="button" class="quiet" data-act="findbrush" data-v="${k}">${icon("search")}Find more ${{lora:"add-ons",vidmodel:"video models"}[k]||"picture models"}</button></div></div>`;
+    <div class="rackend">${away?`<p class="dust">${away} more ${away===1?"works":"work"} only with ${model?`other picture models than ${esc(model.name)}`:"a workflow of yours. Choose that as the picture model first"}.</p>${model?`<button type="button" data-act="brushall">Let Slate Studio choose the model</button>`:""}`:""}<button type="button" class="quiet" data-act="findbrush" data-v="${k}">${icon("search")}Find more ${{lora:"add-ons",vidmodel:"video models"}[k]||"picture models"}</button></div></div>`;
   chosen=v=>{
     if(!brushIn(k,one)) return; if(one){takeBrush({[k]:v},true); document.querySelector(`[data-k=b${k}][data-one]`)?.focus(); return;}
     const now=brushNow("imgmodel",v), had=brushNow("lora",brushIn("lora").value), off=k==="imgmodel"&&had&&!matches(had,now);
