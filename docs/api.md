@@ -207,7 +207,7 @@ with every call:
 ```
 curl http://192.168.1.5:7860/api/v1/jobs -H "Authorization: Bearer slate_…"
 ```
-- With a key other computers get `/api/v1` and nothing else. The pages open only on devices that were connected under **On your phone**
+- With a key other computers get `/api/v1` and nothing else. The pages open only on devices that were connected under **On other devices**
   on the Setup page, and such a device cannot use the API without a key. A key inside the address does not count.
 - A key can do everything the API can: order, stop, and see and download all results. Remove it and it stops working at once.
 - Slate Studio keeps only a hash of a key. If you lose one, make another.

@@ -11,7 +11,7 @@ const cap=s=>s?s[0].toUpperCase()+s.slice(1):"";
 let O=null;                          // options: formats, languages, cameras, defaults
 let M={image_models:[],video_models:[],loras:[],voices:[],can:{}};   // what the engines offer; filled in when they answer
 let F=null, sel=null;                // the open film, and the selected scene id (null = the whole film)
-let page="", pollTimer=0;
+let pollTimer=0;
 
 // ================= server =================
 const FAR=!["127.0.0.1","localhost"].includes(location.hostname);  // a phone or another computer (phones.py): programs, folders and keys are not its business
