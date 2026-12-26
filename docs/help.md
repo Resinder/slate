@@ -226,7 +226,9 @@ The settings of one workflow, and what it made.
 3. **Go on with the result.** Download it, or choose “Go on with it” to take it into another room or a film. The pen gives it a name. “Reuse settings” puts its settings back into the form. <!-- #result -->
 4. **Use it as a model.** Say whether the workflow draws pictures or animates a picture. Slate Studio finds the fields for the words, the pictures, the size and the length; correct what is wrong. “Try it” makes one picture or a clip of about two seconds and shows what came out. Only what worked is kept. <!-- #flowrig -->
 
-One of the next updates lets you choose such a workflow in films, and under Picture and Video. The licence of the model in it is yours to read before you use the result for paid work. A workflow with a field that leads to a folder outside ComfyUI's own does not run.
+From then on it stands under “Your workflows” wherever a picture or video model is chosen: for a film (Look), for one scene (Picture, Movement), and under Picture and Video. Slate Studio never picks one by itself. A long scene is made in parts, each from the last picture of the one before. When the workflow makes sound, the scene has it, and Sound can mute it. If a model file or a node is missing, the film says so by name before it draws anything.
+
+The licence of the model in it is yours to read before you use the result for paid work. A workflow with a field that leads to a folder outside ComfyUI's own does not run.
 
 ## Your work
 <!-- work #/work -->
