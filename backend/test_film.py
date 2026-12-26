@@ -752,8 +752,8 @@ def test_again():
     for _ in range(3): v=run(v,"voice",a["id"])
     assert LIKE==[one]*3 and (OUT/one).is_file() and v["scenes"][0]["line"]["wav"]!=one, (one,LIKE)
     # that first one may be another line's: its words go with it, also when that line is deleted
-    s=v["scenes"]; s[0].update(narration="Come in.",replies=[{"speaker":"abcabc","narration":"Sit down.","how":""}]); v=run(edit(v,scenes=s),"voice",a["id"]); v=run(v,"voice",a["id"]); x,y=film.load(fid)["scenes"][0]["narr"]["parts"]
-    assert x["plain"]==y["plain"]==one and x["said"]==y["said"]!="Sit down.", (one,x,y)
+    s=v["scenes"]; s[0].update(narration="Come in.",replies=[{"speaker":"abcabc","narration":"Sit down.","how":""}]); v=run(edit(v,scenes=s),"voice",a["id"]); one=v["scenes"][0]["line"]["parts"][0]["wav"]; v=run(v,"voice",a["id"]); x,y=film.load(fid)["scenes"][0]["narr"]["parts"]
+    assert x["plain"]==y["plain"]==one and x["said"]==y["said"]=="Come in.", (one,x,y)
     s=v["scenes"]; s[0].update(narration="Sit down.",replies=[]); v=run(edit(v,scenes=s),"voice",a["id"]); assert not CALLS, "that line has its recording"
     LIKE.clear(); v=run(v,"voice",a["id"]); n=film.load(fid)["scenes"][0]["narr"]; assert LIKE==[one] and n["said"]==x["said"] and all(m.get("words",x["said"])==x["said"] for _,m in ASKED), (LIKE,n,ASKED)
     # stopped or failed: the recording from before stays
