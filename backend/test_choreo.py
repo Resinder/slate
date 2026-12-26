@@ -1,0 +1,41 @@
+"""Self-check of the moves: files that say how a body goes from pose to pose, for one or for two. `python test_choreo.py`"""
+import copy, os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import numpy as np
+import choreo, stage
+
+M=choreo.MOVES; assert M and not any("southpaw" in f.stem for f in choreo.FOLDER.glob("*/*.json"))
+for n,m in M.items():
+    assert not choreo.wrong(m),(n,choreo.wrong(m)); assert m["tags"] and all(k.get("moment") for r in m["roles"] for k in r["keys"]),n
+    tracks=[choreo.track(r) for r in m["roles"]]; end=choreo.long(m); times=np.linspace(0,end,25); every=[choreo.bodies(m,tracks,t) for t in times]
+    for i,r in enumerate(tracks):
+        for t,now in zip(times,every):  # nobody gets longer or shorter arms and legs on the way, and nobody floats
+            J=now[i].J; assert all(abs(np.linalg.norm(J[s+a]-J[s+b])-stage.BONES[l])<1e-3 for s in "lr" for a,b,l in (("sho","elb","arm"),("elb","wri","fore"),("hip","kne","thigh"),("kne","ank","shin"))) and 0<=min(v[1] for v in J.values())<.05,(n,t)
+        for a,b in zip(r,r[1:]):  # the foot that carries stays where it stands
+            if b.get("plant") and not b.get("go"): spots=[choreo.bodies(m,tracks,t)[i].J[b["plant"]+"toe"][[0,2]] for t in np.linspace(a["t"],b["t"],6)]; assert np.ptp(spots,axis=0).max()<.01,(n,b["moment"],np.ptp(spots,axis=0))
+    for b in m.get("blows",[]):  # until it lands nothing is felt, and the fist does not go through the head
+        still=[choreo.bodies(m,tracks,t)[b["to"]].J["head"] for t in np.linspace(0,b["t"]+b["delay"],6)]; assert np.ptp(still,axis=0).max()<.02,(n,"felt too early")
+        now=lambda t: choreo.bodies(m,tracks,t); assert min(np.linalg.norm(a[b["from"]].J[b["by"]]-a[b["to"]].J["head"]) for t in np.linspace(b["t"]+.004,end,40) for a in [now(t)])>.08,(n,"goes through")
+        assert np.linalg.norm(now(b["t"]+.1)[b["to"]].J["head"]-still[-1])>.05,(n,"is not felt")
+    if "punch" in m["tags"]:  # five moments at least, the hips before the chest, and the fist is fastest on its way to the target
+        me=tracks[0]; k={x["moment"]:x for x in me}; assert ["guard","load","drive","contact","full reach","return","guard"]==[x["moment"] for x in me],n
+        done=lambda w: (k["drive"]["body"][w]-k["load"]["body"][w])/(k["contact"]["body"][w]-k["load"]["body"][w]); assert done("hips")>done("twist"),(n,done("hips"),done("twist"))
+        by=m["blows"][0]["by"]; pace=lambda a,b: np.linalg.norm(now(b)[0].J[by]-now(a)[0].J[by])/(b-a); assert pace(k["drive"]["t"],k["contact"]["t"])>pace(k["full reach"]["t"],k["return"]["t"]),n
+
+# a mirror: the other hand, the other side, and the same again when mirrored twice
+a,b=M["cross, orthodox"],M["cross, southpaw"]; assert b["blows"][0]["by"]=="lhan" and b["roles"][1]["at"][0]==-a["roles"][1]["at"][0] and "straight left cross" in b["words"]
+x,y=(choreo.bodies(m,[choreo.track(r) for r in m["roles"]],.17) for m in (a,b)); assert all(np.allclose(p.J["r"+k]*[-1,1,1],q.J["l"+k],atol=1e-3) for p,q in zip(x,y) for k in ("han","toe","kne"))
+assert choreo.mirrored(choreo.mirrored(a))=={**a,"roles":choreo.mirrored(b)["roles"]} and choreo.mirrored(b)["roles"][0]["keys"]==a["roles"][0]["keys"]
+
+# what others write is looked at before it is used, and the answer says what is wrong
+def bad(change): m=copy.deepcopy(a); change(m); return choreo.wrong(m)
+assert choreo.wrong(None) and choreo.wrong({}) and choreo.wrong({"name":"x","words":"y","source":"z","roles":[3]})
+assert "source" in bad(lambda m: m.pop("source")) and "Where" in bad(lambda m: m["roles"][0].pop("at")) and "two moments" in bad(lambda m: m["roles"][0].update(keys=[{"t":0}])) and "second 0" in bad(lambda m: m["roles"][0]["keys"][0].update(t=.01))
+assert "no body does" in bad(lambda m: m["roles"][0]["keys"][1].update(pose="fly")) and "no body does" in bad(lambda m: m["roles"][0]["keys"][1].update(limbs={"tail":[0,1,0]})) and "no body does" in bad(lambda m: m["roles"][0]["keys"][1].update(limbs={"larm":[0,0,0]})) and "no body does" in bad(lambda m: m["roles"][0]["keys"][1].update(limbs={"twist":400}))
+assert "misses by" in bad(lambda m: m["roles"][1]["at"].__setitem__(1,2)) and "strikes whom" in bad(lambda m: m["blows"][0].update(to=0))
+
+# one person alone, with the smallest file there can be; and a step ahead
+bow={"name":"bow","words":"bows","source":"made up for this test","roles":[{"at":[0,0,0],"keys":[{"t":0,"pose":"stand"},{"t":1,"pose":"stand","limbs":{"spine":[0,.7,.7]},"go":[0,.5]}]}]}; assert not choreo.wrong(bow)
+t=[choreo.track(bow["roles"][0])]; assert choreo.bodies(bow,t,0)[0].at[2]==0 and abs(choreo.bodies(bow,t,.5)[0].at[2]-.25)<1e-6 and abs(choreo.bodies(bow,t,9)[0].at[2]-.5)<1e-6
+f=list(choreo.frames(bow,fps=4,w=96,h=64)); assert len(f)==5 and f[0].shape==(64,96,3) and (f[0]!=f[-1]).any() and len(list(choreo.frames(bow,fps=4,w=32,h=32,slow=2)))==9
+print("moves self-check OK:",len(M))

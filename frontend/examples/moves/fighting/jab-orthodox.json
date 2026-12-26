@@ -1,0 +1,23 @@
+{
+ "name": "jab, orthodox",
+ "words": "throws a straight left jab at the face and brings the hand straight back",
+ "stance": "orthodox",
+ "tags": ["boxing", "punch", "boks", "yumruk", "vur", "direkt", "ön el", "sol"],
+ "source": "Angles: see the poses. From the start of the arm to the contact about 0.1 s in a straight punch (a study of 70 boxers). The hips turn before the chest (Dinu and Louis 2020). Estimates: how long the load, the way to full reach and the return take, hooks and uppercuts, and how the head moves.",
+ "roles": [
+  {"role": "strikes", "at": [0, 0, 0], "keys": [
+   {"t": 0, "moment": "guard", "pose": "high guard, orthodox"},
+   {"t": 0.08, "moment": "load", "pose": "high guard, orthodox", "limbs": {"twist": -38, "hips": -30}, "plant": "r"},
+   {"t": 0.13, "moment": "drive", "limbs": {"hips": -43}, "plant": "r", "ease": "in"},
+   {"t": 0.18, "moment": "contact", "pose": "jab, orthodox", "plant": "r", "ease": "even"},
+   {"t": 0.22, "moment": "full reach", "plant": "r", "ease": "out", "pose": "jab at full reach, orthodox"},
+   {"t": 0.42, "moment": "return", "pose": "high guard, orthodox", "plant": "r"},
+   {"t": 0.52, "moment": "guard", "pose": "high guard, orthodox"}]},
+  {"role": "is hit", "at": [-0.132, 1.027, 180], "keys": [
+   {"t": 0, "moment": "guard", "pose": "high guard, orthodox"},
+   {"t": 0.18, "moment": "hit", "pose": "high guard, orthodox"},
+   {"t": 0.225, "moment": "the head goes along", "pose": "high guard, orthodox", "plant": "r", "ease": "even", "limbs": {"spine": [-0.02, 1, -0.21], "nod": [0, 0.42, -0.2]}},
+   {"t": 0.34, "moment": "gives way", "plant": "r", "ease": "out", "pose": "high guard, orthodox", "limbs": {"spine": [-0.04, 1, -0.1], "nod": [0, 0.42, -0.2]}},
+   {"t": 0.67, "moment": "guard again", "pose": "high guard, orthodox", "plant": "r"}]}],
+ "blows": [{"from": 0, "to": 1, "by": "lhan", "at": "face", "t": 0.18, "delay": 0}]
+}

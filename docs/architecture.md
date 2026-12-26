@@ -372,6 +372,17 @@ height) instead; an action has `from` and `to` (two poses) and `path` (metres to
 A pose with a `stance` (`orthodox`) also exists the other way round: `stage.mirrored` makes the southpaw from it, words and tags too, so only its preview is a file. `holds` says what was measured on people
 (`elbow` of the arm that strikes, both `knees`, percent of the weight on the `front` foot: from, to) and its `source`; `test_stage.py` refuses a pose outside of it.
 
+**Moves.** `choreo.py`: how a body goes from pose to pose, and when. A move is a file, `frontend/examples/moves/<group>/<name>.json`, for one person or for up to four who belong together:
+
+- `name`, `words` (what happens, for the models), `tags`, `source` (where angles and times come from, and which are estimates), and `stance` when the mirrored move exists too, as with poses.
+- `roles`: for each person `at` (metres to the left, metres ahead, degrees turned) and `keys`, the moments: `t` in seconds from 0, `moment` (its name) and any of: `pose` (a pose of the stage), `limbs` (what differs from it:
+  directions of limbs, `nod`, `twist`, `hips`), `plant` (`l` or `r`: the foot that carries on the way there and stays where it stands), `go` (metres to the left and ahead), `turn` (degrees), `ease` (`in` faster and faster, `out`, `even`; else softly).
+  A moment without a `pose` lies on the way between two that have one.
+- `blows`: who (`from`, a number in `roles`) hits whom (`to`), `by` which hand, `at` the `face`, the `chin` or the `body`, at which second (`t`), and the `delay` until it is felt.
+
+Between two moments limbs turn, so no arm gets shorter. `choreo.wrong` says in words what keeps a file from being a move; a blow that misses by more than 6 cm is one of these. `choreo.frames` draws a move with the mannequins, `test_choreo.py` checks every file.
+The page does not offer moves yet.
+
 A scene keeps only this, for up to four people or things, at its beginning (`stage`) and its end (`stage_end`):
 `{"id", "who", "pose", "x", "z", "turn", "gaze", "tall"}`. `gaze` is a direction, the camera, or the `id` of somebody else.
 
