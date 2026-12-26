@@ -1,6 +1,6 @@
 """Slate Studio — HTTP: what there is to choose from, and models from Civitai and Hugging Face."""
 from pathlib import Path
-import animate, brands, draw, film, finds, library, logo, looks, planner, poster, room, stage, titles
+import animate, brands, draw, film, finds, finish, library, logo, looks, planner, poster, room, stage, titles
 import models as M
 import pipeline as P
 from config import *
@@ -12,7 +12,7 @@ router=APIRouter()
 
 @router.get("/options")
 def options():
-    return {"cameras":list(MOTION_EN),"shots":list(SHOTS),"angles":list(ANGLES),"lenses":list(LENSES),"lights":list(LIGHTS),"looks":LOOKS,"transitions":list(TRANSITIONS),"glides":TALK_MOVES,
+    return {"cameras":list(MOTION_EN),"shots":list(SHOTS),"angles":list(ANGLES),"lenses":list(LENSES),"lights":list(LIGHTS),"looks":LOOKS,"finishes":finish.shown(),"transitions":list(TRANSITIONS),"glides":TALK_MOVES,
             "poses":[{"name":k,"group":p["group"],"about":p["words"],"tags":p["tags"],"thing":p.get("thing"),"tall":p.get("tall",1.75)} for k,p in stage.POSES.items()],
             "actions":[{"name":k,"about":p["words"],"from":p["from"],"to":p["to"],"path":p.get("path",[0,0,0])} for k,p in stage.ACTIONS.items()],"gazes":stage.GAZES,"most_on_stage":stage.MOST,
             "fps":[{"fps":k,"about":v} for k,v in FPS_ABOUT.items()],"voice_design":VOICE_DESIGN,"voice_effects":list(VOICE_EFFECTS),"voice_how":{k:list(v) for k,v in VOICE_HOW.items()},"keys":KEYS,"kinds":planner.KINDS,"facts":library.FACTS,"look_ideas":list(looks.IDEAS),"formats":[{"name":k,"w":w,"h":h} for k,(w,h) in FORMATS.items()],

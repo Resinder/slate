@@ -5,7 +5,7 @@ import copy, hashlib, json, os, re, shutil, threading, time, uuid
 from pathlib import Path
 import cv2
 import numpy as np
-import faces, grade, models, motion, planner, reviewer, stage, titles
+import faces, finish, grade, models, motion, planner, reviewer, stage, titles
 import stills as sizes  # stills() here gives scenes their first picture
 import pipeline as P
 from config import *
@@ -13,9 +13,9 @@ from config import *
 DEFAULTS = {"fmt":"YouTube 16:9 (832×480)","cw":832,"ch":480,"imgmodel":"auto","vidmodel":"auto","lora":"","lora_weight":0.8,"upscale":"None","detail":False,"lang":"en",
     "fps":24,"consistent":True,"dialogue":False,"narrate":True,"voice":"","manner":"","reader":"","speed":1.0,"voice_effect":"","sfx":False,
     "music":True,"musicstyle":"","remix":0.0,"tempo":0,"key":"","beat":"4","lyrics":"","lyrics_lang":"en",
-    "vol_voice":100,"vol_music":100,"vol_sfx":100,"fade":False,"match":True,"match_by":70,
+    "vol_voice":100,"vol_music":100,"vol_sfx":100,"fade":False,"match":True,"match_by":70,"match_tone":True,"finish":finish.BEST,
     "qc_check":True,"autofix":True,"qc_threshold":QC_REGEN_THRESHOLD,"qc_retries":1, **titles.DEFAULTS}
-EDIT = {"narrate":False,"music":False,"qc_check":False,"match":False,"upscale":"1080p","fps":30}  # a film cut from the user's own files: nothing asks for a model
+EDIT = {"narrate":False,"music":False,"qc_check":False,"match":False,"finish":"none","upscale":"1080p","fps":30}  # a film cut from the user's own files: nothing asks for a model
 LARGE = {"1080p":1080,"4K":2160}  # lines on the short side
 RATE = 3.2   # seconds per megapixel-frame (measured on an RTX 5070 Ti); replaced by the last real render
 FOLLOWED = 35  # seconds for one second that follows a video, the same way
@@ -50,7 +50,7 @@ def load(fid):
 
 def complete(ctx):
     """Give a film from before some feature what it does not have yet, so that it stays as it was made."""
-    for k,v in {**DEFAULTS,"fps":32,"match":False}.items(): ctx["settings"].setdefault(k,v)
+    for k,v in {**DEFAULTS,"fps":32,"match":False,"match_tone":False,"finish":"none"}.items(): ctx["settings"].setdefault(k,v)
     t,s=ctx.get("title",""),ctx.get("synopsis","")  # before 2026-12-24 a title from the synopsis was cut after 60 letters, also inside a word
     if len(t)==60 and (s:=" ".join(s.split())).startswith(t) and s[60:61].strip(): ctx["title"]=called(s)
     x=ctx.pop("export",None); ctx.setdefault("exports",[x] if x else [])  # before 2026-12-24 a film kept one
@@ -100,7 +100,7 @@ def create(synopsis, mode, cta, settings, plan):
     ctx={"fid":uuid.uuid4().hex[:12],"title":plan.get("title") or called(synopsis) or "Untitled","synopsis":synopsis,"mode":mode,"cta":cta,
          "style":plan.get("style",""),"settings":dict(DEFAULTS),"cast":[new_member(**c) for c in plan.get("cast",[])],"tunes":[],"scenes":[new_scene(**s) for s in plan["scenes"]]}
     card={"card":True,"card_text":cta} if mode=="ad" and cta.strip() else {}  # an ad ends on what to do
-    return edit(ctx, {"settings":{**(EDIT if mode=="edit" else card),"manner":plan.get("manner",""),**settings}})
+    return edit(ctx, {"settings":{**(EDIT if mode=="edit" else {**card,"finish":finish.picked(plan.get("finish"),ctx["style"])}),"manner":plan.get("manner",""),**settings}})
 
 # how the moves were written in the prompts of films from before film projects, to read them back
 OLD_MOTION = {
@@ -139,7 +139,7 @@ def migrate(old):
         if a["take"] is not None and b["take"] is not None: b["takes"][b["take"]]["follows"]=a["takes"][a["take"]]["clip"]
     keep={k:old[k] for k in ("music","sfx","upscale","narrate","lang","qc_check","autofix","qc_threshold","qc_retries") if k in old}
     ctx={"fid":fid,"title":called(old["synopsis"]),"synopsis":old["synopsis"],"mode":"film","cta":"","style":styles[0] if styles else "",
-         "settings":{**DEFAULTS,"fmt":fmt,"cw":old["w"],"ch":old["h"],"imgmodel":old.get("mdl","auto"),"musicstyle":old.get("music_prompt",""),**keep,"fps":32,"match":False},"cast":[],"scenes":scenes}
+         "settings":{**DEFAULTS,"fmt":fmt,"cw":old["w"],"ch":old["h"],"imgmodel":old.get("mdl","auto"),"musicstyle":old.get("music_prompt",""),**keep,"fps":32,"match":False,"match_tone":False,"finish":"none"},"cast":[],"scenes":scenes}
     f=OUTDIR/f"{fid}.mp4"
     if f.is_file():
         ctx["file"]=f.name  # a scene redone after the last mix never reached the film: then it is out of date
@@ -180,6 +180,7 @@ def edit(ctx, e):
         if k in DEFAULTS: st[k]=type(DEFAULTS[k])(v)
     if st["fps"] not in FPS or st["key"] not in ("",*KEYS) or st["beat"] not in ("2","3","4","6"): raise ValueError("unknown choice")
     if st["voice_effect"] not in VOICE_EFFECTS: st["voice_effect"]=""
+    if st["finish"] not in finish.LOOKS: st["finish"]="none"
     if st["reader"]!="steady": st["reader"]=""  # who reads the narrator: VoxCPM2, or ZONOS3-Mini for who picks it
     st["manner"]=" ".join(st["manner"].split())[:120]
     titles.bound(st)
@@ -478,7 +479,8 @@ def signature(ctx):
     if any(s["vol"]!=100 for s in ctx["scenes"]): more["vol"]=[s["vol"] for s in ctx["scenes"]]
     if ctx.get("sounds"): more["sounds"]=[[x[k] for k in ("wav","at","from","len","vol","talk","fade")] for x in ctx["sounds"]]
     if finer(ctx): more["detail"]=True
-    if st["match"] and len(ctx["scenes"])>1: more["match"]=[st["match_by"],*alike(ctx)]
+    if st["match"] and len(ctx["scenes"])>1: more["match"]=[st["match_by"],*alike(ctx)]+["tone"]*st["match_tone"]
+    if st["finish"]!="none": more["finish"]=st["finish"]
     if st["sfx"] and any(s["sound"] or (s.get("sfx") or {}).get("of") for s in ctx["scenes"]): more["heard"]=[[heard(s),(s.get("sfx") or {}).get("wav")] if sounds(ctx,s) else None for s in ctx["scenes"]]
     # the only thing here that asks for a new mix of an older film: the sound of its scenes that go on was cut off
     if any(on:=[bool(i and s["continues"] and goes_on(ctx,i) and (st["sfx"] or clip_sound(take(ctx,ctx["scenes"][i-1]),ctx["scenes"][i-1]))) for i,s in enumerate(ctx["scenes"])]): more["goes_on"]=on
@@ -1240,7 +1242,7 @@ def even(j, ctx, takes):
     by=ctx["settings"]["match"] and ctx["settings"]["match_by"]
     if not by or len(takes)<2: return [(1,1,1)]*len(takes)
     j["step"]="Matching the colours"; long=[length(t) for t in takes]
-    return grade.gains([grade.measure(OUTDIR/t["clip"],ends(t)[0],d) for t,d in zip(takes,long)], long, *alike(ctx), by/100)
+    return grade.gains([grade.measure(OUTDIR/t["clip"],ends(t)[0],d) for t,d in zip(takes,long)], long, *alike(ctx), by/100, [grade.levels(OUTDIR/t["clip"],ends(t)[0],d) for t,d in zip(takes,long)] if ctx["settings"]["match_tone"] and finish.ON else None)
 def enlarge(j, ctx, takes):
     """The clips the film is joined from: the takes, or in a larger film the takes made once more from the user's own files or drawn again with more detail."""
     if not (tall:=lines(ctx)): return [OUTDIR/t["clip"] for t in takes]
@@ -1253,9 +1255,9 @@ def enlarge(j, ctx, takes):
         else: P.own_clip(OUTDIR/(src or t["clip"]),w,h,part,t["sec"],fps,*((t.get("speed",1),t.get("blur",False)) if src else ()))
         os.replace(part,dst); save(ctx)  # save: the time that is left counts from it
     return [large(ctx,t) for t in takes]
-def join(ctx, takes, clips, gains, out):
-    """clips: the pictures of the takes, whole; what is trimmed off is left out here."""
-    st=ctx["settings"]; return P.concat_clips(clips, out, st["fps"], [TRANSITIONS.get(m,"") for m,_ in mixes(ctx)], st["fade"], titles.card_sec(st), [ends(t) for t in takes], gains, [sec for _,sec in mixes(ctx)])
+def join(ctx, takes, clips, gains, out, last=False):
+    """clips: the pictures of the takes, whole; what is trimmed off is left out here. last: no text and no larger size comes after it."""
+    st=ctx["settings"]; return P.concat_clips(clips, out, st["fps"], [TRANSITIONS.get(m,"") for m,_ in mixes(ctx)], st["fade"], titles.card_sec(st), [ends(t) for t in takes], gains, [sec for _,sec in mixes(ctx)], st["finish"], last)
 def tracks(ctx, takes, secs, voices, starts, dur, out):
     """The voice and the effects of the whole film, each as one wav or None. out: name -> file."""
     back=(None,-sum(secs)); loud=[s["vol"]/100 for s in ctx["scenes"]]
@@ -1283,7 +1285,8 @@ def mix(j, ctx):
     def out(name): tmp.append(OUTDIR/f"{fid}_{name}"); return tmp[-1]
     if ctx.get("into"): into(j,ctx)
     takes,secs,voices,starts=lay(j,ctx); music=None; gains=even(j,ctx,takes)
-    clips=enlarge(j,ctx,takes); j["step"]="Joining the scenes"; silent=join(ctx, takes, clips, gains, out("silent.mp4")); dur=P.ff_dur(silent)
+    clips=enlarge(j,ctx,takes); short=LARGE.get(st["upscale"],0); text=titles.key(st,logo(ctx),written(ctx)); grows=short and min(P.ff_size(clips[0]))!=short
+    j["step"]="Joining the scenes"; silent=join(ctx, takes, clips, gains, out("silent.mp4"), last=not (text or grows)); dur=P.ff_dur(silent)
     lines=[(i,*x) for i,(s,(_,sec)) in enumerate(zip(ctx["scenes"],voices)) if sec for x in uttered(s)]; lang=st["captions"] and st["captions_lang"] or st["lang"]; aloud=[x[-1] for x in lines]
     if lang!=st["lang"]: lines=[(*x,text) for (*x,_),text in zip(lines,translated(j,ctx,aloud,lang))]; j["step"]="Joining the scenes"
     # shortcut: the captions of a line that a trim cuts off show all its words in the time that is left; cut them too when lines get word times
@@ -1302,9 +1305,9 @@ def mix(j, ctx):
         music=OUTDIR/m["wav"]
     P.check_stop(); j["step"]="Mixing the sound"; mixed=P.master_mix(silent, voice, music, sfx, out("mixed.mp4"), [st[k]/100 for k in ("vol_voice","vol_music","vol_sfx")], any(map(speech,takes,ctx["scenes"])) or any(x["talk"] for x in ctx.get("sounds",[])))
     final=OUTDIR/f"{fid}_film{uuid.uuid4().hex[:8]}.mp4"  # a new name each time: the browser may still be playing the old file
-    short=LARGE.get(st["upscale"],0); pic=logo(ctx); pic=pic and OUTDIR/pic
-    if titles.key(st,logo(ctx),written(ctx)): j["step"]="Adding the text"; titles.finish(mixed, final, short, st, lang, said, pic, st["fps"], st["fade"], words)
-    elif short and min(P.ff_size(mixed))!=short: j["step"]=f"Upscaling to {st['upscale']}"; P.upscale_video(mixed, final, short)
+    pic=logo(ctx); pic=pic and OUTDIR/pic
+    if text: j["step"]="Adding the text"; titles.finish(mixed, final, short, st, lang, said, pic, st["fps"], st["fade"], words)
+    elif grows: j["step"]=f"Upscaling to {st['upscale']}"; P.upscale_video(mixed, final, short)
     else: shutil.copy(mixed, final)
     old=[ctx.get("file"),*(x["file"] for x in ctx.get("exports",[]))]; ctx["file"]=final.name; ctx["exports"]=[]; ctx["said"]=said; ctx["spoke"]={"lang":st["lang"],"words":spoke}; ctx["words"]=words; ctx["built"]=signature(ctx); save(ctx)
     for f in tmp+[OUTDIR/x for x in old if x]:

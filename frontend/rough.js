@@ -33,7 +33,7 @@ function moved(s,p){ // the camera move over a photo at p (0–1), as the render
 }
 function mixed(name,p){ // how a transition looks at p (0-1): the new picture, the one before under it, what is behind both
   const q=p*100, ease=x=>{x=Math.max(0,Math.min(1,x)); return x*x*(3-2*x);}, late=p*(1-ease(1-p/.8)), gone=`opacity:${1-ease(5*p)}`;  // the paces are those of ffmpeg's xfade
-  return {"through black":[`opacity:${late}`,gone],"through white":[`opacity:${late}`,gone,"#fff"],"blur":[`opacity:${p};filter:blur(${3-3*p}cqw)`,`filter:blur(${3*p}cqw)`],
+  return {"through black":[`opacity:${late}`,gone],"through white":[`opacity:${late}`,gone,"#fff"],"blur":[`opacity:${p};filter:blur(${3-3*p}cqw) var(--look,)`,`filter:blur(${3*p}cqw) var(--look,)`],
     "smooth":[`mask-image:linear-gradient(to left,#000 ${q*1.4-40}%,transparent ${q*1.4}%)`],"wipe":[`clip-path:inset(0 0 0 ${100-q}%)`],"slide":[`translate:${100-q}%`,`translate:${-q}%`],"push up":[`translate:0 ${100-q}%`,`translate:0 ${-q}%`],
     "circle":[`mask-image:radial-gradient(circle,#000 ${3*q-150}%,transparent ${3*q-50}%)`],"zoom":[`opacity:${1-ease(2-2*p)}`,`scale:${1/Math.max(.05,ease(1-2*p))}`]}[name]||[`opacity:${p}`];
 }

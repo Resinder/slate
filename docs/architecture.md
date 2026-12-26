@@ -6,7 +6,7 @@ backend/    (one short group per line: add a file to its group, so that two bran
             config.py, engines.py, draw.py, stills.py, animate.py, pipeline.py
             planner.py, pens.py, writer.py, reviewer.py
             film.py, motion.py, stage.py, posed.py
-            titles.py, grade.py, export.py, review.py (with review.html)
+            titles.py, grade.py, finish.py, export.py, review.py (with review.html)
             logo.py, poster.py, brands.py
             solid.py
             dub.py, split.py, spoken.py
@@ -23,7 +23,7 @@ backend/    (one short group per line: add a file to its group, so that two bran
 frontend/   (plain JavaScript, no build step)
             index.html, pair.html, app.css, app.js, icons.js
             home.js, works.js, search.js, trash.js, kept.js
-            timeline.js, rough.js, trim.js, tones.js
+            timeline.js, rough.js, finish.js, trim.js, tones.js
             panels.js, craft.js, stage.js, cast.js
             quick.js, pictures.js, brushes.js, vector.js
             logo.js, poster.js, brands.js, print.js
@@ -216,10 +216,18 @@ memory.
   is known to keep the speakers apart (#114).
 - **Direction**: shot, angle, lens, light, positions, camera move, the picture a scene ends on, and how it begins. An
   empty value leaves the choice to the model.
+- **The look of the film** (`finish`): `finish.py` holds the looks as numbers. `graph` makes ffmpeg's filters of them (tone and colour in 10 bits, glow, darker
+  corners, grain last), which `pipeline.concat_clips` puts over the joined film, before fades and text; `shown` gives the page the same tables, and `finish.js`
+  hangs them up as SVG filters, so the quick preview has the look at once, without glow and grain. The writer picks one from the style, else `suits` does by its words; `natural` when nothing
+  asks for another, `none` for drawn styles, for films cut from the user's own files and for films from before.
+- **Encoding**: every step on the way to the film is nearly without loss (`finish.encode(False)`, CRF 10), and only the last one is encoded for people (CRF 17). `mix`
+  knows which one that is: the join, or the pass that draws the text or enlarges. `SLATE_FINISH=0` gives back the old encoding and matching, without looks; `tools/compare_finish.py` joins clips both ways.
 - **Matching colours** (`match`, on in new films, off in older ones): `grade.py` measures every take and gives it one gain for red, green and blue
   from its first to its last frame, so nothing flickers. A take moves towards the average of the film, in which takes count less the more they differ
   from it (`NEAR`, `TINT`), and not at all when both scenes name a light and it is not the same one. So accidental differences get smaller, and a
   night beside a dawn stays a night. Scenes that go on from the one before share one gain. `match_by` is the strength.
+  Green never rises much above red (`GREEN`), so skin does not turn green. With `match_tone` (on in new films) black and contrast move towards the
+  others too, by the same for all three colours, so that no colour changes with them.
 - **Trim**: `trim` on a take is the seconds left out at its start and end, in whole frames; the clip stays whole. The mix
   applies it (picture, moving lips, captions, effects), so it needs no render. A scene that continues a trimmed one starts
   from the last frame that is shown; its take remembers which (`follows_cut`), and `jumps` says when that is no longer true.
