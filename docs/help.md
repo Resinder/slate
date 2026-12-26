@@ -373,7 +373,7 @@ A weak scene: change its description and render it again, or choose an earlier t
 <!-- words: pose stand position arm place gesture poz duruş konum yerleştir kol bacak dur oturt ayakta hareket -->
 Open a film and choose a scene. Under Picture, the button “Position and pose” opens the stage: what the camera sees, and a plan from above. Up to four people and things can stand on it.
 
-To place somebody, drag them on the plan. “Turned” and “Looks” set where the body and the eyes point. To choose a pose, click the picture of the pose and search, for example for “phone”. To move one arm, one leg or the upper body, drag its dot in the picture; “Nearer” and “Farther” move it toward the camera or away from it. “Take the pose from a photo” reads how somebody in a photo holds their body. This needs the pose reader from the Models page, a small download.
+To place somebody, drag them on the plan. “Turned” and “Looks” set where the body and the eyes point. To choose a pose, click the picture of the pose and search, for example for “phone”, “jab” or “yumruk”. For a fight there are punches, slips, a guard, being hit and going down. “Orthodox” boxes with the left foot in front, “southpaw” with the right one. A jab and a cross are there twice: as they land, with the arm still bent, and at full reach. To move one arm, one leg or the upper body, drag its dot in the picture; “Nearer” and “Farther” move it toward the camera or away from it. “Take the pose from a photo” reads how somebody in a photo holds their body. This needs the pose reader from the Models page, a small download.
 
 For a movement, choose something under “What happens until the end”, or place everyone a second time under “At the end”. The scene then moves from the first position to the last.
 

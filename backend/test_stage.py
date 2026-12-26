@@ -1,5 +1,5 @@
 """Self-check of the stage: what the camera sees and what the words say must agree. `python test_stage.py`"""
-import math, os, sys
+import math, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 import config, posed, stage
@@ -12,6 +12,33 @@ def height(cam): return math.degrees(math.asin(-cam["f"][1]))  # degrees the cam
 assert set(stage.SHOT)|set(stage.CLOSE)>=set(config.SHOTS) and set(stage.ANGLE)>=set(config.ANGLES) and set(stage.LENS)>=set(config.LENSES)
 assert set(stage.MOVE)|set(stage.TURN)|set(stage.SLIDE)|set(stage.WITH)|{"static","handheld"}==set(config.MOTION_EN)
 assert all(a["from"] in stage.POSES and a["to"] in stage.POSES for a in stage.ACTIONS.values())
+
+# boxing. Every pose is held to what its own file says was measured (holds: from, to, and where that is known from): the elbow of the arm that strikes, both knees, and how much of the weight is on the front foot
+BODY={"lsho lelb":(.0271,.577),"rsho relb":(.0271,.577),"lelb lwri":(.0162,.457),"relb rwri":(.0162,.457),"lwri lhan":(.0061,.79),"rwri rhan":(.0061,.79),"lhip lkne":(.1416,.41),"rhip rkne":(.1416,.41),"lkne lank":(.0433,.446),"rkne rank":(.0433,.446),
+      "lank ltoe":(.0137,.44),"rank rtoe":(.0137,.44),"chest pelvis":(.4346,.45),"neck head":(.0694,1)}  # de Leva 1996: each part of the mass, and where its middle lies between the two joints
+def bent(J,a,b,c): u,v=stage.unit(J[a]-J[b]),stage.unit(J[c]-J[b]); return math.degrees(math.acos(max(-1,min(1,u@v))))
+def carried(J, front, back):
+    """How much of the weight is on the front foot, in percent. A foot with its heel up stands on its toes."""
+    middle=sum(m*(J[a]+(J[b]-J[a])*at) for k,(m,at) in BODY.items() for a,b in [k.split()])/sum(m for m,_ in BODY.values()); on=lambda s: J[s+"toe"] if J[s+"ank"][1]>J[s+"toe"][1]+.08 else (J[s+"ank"]+J[s+"toe"])/2
+    a,b=on(back),on(front); a[1]=b[1]=0; return 100*((middle-a)@(b-a))/((b-a)@(b-a))
+box={n:p for n,p in stage.POSES.items() if p["group"]=="fighting"}
+for n,p in box.items():
+    J,_=stage.joints(p); assert "boks" in p["tags"] and max(J["ltoe"][1],J["rtoe"][1])<.06 or n in ("falling back","knocked out","down on one knee"),n
+    if not p.get("stance"): continue
+    front,back=("l","r") if p["stance"]=="orthodox" else ("r","l"); assert n.endswith(", "+p["stance"]) and J[front+"ank"][2]>J[back+"ank"][2]+.3 and {"l":"left","r":"right"}[front]+" foot in front" in p["words"],n
+    assert min(bent(J,k+"sho",k+"elb",k+"wri") for k in "lr")>=35,(n,"no elbow folds further")
+    if "punch" not in p["tags"]: continue
+    s,o=(back,front) if re.match("cross|rear",n) else (front,back); fist,head=J[s+"han"],J["head"]; h=p["holds"]; hand={"l":"left","r":"right"}[s]
+    assert f" {hand} " in p["words"].split(",")[0] and {"l":"sol","r":"sağ"}[s] in p["tags"],n
+    for what,is_ in (("elbow",bent(J,s+"sho",s+"elb",s+"wri")),("knees",bent(J,"lhip","lkne","lank")),("knees",bent(J,"rhip","rkne","rank")),("front",carried(J,front,back))): assert h[what][0]<=is_<=h[what][1],(n,what,is_,h[what])
+    # face to face with a twin in his guard: the fist arrives where it is meant to land, and the two do not stand in each other
+    twin=stage.joints(stage.POSES["high guard, "+p["stance"]])[0]; mark=twin["head"]*[-1,1,-1]+{"face":(0,-.03,-.09),"chin":(0,-.09,-.08)}[p["lands"]]; miss=fist-mark
+    assert abs(miss[1])<.06 and miss[2]-twin[front+"toe"][2]>J[front+"ank"][2]-.05,(n,"lands",miss.round(2))
+    assert h["source"] and fist[2]>head[2]+.3 and abs(fist[0]-head[0])<.2 and np.linalg.norm(J[o+"han"]-head)<.25,n
+# a southpaw is an orthodox boxer in a mirror: no file of his own, the other hand, and back again when mirrored twice
+assert {n for n in box if "southpaw" in n}=={n.replace("orthodox","southpaw") for n in box if "orthodox" in n}
+assert not any("southpaw" in f.stem for f in stage.FILES) and all({"orthodox","southpaw"}=={stage.POSES[a+", "+w]["stance"] for w in ("orthodox","southpaw")} for a in ("jab","cross","lead hook","rear hook","lead uppercut","rear uppercut"))
+a,b=(stage.joints(stage.POSES["cross, "+w])[0] for w in ("orthodox","southpaw")); assert all(np.allclose(a["l"+k]*[-1,1,1],b["r"+k]) for k in ("han","elb","kne","toe")) and "straight left cross" in stage.POSES["cross, southpaw"]["words"] and "sol" in stage.POSES["cross, southpaw"]["tags"]
 
 # whatever comes from the page, a stage is possible
 assert stage.checked(None)==stage.checked("x")==stage.checked([3])==[]

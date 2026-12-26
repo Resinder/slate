@@ -6,6 +6,7 @@ const FIGURES=["#5b8fdc","#e08a50","#57b56a","#b45fb0"];  // the mannequins' col
 const LOOKING={ahead:"Straight ahead",camera:"Into the camera",left:"To their left",right:"To their right",up:"Up",down:"Down"};
 const GRIPS={neck:"Upper body",lelb:"Left elbow",lwri:"Left hand",relb:"Right elbow",rwri:"Right hand",lkne:"Left knee",lank:"Left foot",rkne:"Right knee",rank:"Right foot"};
 const POSE_GROUPS={standing:"Standing",sitting:"Sitting",moving:"Moving",gestures:"Gestures",ground:"On the ground",things:"Things"};
+const poseGroups=()=>[...new Set([...Object.keys(POSE_GROUPS),...O.poses.map(p=>p.group)])].map(g=>[g,POSE_GROUPS[g]||cap(g)]);  // a new folder of poses needs no line here
 const poseOf=name=>O.poses.find(p=>p.name===name)||O.poses.find(p=>p.name==="stand");
 const isThing=p=>!!poseOf(p.pose).thing;
 const posePic=(name,group)=>`/static/examples/poses/${group}/${slug(name)}.webp`;
@@ -184,7 +185,7 @@ function personForm(){
 const poseList=()=>`<div class="find"><button type="button" class="quiet icon" data-act="stageposes" aria-label="Back">${icon("left")}</button><input type="search" data-t="find" value="${esc(STAGE.find)}" placeholder="Find a pose: wave, phone, work…" aria-label="Find a pose"></div><div id="poses"></div>`;
 function findPose(){
   const found=O.poses.filter(x=>hasWords([x.name,x.group,x.about,...x.tags].join(" "),STAGE.find));
-  $("#poses").innerHTML=Object.entries(POSE_GROUPS).map(([g,name])=>{const list=found.filter(x=>x.group===g);
+  $("#poses").innerHTML=poseGroups().map(([g,name])=>{const list=found.filter(x=>x.group===g);
     return list.length?`<h3>${name}</h3><div class="poses">${list.map(x=>`<button type="button" data-act="stagepose" data-id="${esc(x.name)}" aria-pressed="${x.name===picked().pose}"><img src="${posePic(x.name,g)}" alt="" loading="lazy">${esc(cap(x.name))}</button>`).join("")}</div>`:"";}).join("")
     ||`<p class="dust">There is no such pose. Take one that is close, and say the rest under “What we see”.</p>`;
 }
