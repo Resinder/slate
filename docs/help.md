@@ -48,11 +48,11 @@ Your own videos, photos and music on a timeline. No model is needed.
 
 ## The open film
 <!-- storyboard #/make/film -->
-<!-- words: undo redo scene take print character cast consistent same geri al sahne çekim yazdır karakter oyuncu kadro aynı görün tutarlı açılış yeniden çiz kendiliğinden kaydet -->
+<!-- words: undo redo scene take character cast consistent same geri al sahne çekim karakter oyuncu kadro aynı görün tutarlı açılış yeniden çiz kendiliğinden kaydet -->
 The storyboard and the timeline of a film or an ad. Changes are saved by themselves; Ctrl+Z takes them back.
 
-1. **Watch and read.** Switch between the film and its storyboard. <!-- #vtabs -->
-2. **Choose a scene.** Click it on the timeline. Drag it to move it, pull its edges to trim it. On a phone it opens in a sheet, with the rest under More. <!-- #strip -->
+1. **Storyboard or timeline.** The storyboard shows every scene as a card, the timeline shows the film. What you chose stays chosen when you switch. <!-- #vtabs -->
+2. **Choose a scene.** Click its card, or its clip on the timeline. Drag it to move it; on the timeline, pull its edges to trim it. On a phone it opens in a sheet, with the rest under More. <!-- .board,#strip -->
 3. **Change it.** With a scene chosen, its picture, movement, sound and text are here. Without one, these are the settings of the whole film: look, cast, voice, music, text, finish and story. <!-- #side -->
 4. **Look first, then render.** “Preview pictures” draws only the first picture of every scene, which is quick. “Render film” makes the whole film. When it is finished, “Export” is here. <!-- #acts -->
 
@@ -64,13 +64,22 @@ Every render of a scene is kept as a take, and you choose which one is in the fi
 
 Under Voice, “Use my voice” sounds most natural. Or say how the film is told, and Slate Studio makes a narrator for it. “Who tells the film” gives the narration to somebody of the cast, in the voice of their own lines. How a character sounds, for example “male, elderly, deep and hoarse”, stands under Cast: change the words, and their lines get another voice.
 
-“Print or PDF”, beside Storyboard, puts the storyboard on paper: every scene with its picture, its words and its length, the cast, and a line to sign. In the print window, choose “Save as PDF” to send it to somebody who has to approve it.
-
 “Try other openings”, under Story, suggests three other first scenes. Each one you choose becomes a film of its own beside this one, and only its first scene is made new. Show them to different people, and keep the one they stay for.
 
 The cast holds people, places and things that come back. Slate Studio draws each one once and builds the scenes from that picture, so they stay the same. This needs the model FLUX.2 klein.
 
 “Do they look the same?”, under Cast, shows every person, thing and place that is seen in several scenes, side by side, and says where one looks different: another coat, another colour, a boy instead of a girl. Slate Studio checks this after each render. “Make scene 4 match” puts the right look into the cast and marks the scene; update the film to make it again. What comes from the library has “match the library” there: its picture counts. If the difference is meant, open the scene and press “It is fine like this”.
+
+## The storyboard of a film
+<!-- cards #/make/film -->
+<!-- words: storyboard card move order reorder several select print pdf kart taşı sırala sıra seç yazdır storyboard'u -->
+The storyboard shows every scene as a card. Click a card and the scene opens in the panel beside it; the board stays where it is.
+
+A card says who is in the scene and where it is, how the camera moves, how long it lasts, whether it is rendered, and how many notes and pictures it has. “Pictures” shows only the pictures, so that more fit on the screen.
+
+To move a scene, drag its card; on a phone, hold it first. With the keyboard, Alt and an arrow moves it, and the arrows alone go from card to card. “Move to…”, beside the scene's name, puts it at a place far away. Ctrl or Shift and a click chooses several, which move together. A picture or video dropped on a card is for that scene; beside the cards it becomes a new one.
+
+“Print or PDF”, over the cards, puts the storyboard on paper: every scene with its picture, its words and its length, the cast, and a line to sign. In the print window, choose “Save as PDF” to send it to somebody who has to approve it.
 
 ## An open edit
 <!-- timeline #/make/edit -->
