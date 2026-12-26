@@ -216,7 +216,7 @@ def choose(**values):
     known={"fmt":FORMATS,"finish":finish.LOOKS,"upscale":("None",*film.LARGE),"look":LOOKS,"shot":SHOTS,"angle":ANGLES,"lens":LENSES,"light":LIGHTS,"motion":MOTION_EN,"lang":LANG_NAMES,"lyrics_lang":LANG_NAMES,"font":titles.LETTERING,"mark":logo.MARKS,"style":poster.STYLES}
     if values.get("imgmodel","auto")!="auto": known["imgmodel"]=draw.usable()+[x["id"] for x in rig.named() if x["as"]=="picture"]
     if values.get("vidmodel","auto")!="auto": known["vidmodel"]=animate.usable()+[x["id"] for x in rig.named() if x["as"]=="video"]
-    if values.get("lora"): known["lora"]=[l["id"] for l in P.loras()]
+    if values.get("lora"): known["lora"]=[l["id"] for l in rig.loras()]
     if values.get("voice"): known["voice"]=[v["id"] for v in library.voices()]
     if values.get("brand"): known["brand"]=[b["id"] for b in brands.listed()]
     for k,v in values.items():

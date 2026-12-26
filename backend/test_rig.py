@@ -1,6 +1,6 @@
 """Self-check for a workflow as a picture or video model: finding its fields, filling them for a scene, places outside ComfyUI's folders, and the trial through the HTTP API with fake engines. Run: python test_rig.py"""
 from test_flow import *  # first: it gives the films and the workflows folders of their own
-import rig
+import rig, draw
 
 INT=lambda **more: ["INT",{"min":1,"max":4096,**more}]
 SPOTS={"positive":["CONDITIONING"],"negative":["CONDITIONING"],"width":INT(min=16,step=16),"height":INT(min=16,step=16),"length":INT(step=4)}
@@ -58,6 +58,24 @@ def test_picture():
     g,said=parsed(d); assert "Duration" in wrong(rig.checked,g,said,"video",{"words":"1.text","first":"3.image","length":"41.duration"})
     d=moving(); d["6"]["class_type"]="Both"; g,said=parsed(d); at=rig.checked(g,said,"video",rig.find(g,said)["video"]); assert rig.needs_last(g,said,at)
 
+def with_loader(**more):
+    """A workflow that draws, with an add-on of its own on the way from the model to the sampler."""
+    return drawing(**{"1":node("Unet",unet_name="krea-2-turbo.safetensors"),"14":node("Lora",model=["1",0],clip=["1",1],lora_name="quick.safetensors",strength_model=1.0,strength_clip=1.0),
+        "4":node("Mixer",model=["14",0],positive=["2",0],negative=["3",0],latent_image=["5",0],seed=7,steps=8),"2":node("Encode",text="a fox",clip=["14",1]),**more})
+WEIGHT=["FLOAT",{"min":-20,"max":20}]; NAMED=lambda *names: ["COMBO",{"options":[*names]}]
+MODEL|={"Unet":{"input":{"required":{"unet_name":NAMED("krea-2-turbo.safetensors")}},"output":["MODEL","CLIP"]},"Mixer":{"input":{"required":{"model":["MODEL"],**MODEL["Sampler"]["input"]["required"]}},"output":["LATENT"]},
+    "Lora":{"input":{"required":{"model":["MODEL"],"clip":["CLIP"],"lora_name":NAMED("quick.safetensors","sub"+chr(92)+"ink.safetensors"),"strength_model":WEIGHT,"strength_clip":WEIGHT}},"output":["MODEL","CLIP"]}}
+def test_addon():
+    """A style add-on goes behind the one the workflow has, with that one still there; only one that ComfyUI lists, and only into such a node."""
+    g,said=parsed(with_loader()); at=rig.find(g,said)["picture"]; assert at["addon"]=="14.lora_name" and rig.base(g)=="Krea 2",at
+    f=config.MODELS/"loras"/"sub"/"ink.safetensors"; f.parent.mkdir(parents=True,exist_ok=True); f.write_bytes(b"x"); rig.addons=lambda: {"sub/ink":{"file":"sub/ink.safetensors","base":"Krea 2","family":"Krea 2"},"new":{"file":"new.safetensors","base":"Krea 2","family":"Krea 2"}}
+    use={"as":"picture","at":rig.checked(g,said,"picture",at),"values":{}}; put=lambda name: rig.filled(g,said,use,"W",{},(1280,720),addon=(name,.6))[0]; a=put("sub/ink"); n=a["slate_addon"]
+    assert n["class_type"]=="Lora" and n["inputs"]=={"model":["14",0],"clip":["14",1],"lora_name":"sub"+chr(92)+"ink.safetensors","strength_model":.6,"strength_clip":.6},n
+    assert a["4"]["inputs"]["model"]==["slate_addon",0] and a["2"]["inputs"]["clip"]==["slate_addon",1] and a["14"]["inputs"]["lora_name"]=="quick.safetensors" and a["14"]["inputs"]["model"]==["1",0] and "slate_addon" not in rig.filled(g,said,use,"W",{})[0]
+    assert "not installed" in wrong(put,"new") and "not installed" in wrong(put,"../x")  # ComfyUI does not list it; nobody knows it
+    assert "style add-on" in wrong(rig.checked,g,said,"picture",{**at,"addon":"1.unet_name"}); g,said=parsed(drawing()); assert "addon" not in rig.find(g,said)["picture"]
+    use["base"]="Krea 2"; assert rig.clean(use)==use and not rig.clean({**use,"base":3}) and not rig.clean({**use,"base":"x"*61})
+
 def test_checked():
     g,said=parsed(moving()); ok={"words":"1.text","first":"3.image"}; assert rig.checked(g,said,"video",{**ok,"last":""})==ok
     for bad in ({},{"words":"1.text"},{"first":"3.image"},{"words":"3.image","first":"3.image"},{**ok,"first":"99.image"},{**ok,"width":"6.width"},{**ok,"last":"3.image"},{**ok,"x":"1.text"}): wrong(rig.checked,g,said,"video",bad)
@@ -99,6 +117,7 @@ def test_trial():
     api("DELETE",f"/flows/{id}/use"); assert kept() is None and not (OUT/n["file"]).exists(); api("DELETE","/flows/"+id); api("DELETE",f"/flows/{id}/use",None,404)
 
 if __name__=="__main__":
+    config.MODELS=draw.MODELS=TMP/"models"
     P.jget=lambda url,*a: {k:MODEL[k]} if (k:=url.rsplit("/",1)[1]) in MODEL else {}
-    test_fill(); test_nodes_that_hold_a_value(); test_words(); test_picture(); test_checked(); test_places(); test_trial()
+    test_fill(); test_nodes_that_hold_a_value(); test_words(); test_picture(); own=rig.addons; test_addon(); rig.addons=own; shutil.rmtree(config.MODELS/"loras"/"sub"); test_checked(); test_places(); test_trial()
     print("ok: workflows as models",flush=True); P.STOP.set(); shutil.rmtree(TMP,ignore_errors=True); os._exit(0)

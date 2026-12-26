@@ -75,8 +75,9 @@ document.addEventListener("pointerover",e=>{
 });
 const tile=(c,from,n,line,extra="")=>`<article class="tile"><button class="open" data-act="model" data-from="${from}" data-n="${n}">${pic(c)}<h3>${esc(c.name||c.file)}</h3><p class="dust small">${line}</p>${tags(c,from==="mine"?c.fit:"",from!=="mine"&&isHere(c))}</button>${extra}</article>`;
 // what Slate cannot use, in groups: each says why. all: [[card, its number]], the largest group first
+const throughFlow=u=>u?.flow?`<div class="btnrow"><button type="button" data-act="throughflow">${icon("flow")}Use it through a workflow</button></div>`:"";
 const reasons=(all,draw)=>{const by=new Map(); for(const x of all) by.set(x[0].unused.title,[...by.get(x[0].unused.title)||[],x]);
-  return [...by.values()].sort((a,b)=>b.length-a.length).map(r=>`<section class="reason"><h3>${esc(r[0][0].unused.title)}</h3><p class="dust small">${whyNot(r[0][0].unused)}</p><div class="grid">${r.map(draw).join("")}</div></section>`).join("");};
+  return [...by.values()].sort((a,b)=>b.length-a.length).map(r=>`<section class="reason"><h3>${esc(r[0][0].unused.title)}</h3><p class="dust small">${whyNot(r[0][0].unused)}</p>${throughFlow(r[0][0].unused)}<div class="grid">${r.map(draw).join("")}</div></section>`).join("");};
 const shelf=(title,note,tiles)=>`<div class="shelf"><h2>${title}</h2><span class="dust small">${note}</span></div><div class="grid">${tiles}</div>`;
 
 // how much of the card's memory a set takes; what does not fit is drawn in another colour
@@ -158,7 +159,7 @@ function offerHtml(c,v,files,state){
   const video=c.kind==="video"&&!lora, able=lora?known:video?c.versions?base===VIDEOS[0]&&!!best?.mate:card.works:known, left=((v||card).left||[]).map(x=>x==="CKPT"?".ckpt":x);
   const row=(f,n)=>{const s=state(f); return `<div class="file"><div><b>${esc(f.name)}</b><div class="tags"><span class="dust">${[gb(f.size),f.part?f.part==="LoRA"?"A style add-on, not the model":"Only a part of a model":lora?"":GRADE[f.grade],f.mate&&`Comes with its other half, together ${gb(f.size+f.mate.size)}`].filter(Boolean).join(". ")}</span>${!f.part&&FIT[f.fit]?`<span class="${FIT[f.fit][0]}" title="${FITNOTE[f.fit]||""}">${FIT[f.fit][1]}</span>`:""}</div></div><button data-act="get" data-n="${n}"${s?" disabled":""} aria-label="${s||"Download"} ${esc(f.name)}">${s||"Download"}</button></div>`;};
   const need=best&&able&&!lora&&!best.whole&&I?.parts[base]||0, says=best&&(state(best)||`${able?"Download":"Download anyway,"} ${gb(best.size+(best.mate?.size||0))}`), others=files.map((f,n)=>[f,n]).filter(([f])=>f!==best);
-  const warn=!able?`<p class="note warn">${c.unused&&(!v||v.base===c.base)?whyNot(c.unused):`Slate Studio cannot use this one: it is made for ${name||"another kind of program"}. It is of use only with other programs, such as ComfyUI itself.`}</p>`
+  const warn=!able?`<p class="note warn">${c.unused&&(!v||v.base===c.base)?whyNot(c.unused):`Slate Studio cannot use this one: it is made for ${name||"another kind of program"}. It is of use only with other programs, such as ComfyUI itself.`}</p>${throughFlow((!v||v.base===c.base)&&c.unused)}`
     :!base&&c.site==="huggingface"&&!video?`<p class="note small">Its page does not say which kind of model it is made for, so Slate Studio may not be able to use it.</p>`
     :missing?`<div class="note"><p>This add-on works only together with a ${name} model, and you have none yet.</p><div class="btnrow"><button type="button" data-act="findbase" data-v="${esc(base)}">Find a ${name} model</button></div></div>`:"";
   const sold=paid?`<div class="note"><b>${paid==="always"?`The maker sells ${free<0&&c.versions.length>1?`all ${c.versions.length} versions`:"this version"} on Civitai`:`This version is paid until ${freeFrom(paid)}, then it is free`}</b><p class="small">This has nothing to do with your account or your key. Slate Studio can download it only after you bought it on its page.</p><div class="btnrow">${free>=0?`<button type="button" class="primary" data-act="setversion" data-n="${free}">Show the free version</button>`:`<button type="button" class="primary" data-act="findlike">Find free ones like it</button>`}${best?`<button type="button" class="quiet" data-act="get" data-n="0"${state(best)?" disabled":""}>${state(best)||"I have bought it, download it"}</button>`:""}</div></div>`:"";
@@ -264,6 +265,7 @@ Object.assign(acts,together(acts,{
   trymodel:b=>tryModel(I.items[+b.dataset.n].use),
   setversion:b=>{card.v=+b.dataset.n; paintModel(); $("#dialog [data-z=version]")?.focus();}, otherfiles:b=>{card.more=!b.parentNode.open;},
   othersite:b=>searchModels({site:b.dataset.v,base:""}),
+  throughflow:async()=>{if($("#dialog").open) await closed(); go("#/make/flow");},
   findbase:b=>searchModels({q:"",base:b.dataset.v,kind:"picture",site:"civitai"}), findlike:()=>{const {c,v}=card; searchModels({q:"",base:c.versions[v].base,kind:c.type==="LORA"?"lora":c.kind||"picture",site:"civitai"});},
   seeversions:async b=>{await searchModels({q:b.dataset.v.split("?")[0],base:"",kind:"picture",site:"civitai"}); if(Z.items?.length===1&&!$("#dialog").open) openModel("found",0);},
   showloads:()=>{$("#dialog").close(); if(!$("#loads")) location.hash="#/models"; else ($("#locked form")||$("#loads")).scrollIntoView({block:"center"});},
