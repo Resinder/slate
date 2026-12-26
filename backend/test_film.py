@@ -4,7 +4,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config, scratch
 TMP=scratch.folder(); config.DATA=TMP/"data"; config.OUTDIR=TMP/"out"; config.COMFY_IN=TMP/"in"; config.COMFY_OUT=TMP/"back"; config.OUTDIR.mkdir(); config.COMFY_IN.mkdir()  # before the imports below copy them
-import cv2, numpy as np, engines, faces, film, models, pipeline as P, planner, posed, projects, reviewer, server, trash, uvicorn
+import cv2, numpy as np, engines, faces, film, models, pipeline as P, planner, posed, projects, reviewer, server, stills, trash, uvicorn
 with socket.socket() as free: free.bind(("127.0.0.1",0)); PORT=free.getsockname()[1]  # several copies may be tested at once
 OUT=config.OUTDIR; CALLS=[]; SCORES=[]; LIKE=[]; MUSIC=[]; ASKED=[]; HAVE=set(); HOLD=threading.Event(); HOLD.set()
 REAL=P.comfy_i2v,P.g_music  # what fake_engines() takes the place of
@@ -12,7 +12,7 @@ REAL=P.comfy_i2v,P.g_music  # what fake_engines() takes the place of
 def fake_engines():
     n=iter(range(10**6)); hue=lambda: f"hue=h={next(n)*47%360}"
     def image(prompt,model,w,h,tag,*lora):
-        P.check_stop(); CALLS.append("image"); f=config.COMFY_IN/f"{tag}_{next(n)}.png"
+        w,h=stills.size(w,h); P.check_stop(); CALLS.append("image"); f=config.COMFY_IN/f"{tag}_{next(n)}.png"
         P.ff("-f","lavfi","-i",f"testsrc=s={w}x{h}:d=1","-vf",hue(),"-frames:v","1",f); return f.name
     def klein(prompt,refs,w,h):
         P.check_stop(); CALLS.append("klein"); ASKED.append((prompt,[Path(r).name for r in refs])); f=TMP/f"klein{next(n)}.png"
@@ -194,6 +194,17 @@ def test_film():
     assert {x["fid"] for x in api("GET","/films")["items"]}=={fid,b["fid"]}
     about={x["fid"]:x["about"] for x in api("GET","/films")["items"]}; assert about[fid] and about[fid]==film.load(fid)["synopsis"][:300] and not about[b["fid"]], about  # the search looks in it
     assert api("DELETE",f"/item/{fid}")["ok"] and not list(OUT.glob(f"{fid}*")), list(OUT.glob(f"{fid}*"))
+
+def test_stills():
+    """Pictures are drawn larger than the film and kept like that; the film keeps its size, and what was drawn before stays."""
+    HAVE.add("references"); v=api("POST","/film",{"synopsis":"a robot","settings":{"sfx":False,"music":False,"narrate":False}}); pics=lambda v: [P.ff_size(OUT/s["image"]) for s in v["scenes"] if s["image"]]
+    was,stills.MP=stills.MP,0; v=run(v,"stills"); old=[s["image"] for s in v["scenes"]]; assert v["size"]==[832,480] and set(pics(v))=={(832,480)}, pics(v)  # the switch: as before
+    stills.MP=1.6; v=run(v,"stills"); assert [s["image"] for s in v["scenes"]]==old and "image" not in CALLS and "klein" not in CALLS, CALLS
+    s=v["scenes"]; s[0]["visual"]="a cat"; v=run(edit(v,scenes=s),"stills"); assert pics(v)[0]==(1664,960) and v["scenes"][2]["image"]==old[2], pics(v)
+    v=edit(v,cast=[{"kind":"person","name":"Ada","look":"red hair"}]); v=run(v,"cast"); c=v["cast"][0]; w,h=P.ff_size(OUT/c["image"]); assert 1e6<w*h<=2e6 and abs(w/h-.75)<.01, (w,h)
+    s=v["scenes"]; s[0].update(cast=[c["id"]],ending="she waves"); v=run(edit(v,scenes=s),"take",s[0]["id"]); s=v["scenes"][0]; t=s["takes"][-1]
+    assert P.ff_size(OUT/s["image"])==P.ff_size(OUT/s["end"])==(1664,960) and P.ff_size(OUT/t["clip"])==(832,480) and t["image"]==s["image"], (s,CALLS)
+    v=run(v,"retouch",s["id"],"at night"); assert P.ff_size(OUT/v["scenes"][0]["image"])==(1664,960); api("DELETE",f"/item/{v['fid']}"); HAVE.discard("references"); stills.MP=was
 
 def test_between():
     """A scene made again between two that stay starts where the one before ends and ends where the next one starts."""
@@ -725,4 +736,5 @@ def test_small():
     finally: models.has,P.comfy_run,P.MODELS=has,run_,at
 
 if __name__ == "__main__":
-    test_film(); test_small(); test_later(); test_media(); test_photos(); test_between(); test_uploads(); test_back(); test_direction(); test_talk(); test_called(); test_cut_title(); test_trim(); test_match(); test_same(); test_leftovers(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")
+    stills.MP=0  # the films here are 64 pixels wide, and large pictures for them only take time; test_stills() has them
+    test_film(); test_stills(); test_small(); test_later(); test_media(); test_photos(); test_between(); test_uploads(); test_back(); test_direction(); test_talk(); test_called(); test_cut_title(); test_trim(); test_match(); test_same(); test_leftovers(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")
