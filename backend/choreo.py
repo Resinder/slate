@@ -8,7 +8,7 @@ from stage import V, unit, ry
 
 FOLDER = Path(__file__).parent.parent/"frontend"/"examples"/"moves"
 EASE = {"":lambda u: u*u*(3-2*u),"in":lambda u: u*u,"out":lambda u: 1-(1-u)**2,"even":lambda u: u,"on":lambda u: u*(2+u)/3}  # how the way to a moment is gone: softly, faster and faster, slower and slower, evenly, and faster still after an "in"
-WAYS = (*stage.LIMBS,"nod"); TURNS = ("twist","hips"); NEAR = .06  # metres between a fist and what it lands on
+WAYS = (*stage.LIMBS,"nod"); HEAD = {"nod":(0,.3,0),"head":(0,0,0)}; TURNS = ("twist","hips"); NEAR = .06  # metres between a fist and what it lands on
 AIMS = {"face":lambda b: b.J["head"]+(b.ahead*.09-V(0,.03,0))*b.k,"chin":lambda b: b.J["head"]+(b.ahead*.08-V(0,.09,0))*b.k,"body":lambda b: (b.J["chest"]*.55+b.J["pelvis"]*.45)+b.ahead*.11*b.k}  # where a blow lands
 
 def limb(p, k):
@@ -17,11 +17,11 @@ def limb(p, k):
 def between(a, b, u):
     """The body on its way from a to b. Limbs turn, so that no arm gets shorter in between."""
     out={}
-    for k in {*a,*b}&{*WAYS,*TURNS,"under","lift"}:
+    for k in {*a,*b}&{*WAYS,*TURNS,"head","under","lift"}:
         if k in stage.LIMBS:
             x,y=(unit(V(*limb(p,k))) for p in (a,b)); w=math.acos(max(-1,min(1,x@y)))
             out[k]=(x if w<1e-4 else unit(x*(1-u)+y*u+V(1e-6,0,0)) if w>3.1 else (x*math.sin((1-u)*w)+y*math.sin(u*w))/math.sin(w)).tolist()
-        else: x,y=(p.get(k,{"nod":(0,.3,0),"under":.035}.get(k,0)) for p in (a,b)); out[k]=[i+(j-i)*u for i,j in zip(x,y)] if k=="nod" else x+(y-x)*u
+        else: x,y=(p.get(k,HEAD.get(k,.035 if k=="under" else 0)) for p in (a,b)); out[k]=[i+(j-i)*u for i,j in zip(x,y)] if k in HEAD else x+(y-x)*u
     return out
 
 def track(role):
@@ -60,7 +60,7 @@ def mirrored(m):
 
 def wrong(m):
     """What keeps this from being a move, in words; "" when nothing does. For files that somebody else wrote."""
-    real=stage.real; ways=lambda l: isinstance(l,dict) and all(k in WAYS and stage.way(v) or k in TURNS and real(v) and abs(v)<=90 for k,v in l.items()); roles=m.get("roles") if isinstance(m,dict) else None
+    real=stage.real; ways=lambda l: isinstance(l,dict) and all(k in WAYS and stage.way(v) or k in TURNS and real(v) and abs(v)<=90 or k=="head" and (v==[0,0,0] or stage.bowed(v)==v) for k,v in l.items()); roles=m.get("roles") if isinstance(m,dict) else None
     if not (isinstance(roles,list) and 1<=len(roles)<=stage.MOST and all(isinstance(r,dict) for r in roles) and all(isinstance(m.get(k),str) and m[k].strip() for k in ("name","words","source")) and isinstance(m.get("blows",[]),list) and isinstance(m.get("tags",[]),list) and all(isinstance(t,str) for t in m.get("tags",[])) and isinstance(m.get("stance",""),str)): return "A move has a name, words, a source and one to four roles; tags and blows are lists."
     for r in roles:
         keys=r.get("keys"); who=r["role"] if isinstance(r.get("role"),str) and r["role"] else "somebody"

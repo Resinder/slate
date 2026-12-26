@@ -17,7 +17,7 @@
    {"t": 0, "moment": "guard", "pose": "high guard, orthodox"},
    {"t": 0.28, "moment": "hit", "pose": "high guard, orthodox"},
    {"t": 0.35, "moment": "the head goes along", "pose": "high guard, orthodox", "plant": "r", "ease": "even", "limbs": {"spine": [0.0, 1, -0.06], "nod": [0, 0.4, -0.25]}},
-   {"t": 0.465, "moment": "gives way", "plant": "r", "ease": "out", "pose": "hit in the face, orthodox", "limbs": {}},
+   {"t": 0.465, "moment": "gives way", "plant": "r", "ease": "out", "pose": "hit in the face, orthodox"},
    {"t": 0.855, "moment": "guard again", "pose": "high guard, orthodox", "plant": "r"}]}],
  "blows": [{"from": 0, "to": 1, "by": "rhan", "at": "face", "t": 0.28, "delay": 0}]
 }

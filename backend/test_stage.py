@@ -115,4 +115,18 @@ for p in people:
         assert max(off.values())<25 and abs((got["turn"]-turn+180)%360-180)<=40,(p["name"],turn,got["turn"],off)
 got=photo("stand",0,("lhip","rhip","lkne","rkne","lank","rank","ltoe","rtoe","lwri")); assert set(got["limbs"])=={"larm","rarm","rfore"},got
 posed.people=lambda im: []; assert posed.read(None) is None
+# the head by hand: apart from the eyes, and no further than a neck goes
+W=lambda head,gaze="ahead",**k: stage.checked([{"pose":"stand","gaze":gaze,"limbs":{"head":head},**k}])[0]
+assert W([200,-90,90])["limbs"]["head"]==[73,-40,60] and all("limbs" not in W(h) for h in ([0,0,0],[1,2],"no",None,[1,2,float("nan")],[True,"3",{}]))
+one=lambda *a,**k: (lambda b: (b.J["head"]-b.J["neck"],b.face(None,[b]),b.look(None,[b])))(stage.Body(W(*a,**k)))
+h,f,e=one([50,0,0]); assert abs(math.degrees(math.atan2(f[0],f[2]))-50)<1 and np.allclose(f,e) and abs(h[0])<1e-6  # to their left, and the head stays over the neck
+h,f,e=one([0,30,0]); assert h[0]>.04 and np.allclose(f,(0,0,1)); h,f,e=one([0,0,40]); assert h[2]>.06 and f[1]<-.6
+h,f,e=one([50,0,0],"right"); assert abs(math.degrees(math.acos(f@e))-35)<1 and e[0]<f[0]  # the eyes go the other way, a little
+h,f,e=one([0,0,0],"right"); assert np.allclose(f,e) and f[0]<-.5  # not set by hand: the head goes where the eyes go, as before
+a,b=(stage.Body(W(h)).J["head"] for h in ([20,25,10],stage.mirrored({"head":[20,25,10]})["head"])); assert np.allclose(a*[-1,1,1],b)
+assert "bowed, the chin down" in stage.held(W([0,0,30])) and "turned to their own right" in stage.held(W([-40,0,0])) and "head is" not in stage.held(W([5,5,5]))
+s={"stage":[W([5,0,0])],"stage_end":[W([0,0,30])]}; assert "moves the head until it is bowed" in stage.moves(s),stage.moves(s); s["stage_end"]=[W([0,0,0])]; assert "upright and straight ahead" in stage.moves(s)
+w=W([30,0,0]); cam=stage.camera([stage.Body(w)]); x,y,_=stage.project(cam,stage.Body(w).J["head"]); got=stage.pull(w,cam,"head",(x+12)/cam["w"],y/cam["h"]); X,Y,_=stage.project(cam,stage.Body({**w,"limbs":got}).J["head"]); assert abs(X-x-12)<3 and got["head"][0]==30 and abs(got["head"][1])>5,(X-x,got)
+assert all(a<=v<=b for v,(a,b) in zip(stage.pull(w,cam,"head",0,1)["head"],stage.NECK))
+
 print("stage self-check OK")
