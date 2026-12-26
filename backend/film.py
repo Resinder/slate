@@ -495,6 +495,7 @@ def signature(ctx):
     if any(sec not in (0,P.BLEND) for _,sec in mixes(ctx)): more["enter_sec"]=[sec for _,sec in mixes(ctx)]
     if st["music"] and len(ctx.get("tunes",[]))>1: more["tune"]=ctx["score"]["wav"]
     if text:=titles.key(st,logo(ctx),written(ctx)): more["text"]=text
+    if nar and any(again:=[(n:=s.get("narr") or {}).get("again") and n["wav"] for s in ctx["scenes"]]): more["again"]=again  # the same words, another recording
     if any(s["vol"]!=100 for s in ctx["scenes"]): more["vol"]=[s["vol"] for s in ctx["scenes"]]
     if ctx.get("sounds"): more["sounds"]=[[x[k] for k in ("wav","at","from","len","vol","talk","fade")]+([list(ramps(x))] if ramps(x)!=ramps({**x,"fade_in":None,"fade_out":None}) else []) for x in ctx["sounds"]]
     if finer(ctx): more["detail"]=True
@@ -817,36 +818,50 @@ def record(j, ctx, s, just):
     return {"key":key,"wav":wav.name,"sec":P.ff_dur(wav),**{k:f.name for k,f in plain.items()}}
 
 ANSWER = 0.35  # seconds between two lines of a scene
-def narration(j, ctx, s):
-    """(wav, seconds) of what is said in a scene, each line made once per text, language and voice; (None, 0) if nothing is."""
+def shorter(made, most):
+    """Recordings that together are longer than most seconds are said a little faster: the picture they belong to stays."""
+    rest=ANSWER*(len(made)-1); sec=sum(n["sec"] for n in made)
+    if sec+rest<=most: return
+    for n in made: f=OUTDIR/n["wav"]; fast=f.with_name(f"{f.stem}_fast.wav"); P.ff("-i",f,"-af",f"atempo={sec/max(.5,most-rest)+.01:.4f}",fast); os.replace(fast,f); n["sec"]=P.ff_dur(f)
+def narration(j, ctx, s, again=False):
+    """(wav, seconds) of what is said in a scene, each line made once per text, language and voice; (None, 0) if nothing is. again: say it once more, although it fits."""
     n=recording(s); said=turns(s)
     if not ctx["settings"]["narrate"] or not (n or said): return None,0
     if n: return OUTDIR/n["wav"], n["sec"]
     key=narr_key(ctx,s); n=s.get("narr")
-    if not current(ctx,s):
-        old=[] if n and n.get("own") else recorded(s); made={}; just=[]
+    if again or not current(ctx,s):
+        old=[] if again or n and n.get("own") else recorded(s); made={}; just=[]
         for i,x in sorted(enumerate(said),key=lambda x: bool(acted(ctx,x[1]))):  # acted lines last, see narrations
             k=narr_key(ctx,x); made[i]=next((o for o in old if o["key"]==k and (OUTDIR/o["wav"]).is_file()),None)
             if not made[i]: made[i]=record(j,ctx,x,just); just.append(made[i])
-        parts=[made[i] for i in range(len(said))]; n=parts[0]
+        parts=[made[i] for i in range(len(said))]
+        if again:  # who has no sample speaks like their first recording: it stays when that is the one said again, or each time would be a copy of a copy
+            mine={x[k] for x in recorded(s) for k in ("wav","plain") if x.get(k)}
+            for x,o in zip(said,parts):
+                a=None if voice_of(ctx,x)[0] else first_said(ctx,o["key"])
+                if a and a["wav"] in mine:
+                    if o.get("plain"): discard(o["plain"])
+                    o["plain"]=a["wav"]
+            t=take(ctx,s) or {"sec":s["seconds"]}; shorter(parts,max(n["sec"],t["sec"]-(t.get("lead") or 0)))
+        n=parts[0]
         if len(parts)>1:
             at=0; laid=[]
             for p in parts: laid.append({**p,"at":round(at,3)}); at+=p["sec"]+ANSWER
             wav=voice_file(ctx,s); P.build_track([x for p in parts for x in ((OUTDIR/p["wav"],p["sec"]),(None,ANSWER))], at-ANSWER, wav)
             n={"key":key,"wav":wav.name,"sec":P.ff_dur(wav),"parts":laid}
-        put_voice(ctx,s,n)
+        put_voice(ctx,s,{**n,"again":True} if again else n)
     return OUTDIR/n["wav"], n["sec"]
 
 def discard(name):
     rid(OUTDIR/name)  # still open in a player: removed with the film
 
-def narrations(j, ctx, scenes):
+def narrations(j, ctx, scenes, again=False):
     """narration() of several scenes; the voice engine leaves the memory once they are recorded."""
     old=[s.get("narr") for s in scenes]; out={}; st=ctx["settings"]
     first=next((s for s in scenes if st["narrate"] and not recording(s) and not current(ctx,s) and any(not x["speaker"] for x in turns(s))),None)
     if first and not (st["voice"] or ctx.get("narrator") or teller(ctx) or first_said(ctx,narr_key(ctx,{**first,"speaker":"","replies":[]}))): tell(j,ctx,first)
     for all_,new in list(breaths(ctx,scenes)): in_one_breath(j,ctx,all_,new)
-    for s in sorted(scenes,key=lambda s: any(acted(ctx,x) for x in turns(s))): j["scene"]=s["id"]; out[s["id"]]=narration(j,ctx,s)  # the acted lines last: they may need the other voice engine, and copy the calm ones
+    for s in sorted(scenes,key=lambda s: any(acted(ctx,x) for x in turns(s))): j["scene"]=s["id"]; out[s["id"]]=narration(j,ctx,s,again)  # the acted lines last: they may need the other voice engine, and copy the calm ones
     if any(s.get("narr") is not o for s,o in zip(scenes,old)): P.release("voice")
     return [out[s["id"]] for s in scenes]
 
@@ -1081,13 +1096,13 @@ def check(j, ctx, i, fix, more=False):
 def render(j, ctx, what="film", sid=None, text="", who=()):
     """film: render what is missing or edited, check, mix. take (new image) / animate (same image) / image: one scene.
     rest: this scene and those that continue its shot. stills: preview images. end: the picture a scene arrives at.
-    voice: record one scene's line. sound: other sound effects for one scene. score: compose another version of the music. cast: draw a cast member anew, or all that have no
+    voice: record one scene's line, or say it again when there is a recording that fits. sound: other sound effects for one scene. score: compose another version of the music. cast: draw a cast member anew, or all that have no
     picture. same: compare who and what is seen in several scenes. alike: see one_look(), text is the name and sid the scene. retouch: change the picture of a scene or cast member as the text says. change: change a scene's take, see alter(). speed, fit: see recut()."""
     scenes=ctx["scenes"]
     if what in ("cast","retouch","end","voice","sound","score","speed","fit","same","alike"):
         j["eta"]=time.time()+15; s=next((s for s in scenes if s["id"]==sid),None); j["scene"]=s and sid
         if what=="score": compose(j,ctx,sum(length(take(ctx,x) or {"sec":x["seconds"]}) for x in scenes)+1+titles.card_sec(ctx["settings"]))
-        elif what=="voice": narrations(j,ctx,[s])
+        elif what=="voice": narrations(j,ctx,[s],again=current(ctx,s))
         elif what=="same": j["eta"]=time.time()+10+2*len(scenes); same(j,ctx,asked=True)
         elif what=="alike": one_look(j,ctx,text,sid)
         elif what in ("speed","fit"): recut(j,ctx,s,what,float(text) if what=="speed" else text)

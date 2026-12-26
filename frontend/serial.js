@@ -15,7 +15,7 @@ function serialPart(){
   const row=({e,look})=>{const l=e.looks.find(l=>l.id===look), name=esc(e.name); return `<li>${keptPic(l?.small?{...e,image:l.file,small:l.small}:e)}<button type="button" class="quiet who" data-act="entry" data-id="${e.id}" data-k="who${e.id}"><b>${name}</b><span class="dust small">${keptLine(e)}</span></button>${e.sample?listen(e.sample.wav,"Hear "+name):""}
     ${e.kind==="person"&&e.looks.some(l=>l.file)?`<select data-now="${e.id}" data-k="now${e.id}" aria-label="How ${name} looks now">${looksOf(e,look)}</select>`:""}<button type="button" class="quiet icon" data-act="serout" data-id="${e.id}" data-k="out${e.id}" title="Take out of the series" aria-label="Take ${name} out of the series">${icon("x")}</button></li>`;};
   const t=SER.theme, extra=(pic,name,line,tools)=>`<li><span class="pic">${icon(pic)}</span><span class="who"><b>${name}</b><span class="dust small">${line}</span></span>${tools}</li>`;
-  return `<div class="serial"><section><h3>Who is in it</h3><p class="dust small">How each one looks now. The next episode begins with it.</p>${people.length?`<ul class="castrows">${some(people).map(row).join("")}</ul>`:`<p class="dust">Nobody yet. Whoever is in an episode comes here by itself.</p>`}
+  return `${SER.newer.length?`<p class="note warn"><b>Newer in the library than in episode ${SER.told.findIndex(x=>x.fid===SER.episodes.at(-1))+1}:</b> ${esc(SER.newer.join(", "))}. <a href="#/film/${SER.episodes.at(-1)}">Open the episode</a> and choose under Cast. The next one begins with what the library has.</p>`:""}<div class="serial"><section><h3>Who is in it</h3><p class="dust small">How each one looks now. The next episode begins with it.</p>${people.length?`<ul class="castrows">${some(people).map(row).join("")}</ul>`:`<p class="dust">Nobody yet. Whoever is in an episode comes here by itself.</p>`}
       <button type="button" data-act="seradd" data-k="seradd" aria-haspopup="dialog">${icon("plus")}Add from the library</button></section>
     <section><h3>What stays the same</h3><p class="dust small">Every new episode begins with it.</p><ul class="castrows">${some(rest).map(row).join("")}
       ${extra("music",t?esc(t.name):"No theme music",t?`Theme music, ${clock(t.sec)}`:"Then each episode gets music of its own",(t?listen("/series/theme/"+t.wav,"Hear the theme"):"")+`<button type="button" class="quiet" data-act="sertheme" data-k="sertheme">${t?"Change":"Choose a file"}</button>`+(t?`<button type="button" class="quiet icon" data-act="sernotheme" title="No theme music" aria-label="No theme music">${icon("x")}</button>`:""))}
@@ -54,6 +54,7 @@ function newEpisode(){
 }
 Object.assign(worksActs,{
   toseries:async()=>{const name=inProject; try{lasting("Making it a series…"); SER=await api("/series",{name}); await loadSerials(); toast(`“${name}” is a series now. What its people look and sound like is in your library.`); await openSerial();}catch(e){oops(e);}},
+  newer:b=>newerDialog(b.dataset.id), neweryes:b=>newerDo(b.dataset.id,true), newerno:b=>newerDo(b.dataset.id,false),
   newepisode:newEpisode, serall:()=>{serAll=true; paintAll();}, noserial:()=>{noSerial(); paintBrief(); $("#synopsis").focus();},
   serout:async b=>{const {id}=b.dataset, e=keptOf(id); await serSay({out:[id]}); toast(`${e.name} is not in the series any more. The episodes and the library keep them.`,"serback","Undo"); serBack=id;},
   sertell:async()=>{const {name}=SER; serTelling="The writer reads…"; paintAll(); try{await jobDone(await api("/series/tell",{name}),j=>{if(j.step&&j.step!==serTelling){serTelling=j.step; if(page==="work") paintAll();}});}catch(e){oops(e);} serTelling=""; if(page==="work"&&inProject===name) await openSerial(); if(page==="work") paintAll();},
@@ -67,3 +68,28 @@ Object.assign(worksActs,{
   serin:async b=>{const {id}=b.dataset; await closed(); await serSay({add:[id]});},
 });
 let serBack="";
+
+// ---- newer in the library: the film keeps its copies, and the user decides ----
+let NEWER={key:"",items:[]};
+const newerKey=()=>F.fid+JSON.stringify(F.cast.map(c=>[c.id,c.saved,c.image,c.sample?.wav,c.looks?.map(l=>l.file)]));
+async function lookNewer(){
+  const key=newerKey(), f=F.fid; if(NEWER.key===key||!F.cast.some(c=>c.saved)) return; NEWER={key,items:[]};
+  try{const {items}=await api(`/film/${f}/newer`); if(F?.fid===f&&NEWER.key===key){NEWER.items=items; if(items.length&&!$("#side").contains(document.activeElement?.closest("input,textarea"))) paintFields();}}catch{NEWER.key="";}
+}
+const newerSaid=x=>{const w={picture:"another picture",looks:x.looks.length===1?"another picture of one look":"other pictures of its looks",sound:"another sound",voice:"another voice"}; return x.what.map(k=>w[k]).join(" and ");};
+function newerNotes(){
+  lookNewer(); const here=NEWER.key===newerKey()?NEWER.items:[], done=F.status==="done";
+  return here.slice(0,3).map(x=>{const c=F.cast.find(c=>c.id===x.id); return c?`<div class="note warn" role="status"><b>${esc(nameless(c))} is newer in the library:</b> ${newerSaid(x)}. ${done?"This film is finished and stays as it is, unless you take it over.":"This film still has the one from before."}<br><button type="button" data-act="newer" data-id="${x.id}" data-k="newer${x.id}" aria-haspopup="dialog">Compare</button><button type="button" class="quiet" data-act="newerno" data-id="${x.id}">Leave it as it is</button></div>`:"";}).join("")+(here.length>3?`<p class="dust small">And ${here.length-3} more, after these.</p>`:"");
+}
+function newerDialog(id){
+  const x=NEWER.items.find(x=>x.id===id), c=F.cast.find(c=>c.id===id), d=$("#dialog"), name=esc(nameless(c)), n=x.scenes, pair=(was,now,what)=>`<div class="versus"><figure><span class="pic">${was?`<img src="${esc(url(was))}" alt="">`:""}</span><figcaption class="dust small">${what} in this film</figcaption></figure><figure><span class="pic"><img src="${esc(now)}" alt=""></span><figcaption class="small">${what} in the library</figcaption></figure></div>`;
+  d.className="overtake"; d.onclose=()=>{d.innerHTML=""; $(`[data-k="newer${id}"]`)?.focus();};
+  const say=[n?`${n===1?"One scene is":n+" scenes are"} drawn again${x.sec>60?`, about ${Math.round(x.sec/60)} min for the videos`:""}.`:"",x.lines?`${x.lines===1?"One line is":x.lines+" lines are"} spoken again.`:"",n||x.lines?"That happens when you render the next time. Until then you can undo it.":"No scene has to be made again."].filter(Boolean).join(" ");
+  d.innerHTML=`<div class="shead"><h2>Take over the newer ${name}?</h2><form method="dialog"><button class="icon quiet" aria-label="Close">${icon("x")}</button></form></div>
+    ${x.what.includes("picture")?pair(c.image,x.image,"The picture"):""}${x.looks.map(l=>pair(l.was,l.image,`“${esc(l.name)}”`)).join("")}${x.what.includes("voice")||x.what.includes("sound")?`<p>${x.what.includes("voice")?"The voice":"The sound of this place"} is another one, too. ${listen(c.sample.wav,"Hear the one in this film")} in this film, ${listen(x.sample,"Hear the one in the library")} in the library.</p>`:""}
+    <p>${say}</p><div class="end"><button type="button" data-act="newerno" data-id="${id}">Leave it as it is</button><button type="button" class="primary" data-act="neweryes" data-id="${id}">Take it over</button></div>`; d.showModal();
+}
+async function newerDo(id,take){
+  const {fid}=F, name=nameless(F.cast.find(c=>c.id===id)); if($("#dialog").open) await closed();
+  try{await settle(); const v=await api(`/film/${fid}/newer`,{member:id,take}); if(F?.fid!==fid) return; NEWER.key=""; if(take){took(v,""); toast(`This film has the newer ${name} now.`,"undo","Undo");}else took(v,`${name} stays as it is here. You hear of it again when the library changes once more.`);}catch(e){oops(e);}
+}
