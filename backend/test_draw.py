@@ -34,7 +34,8 @@ def check(g):
 GRAPHS = {
     "zimage":("UNETLoader","lumina2","ae","EmptySD3LatentImage","KSampler",8,1,"res_multistep","simple",0), "klein4":("UNETLoader","flux2","flux2-vae","EmptyFlux2LatentImage","Flux2Scheduler",4,1,"euler",None,0),
     "klein9":("UNETLoader","flux2","flux2-vae","EmptyFlux2LatentImage","Flux2Scheduler",4,1,"euler",None,0), "flux":("UNETLoader","flux","ae","EmptySD3LatentImage","KSampler",20,1,"euler","simple",3.5),
-    "sdxl":("CheckpointLoaderSimple",None,None,"EmptyLatentImage","KSampler",28,6,"dpmpp_2m","karras",0), "sd15":("CheckpointLoaderSimple",None,None,"EmptyLatentImage","KSampler",25,7,"dpmpp_2m","karras",0)}
+    "sdxl":("CheckpointLoaderSimple",None,None,"EmptyLatentImage","KSampler",28,6,"dpmpp_2m","karras",0), "sd15":("CheckpointLoaderSimple",None,None,"EmptyLatentImage","KSampler",25,7,"dpmpp_2m","karras",0),
+    "moss":("UNETLoader","moss_image","flux2-vae","EmptyFlux2LatentImage","KSampler",25,2.5,"er_sde","simple",0)}
 def test_families():
     """Every family of families.py: complete, told apart from the others by its files, and drawn with as GRAPHS says."""
     real=draw.all_models,draw.missing,draw.part; got={}
@@ -52,6 +53,11 @@ def test_families():
     assert got==GRAPHS, {n:(got.get(n),GRAPHS.get(n)) for n in got|GRAPHS if got.get(n)!=GRAPHS.get(n)}
     assert draw.recognise_lora({"x.double_blocks.7.a":[1],"x.single_blocks.47.a":[1]}) is None  # FLUX.2 dev: larger than all that Slate draws with
     for rx,b in families.HF_BASES: assert b in families.BASES
+    # MOSS Image: a node on the way of the model, after the add-on, and no words of ours about what not to draw
+    draw.all_models=lambda: {"m":{"family":"moss","whole":False,"folder":"unet","file":"m.safetensors"}}; loras=draw.all_loras; draw.all_loras=lambda: {"l":{"family":"moss","file":"l.safetensors"}}
+    g=check(draw.graph("m","a sign that says OPEN",1024,1024,"l")); assert g["a"]["inputs"]["model"]==["x",0] and g["x"]["inputs"]["model"]==["lo",0] and g["x"]["inputs"]["single_layers"]=="22" and g["n"]["inputs"]["text"]=="", g
+    draw.all_loras=loras
+    assert draw.recognise_lora({"layers.0.proj.ffn_down.lora_A":[64,8192]})=="moss" and draw.recognise_lora({"diffusion_model.layers.3.proj.qkv.lora_B.weight":[9216,16]})=="moss"
     draw.all_models,draw.missing,draw.part=real
 
 if __name__=="__main__":

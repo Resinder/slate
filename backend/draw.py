@@ -124,8 +124,9 @@ def graph(name, prompt, w, h, lora="", weight=0.8, src=None, change=1.0, seed=No
         l=all_loras().get(plain(lora))
         if not l: raise RuntimeError(f"The style add-on “{lora}” is not installed. Choose another one, or download it on the Models page.")
         g["lo"]=N("LoraLoader",model=model,clip=clip,lora_name=own(l["file"]),strength_model=float(weight),strength_clip=float(weight)); model,clip=["lo",0],["lo",1]
+    if "through" in f: kind,more=f["through"]; g["x"]=N(kind,model=model,**more); model=["x",0]
     g["p"]=N("CLIPTextEncode",clip=clip,text=prompt); pos=["p",0]
-    g["n"]=N("CLIPTextEncode",clip=clip,text=NEGATIVE) if how["cfg"]>1 else N("ConditioningZeroOut",conditioning=["p",0])
+    g["n"]=N("CLIPTextEncode",clip=clip,text=f.get("without",NEGATIVE)) if how["cfg"]>1 else N("ConditioningZeroOut",conditioning=["p",0])
     if how["guidance"]: g["fg"]=N("FluxGuidance",conditioning=pos,guidance=how["guidance"]); pos=["fg",0]
     if src: g|={"i":N("LoadImage",image=src),"is":N("ImageScale",image=["i",0],upscale_method="lanczos",width=gw,height=gh,crop="center"),"l":N("VAEEncode",pixels=["is",0],vae=vae)}
     else: g["l"]=N(f["latent"],width=gw,height=gh,batch_size=1)

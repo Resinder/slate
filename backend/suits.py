@@ -101,6 +101,7 @@ def unused(kind, base, name):
     """{title, text} why Slate cannot use a model or an add-on, in words for somebody who knows no model names; url: where to read more."""
     base=base_of(base,name); all_=f"{base} {name}".lower(); lora=kind=="lora"; says=lambda title,text,**more: {"title":title,"text":text,**more}; has=lambda rx: re.search(rx,all_)
     if has(r"minimax[-_ ]?h3(?![-_ ]?image)"): return says("MiniMax H3","Its licence does not allow it in many countries, and films made with it may not be shown there. So Slate Studio leaves it out.",url="https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE")
+    if has(r"hunyuan[-_ ]?video"): return says("Hunyuan Video","Its licence leaves out the European Union, the United Kingdom and South Korea, and films made with it may not be shown there. So Slate Studio leaves it out.",url="https://huggingface.co/tencent/HunyuanVideo/blob/main/LICENSE")
     if not lora and has(r"ace[-_ ]?step|stable[-_ ]?audio|seedvr"): return says("Slate Studio has its own","It already has a model for this job, and works with that one. These are other versions of it.")
     video=kind=="video" or has(r"\bwan|wan[-_ ]?\d|ltx|hunyuan[-_ ]?video|lightx2v")
     if lora and video: return says("Add-ons for speed","They make a video model finish in fewer steps. Slate Studio brings its own for that.") if has(r"lightx2v|lightning|turbo|distil|causvid|accvid|\d[-_ ]?steps?") else says("Add-ons for videos","Slate Studio uses add-ons for pictures only. Its videos start from a picture and keep the style of that.")
