@@ -35,4 +35,9 @@ same(moved(two,[["b",4],["a",4]],1,5),[5,1],"clips change places"); same(moved(t
 vm.runInContext("follows=false",page); same(moved(two,[["n",3],...two],1,5),[1,5],"the switch is off"); vm.runInContext("follows=true",page);
 // a clip that went on from the one before starts with a cut when something is put between them
 same(vm.runInContext(`(()=>{F={settings:{},sounds:[],scenes:[{id:"a"},{id:"n"},{id:"b",continues:true},{id:"c",continues:true}]}; cutIn(new Set(["a","b","c"])); return F.scenes.map(s=>!!s.continues);})()`,page),[false,false,false,true],"something between two clips of one shot");
+// who is named in the words of a scene, also with Turkish endings; the longest name first, and nobody by half a name
+const folk=[["k","person","Kaya"],["y","person","Young Kaya"],["s","person","The Shadow"],["g","place","Old gym"],["r","place","Sokak"],["a","person","Ada"],["n","person","Ann"],["e","person","Elif Arslan"],["i","person","İrem"],["t","object","Kupa"]].map(([id,kind,name])=>({id,kind,name}));
+for(const [text,ids] of [["Kaya hits.","k"],["Kaya'nın yumruğu, Ada’ya","ak"],["Kaya's fist","k"],["Kayanın yumruğu","k"],["Young Kaya runs","y"],["Young Kaya and Kaya","ky"],["the Shadow waits","s"],["a shadow on the wall",""],["In the OLD GYM","g"],["Sokağa çıkar","r"],["boş sokakta","r"],["Adam sits",""],["Anne sings",""],
+  ["Elif turns","e"],["Arslan turns",""],["IREM ve irem","i"],["Kupayı kaldırır","t"],["bir kaya düşer",""],["",""]]) same(vm.runInContext(`named(${JSON.stringify(text)},${JSON.stringify(folk)}).sort().join("")`,page),ids,"named in: "+text);
+same(vm.runInContext(`(()=>{F={cast:${JSON.stringify(folk)}}; return ["Kaya: Come on!","kaya : a: b","At 8: he ran","Kaya and Ada: we"].map(narration=>{const x=saidBy({narration}); return x&&[x.c.id,x.line];});})()`,page),[["k","Come on!"],["k","a: b"],null,null],"who says it");
 console.log("ok:",names.length,"scripts");

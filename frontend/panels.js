@@ -204,11 +204,11 @@ const sides={
     +(can("references")||s.end?`<div class="ending">${s.end?`<img src="${url(s.end)}" alt="Last picture of this scene">`:`<span class="ex">${icon("picture")}</span>`}<div class="tools">${s.end_own||!can("references")?"":`<button type="button" data-act="ending"${s.stage_end.length?"":` data-with="ending"${s.ending?"":" disabled"}`}>${icon(s.end?"redo":"picture")}${s.end?"Draw again":"Draw the last picture"}</button>`}<button type="button" data-act="upload" data-use="end">${icon("upload")}Use a picture</button>${s.end_own?`<button type="button" data-act="unend">${icon("x")}Remove mine</button>`:""}</div></div>`:mine("end","","Use my own last picture"))),
   sound:s=>{const st=F.settings, people=F.cast.filter(c=>c.kind==="person"), c=people.find(c=>c.id===s.speaker), l=s.line;
     if(!st.narrate) return `<p class="note">Spoken words are off for this film.<br><button type="button" data-act="speak">Turn them on</button></p>`+mood(s)+noises(s);
-    return `<span class="lab">Who speaks</span><div class="chips" role="group" aria-label="Who speaks">${chip("speaker","",!c,"","Narrator")}${people.map(p=>chip("speaker",p.id,p===c,mini(p),nameless(p))).join("")}</div>`
-      +field(c?`What ${esc(nameless(c))} says`:"What the narrator says",`<textarea data-f="narration" placeholder="Leave empty for none."${s.recording?" disabled":""}>${esc(s.narration)}</textarea>`)
+    return `<span class="lab">Who speaks</span><div class="chips" role="group" aria-label="Who speaks">${chip("speaker","",!c,"","Narrator")}${hereFirst(s,people).map(p=>chip("speaker",p.id,p===c,mini(p),nameless(p))).join("")}</div>`
+      +field(c?`What ${esc(nameless(c))} says`:"What the narrator says",`<textarea data-f="narration" placeholder="Leave empty for none."${s.recording?" disabled":""}>${esc(s.narration)}</textarea>`)+`<div id="saysit">${saysIt(s)}</div>`
       +(s.recording||!s.narration&&!s.how?"":field("How it is said",`<input type="text" data-f="how" maxlength="120" value="${esc(s.how||"")}" placeholder="Normally. Or in your own words: tired but relieved">`)
         +manners(s.how||""))
-      +(s.recording?"":answers(s,people))
+      +(s.recording?"":answers(s,hereFirst(s,people)))
       +(s.recording?"":!can("speech")?needs("Speech","VoxCPM2"):`<div class="btnrow line">${l&&l.fresh?`${listen(l.wav)}<span class="dust small">${l.sec.toFixed(1)} s</span>`:""}<button type="button" data-act="record"${linesOf(s).length?"":" disabled"}>${icon("voice")}${l&&l.fresh?"Say it again":"Hear it"}</button></div>`)
       +mine("recording",s.recording,"Use my own recording",l&&s.recording?listen(l.wav):"")
       +(!s.recording&&linesOf(s).length>1?`<p class="note small">Lips do not move yet in a scene where several lines are said.</p>`:c?can("lips")?check(`data-f="lips"`,s.lips,"Move the lips","We see them say it. Best with the face large and turned to the camera, up to about 11 seconds."):needs("Moving lips","LTX-2"):"")+mood(s)+noises(s);},
@@ -256,7 +256,7 @@ const panelActs={
   portrait:b=>render("cast",b.dataset.id), unown:b=>change(()=>{const c=someone(b); c.own=false; c.unown=true;}),
   unvoice:b=>change(()=>{const c=someone(b); if(c){c.voice=""; c.sample=null; c.unsaid=true;} else{F.settings.voice=""; F.narrator=false; F.narrator_file=null;}}),
   retouch:async b=>{const id=b.dataset.id||sel, text=await askText("What should change?","Everything else stays as it is. For example: make it night, or: give her a red scarf.","Change it"); if(text) render("retouch",id,text);},
-  inscene:b=>change(()=>{const s=scene(), id=b.dataset.id; if(s.cast.includes(id)){s.cast=s.cast.filter(i=>i!==id); offStage(s,id); voiceless(s,id);} else s.cast.push(id);}),
+  inscene:b=>change(()=>{const s=scene(), id=b.dataset.id; s.off=(s.off||[]).filter(i=>i!==id); if(s.cast.includes(id)){s.off.push(id); s.cast=s.cast.filter(i=>i!==id); offStage(s,id); voiceless(s,id);} else s.cast.push(id);}),
   manner:b=>{const form=b.closest("form"), v=b.dataset.v; if(form){form.elements.how.value=withManner(form.elements.how.value,v); formManners(form);} else change(()=>{const s=scene(); s.how=withManner(s.how||"",v);});},
   answer:()=>{const s=scene(), last=s.replies.at(-1)||s, folk=F.cast.filter(c=>c.kind==="person"&&c.id!==last.speaker), who=(folk.find(c=>s.cast.includes(c.id))||folk[0])?.id||"";
     change(()=>{s.replies.push({speaker:who,narration:"",how:""}); if(who&&!s.cast.includes(who)) s.cast.push(who);}); $(`#fields [data-k=an${s.replies.length-1}]`)?.focus();},
