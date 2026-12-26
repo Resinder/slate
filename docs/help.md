@@ -286,11 +286,13 @@ Newer versions are looked for once a day, or when you press “Look for newer ve
 
 A file that is longer or shorter than it should be is damaged, and gives broken pictures. Slate Studio does not use it: it stands at the top of Installed, where you download it again or delete it.
 
+Some models fit your card, and Slate Studio still cannot use them. They stand together at the end of Installed, and each group says why. In Find more, Only what works here leaves them out of a search; switch it off to see them with the reasons.
+
 A download goes on after a restart.
 
 ## Setup
 <!-- setup #/setup -->
-<!-- words: install begin backup phone mobile desktop shortcut disk move key api connect kur kurulum yedek telefon cep masaüstü kısayol taşı bağla hesap -->
+<!-- words: install begin backup phone mobile network laptop computer desktop shortcut disk move key api connect kur kurulum yedek telefon cep ağ bilgisayar masaüstü kısayol taşı bağla hesap -->
 What Slate Studio needs to work: the picture engine (ComfyUI), models, and the writer (Ollama).
 
 1. **Choose what to download.** “For my first film” is about 72 GB, “Everything” that suits your card up to 215 GB. <!-- #start -->
@@ -298,7 +300,7 @@ What Slate Studio needs to work: the picture engine (ComfyUI), models, and the w
 3. **Connect your accounts.** Paste the free keys of Civitai and Hugging Face here once. The page says whether they work, and then looks for more models that fit your card. Everything else works without them. <!-- #accounts -->
 4. **Use another disk.** Move your films to it here. Below you can say where programs and models are. <!-- #filmsat -->
 5. **Save a backup.** Your library, brands, presets, series, names and workflows as one file. Bring it back here, or drop it on any page: it only adds what is missing. <!-- #backup -->
-6. **Use your phone.** Scan the code, and these pages open on it. Off until you switch it on. <!-- #phones -->
+6. **Use other devices.** Scan the code with a phone, or type it on another computer, and these pages open there. Off until you switch it on. Only your own devices can delete. Never open it to the internet: from elsewhere, use a VPN. <!-- #phones -->
 7. **Connect other tools.** Claude, Cursor, n8n, Make or your own scripts can order videos and films. <!-- #connect -->
 
 “Put Slate Studio on the desktop” makes a shortcut there and in the Start menu. Press it again after you have moved the folder of Slate Studio.

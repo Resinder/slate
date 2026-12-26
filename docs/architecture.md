@@ -195,7 +195,8 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   after a restart from the files in `outputs/`. By default the server listens on 127.0.0.1 and `Gate` only checks the Host. With `api_open` or `phones_open`
   in `data/settings.json` it listens on the network (`setup.listens`). Whatever is not plainly this computer (another peer address, another Host, a
   forwarding header) then gets `/api/v1` with a valid key, or the pages with the cookie of a connected device; the rest is refused before the body is read. `setup.py` keeps both kinds of keys as hashes, in two lists.
-- **phones.py**: connecting a device. The Setup page draws a QR code (OpenCV makes it) with an address and a code that works once, for ten minutes; `pair.html` sends the code and gets the cookie.
+- **phones.py**: connecting a device. The Setup page draws a QR code (OpenCV makes it) with an address and a code that works once, for ten minutes; `pair.html` sends the code and gets the cookie. A device without a camera types a short one, which five wrong tries end, from wherever they come.
+  `is_delete` names what a device may do only when it is marked `own`; `Gate` asks for each request. `ours` puts network cards before virtual ones and VPNs. `SLATE_HOST` (for example `0.0.0.0`) is for a server without a screen: it listens there, and the log says a code.
   `home_only` names what a connected device may not do, because nothing is encrypted on the way: setup, updates, shutting down, keys. In the pages `FAR` hides the same things. It covers a site that points its own name at this computer too: a browser sends the cookie only to the address that set it.
 - **mcp.py**: the same API as tools for AI assistants, at `/api/v1/mcp`. A tool is a model and a function of `api.py`, so a new field or kind of
   job shows up by itself. It is stateless and written by hand, because it needs only a few messages of the protocol: `modern()` tells the version of
