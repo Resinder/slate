@@ -5,7 +5,7 @@
 The code is its makers' own (https://github.com/FireRedTeam/FireRedTTS3, Apache 2.0) and stays as it is; what it needs changed is set from here.
 It answers like llama.cpp's server, so that pipeline.py asks every voice the same way: GET /health, and POST /tts with "input",
 "speaker_ref_b64" (a wav), "speaker_ref_text" (the words in it), "lang" and "seed"; back comes a wav."""
-import base64, http.server, io, json, math, sys, threading, traceback, types, wave
+import base64, contextlib, http.server, io, json, math, sys, threading, traceback, types, wave
 from pathlib import Path
 import numpy as np
 
@@ -56,20 +56,27 @@ def fbank(a, num_mel_bins, dither, sample_frequency):
     power=torch.fft.rfft(x,512).abs()**2; mel=lambda f: 1127*math.log(1+f/700); lo=mel(20); step=(mel(8000)-lo)/(num_mel_bins+1)
     m=torch.tensor([mel(i*31.25) for i in range(256)]); left=lo+torch.arange(num_mel_bins)[:,None]*step; w=F.pad(torch.minimum((m-left)/step,(left+2*step-m)/step).clamp(0),(0,1)).to(a.device)
     return (power@w.T).clamp(torch.finfo(torch.float32).eps).log()
+@contextlib.contextmanager
 def stand_in():
-    """The two things that the code takes from torchaudio, for a ComfyUI without it: its requirements do not name it."""
-    try: import torchaudio  # noqa: F401
-    except (ImportError,OSError):
-        parts={n:types.ModuleType(n) for n in ("torchaudio","torchaudio.functional","torchaudio.compliance","torchaudio.compliance.kaldi")}; sys.modules.update(parts)
-        for n in list(parts)[1:]: setattr(parts[n.rpartition(".")[0]],n.rpartition(".")[2],parts[n])
-        parts["torchaudio.functional"].resample=resample; parts["torchaudio.compliance.kaldi"].fbank=fbank
+    """While the makers' files are imported: the two things that they take from torchaudio, for a ComfyUI without it (its requirements do
+    not name it). Afterwards it is gone again: transformers looks for torchaudio by itself, and trips over one that is not real."""
+    try: import torchaudio; there=True  # noqa: F401
+    except (ImportError,OSError): there=False
+    parts={} if there else {n:types.ModuleType(n) for n in ("torchaudio","torchaudio.functional","torchaudio.compliance","torchaudio.compliance.kaldi")}; sys.modules.update(parts)
+    for n in list(parts)[1:]: setattr(parts[n.rpartition(".")[0]],n.rpartition(".")[2],parts[n])
+    if parts: parts["torchaudio.functional"].resample=resample; parts["torchaudio.compliance.kaldi"].fbank=fbank
+    try: yield
+    finally: [sys.modules.pop(n) for n in parts]
 
 class Voice:
     def __init__(self, code, models):
-        sys.path.insert(0,str(code)); stand_in()
+        sys.path.insert(0,str(code))
         import torch
-        from fireredtts3.llm import fireredtts3_base as base
-        from fireredtts3.redae import redae
+        # shortcut: their code gives Qwen3Model `past_key_values`, which transformers 5.40 will not take any more; take a newer commit of theirs, or hand it over as `cache` here, when that version comes
+        from transformers import AutoTokenizer, PretrainedConfig, PreTrainedModel, Qwen3Config, Qwen3Model  # noqa: F401  before the stand-in is there
+        with stand_in():
+            from fireredtts3.llm import fireredtts3_base as base
+            from fireredtts3.redae import redae
         plain=redae.Qwen3Config; redae.Qwen3Config=lambda **k: plain(**{**k,"attn_implementation":"sdpa"}); base.Qwen3_1_7B_ConfigDict["attn_implementation"]="sdpa"  # flash_attn is a package that nobody has
         # as FireRedTTS3Base.__init__ does it, but what goes to the card is made small before: its language model works in bfloat16, and the codec has three tables of words, 1.6 GB, that nothing reads
         codec=redae.RedAE.from_pretrained(models/"redae"); speech=base.FireRedTTS3BaseCore.from_pretrained(models/"fireredtts3_base"); speech.backbone_llm.to(torch.bfloat16)

@@ -36,9 +36,19 @@ def test_server():
         assert code==500 and b"no room on the card" in said and post(good)[0]==200  # and it goes on
     finally: s.shutdown(); s.server_close()
 
+def test_stand_in():
+    """A Python without torchaudio: the makers' files can import it, and afterwards it is gone, because transformers trips over one that is not real."""
+    was={k:sys.modules.pop(k) for k in [*sys.modules] if k.split(".")[0]=="torchaudio"}; sys.modules["torchaudio"]=None  # None: importing it fails, as when it is not there
+    try:
+        with natural.stand_in():
+            import torchaudio, torchaudio.compliance.kaldi as kaldi
+            assert torchaudio.functional.resample is natural.resample and kaldi.fbank is natural.fbank
+        assert not [k for k in sys.modules if k.startswith("torchaudio") and sys.modules[k]]
+    finally: sys.modules.pop("torchaudio",None); sys.modules.update(was)
+
 def test_languages():
     """It speaks every language that a film can have."""
     assert natural.LANGS==LANG_NAMES
 
 if __name__=="__main__":
-    test_server(); test_languages(); print("ok: speaks, refuses, goes on after an error, knows Slate's languages")
+    test_server(); test_stand_in(); test_languages(); print("ok: speaks, refuses, goes on after an error, stands in for torchaudio, knows Slate's languages")
