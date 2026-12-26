@@ -41,7 +41,7 @@ async function paintGo(words){
     const job=await api("/paint",fd); mine.job=job.job_id; if(PT!==mine) return api("/cancel/"+job.job_id,{}).catch(()=>{});
     const got=await jobDone(job,j=>{if(PT===mine&&eas(".easelsays").textContent!==j.step) eas(".easelsays").textContent=j.step;}); if(PT!==mine) return;
     mine.got=got; const img=eas("img"); img.src=url(got); await img.decode().catch(()=>{}); if(PT!==mine) return;
-    easelStage("looking","This is how it looks now. Nothing is changed before you use it."); eas("[data-p=before]").setAttribute("aria-pressed",false); eas("[data-p=use]").focus();
+    easelStage("looking","This is how it would look. Nothing is changed before you use it."); eas("[data-p=before]").setAttribute("aria-pressed",false); eas("[data-p=use]").focus();
   }catch(e){if(PT===mine){easelStage("brushing"); eas("canvas").focus(); if(e.message!=="Stopped.") oops(e);}}finally{mine.job="";}
 }
 const easelDoes={
@@ -82,7 +82,7 @@ const paintActs={
     const id=b.dataset.id||sel, fid=F.fid, x=F.scenes.find(s=>s.id===id)||F.cast.find(c=>c.id===id), of=x.image;
     paintOver({src:url(of),name:of,use:async file=>{await settle(); const v=await api(`/film/${fid}/painted`,{scene:id,file,of}); if(F?.fid===fid) took(v,"The picture is changed.");}});},
   paintmade:b=>{const x=library.find(x=>x.id===b.dataset.id);
-    paintOver({src:url(x.file),name:x.file,use:async file=>{const {id}=await api("/paint/keep",{file,title:(x.title||"Picture").slice(0,100)+", painted over",of:x.id}); go("#/make/picture/"+id); toast("The new picture is here. The one before is still there.");}});},
+    paintOver({src:url(x.file),name:x.file,use:async file=>{const {id}=await api("/paint/keep",{file,title:(x.title||"Picture").replace(/, painted over$/,"").slice(0,100)+", painted over",of:x.id}); go("#/make/picture/"+id); toast("The new picture is here. The one before is still there.");}});},
   paintmine:()=>{const file=$("#quick [name=file]").files[0];
     paintOver({src:URL.createObjectURL(file),file,use:async got=>{const {id}=await api("/paint/keep",{file:got,title:file.name.replace(/\.\w+$/,"").slice(0,100)+", painted over"}); go("#/make/picture/"+id);}});},
   paintbill:()=>{const {id}=bill, on=billPage, pic=leaf().pic;
