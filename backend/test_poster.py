@@ -7,6 +7,7 @@ import cv2, numpy as np
 import planner, poster, projects, writer
 from test_library import fetch
 from test_logo import at, done, picture
+from web import posters
 
 def cup(clear=False, side=900):
     """What a model would draw: a red cup on pale blue; clear: cut out."""
@@ -142,8 +143,10 @@ def test_film_poster():
     """After test_order: its server and its picture models."""
     planner.plan_ad=lambda *a,**k: planner.normalize_plan({"scenes":[{"visual":"a cup"}]}); writer.poster=lambda ctx,s: {"head":"Жук","text":"Her sabah.","call":"Al"}; f=api("POST","/film",{"synopsis":"x","mode":"ad","cta":"Hemen al"}); to=f"/film/{f['fid']}/poster"; one=f["scenes"][0]["id"]
     api("POST",to,{"scene":one},400); api("POST",to,{"scene":"nobody"},404); api("POST","/film/000000000000/poster",{"scene":one},404); f=run(edit(f,settings={"lettering":"Fashion","card_text":"Hemen al\nyesil.com\nAl"})); send(f"/film/{f['fid']}/upload",cv(cup()),use="logo")
+    given=[]; real=posters.poster_picture; posters.poster_picture=lambda j,jid,words,src,keep: given.append(src.name) or real(j,jid,words,src,keep)
     projects.put([f["fid"]],"Demirci"); CALLS.clear(); id,j=done(api("POST",to,{"scene":one})); assert j["status"]=="done" and "klein" not in CALLS and projects.all_()[id]=="Demirci",(j,CALLS); v=api("GET","/poster/"+id)
     assert (v["head"],v["call"],v["small"])==("Жук","Al","yesil.com") and v["font"]!="Fashion" and set(v["has"])=={"picture","cut","logo"} and not list(OUT.glob(id+"_*")),v
+    assert given==[f["scenes"][0]["takes"][0]["image"]],given  # the picture the clip was made from: it is larger than the clip
     # it goes along when everything of the film is put into one zip
     pack=lambda q,code=200: fetch(f"/film/{f['fid']}/package{q}",code); p=json.loads(pack("")); assert p["posters"]==[{"id":id,"title":v["head"],"pictures":1}],p
     n=zipfile.ZipFile(io.BytesIO(pack(".zip?posters="+id))).namelist(); assert len(n)==len(poster.SIZES)+1 and all(x.startswith("Posters/") and x.count("/")==2 for x in n),n

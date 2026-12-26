@@ -6,6 +6,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 import faces, grade, models, planner, reviewer, stage, titles
+import stills as sizes  # stills() here gives scenes their first picture
 import pipeline as P
 from config import *
 
@@ -519,8 +520,8 @@ def first_voice(look):
 def estimate(ctx):
     """Seconds until the film is finished. Animating is calculated; the short steps are typical times on an RTX 5070 Ti.
     shortcut: a weak scene that has to be redone comes on top, because nobody knows that before."""
-    st=ctx["settings"]; sec=0; have=recordings(ctx); mute=[i for i,s in enumerate(ctx["scenes"]) if sounds(ctx,s) and not have[i] and not (i and not have[i-1] and shares_sound(ctx,i))]; still=8 if with_klein(ctx) else 13
-    if with_klein(ctx): sec+=8*len({c["id"] for s in ctx["scenes"] if to_render(ctx,s) and not s["image"] for c in members(ctx,s) if not c["image"]})
+    st=ctx["settings"]; sec=0; have=recordings(ctx); mute=[i for i,s in enumerate(ctx["scenes"]) if sounds(ctx,s) and not have[i] and not (i and not have[i-1] and shares_sound(ctx,i))]; still=sizes.seconds(8 if with_klein(ctx) else 13)
+    if with_klein(ctx): sec+=still*len({c["id"] for s in ctx["scenes"] if to_render(ctx,s) and not s["image"] for c in members(ctx,s) if not c["image"]})
     for i,s in enumerate(ctx["scenes"]):
         t=take(ctx,s); new=to_render(ctx,s)
         if new: sec+=cost(ctx,s)
@@ -576,7 +577,7 @@ def one_look(j, ctx, name, sid):
         if len(ctx["cast"])>=CAST_MAX: raise RuntimeError(f"A film can have a cast of {CAST_MAX}.")
         P.check_stop(); j["step"]=f"Drawing {name}"; right=next(q for q in x["scenes"] if q["id"]==sid); s=next(s for s in ctx["scenes"] if s["id"]==sid)
         c=new_member(kind=x["kind"],name=name,look=right["noted"].split(": ",1)[-1]); pose,w,h=POSES[c["kind"]]
-        c["image"]=keep_picture(ctx,c["id"],_retry(lambda: P.klein(f"{name} from image 1, exactly as in image 1: the same "+("face, hair and clothes" if c["kind"]=="person" else "colours, shape and material")+". "+pose.format(c["look"].rstrip(" .")),[OUTDIR/take(ctx,s)["thumb"]],w,h))); ctx["cast"].append(c)
+        c["image"]=keep_picture(ctx,c["id"],drawn(lambda w,h: P.klein(f"{name} from image 1, exactly as in image 1: the same "+("face, hair and clothes" if c["kind"]=="person" else "colours, shape and material")+". "+pose.format(c["look"].rstrip(" .")),[OUTDIR/take(ctx,s)["thumb"]],w,h),w,h)); ctx["cast"].append(c)
         for y in ctx["same"]["things"]:
             if y["name"]==name: y["id"]=c["id"]
     ctx["settings"]["consistent"]=True; there={q["id"]:q["state"] for q in x["scenes"]}
@@ -837,10 +838,11 @@ def redrawn(ctx, c):
 
 POSES = {"person":("{} seen from head to knees, standing, facing the camera, relaxed neutral expression, plain light grey background, even light",768,1024),
          "place":("{}, wide view of the whole place, empty, no people",1216,704), "object":("{}, the whole object in the middle, plain light grey background, even light",1024,1024)}
+def drawn(draw, w, h): return _retry(lambda: sizes.large(draw,w,h))
 def portrait(j, ctx, c):
     """The picture every scene that shows this cast member is drawn from."""
     P.check_stop(); j["step"]=f"Drawing {c['name'] or 'the cast'}"; pose,w,h=POSES[c["kind"]]
-    c["image"]=keep_picture(ctx,c["id"],_retry(lambda: P.klein(", ".join(x for x in (ctx["style"].rstrip(" .,"),pose.format(c["look"].rstrip(" .") or c["name"])) if x),[],w,h))); save(ctx)
+    c["image"]=keep_picture(ctx,c["id"],drawn(lambda w,h: P.klein(", ".join(x for x in (ctx["style"].rstrip(" .,"),pose.format(c["look"].rstrip(" .") or c["name"])) if x),[],w,h),w,h)); save(ctx)
 def keep_picture(ctx, owner, src):
     img=OUTDIR/f"{ctx['fid']}_{owner}_{uuid.uuid4().hex[:6]}{src.suffix}"; shutil.copy(src,img); return img.name
 
@@ -866,7 +868,7 @@ def draw(j, ctx, s):
         people={c["id"]:OUTDIR/c["image"] for c in here if c["kind"]=="person"} if faces.ready() else {}
         for c in here if s["shot"] not in ("extreme wide","wide","full") else []:  # there a close-up makes the person appear twice
             if len(refs)<5 and c["id"] in people and c["id"] not in turned and (up:=faces.close_up(people[c["id"]])): refs.append(up); who+=f"Image {len(refs)} shows the face of {c['name']} up close. "
-        try: pic,like=faces.likest(lambda: _retry(lambda: P.klein(who+prompt(ctx,s,still=True),refs,*frame_size(ctx))),people)
+        try: pic,like=faces.likest(lambda: drawn(lambda w,h: P.klein(who+prompt(ctx,s,still=True),refs,w,h),*frame_size(ctx)),people)
         finally: plan and rid(plan)
         img=keep_picture(ctx,s["id"],pic); s["likeness"]={"image":img,"who":like}; return img
     st=ctx["settings"]; mdl=st["imgmodel"]; lora=st.get("lora",""); fits=P.image_models(lora) if lora or not ctx.get("auto_model") else [ctx["auto_model"]]
@@ -885,13 +887,13 @@ def one_by_one(ctx, s, start, there, here):
     stay,come,before,cam=there; w,h=frame_size(ctx); first=faces.read(start); H,W=first.shape[:2]; bodies,_=stage.setting(s,w,h,end=True); cast={c["id"]:c for c in here}; files=[]
     outline=lambda who,room: stage.outline(who,cam,W,H,room); known=names(ctx); told=stage.each(bodies,cam,known)
     def keep(im): f=OUTDIR/f"{ctx['fid']}_{s['id']}_{uuid.uuid4().hex[:6]}_stage.png"; f.write_bytes(cv2.imencode(".png",im)[1].tobytes()); files.append(f); return f
-    def drawn(text, refs, like, but):
+    def layer(text, refs, like, but):
         """A new picture in the colours of the old one: the model shifts them all a little. but: 1 where something else is meant to be."""
-        new=cv2.resize(faces.read(_retry(lambda: P.klein(text,refs,w,h))),(W,H),interpolation=cv2.INTER_LANCZOS4); k=but<.5
+        new=faces.read(drawn(lambda w,h: P.klein(text,refs,w,h),w,h)); new=cv2.resize(new,(W,H),interpolation=cv2.INTER_AREA if new.shape[1]>W else cv2.INTER_LANCZOS4); k=but<.5
         if k.mean()<.1: return new
         a,b=new[k].astype(np.float32),like[k].astype(np.float32); return np.rint(np.clip((new-a.mean(0))*np.clip(b.std(0)/np.maximum(a.std(0),1),.8,1.25)+b.mean(0),0,255)).astype(np.uint8)
     try:
-        empty=drawn("Remove all people from image 1. Show the empty place: the same camera, light and style, everything else exactly as it is. ",[start],first,outline([b for b in before if not b.box],.06)); place=keep(empty)
+        empty=layer("Remove all people from image 1. Show the empty place: the same camera, light and style, everything else exactly as it is. ",[start],first,outline([b for b in before if not b.box],.06)); place=keep(empty)
         gone=outline([b for b in before if not b.box and b.who["id"] not in {x.who["id"] for x in stay}],.06)[...,None]; layers=[(b,empty*gone+first*(1-gone)) for b in stay]
         for b in come:
             c=cast.get(b.who["who"]); was=next((x for x in before if x.who["id"]==b.who["id"]),None); refs=[keep(stage.picture([b],cam)),place]; own=None; best=None
@@ -901,7 +903,7 @@ def one_by_one(ctx, s, start, there, here):
                   +told[b.who["id"]]+". Everything else in image 2 stays exactly as it is: the place, light, camera and style. No other people, no mannequin, no grid. ")
             x,y,_=stage.project(cam,b.J["head"])
             for _ in range(3):
-                P.check_stop(); new=drawn(text,refs,empty,outline([b],.06)); like=faces.at(new,(x*W/w,y*H/h),W*.1,own) if own else 1
+                P.check_stop(); new=layer(text,refs,empty,outline([b],.06)); like=faces.at(new,(x*W/w,y*H/h),W*.1,own) if own else 1
                 if best is None or like>best[0]: best=(like,new)
                 if like>=faces.LIKELY: break
             layers.append((b,best[1]))
@@ -927,7 +929,7 @@ def end_picture(j, ctx, s, start, new=False):
                 s["end"]=one_by_one(ctx,s,start,steps,here); s["endkey"]=key; save(ctx); return OUTDIR/s["end"]
             plan,who=sketch(ctx,s,here,3,end=True)
             now=who+now+stage.words(*stage.setting(s,*frame_size(ctx),end=True),names(ctx))+". "; refs=[plan,start]+[OUTDIR/c["image"] for c in here]
-        try: s["end"]=keep_picture(ctx,s["id"],_retry(lambda: P.klein(now+(f"Now: {s['ending'].rstrip(' .')}." if s["ending"] else ""),refs,*frame_size(ctx))))
+        try: s["end"]=keep_picture(ctx,s["id"],drawn(lambda w,h: P.klein(now+(f"Now: {s['ending'].rstrip(' .')}." if s["ending"] else ""),refs,w,h),*frame_size(ctx)))
         finally: plan and rid(plan)
         s["endkey"]=key; save(ctx)
     return OUTDIR/s["end"]
@@ -1036,7 +1038,7 @@ def render(j, ctx, what="film", sid=None, text="", who=()):
             for c in [member(ctx,sid)] if sid else [c for c in ctx["cast"] if not c["image"]]: c["own"]=False; portrait(j,ctx,c); sid and redrawn(ctx,c)
         elif what=="retouch":
             x=s or member(ctx,sid); j["step"]="Changing the picture"
-            pic=keep_picture(ctx,sid,_retry(lambda: P.klein(f"{text.rstrip(' .')}. Keep everything else exactly as it is in image 1.",[OUTDIR/x["image"]],*(frame_size(ctx) if s else POSES[x["kind"]][1:]))))
+            pic=keep_picture(ctx,sid,drawn(lambda w,h: P.klein(f"{text.rstrip(' .')}. Keep everything else exactly as it is in image 1.",[OUTDIR/x["image"]],w,h),*(frame_size(ctx) if s else POSES[x["kind"]][1:])))
             x["image"]=pic; image_changed(s) if s else redrawn(ctx,x)
         else:
             i=scenes.index(s)

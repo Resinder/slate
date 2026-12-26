@@ -99,7 +99,9 @@ def poster_film(fid:str, scene:str=Body(...,embed=True), anew:bool=Body(False,em
     """A poster of a film: what one of its scenes shows, the words from its script, and its logo, lettering and brand. anew: the scene is drawn again for the poster instead of being taken as it is."""
     idle(fid); ctx=get_film(fid); s=next((s for s in ctx["scenes"] if s["id"]==scene),None)
     if not s: raise HTTPException(404,"There is no such scene.")
-    name=s["takes"][s["take"]]["thumb"] if s["take"] is not None else s["image"]; src=name and OUTDIR/name
+    t=s["takes"][s["take"]] if s["take"] is not None else None; name=t["thumb"] if t else s["image"]
+    if t and not t.get("source") and not t.get("photo") and t["image"] and (OUTDIR/t["image"]).is_file(): name=t["image"]  # the picture the clip was made from is larger than the clip
+    src=name and OUTDIR/name
     if not src or not src.is_file(): raise HTTPException(400,"This scene has no picture yet.")
     if anew and not M.has("references"): raise HTTPException(400,"Drawing the scene again needs FLUX.2 klein. You can download it on the Models page, or take the picture as it is.")
     try: worn=brands.get((ctx.get("brand") or {}).get("id",""))
