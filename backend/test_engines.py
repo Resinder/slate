@@ -76,6 +76,7 @@ if __name__=="__main__":
         engines.ready("comfy"); assert engines.states()["comfy"]["state"]=="ready"; e.stop()  # a job starts it again
 
         assert not set(engines.ALL["voice"].files)&set(engines.ALL["steady"].files) and engines.ALL["voice"].command()!=engines.ALL["steady"].command()
+        v=engines.ALL["natural"]; c=[*map(str,v.command())]; assert c[1]=="-I" and c[2].endswith("natural.py") and c[3]=="17864" and all(f.name in ("model.safetensors","config.json","campplus_voxceleb.bin","tokenizer.json","tokenizer_config.json","fireredtts3_base.py") for f in v.files),c
         big=engines.models.hardware; ask=lambda gb: (setattr(engines.models,"hardware",lambda: {"vram":gb*engines.models.GB}),engines.ALL["acting"].command())[1]
         assert "-ngl" in ask(15.9) and "-ngl" not in ask(12); engines.models.hardware=big  # all of the model on the card, when it has the room
         # speech: only with a job, and it gives its memory back when nobody needs it any more

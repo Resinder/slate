@@ -43,10 +43,28 @@ def test_series():
     got={}; plans=planner.plan_film; planner.plan_film=lambda a,*x,**k: (got.update(asked=a,known=k["known"]),plans())[1]; y=make(); planner.plan_film=plans
     assert "My words" in got["asked"] and "Ada: short hair" in got["asked"] and got["asked"].endswith("What happens in it: on") and "short hair" in got["known"][0]["look"] and y["synopsis"]=="on",got
     assert "short hair" not in library.get(eid)["look"]
+    # a flashback: the usual look, and the starting look in the others. Without a starting look nobody is told about one
+    two=lambda *a,**k: planner.normalize_plan({"scenes":[{"visual":"Two years ago, Ada","cast":["Ada"]},{"visual":"Ada today","cast":["Ada"]}],"cast":[{"name":"Ada","kind":"person","look":"a woman"}]}); plans,planner.plan_film=planner.plan_film,two; tells=planner._llm_chat
+    planner._llm_chat=lambda m,**k: (asked.append(m[1]["content"]),'{"1":"Before (a woman)","":"Short hair (short hair)"}')[1]; z=make(); assert [[*x["wears"].values()] for x in z["scenes"]]==[[],[cut]] and "- Short hair (short hair): how they look now" in "\n".join(asked) and "- Before (a woman): how they looked in earlier times" in asked[-1],z["scenes"]
+    x2=make(looks={}); assert [x["wears"] for x in x2["scenes"]]==[{},{}] and "earlier times" not in asked[-1]; planner.plan_film,planner._llm_chat=plans,tells; [api("DELETE","/item/"+f["fid"]) for f in (z,x2)]
     # at most 400 words, the newest whole; pulled together once; a silent writer costs nothing
     api("DELETE","/item/"+y["fid"]); assert one()["told"][-1]["fid"]!=y["fid"]; f2=w["fid"]; say("past "*300); say("new "*200,f=f2); n=len(asked); b=series.before(N); assert len(asked)==n+1 and b.count("new")==200 and "past" not in b and "Told" in b and series.before(N)==b and len(asked)==n+1
     def silent(*a,**k): raise OSError("no writer")
     planner._llm_chat=silent; say("other "*300); b=series.before(N); assert len(b.split())<=400 and "other" in b and "new" in b; ctx=film.load(f2); say("",f=f2); assert series.writers(N,[],{})[0] and api("POST","/series/tell",{"name":N}); planner._llm_chat=talk; say("My words")
+
+    # newer in the library: said, never done by itself; also for somebody who was born in an episode. Left as it is, it is quiet until the next change
+    nw=lambda f=fid: api("GET",f"/film/{f}/newer")["items"]; do=lambda take,m,f=fid: api("POST",f"/film/{f}/newer",{"member":m,"take":take}); assert nw()==[] and nw(w["fid"])==[] and one()["newer"]==[]
+    def paint(name,col): f=TMP/f"{name}.png"; f.write_bytes(media(f.name,"-f","lavfi","-i",f"color={col}:s=64x64","-frames:v","1")); return f
+    before_=film.load(fid); library.put(eid,paint("blue","blue")); g,=nw(); me=g["id"]; assert g["what"]==["picture"] and g["scenes"]==2 and g["sec"]>0 and g["image"].startswith("/library/") and film.load(fid)==before_ and one()["newer"]==["Ada"],g
+    do(False,me); assert nw()==[] and nw(w["fid"]); library.put(eid,looks=[{**library.get(eid)["looks"][0],"file":paint("green","green")}]); g,=nw(); assert g["what"]==["picture","looks"] and [l["name"] for l in g["looks"]]==["Short hair"]
+    v=do(True,me); c=next(c for c in film.load(fid)["cast"] if c["id"]==me); assert nw()==[] and (OUT/c["image"]).read_bytes()==(TMP/"blue.png").read_bytes() and (OUT/c["looks"][0]["file"]).read_bytes()==(TMP/"green.png").read_bytes() and v["was"]
+    # a picture that only the film changed is not older than the library
+    ctx=film.load(fid); film.member(ctx,me)["image"]=film.keep_picture(ctx,"x",paint("pink","pink")); film.save(ctx); assert nw()==[]
+    for n in (300,500): (TMP/f"{n}.wav").write_bytes(media(f"{n}.wav","-f","lavfi","-i",f"sine={n}:d=2"))
+    voice=lambda n: library.put(eid,sample={"wav":TMP/f"{n}.wav","name":"v","sec":2}); voice(300); y=make(); assert nw(y["fid"])==[]; voice(500); g,=nw(y["fid"]); assert g["what"]==["voice"] and g["scenes"]==0; do(True,g["id"],y["fid"]); assert nw(y["fid"])==[]
+    # a voice that the user took from another entry is a choice, not an old copy; and on the narrator "of" would say that a brand brought it
+    b=library.put(sample={"wav":TMP/"300.wav","name":"v","sec":2},name="Bo",kind="voice")["id"]; ctx=film.load(y["fid"]); library.to_film(ctx,b,g["id"],voice=True); library.to_film(ctx,b,voice=True); film.save(ctx); assert nw(y["fid"])==[] and not ctx["narrator"].get("of"),ctx["narrator"]
+    api("DELETE","/library/"+b); api("DELETE","/item/"+y["fid"])
 
     # what the user says counts until an episode shows something else; whom they take out stays out
     say=lambda fail=None,**b: api("POST","/series/change",{"name":N,**b},fail); look=lambda: next((c["look"] for c in one()["cast"] if c["id"]==eid),None)

@@ -4,36 +4,20 @@ import os, random, re
 from functools import lru_cache
 from pathlib import Path
 from config import *
+from families import FAMILIES, OF_BASE
 import models, stills
 
 N = lambda kind,**inputs: {"class_type":kind,"inputs":inputs}
 
-# text, vae: the parts it needs (names in PARTS); type: what ComfyUI calls its text encoder; base: how to draw when the exact
-# model is unknown; mp: the megapixels it was taught on (it draws at that size and the picture is scaled; others draw at any size)
-FAMILIES = {
-    "zimage": {"text":("qwen_3_4b",),"type":"lumina2","vae":"ae","latent":"EmptySD3LatentImage","base":"ZImageTurbo"},
-    "klein4": {"text":("qwen_3_4b",),"type":"flux2","vae":"flux2-vae","latent":"EmptyFlux2LatentImage","base":"Flux.2 Klein 4B"},
-    "klein9": {"text":("qwen_3_8b",),"type":"flux2","vae":"flux2-vae","latent":"EmptyFlux2LatentImage","base":"Flux.2 Klein 9B"},
-    "flux":   {"text":("t5xxl","clip_l"),"type":"flux","vae":"ae","latent":"EmptySD3LatentImage","base":"Flux.1 D"},
-    "sdxl":   {"latent":"EmptyLatentImage","base":"SDXL 1.0","mp":1.05},
-    "sd15":   {"latent":"EmptyLatentImage","base":"SD 1.5","mp":0.4},
-}
-OF_BASE = {"ZImageTurbo":"zimage","ZImageBase":"zimage","Flux.2 Klein 4B":"klein4","Flux.2 Klein 4B-base":"klein4","Flux.2 Klein 9B":"klein9","Flux.2 Klein 9B-base":"klein9",
-    "Flux.1 D":"flux","Flux.1 S":"flux","SDXL 1.0":"sdxl","Illustrious":"sdxl","Pony":"sdxl","NoobAI":"sdxl","SD 1.5":"sd15"}  # base model, as Civitai names it -> family
 NEGATIVE = "low quality, blurry, distorted, extra fingers, bad anatomy, text, watermark"  # for the models that listen to one (cfg above 1)
 
 # ---------------- what is in a file ----------------
 def recognise(tensors):
     """{tensor name: shape} of a model -> (its family or None, does it bring its own text encoders and VAE)."""
     s={k.removeprefix("model.diffusion_model."):v for k,v in tensors.items()}
-    has=lambda *p: any(k.startswith(p) for k in tensors); wide=lambda k: (*s.get(k,()),0,0)[1]
-    whole=has("text_encoders.","conditioner.","cond_stage_model.") and has("vae.","first_stage_model."); text=wide("txt_in.weight")
-    if wide("cap_embedder.1.weight")==2560 and "cap_pad_token" in s: return "zimage",whole
-    if wide("img_in.weight")==128 and text in (7680,12288): return "klein4" if text==7680 else "klein9",whole
-    if wide("img_in.weight")==64 and text==4096 and "vector_in.in_layer.weight" in s: return "flux",whole
-    if wide("input_blocks.0.0.weight")==4 and whole:  # 9 channels: for retouching only
-        return {2048:"sdxl",768:"sd15"}.get(wide("input_blocks.4.1.transformer_blocks.0.attn2.to_k.weight")),whole
-    return None,whole
+    has=lambda *p: any(k.startswith(p) for k in tensors)
+    whole=has("text_encoders.","conditioner.","cond_stage_model.") and has("vae.","first_stage_model."); fits=lambda k,n: k in s and (n is None or (*s[k],0,0)[1]==n)
+    return next((n for n,f in FAMILIES.items() if (whole or "text" in f) and all(fits(*x) for x in f["file"].items())),None),whole
 
 def recognise_lora(tensors):
     """The family an add-on was made for, or None: then it is for video, or for a model Slate cannot draw with."""
@@ -42,11 +26,8 @@ def recognise_lora(tensors):
     single,double=top(r"single_(?:transformer_)?blocks_(\d+)_"),top(r"double_blocks_(\d+)_")
     if single>=0: double=max(double,top(r"(?<!single_)transformer_blocks_(\d+)_"))
     # shortcut: told by the number of blocks, so an add-on that touches only the first blocks of Flux.1 looks like one for klein, unless Civitai knows it (all_loras asks there first)
-    if single>=0 or double>=0: return "flux" if single>23 or double>7 else "klein9" if single>19 or double>4 else "klein4"
-    if top(r"(?:^|_)layers_(\d+)_(?:attention|adaLN_modulation|feed_forward)")>=0 and any(3840 in v for v in s.values()): return "zimage"
-    for k,v in s.items():
-        if len(v)>1 and re.search(r"(input|output|middle|down|up|mid)_block.*attn2_to_k_(lora_down|lora_A)",k): return {2048:"sdxl",768:"sd15"}.get(v[1])
-    return "sdxl" if any(k.startswith("lora_te2_") for k in s) else None
+    if single>=0 or double>=0: return next((n for n,f in FAMILIES.items() if "blocks" in f and double<f["blocks"][0] and single<f["blocks"][1]),None)
+    return next((n for n,f in FAMILIES.items() for rx,wide in f.get("lora",()) if any(re.search(rx,k) and (wide is None or wide in v) for k,v in s.items())),None)
 
 @lru_cache(4096)
 def _look(path, size, at, lora):  # size and at: a changed file is looked at again
@@ -110,20 +91,17 @@ def told(all_, folders=models.MAIN):
     own={Path(p).stem:"set:"+s["id"] for s in models.MODEL_SETS for _,p,folder,_ in s["files"] if folder in models.MAIN}; sets=models.stored("models.json"); out={}
     for n,m in all_.items():
         i=models.known(n,folders) or sets.get(own.get(n.rsplit("/",1)[-1]),{}); base=i.get("base")
-        out[n]={"family":m["family"],"base":base if OF_BASE.get(base)==m["family"] else FAMILIES[m["family"]]["base"],"image":(i.get("images") or [""])[0]}
+        out[n]={"family":m["family"],"base":base if OF_BASE.get(base)==m["family"] else usual(m["family"]),"image":(i.get("images") or [""])[0]}
     return out
 
 # ---------------- how to draw ----------------
+usual = lambda family: next(iter(FAMILIES[family]["bases"]))  # the base model that counts when the exact one is unknown
 def settings(name, family):
     """Steps, cfg, sampler, scheduler and guidance for a model: those of its base model."""
     says=lambda rx: re.search(rx,name,re.I); base=models.known(name).get("base")
-    if OF_BASE.get(base)!=family:
-        base=FAMILIES[family]["base"]
-        if family=="zimage" and says("base") and not says("turbo"): base="ZImageBase"
-        if family=="flux" and says("schnell"): base="Flux.1 S"
-        if family in ("klein4","klein9") and says("base"): base+="-base"
-    own=BASES[base]
-    if family=="sdxl" and says("lightning|hyper|turbo|dmd|lcm"): own={"steps":8,"cfg":2}  # made for few steps
+    f=FAMILIES[family]; quick,few=f.get("quick",("",{}))
+    if OF_BASE.get(base)!=family: base=next((b for b,i in f["bases"].items() if "named" in i and says(i["named"])),usual(family))
+    own=few if quick and says(quick) else BASES[base]
     return {"sampler":"euler","scheduler":"simple","guidance":0,**own}
 
 def taught(name):
@@ -151,7 +129,7 @@ def graph(name, prompt, w, h, lora="", weight=0.8, src=None, change=1.0, seed=No
     if how["guidance"]: g["fg"]=N("FluxGuidance",conditioning=pos,guidance=how["guidance"]); pos=["fg",0]
     if src: g|={"i":N("LoadImage",image=src),"is":N("ImageScale",image=["i",0],upscale_method="lanczos",width=gw,height=gh,crop="center"),"l":N("VAEEncode",pixels=["is",0],vae=vae)}
     else: g["l"]=N(f["latent"],width=gw,height=gh,batch_size=1)
-    if f["latent"]=="EmptyFlux2LatentImage":  # its steps depend on the size of the picture. A redraw takes the last part of a longer row of steps, as KSampler does
+    if f.get("by_size"):  # a redraw takes the last part of a longer row of steps, as KSampler does
         change=max(change,0.05)
         g|={"s":N("Flux2Scheduler",steps=round(how["steps"]/change),width=gw,height=gh),"sd":N("SplitSigmasDenoise",sigmas=["s",0],denoise=change),"k":N("KSamplerSelect",sampler_name=how["sampler"]),
             "r":N("RandomNoise",noise_seed=seed),"cg":N("CFGGuider",model=model,positive=pos,negative=["n",0],cfg=float(how["cfg"])),

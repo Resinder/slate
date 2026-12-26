@@ -81,7 +81,7 @@ def test_stop():
 
 def test_away():
     """The program itself, with a folder that is not there."""
-    app=TMP/"app/backend"; app.mkdir(parents=True); shutil.copy(Path(__file__).with_name("config.py"),app); far=TMP/"usb/films"
+    app=TMP/"app/backend"; app.mkdir(parents=True); [shutil.copy(Path(__file__).with_name(f),app) for f in ("config.py","families.py")]; far=TMP/"usb/films"
     put(TMP,"app/data/settings.json",json.dumps({"films":str(far)}))
     def says(): return subprocess.run([sys.executable,"-c",f"import sys; sys.path.insert(0,{str(app)!r}); import config; print(config.AWAY); print(config.OUTDIR)"],capture_output=True,text=True,check=True).stdout.split("\n")[:2]
     assert says()==[str(far),str(TMP/"app/data/away")] and not far.exists() and not (app/"outputs").exists()

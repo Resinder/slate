@@ -1,0 +1,21 @@
+{
+ "name": "hit in the body, orthodox",
+ "words": "is hit in the body and doubles over, both elbows pulled in to the stomach, the left foot in front",
+ "stance": "orthodox",
+ "spine": [0.0, 0.8, 0.62],
+ "nod": [0.0, 0.02, 0.45],
+ "twist": -20,
+ "hips": -20,
+ "lthigh": [0.039, -0.726, 0.687],
+ "lshin": [0.125, -0.972, 0.198],
+ "lfoot": [-0.321, -0.235, 0.917],
+ "rthigh": [-0.455, -0.724, 0.519],
+ "rshin": [0.151, -0.835, -0.529],
+ "rfoot": [-0.59, -0.588, 0.553],
+ "larm": [0.119, -0.992, -0.05],
+ "lfore": [-0.654, -0.05, 0.755],
+ "rarm": [-0.119, -0.992, -0.05],
+ "rfore": [0.666, -0.205, 0.717],
+ "view": 60,
+ "tags": ["boxing", "hit", "struck", "hurt", "boks", "darbe", "vurul", "karın", "gövde", "orthodox", "düz"]
+}

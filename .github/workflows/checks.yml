@@ -80,3 +80,16 @@ jobs:
           curl -sf $here/health | grep '"restarting":false'
           curl -sf -X POST -H "Content-Type: application/json" -d "{}" $here/quit
           wait $slate
+      - name: Start on another port, while a program has 7860
+        env:
+          SLATE_PORT: 7980
+        run: |
+          python -m http.server 7860 --bind 127.0.0.1 & other=$!
+          ${{ matrix.start }} > told.txt & slate=$!
+          here=http://127.0.0.1:7980
+          for i in $(seq 60); do curl -sf -o /dev/null $here/health && break; kill -0 $slate || { cat told.txt; exit 1; }; sleep 2; done
+          cat told.txt; grep -q "Open it   $here" told.txt
+          curl -sf $here/health; echo
+          curl -sf -X POST -H "Content-Type: application/json" -d "{}" $here/quit
+          wait $slate
+          kill $other

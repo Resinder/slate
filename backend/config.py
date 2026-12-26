@@ -4,6 +4,7 @@ import json, os, sys, time
 os.environ.setdefault("OPENCV_IO_MAX_IMAGE_PIXELS",str(2**28))  # before cv2 is loaded: a small file can hold a picture that fills the memory. Phones make 200 million
 from pathlib import Path
 import imageio_ffmpeg
+from families import BASES, HF_BASES, PARTS, _ZIT
 
 # --- paths ---
 HERE       = Path(__file__).resolve().parent    # backend/
@@ -76,6 +77,8 @@ COMFY = f"http://127.0.0.1:{COMFY_PORT}"        # pictures, video, music, effect
 VOICE = "http://127.0.0.1:17861"                # speech: llama.cpp's server, which setup.py gets
 STEADY = "http://127.0.0.1:17862"               # the same program with the model for calm lines
 ACTED = "http://127.0.0.1:17863"                # and with the model that acts
+NATURAL = "http://127.0.0.1:17864"              # the most natural voice, see natural.py
+NATURAL_HOME = DATA/"natural"                    # its makers' code, which setup.py gets
 SPEECH = DATA/"speech"/("llama-server.exe" if os.name=="nt" else "llama-server")
 DUB = DATA/"dub"                                 # the programs that listen to a video, see dub.py; setup.py gets them
 ENGINE = DATA / "engine"; COMFY_IN, COMFY_OUT = ENGINE/"input", ENGINE/"output"  # what goes to ComfyUI and comes from it; engines.py empties them
@@ -91,27 +94,7 @@ QC_MAX_RETRIES = 3  # upper bound for auto-regenerate attempts per scene (each o
 NEG_WAN = "色调艳丽，过曝，静态，细节模糊不清，字幕，风格，作品，画作，画面，静止，整体发灰，最差质量，低质量，JPEG压缩残留，丑陋的，残缺的，多余的手指，画得不好的手部，画得不好的脸部，畸形的，毁容的，形态畸形的肢体，手指融合，静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走"
 
 # --- models ---
-SDXL = {"steps":28,"cfg":6,"sampler":"dpmpp_2m","scheduler":"karras"}
-KLEIN, KLEIN_BASE = {"steps":4,"cfg":1}, {"steps":25,"cfg":4}  # base: the one that was not taught to be fast
-BASES = {  # base model, as Civitai names it -> how draw.py draws with it, where that is not euler, simple and no guidance
-    "ZImageTurbo": {"steps":8,"cfg":1,"sampler":"res_multistep"}, "ZImageBase": {"steps":30,"cfg":4},
-    "Flux.2 Klein 4B": KLEIN, "Flux.2 Klein 9B": KLEIN, "Flux.2 Klein 4B-base": KLEIN_BASE, "Flux.2 Klein 9B-base": KLEIN_BASE,
-    "Flux.1 D": {"steps":20,"cfg":1,"guidance":3.5}, "Flux.1 S": {"steps":4,"cfg":1},
-    "SDXL 1.0": SDXL, "Illustrious": SDXL, "Pony": SDXL, "NoobAI": SDXL, "SD 1.5": {**SDXL,"steps":25,"cfg":7},
-}
-HF_BASES = (  # the same, for the repository names Hugging Face uses
-    (r"z-?_?image-?_?turbo","ZImageTurbo"), (r"flux\.?2-klein-(base-)?4b","Flux.2 Klein 4B"), (r"flux\.?2-klein-(base-)?9b","Flux.2 Klein 9B"),
-    (r"flux\.?1-dev","Flux.1 D"), (r"flux\.?1-schnell","Flux.1 S"), (r"illustrious","Illustrious"), (r"pony","Pony"), (r"noobai","NoobAI"),
-    (r"stable-diffusion-xl|sdxl","SDXL 1.0"), (r"stable-diffusion-v1-5","SD 1.5"))
-_ZIT, _WAN, _ACE, _SA, _LTX, _CV = "Comfy-Org/Z-Image-Turbo", "Comfy-Org/Wan-2.2", "Comfy-Org/ACE-Step-1.5", "Comfy-Org/stable-audio-3", "Lightricks/LTX-2", "opencv/face_recognition_sface"
-PARTS = {  # text encoders and VAEs that picture models share: repository, path in it, model folder, bytes
-    "qwen_3_4b": (_ZIT,"split_files/text_encoders/qwen_3_4b.safetensors","text_encoders",8044982048),
-    "qwen_3_8b": ("Comfy-Org/flux2-klein-9B","split_files/text_encoders/qwen_3_8b_fp8mixed.safetensors","text_encoders",8664848742),
-    "t5xxl": ("comfyanonymous/flux_text_encoders","t5xxl_fp8_e4m3fn_scaled.safetensors","text_encoders",5157348688),
-    "clip_l": ("comfyanonymous/flux_text_encoders","clip_l.safetensors","text_encoders",246144152),
-    "ae": (_ZIT,"split_files/vae/ae.safetensors","vae",335304388),
-    "flux2-vae": ("Comfy-Org/flux2-dev","split_files/vae/flux2-vae.safetensors","vae",336213556),
-}
+_WAN, _ACE, _SA, _LTX, _CV = "Comfy-Org/Wan-2.2", "Comfy-Org/ACE-Step-1.5", "Comfy-Org/stable-audio-3", "Lightricks/LTX-2", "opencv/face_recognition_sface"
 SMOOTH = "film_net_fp16.safetensors"  # draws the pictures between two frames
 _WAN_PARTS = [(_WAN,"split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors","text_encoders",6735906897),
     (_WAN,"split_files/vae/wan_2.1_vae.safetensors","vae",253815318),
@@ -121,6 +104,7 @@ _LTX_PARTS = [(_LTX,"ltx-2-19b-dev-fp8.safetensors","checkpoints",27078716018),
     ("Comfy-Org/ltx-2","split_files/text_encoders/gemma_3_12B_it_fp4_mixed.safetensors","text_encoders",9447702218)]
 _CUT = [("Comfy-Org/BiRefNet","background_removal/birefnet.safetensors","background_removal",444473596),
     ("Comfy-Org/BiRefNet","background_removal/lucida.safetensors","background_removal",884878856)]
+_FIRE = "FireRedTeam/FireRedTTS3"
 MODEL_SETS = [  # what Slate itself works with. about: the repository that describes it; files: repository, path in it, model folder, bytes
     {"id":"picture","name":"Z-Image Turbo","job":"Draws the first picture of every scene","about":"Tongyi-MAI/Z-Image-Turbo","files":[
         (_ZIT,"split_files/diffusion_models/z_image_turbo_bf16.safetensors","diffusion_models",12309866400),PARTS["qwen_3_4b"],PARTS["ae"]]},
@@ -163,6 +147,9 @@ MODEL_SETS = [  # what Slate itself works with. about: the repository that descr
     {"id":"acting","name":"Drama 3","job":"Acts the lines: it sobs, pants, shouts, laughs and coughs as the scene asks. Built with Fish Audio","about":"fishaudio/drama-3","ads":True,"licence":"Fish Audio Community: free below $500,000 yearly revenue, not for a voice service you offer to others","files":[  # and this one too
         ("LattifAI/Drama-3-GGUF","drama3-2bpw-k192.gguf","speech",8646023296),
         ("LattifAI/Drama-3-GGUF","mmproj-drama3-q8_0.gguf","speech",2171976224)]},
+    {"id":"natural","name":"FireRedTTS3","job":"Reads the narration and the calm lines of characters, the most natural of the voices. It copies a voice, takes longer and needs an NVIDIA card, with 8.5 GB of its memory","about":"FireRedTeam/FireRedTTS3","ads":True,"licence":"Apache 2.0","files":[  # in the folders where its makers' code looks for them
+        *((_FIRE,f"{d}/{f}","natural/"+d,size) for d,f,size in (("fireredtts3_base","model.safetensors",8482608484),("fireredtts3_base","config.json",420),("redae","model.safetensors",3775160672),("redae","config.json",853),
+            ("campp","campplus_voxceleb.bin",29357703),("text_tokenizer","tokenizer.json",11422654),("text_tokenizer","tokenizer_config.json",9732)))]},
     {"id":"music","name":"ACE-Step 1.5","job":"Composes the music, with tempo, key and sung words","about":"ACE-Step/Ace-Step1.5","files":[
         (_ACE,"checkpoints/ace_step_1.5_turbo_aio.safetensors","checkpoints",10025478736)]},
     {"id":"effects","name":"Stable Audio 3","job":"Makes the sound effects, from what is heard in each scene","about":"stabilityai/stable-audio-3-medium","ads":True,"licence":"Stability AI Community: free below $1 million yearly revenue","files":[

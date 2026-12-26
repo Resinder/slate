@@ -1,7 +1,7 @@
 """Slate Studio — which version of a model, and which of its files, suits this computer. The user need not know what "fp8" means: the page gets one answer and the reason for it."""
 import re, time
 from datetime import datetime
-from config import BASES
+from families import BASES, FAMILIES
 
 GB = 2**30
 FITS = ["fits","slow","large","unknown"]
@@ -17,8 +17,8 @@ def fit(size, hw):
 GRADES = [(g,re.compile(rx,re.I)) for g,rx in (("nvfp4",r"nv[-_ ]?fp4"),("mxfp8",r"mx[-_ ]?fp8"),("nf4",r"nf4|bnb|svdq|nunchaku|df11|dfloat11"),("int4",r"int4|w4a\d"),("int8",r"int8"),
     ("fp8",r"fp8|(?<![a-z0-9])f8(?!\d)|e4m3|e5m2|float8"),("fp32",r"(fp|float)32"),("full",r"(bf|fp|float)16"))]
 LIGHT, TINY = ("fp8","mxfp8","int8"), ("nvfp4","int4")
-WHOLE = {"SDXL 1.0","Illustrious","Pony","NoobAI","SD 1.5"}  # families whose files hold everything, so a file with the model alone is of no use
-SIZES = (("ZImage",12.3e9),("Flux.2 Klein 4B",7.75e9),("Flux.2 Klein 9B",18.2e9),("Flux.1",23.8e9),("Krea 2",26e9),("Wan Video 2.2 I2V-A14B",28.6e9),("Wan Video 2.2 T2V-A14B",28.6e9),("SD 1.5",2.1e9),*((b,6.9e9) for b in WHOLE-{"SD 1.5"}))  # of a file in full quality
+WHOLE = {b for f in FAMILIES.values() if "text" not in f for b in f["bases"]}  # families whose files hold everything, so a file with the model alone is of no use
+SIZES = (*((b,f["size"]) for f in FAMILIES.values() for b in f["bases"]),("Flux.1",23.8e9),("Krea 2",26e9),("Wan Video 2.2 I2V-A14B",28.6e9),("Wan Video 2.2 T2V-A14B",28.6e9))  # of a file in full quality; Flux.1 has relatives that Slate does not draw with
 full_size = lambda base: next((n for b,n in SIZES if (base or "").startswith(b)),0)
 def load(name, size, base=""):
     """The bytes of a model file that sit on the card while it draws. Text encoders in the file work before that and leave, and the engine halves fp32."""
@@ -90,3 +90,24 @@ def pick(versions, hw, lora=False, own=(), asked=()):
     if ODD.search(top["name"]) and not ODD.search(v["name"]): return best,f"{them} are for special jobs, such as filling a part of a picture."
     if FITS.index(v["files"][0]["fit"])<FITS.index(top["files"][0]["fit"]): return best,f"{them} have no file that fits your card."
     return best,"Of the versions that are alike, this one suits your card best."
+
+# ---------------- what Slate cannot use ----------------
+GUESS = [(b,re.compile(r"(?<![a-z])(?:"+rx+r")(?![a-z])",re.I)) for b,rx in (("MiniMax H3",r"minimax[-_ ]?h3(?![-_ ]?image)"),("Krea 2",r"krea[-_ ]?2"),("Anima","anima"),("MOSS Image",r"moss[-_ ]?image"),("Ideogram","ideogram"),("ACE-Step",r"ace[-_ ]?step"),("Stable Audio",r"stable[-_ ]?audio"),("SeedVR2",r"seedvr2?"),
+    ("Wan Video 2.2 TI2V-5B",r"wan[-_ ]?2[._]?2.*ti2v"),("Wan Video 2.2 T2V-A14B",r"wan[-_ ]?2[._]?2.*t2v"),("Wan Video 2.2 I2V-A14B",r"wan[-_ ]?2[._]?2.*i2v"),("LTXV 2.3",r"ltx[-_ ]?2[._]3"),("LTXV2",r"ltx[-_ ]?2"),("Hunyuan Video",r"hunyuan[-_ ]?video"))]
+def base_of(base, name):
+    """What a model is made for; by its name when nobody else says it."""
+    return base or next((b for b,rx in GUESS if rx.search(name)),"")
+def unused(kind, base, name):
+    """{title, text} why Slate cannot use a model or an add-on, in words for somebody who knows no model names; url: where to read more; flow: the user can use it through a ComfyUI workflow (rig.py)."""
+    base=base_of(base,name); all_=f"{base} {name}".lower(); lora=kind=="lora"; says=lambda title,text,**more: {"title":title,"text":text,**more}; has=lambda rx: re.search(rx,all_)
+    if has(r"minimax[-_ ]?h3(?![-_ ]?image)"): return says("MiniMax H3","Its licence does not allow it in many countries, and films made with it may not be shown there. So Slate Studio leaves it out.",url="https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE")
+    if not lora and has(r"ace[-_ ]?step|stable[-_ ]?audio|seedvr"): return says("Slate Studio has its own","It already has a model for this job, and works with that one. These are other versions of it.")
+    video=kind=="video" or has(r"\bwan|wan[-_ ]?\d|ltx|hunyuan[-_ ]?video|lightx2v")
+    if lora and video: return says("Add-ons for speed","They make a video model finish in fewer steps. Slate Studio brings its own for that.") if has(r"lightx2v|lightning|turbo|distil|causvid|accvid|\d[-_ ]?steps?") else says("Add-ons for videos","Slate Studio uses add-ons for pictures only. Its videos start from a picture and keep the style of that.")
+    if base in BASES: return says("Add-ons that wait for a model","Slate Studio can use them, once you have a picture model of the kind they are made for.") if lora else says("The kind is right, the file is not","Slate Studio works with this kind of model, but not with this file: it is made for a special job such as retouching, or parts of it are missing.")
+    if video:
+        if has(r"(?<!i)t2v"): return says("Videos from words alone","Slate Studio makes a picture first and lets it move, so that people and places stay the same. These models cannot start from a picture.")
+        if has("i2v-a14b"): return says("Half a model","This kind of video model comes in two files that belong together, and one of them is missing.")
+        return says("Other kinds of video models","Every kind has to be run in its own way, and Slate Studio knows that way for Wan 2.2 and LTX-2 only.",flow=True)
+    if not base: return says("Nobody says what these are","Neither their page nor the file tells which kind of model they are, so Slate Studio does not know how to run them.")
+    return says("Add-ons for other kinds of models","An add-on works only with the kind of model it was made for, and Slate Studio cannot run that kind yet.",flow=True) if lora else says("Other kinds of picture models","Every kind has to be run in its own way, and Slate Studio does not know the way for these yet.",flow=True)

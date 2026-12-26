@@ -16,7 +16,7 @@ def fill():
     library.put(ada["id"],looks=[{"name":"Ill","words":"pale","file":pic,"alike":.4,"of":ada["image"]}],samples=[{"mood":"sad","wav":wav,"sec":3}],pictures=[{"role":"back","file":pic}],facts={"age":"34"},tags=["lead"],liked=True)
     sign=np.full((60,200,3),255,np.uint8); sign[10:50,20:180]=(20,150,30); b=brands.put(sign=sign,name="Kahve",line="Since 1921",about="a\nb",voice="lib:"+ada["id"]); brands.put(name="Bare")
     presets.write([{"id":"a"*12,"name":"Mine","at":5.0,"style":"oil"*1300,"voice":"lib:"+ada["id"],"settings":{"fmt":"Custom","cw":64,"musicstyle":"jazz & <soul>"}}])
-    spoken.keep([{"write":"Nguyen","say":"win","lang":""},{"write":"Slate","say":"sleyt","lang":"tr"}]); flow.write({"id":"b"*12,"name":"Sky","at":1.0,"makes":["image"],"graph":GRAPH}); return ada,cup,b
+    spoken.keep([{"write":"Nguyen","say":"win","lang":""},{"write":"Slate","say":"sleyt","lang":"tr"}]); flow.write({"id":"b"*12,"name":"Sky","at":1.0,"makes":["image"],"graph":GRAPH,"use":{"as":"picture","at":{"words":"1.text"},"values":{}}}); return ada,cup,b
 def tree(): return {f.relative_to(config.DATA).as_posix():f.read_bytes() for f in config.DATA.rglob("*") if f.is_file()}
 def saved(): return b"".join(backup.pack(backup.kept()))
 def refused(raw, words=""):
@@ -42,6 +42,7 @@ def test_backup():
 
     # on another computer everything is as it was, under the same ids, and a second time nothing comes twice
     config.DATA=there; assert backup.unpack(io.BytesIO(raw))=={"library":[2,0],"brands":[2,0],"presets":[1,0],"flows":[1,0],"names":[2,0],"series":[0,0]}
+    assert flow.get("b"*12)["use"]=={"as":"picture","at":{"words":"1.text"},"values":{}}  # to be tried again on this computer
     now=tree(); same=lambda x: {k:json.loads(v) if k.endswith(".json") else v for k,v in x.items() if k!="keys.json"}; assert same(now)==same(was),set(now)^set(was)
     assert library.get(ada["id"])["look"]=="age 34" and library.get(ada["id"])["facts"]=={"age":"34"} and library.file(ada["id"],library.get(ada["id"])["looks"][0]["file"]).is_file() and library.get(cup["id"])["about"]=="Keeps <tea> hot." and library.speaks(presets.entries()[0]["voice"])["like"].is_file() and brands.show(b)["palettes"] and spoken.as_said("Nguyen")=="win"
     assert backup.unpack(io.BytesIO(raw))=={"library":[0,2],"brands":[0,2],"presets":[0,1],"flows":[0,1],"names":[0,2],"series":[0,0]} and tree()==now

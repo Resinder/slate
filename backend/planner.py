@@ -17,7 +17,7 @@ CONTINUES=('"continues":"true ONLY if this is the same uninterrupted shot as the
 # No example of a style here: a local writer copies it into the film, whatever the story is.
 # The picture model draws whatever the text names, so a character described in the style turns up in every scene, also instead of another one.
 STYLE=('"style":"the visual style only, 6-14 words: the medium, two or three colours and the mood that suit THIS story, in colour unless the synopsis asks for black and white. NO time of day, weather, person, animal, object or place here, it is added to every scene"')
-CAST=('"cast":[{"name":"short English name as the scenes use it, one entry per character even if the story reveals who they are later","kind":"person, place or object (an animal counts as person)","look":"what it looks like in every scene: age, build, hair, clothes, material, colours; under 20 words"}]')
+CAST=('"cast":[{"name":"short English name as the scenes use it, one entry per character even if the story reveals who they are later","kind":"person, place or object (an animal counts as person)","look":"what it looks like in every scene: age, build, hair, clothes, material, colours; under 20 words","manner":"only for a person or an animal: how their VOICE sounds, sex and age first, then two or three words that fit them, such as male, elderly, deep and hoarse"}]')
 FINISH=f'"finish":"the grade that goes over the whole finished film and suits the style, one of: {", ".join(finish.LOOKS)}. none for everything that is drawn or animated"'
 LOOK=STYLE+","+FINISH+","+CAST
 MANNER='"manner":"how a narrator tells this story, for a voice actor, English, 2 to 6 words, such as warm storyteller or dry documentary, whatever suits THIS one"'
@@ -88,6 +88,10 @@ def _llm_chat(messages, timeout=900, as_json=False):
     return json.loads(b"".join(_lines(LLM_BASE+"/chat/completions",body,timeout,LLM_KEY)))["choices"][0]["message"]["content"]  # shortcut: the whole answer within the timeout, read it as a stream too when somebody runs a slow one
 
 REPLIES_MAX = 7
+PART = re.compile(r"style|shot|angle|visual|where|look_[0-9a-f]{6}|light|lens|camera|action|moves|ending|spoken")  # of what the models are told about a scene, see film.prompt
+def reworded(x):
+    """{part: {text: what the user wants the models to be told instead, of: what it stood in for}}. An empty text leaves the part out."""
+    return {k:{"text":v["text"].strip()[:2000],"of":str(v.get("of") or "")[:4000]} for k,v in x.items() if isinstance(k,str) and PART.fullmatch(k) and isinstance(v,dict) and isinstance(v.get("text"),str)} if isinstance(x,dict) else {}
 NO_MOOD = re.compile(r"(?:none|no music|silence|silent|n/?a|null|-*)\.?",re.I)  # an answer, but nothing to compose from
 def normalize_scene(s):
     photo=s.get("photo") is True; sec=float(s.get("seconds") or 5)
@@ -101,7 +105,7 @@ def normalize_scene(s):
         "stage":stage.checked(s.get("stage")),"stage_end":stage.checked(s.get("stage_end")),
         "vol":100 if s.get("vol") is None else max(0,min(200,int(s["vol"]))),"fit":pick("fit",("fill","whole")),  # vol: how loud its own sound is; fit: how a photo sits in the frame, see film.whole
         "text":str(s.get("text") or "").strip()[:300],"text_at":pick("text_at",("top","middle","bottom"),"bottom"),"text_size":pick("text_size",("small","medium","large"),"medium"),
-        "continues":str(s.get("continues","")).lower()=="true"}
+        "continues":str(s.get("continues","")).lower()=="true","reworded":reworded(s.get("reworded"))}
 
 KINDS = ("person","place","object")
 def normalize_plan(plan):
@@ -110,7 +114,7 @@ def normalize_plan(plan):
     cast={}; out=[]
     for c in plan.get("cast") or []:
         c=c if isinstance(c,dict) else {}; name=str(c.get("name") or "").strip()[:60]; look=str(c.get("look") or "").strip(" .")
-        if name and look: cast.setdefault(known_as(name),{"id":uuid.uuid4().hex[:6],"kind":c["kind"] if c.get("kind") in KINDS else "person","name":name[:1].upper()+name[1:],"look":look})
+        if name and look: cast.setdefault(known_as(name),{"id":uuid.uuid4().hex[:6],"kind":c["kind"] if c.get("kind") in KINDS else "person","name":name[:1].upper()+name[1:],"look":look,"manner":" ".join(str(c.get("manner") or "").split()).strip(" .")[:120]*(c.get("kind") not in ("place","object"))})
     who=lambda name: cast.get(known_as(name),{}).get("id","")
     for raw in plan.get("scenes") or []:
         s=normalize_scene(raw)
@@ -166,7 +170,7 @@ def _with(known, plan):
     cast=[]; whose={}; drawn={}; given=[{**c,"name":str(c.get("name") or ""),"kind":c["kind"] if c.get("kind") in KINDS else "person"} for c in plan.get("cast") or [] if isinstance(c,dict)]
     others=[c for c in given if not same_one(c["name"],c["kind"],known)]
     for c in given:  # a second "Elif" beside the "Elif Arslan" of the library would be drawn as a stranger
-        k=same_one(c["name"],c["kind"],known); drawn.setdefault(known_as((k or c)["name"]),c.get("look"))  # how the writer imagines them
+        k=same_one(c["name"],c["kind"],known); drawn.setdefault(known_as((k or c)["name"]),c)  # how the writer imagines them
         if k and known_as(k["name"])!=known_as(c["name"]) and not same_one(c["name"],c["kind"],others): whose[known_as(c["name"])]=k["name"]
         else: cast.append(c)
     here={known_as(c["name"]) for c in cast}
@@ -175,7 +179,8 @@ def _with(known, plan):
         return whose.get(known_as(name)) or (same_one(name,"",known) or {"name":name})["name"]
     if known: plan["scenes"]=[{**s,**({"cast":[real(n) for n in s["cast"]]} if isinstance(s.get("cast"),list) else {}),**({"speaker":real(s["speaker"])} if "speaker" in s else {}),
         **({"replies":[{**r,"speaker":real(r.get("speaker"))} if isinstance(r,dict) else r for r in s["replies"]]} if isinstance(s.get("replies"),list) else {})} if isinstance(s,dict) else s for s in plan.get("scenes") or []]
-    plan["cast"]=[{**k,"look":k["look"] or (not k.get("image") and drawn.get(known_as(k["name"]))) or k["name"]} for k in known]+cast  # the first of a name counts
+    his=lambda k,what: drawn.get(known_as(k["name"]),{}).get(what)
+    plan["cast"]=[{**k,"look":k["look"] or (not k.get("image") and his(k,"look")) or k["name"],"manner":k.get("manner") or his(k,"manner")} for k in known]+cast  # the first of a name counts
     plan=normalize_plan(plan); names={known_as(k["name"]) for k in known}
     for s in plan["scenes"] if plan else []:  # it sometimes writes about somebody and forgets to say that they are in the scene
         s["cast"]=[*s["cast"],*(c["id"] for c in plan["cast"] if known_as(c["name"]) in names and c["id"] not in s["cast"] and named(c,s["visual"],plan["cast"]))][:8]
@@ -201,13 +206,21 @@ def _chosen(known):
     return ("\nThe user has already chosen these for the cast:\n"+"\n".join(f'- "{k["name"]}", {k["kind"]}'+(f': {k["look"]}' if k["look"] else "") for k in known)
         +'\nEach of them is in the cast and in at least one scene, and what happens is about them. Use exactly these names, also in the "visual", never a second name for the same one. Add others to the cast only when the story needs them.\n')
 
-def who_wears(plan, known, story=""):
+def _by_scene(text, n):
+    """The answer for each of n scenes, {number: what}. The model sometimes leaves the numbers empty: when there are as many answers as scenes, they are in their order."""
+    pairs=json.loads(text,object_pairs_hook=lambda x: x); inner=next((v for k,v in pairs if k=="scenes" and isinstance(v,list)),None); pairs=inner if inner is not None and all(isinstance(x,tuple) for x in inner) else pairs
+    plain=lambda v: dict(v) if isinstance(v,list) and all(isinstance(x,tuple) for x in v) else v; keys=[k.strip() for k,_ in pairs]
+    if len(pairs)==n and (len({*keys})<n or not all(k.isdigit() for k in keys)): return {i:plain(v) for i,(_,v) in enumerate(pairs,1)}
+    return {int(k):plain(v) for k,(_,v) in zip(keys,pairs) if k.isdecimal()}
+def who_wears(plan, known, story="", begins={}):
     """Which look the chosen people, places and things have in each scene of a plan: fills "wears" with {cast id: look id}. A question of its own: asked together with the storyboard, a local model forgets it.
-    People are asked for together, and each place or thing by itself. Without an answer everybody and everything looks as usual."""
+    People are asked for together, and each place or thing by itself. Without an answer everybody and everything looks as usual.
+    begins: {name: look}, how people look when an episode begins; for them "" in "wears" says that a scene shows the usual look, as in a flashback."""
     ids={known_as(c["name"]):c["id"] for c in plan["cast"]}; looks={known_as(k["name"]):{known_as(l["name"]):l for l in k.get("looks") or [] if l["name"]} for k in known}; can=[k for k in known if looks[known_as(k["name"])]]
     scenes=(f"The story: {story[:3000]}\n" if story else "")+"The scenes of the film:\n"+"\n".join(f'{n}. {s["visual"]}'+(f' | Said: {said}' if (said:=" ".join(x["narration"] for x in (s,*s["replies"]) if x["narration"])) else "") for n,s in enumerate(plan["scenes"],1))
     listed=lambda some: "\n".join(f'"{k["name"]}": '+", ".join(f'"{l["name"]}"'+(f" ({l['words'][:80]})" if l["words"] not in ("",l["name"]) else "") for l in looks[known_as(k["name"])].values()) for k in some)
-    people=[k for k in can if k.get("kind","person")=="person"]; rest=[k for k in can if k not in people]; asks=[]
+    begins={known_as(n):known_as(l) for n,l in begins.items() if l}; began=[k for k in can if begins.get(known_as(k["name"])) in looks[known_as(k["name"])]]; past={}
+    people=[k for k in can if k.get("kind","person")=="person" and k not in began]; rest=[k for k in can if k not in people and k not in began]; asks=[]
     if people: asks.append(("You watch over the continuity of a film: hair, clothes and health.","\n\nThere are pictures of these people with other looks:\n"+listed(people)
         +"\n\nGo through the scenes one by one. In which does somebody have one of these looks, because the scene or the story says so? What changes for long, such as cut hair, stays in the scenes after it; an illness ends when they are well again. At most one look for each person in a scene. Leave out the scenes where they look as usual. "
          'Use exactly these names. Answer with JSON, the number of the scene first: {"2":{"name of the person":"name of the look"}}, or {} when nobody looks different.'))
@@ -218,14 +231,23 @@ def who_wears(plan, known, story=""):
             +"\n".join(f'- {l["name"]}'+(f" ({l['words'][:80]})" if l["words"] not in ("",l["name"]) else "") for l in looks[known_as(k["name"])].values())
             +"\n\nFor EVERY scene, choose the one picture that fits its time of day, its weather and the side that is seen. When two fit, the weather counts more than the time of day. Choose the first one when nothing else is said, or when it is not in the scene. Use exactly these names, without what is in brackets. "
             +"Answer with JSON, one line for every scene: {"+",".join(f'"{n}":{{{name}:"name of the picture"}}' for n in range(1,len(plan["scenes"])+1))+"}"))
-    for role,ask in asks:
-        try: got=json.loads(re.search(r"\{.*\}",_llm_chat([{"role":"system","content":role+" Output ONLY valid JSON."},{"role":"user","content":scenes+ask}],as_json=True),re.S).group(0))
+    # asked for the scenes where it is otherwise, the model never found a flashback; as a choice for every scene it was right in 15 of 15
+    for k in began:
+        mine=looks[known_as(k["name"])]; now=mine[begins[known_as(k["name"])]]; before=next(n for n in ("Before","In earlier times","Long before") if known_as(n) not in mine); past[known_as(k["name"])]=known_as(before)
+        said=lambda l: f" ({l['words'][:80]})" if l["words"] not in ("",l["name"]) else ""
+        asks.append(("You watch over the continuity of a film: hair, clothes and health.",f"\n\nThere are these pictures of {json.dumps(k['name'],ensure_ascii=False)}:\n- {now['name']}{said(now)}: how they look now, since the episode before\n- {before}"+(f" ({k['look'][:200]})" if k.get("look") else "")+": how they looked in earlier times\n"
+            +"".join(f"- {l['name']}{said(l)}\n" for l in mine.values() if l is not now)
+            +f'\nFor EVERY scene, choose the one picture that fits. A scene that plays today shows how they look now. A memory, an old photo that comes alive, or a scene that plays years ago shows "{before}". An illness counts more than both and ends when they are well again. Use exactly these names, without what is in brackets. '
+            +"Answer with JSON, one line for every scene: {"+",".join(f'"{n}":"name of the picture"' for n in range(1,len(plan["scenes"])+1))+"}",k["name"]))
+    for role,ask,*alone in asks:
+        try: got=_by_scene(re.search(r"\{.*\}",_llm_chat([{"role":"system","content":role+" Output ONLY valid JSON."},{"role":"user","content":scenes+ask}],as_json=True),re.S).group(0),len(plan["scenes"]))
         except Exception as e: print("who_wears:", repr(e)[:200]); continue
-        got=got["scenes"] if isinstance(got.get("scenes"),dict) else got
         for n,s in enumerate(plan["scenes"],1):
-            for p,l in (w if isinstance(w:=got.get(str(n)),dict) else {}).items():
+            w=got.get(n); w={alone[0]:w} if alone and isinstance(w,str) else w
+            for p,l in (w if isinstance(w,dict) else {}).items():
                 has=looks.get(known_as(p),{}) if known_as(p) in ids and isinstance(l,str) else {}
-                if x:=has.get(known_as(l)) or has.get(known_as(l.split(" (")[0])) if has else None: s["wears"][ids[known_as(p)]]=x["id"]  # it may say what was in brackets all the same
+                if has and past.get(known_as(p)) in (known_as(l),known_as(l.split(" (")[0])): s["wears"][ids[known_as(p)]]=""
+                elif x:=has.get(known_as(l)) or has.get(known_as(l.split(" (")[0])) if has else None: s["wears"][ids[known_as(p)]]=x["id"]  # it may say what was in brackets all the same
 
 def for_brand(brief, b):
     """The brief, and above it whose it is and what the writer should know about them. b: a brand, what a film keeps of one, or None.
@@ -392,6 +414,12 @@ def in_english(words):
     """A description of a voice, of how somebody speaks, of sounds or of a change to a video, in English. None when the writer does not answer."""
     try: return " ".join(_llm_chat([{"role":"system","content":"You translate short descriptions of a voice, of a way to speak, of sounds or of a change to a video into plain English. Keep the meaning and names like image 1, and add nothing. Output ONLY the translation, in lower case."},{"role":"user","content":words}],timeout=120).split()).strip(' ."“”')[:600] or None
     except Exception as e: print("in_english:", repr(e)[:200])
+
+def voice_for(name, look, line):
+    """How the voice of somebody in a film sounds, in English: "male, elderly, deep and hoarse". Empty when the writer does not answer."""
+    try: return " ".join(_llm_chat([{"role":"system","content":"You cast voices for a film. Say how the voice of this character sounds: male or female, then child, teenager, young adult, middle-aged or elderly, then two or three words that fit them. When nothing says the sex, decide by the name. Output ONLY that, in English, in lower case, such as: male, elderly, deep and hoarse"},
+        {"role":"user","content":f"Name: {name}\nLook: {look}\nSays: {line}"}],timeout=120).split()).strip(" .\"")[:120]
+    except Exception as e: print("voice_for:", repr(e)[:200]); return ""
 
 def pick_model(hint, candidates):
     """Pick the best image model for the given style/brief from candidates. The writer chooses only when several are equally good (draw.best)."""

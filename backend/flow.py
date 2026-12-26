@@ -46,7 +46,7 @@ def specs(graph):
         raise ValueError(f"This workflow uses {'nodes' if len(gone)>1 else 'a node'} that this ComfyUI does not have: {', '.join(gone[:6])}. Slate Studio runs ComfyUI without add-ons (custom nodes), so use the nodes that come with it.")
     if paid:=[s.get("display_name") or k for k,s in said.items() if s.get("api_node")]:
         raise ValueError(f"“{paid[0]}” sends your work to a paid service on the internet. Slate Studio only runs what stays on this computer.")
-    return said
+    inside(graph,said); return said
 
 def inputs(spec): return {k:v for part in ("required","optional") for k,v in ((spec.get("input") or {}).get(part) or {}).items()}
 
@@ -59,6 +59,15 @@ def told(spec, name, values):
         more=s[1] if len(s)>1 and isinstance(s[1],dict) else {}; got=("COMBO",{**more,"options":s[0]}) if isinstance(s[0],list) else (s[0],more)
         chosen=next((o for o in got[1].get("options") or [] if isinstance(o,dict) and o.get("key")==values.get(path)),{}); group=inputs({"input":chosen.get("inputs")})
     return got
+
+PLACE=re.compile(r"(^|[_.])(folder|path|dir|directory|file|filename|filepath)(_|$)",re.I); AWAY=re.compile(r"[\\/~]|[A-Za-z]:|(.*[\\/])?\.\.([\\/]|$)",re.S)
+def inside(graph, said):
+    """A workflow is a stranger's file: refuses a field that leads out of ComfyUI's own folders, and one that gets its place from another node, where nobody can see it."""
+    for n in graph.values():
+        for name,v in n["inputs"].items():
+            if name=="filename_prefix" or not (t:=told(said[n["class_type"]],name,n["inputs"])): continue  # that one is always our own, see fill
+            if not (any(t[1].get(u) for u in UPLOADS) or t[0] in ("STRING","COMBO") and PLACE.search(name)): continue
+            if isinstance(v,list) or isinstance(v,str) and AWAY.match(v): raise ValueError(f"The field “{name}” of “{said[n['class_type']].get('display_name') or n['class_type']}” leads to a place outside ComfyUI's own folders, or may do so. Slate Studio does not run such a workflow.")
 
 SHOWS={"PreviewImage":("SaveImage","images","image"),"PreviewAudio":("SaveAudio","audio","audio")}  # what only shows its result -> what saves it, from which input, and what that is
 def saved(kind, spec):
@@ -151,7 +160,7 @@ def fill(graph, said, given, files):
         if f["kind"]=="seed" and v in (None,""): v=random.randrange(2**32)
         elif v=="" and f["kind"]=="number" or key not in given: v=f["value"]
         graph[id]["inputs"][name]=used[key]=fitting(f,v)
-    saves=any(saved(k,s) for k,s in said.items())
+    inside(graph,said); saves=any(saved(k,s) for k,s in said.items())
     for n in graph.values():
         if not saves and n["class_type"] in SHOWS: n["class_type"],what,_=SHOWS[n["class_type"]]; n["inputs"]={what:n["inputs"].get(what),"filename_prefix":mark}
         elif "filename_prefix" in inputs(said.get(n["class_type"],{})): n["inputs"]["filename_prefix"]=mark
