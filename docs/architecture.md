@@ -358,7 +358,7 @@ memory.
 
 ## The stage
 Seven folders of `examples/` say how a scene is filmed: cameras, angles, shots, lenses, lights, looks and transitions. The eighth,
-`poses/`, says what the people in it do: `standing`, `sitting`, `ground`, `moving`, `gestures`, `things` (a table, a car) and `actions`.
+`poses/`, says what the people in it do: `standing`, `sitting`, `ground`, `moving`, `gestures`, `fighting`, `things` (a table, a car) and `actions`.
 A pose is one JSON file and the picture `python backend/stage.py` draws of it:
 
 ```json
@@ -367,7 +367,8 @@ A pose is one JSON file and the picture `python backend/stage.py` draws of it:
 
 A limb is a direction as the person feels it: to their left, up, ahead. What a file leaves out hangs down or stands straight, and the bone lengths are in `stage.py`
 (`BONES`, for 1.75 m, scaled with `tall`), so no pose can stretch an arm, and one file serves every camera and every height. Things have `thing` (width and depth, as shares of the
-height) instead; an action has `from` and `to` (two poses) and `path` (metres to their left, metres ahead, degrees turned). A new file in the folder is a new pose; `test_stage.py` checks it.
+height) instead; an action has `from` and `to` (two poses) and `path` (metres to their left, metres ahead, degrees turned). A new file in the folder is a new pose, a new folder is a new group; `test_stage.py` checks it.
+`twist` turns the chest and `hips` the hips, in degrees: below zero the left side comes forward. Tags are what people search for, in English and Turkish.
 
 A scene keeps only this, for up to four people or things, at its beginning (`stage`) and its end (`stage_end`):
 `{"id", "who", "pose", "x", "z", "turn", "gaze", "tall"}`. `gaze` is a direction, the camera, or the `id` of somebody else.

@@ -1,0 +1,19 @@
+{
+ "name": "down on one knee",
+ "words": "is down on one knee after a hit, one fist on the ground and the head low",
+ "spine": [-0.2, 0.45, 0.85],
+ "nod": [0.0, -0.1, 0.5],
+ "twist": 8,
+ "lthigh": [0.15, -0.05, 1],
+ "lshin": [0, -1, -0.08],
+ "lfoot": [0.1, -0.23, 1],
+ "rthigh": [-0.12, -1, -0.05],
+ "rshin": [0, -0.1, -1],
+ "rfoot": [0, -0.25, -1],
+ "larm": [0.9, -0.33, 0.27],
+ "lfore": [-0.92, -0.37, 0.11],
+ "rarm": [-0.03, -0.97, 0.23],
+ "rfore": [0.08, -0.95, 0.3],
+ "view": 50,
+ "tags": ["boxing", "hit", "struck", "hurt", "boks", "darbe", "vurul", "down", "count", "yere", "diz", "nakavt"]
+}

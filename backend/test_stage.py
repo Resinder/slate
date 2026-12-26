@@ -13,6 +13,15 @@ assert set(stage.SHOT)|set(stage.CLOSE)>=set(config.SHOTS) and set(stage.ANGLE)>
 assert set(stage.MOVE)|set(stage.TURN)|set(stage.SLIDE)|set(stage.WITH)|{"static","handheld"}==set(config.MOTION_EN)
 assert all(a["from"] in stage.POSES and a["to"] in stage.POSES for a in stage.ACTIONS.values())
 
+# boxing: a punch lands ahead at the height of a face and the other fist stays at the cheek; both feet carry; it is found in both languages
+box={n:stage.joints(p)[0] for n,p in stage.POSES.items() if p["group"]=="fighting"}; tags=lambda n: stage.POSES[n]["tags"]
+for n,J in box.items():
+    if "punch" not in tags(n): continue
+    s,o=("l","r") if n.startswith("left") else ("r","l"); fist,head=J[s+"han"],J["head"]
+    assert fist[2]>head[2]+.3 and abs(fist[0]-head[0])<.2 and abs(fist[1]-head[1])<.25 and np.linalg.norm(J[o+"han"]-head)<.25,n
+    assert max(J["ltoe"][1],J["rtoe"][1])<.06 and "yumruk" in tags(n) and n.split()[0] in stage.POSES[n]["words"],n
+assert sum("punch" in tags(n) for n in box)==8 and all("boks" in tags(n) for n in box)
+
 # whatever comes from the page, a stage is possible
 assert stage.checked(None)==stage.checked("x")==stage.checked([3])==[]
 p=stage.checked([{"pose":"fly","x":99,"z":float(1),"turn":540,"gaze":"z","tall":"big","who":None}]*9)

@@ -1,0 +1,21 @@
+{
+ "name": "slip right",
+ "words": "slips a punch, the upper body bent to the right with raised fists",
+ "spine": [-0.42, 1.0, 0.3],
+ "nod": [-0.05, 0.3, 0.08],
+ "twist": -48,
+ "hips": -28,
+ "lthigh": [0.15, -0.59, 0.79],
+ "lshin": [0.01, -0.96, -0.27],
+ "lfoot": [0.1, -0.24, 0.97],
+ "rthigh": [-0.37, -0.89, 0.25],
+ "rshin": [0.13, -0.52, -0.84],
+ "rfoot": [-0.39, -0.59, 0.71],
+ "larm": [-0.36, -0.58, 0.73],
+ "lfore": [-0.04, 0.88, -0.47],
+ "lhand": [-0.15, 0.98, 0.1],
+ "rarm": [-0.28, -0.5, 0.82],
+ "rfore": [0.2, 0.85, 0.48],
+ "rhand": [0.15, 0.98, 0.1],
+ "tags": ["boxing", "dodge", "boks", "kaçın", "eskiv", "slip", "sağ"]
+}

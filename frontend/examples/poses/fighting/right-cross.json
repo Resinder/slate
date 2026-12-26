@@ -1,0 +1,21 @@
+{
+ "name": "right cross",
+ "words": "throws a straight right cross at head height, the hips turned into the punch",
+ "spine": [0.03, 1.0, 0.2],
+ "nod": [0.0, 0.3, 0.08],
+ "twist": 62,
+ "hips": 42,
+ "lthigh": [0.13, -0.72, 0.68],
+ "lshin": [0.05, -1.0, 0.03],
+ "lfoot": [0.1, -0.24, 0.97],
+ "rthigh": [-0.31, -0.93, -0.19],
+ "rshin": [0.08, -0.53, -0.84],
+ "rfoot": [-0.02, -0.88, 0.47],
+ "larm": [0.34, -0.68, 0.65],
+ "lfore": [-0.31, 0.78, 0.54],
+ "lhand": [-0.15, 0.98, 0.1],
+ "rarm": [0.13, 0.09, 0.99],
+ "rfore": [0.15, 0.09, 0.99],
+ "view": 62,
+ "tags": ["boxing", "punch", "boks", "yumruk", "vur", "straight", "direkt", "çapraz", "sağ"]
+}

@@ -1,0 +1,21 @@
+{
+ "name": "right uppercut",
+ "words": "drives a right uppercut up to chin height from bent knees",
+ "spine": [0.0, 1.0, 0.1],
+ "nod": [0.0, 0.3, 0.08],
+ "twist": 52,
+ "hips": 38,
+ "lthigh": [0.15, -0.65, 0.74],
+ "lshin": [0.05, -1.0, -0.05],
+ "lfoot": [0.1, -0.24, 0.97],
+ "rthigh": [-0.34, -0.94, -0.03],
+ "rshin": [0.12, -0.48, -0.87],
+ "rfoot": [-0.06, -0.82, 0.56],
+ "larm": [0.3, -0.67, 0.68],
+ "lfore": [-0.38, 0.84, 0.39],
+ "lhand": [-0.15, 0.98, 0.1],
+ "rarm": [0.05, -0.35, 0.93],
+ "rfore": [0.11, 0.94, 0.32],
+ "view": 62,
+ "tags": ["boxing", "punch", "boks", "yumruk", "vur", "aparkat", "sağ"]
+}

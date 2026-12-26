@@ -1,0 +1,20 @@
+{
+ "name": "right hook",
+ "words": "throws a short right hook at head height, the elbow bent and level with the shoulder",
+ "spine": [0.0, 1.0, 0.08],
+ "nod": [0.0, 0.3, 0.08],
+ "twist": 68,
+ "hips": 48,
+ "lthigh": [0.29, -0.94, 0.16],
+ "lshin": [-0.02, -0.78, -0.63],
+ "lfoot": [0.73, -0.24, 0.64],
+ "rthigh": [0.15, -0.64, 0.76],
+ "rshin": [-0.35, -0.87, -0.34],
+ "rfoot": [0.39, -0.76, 0.52],
+ "larm": [0.37, -0.65, 0.66],
+ "lfore": [-0.29, 0.82, 0.49],
+ "rarm": [-0.51, 0.08, 0.86],
+ "rfore": [0.93, 0.06, 0.37],
+ "view": 35,
+ "tags": ["boxing", "punch", "boks", "yumruk", "vur", "kroşe", "sağ"]
+}

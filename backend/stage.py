@@ -58,9 +58,11 @@ def posture(who):
     p,limbs=POSES[who["pose"]],who.get("limbs") or {}; return {k:v for k,v in p.items() if k[1:]!="hand" or k[0]+"fore" not in limbs}|limbs
 def rest(k): s=1 if k[0]=="l" else -1; return {"spine":(0,1,0),"arm":(s*.18,-1,0),"fore":(s*.05,-1,.15),"thigh":(s*.08,-1,.02),"shin":(s*.02,-1,-.02)}[k if k=="spine" else k[1:]]
 def apart(a, b, k): x,y=(unit(V(*p.get(k,rest(k)))) for p in (a,b)); return math.degrees(math.acos(max(-1,min(1,x@y))))  # degrees between two poses
+def turned(p, a): return {k:(ry(a)@V(*v)).tolist() if k in LIMBS else v+a if k=="twist" else v for k,v in p.items()}  # the same body, told from hips that are turned by a the other way
 def nearest(limbs):
-    """The pose of the list that is closest to these limbs."""
-    return min((p for p in POSES.values() if "thing" not in p),key=lambda p:sum(apart(p,limbs,k)*n for k,n in (("spine",3),*((s+k,1) for s in "lr" for k in ("arm","fore","thigh","shin")))))["name"]
+    """The pose of the list that is closest to these limbs, both seen from their hips."""
+    limbs=turned(limbs,-limbs.get("hips",0))
+    return min((p for p in POSES.values() if "thing" not in p),key=lambda p:sum(apart(turned(p,-p["hips"]) if p.get("hips") else p,limbs,k)*n for k,n in (("spine",3),*((s+k,1) for s in "lr" for k in ("arm","fore","thigh","shin")))))["name"]
 def held(who):
     """In words: the pose, and each limb that was moved well away from it."""
     p,q=POSES[who["pose"]],posture(who); moved=lambda *ks: any(apart(p,q,k)>35 for k in ks)
@@ -88,7 +90,7 @@ def joints(p):
     for s,k in ((1,"l"),(-1,"r")):
         fore=p.get(k+"fore",(s*.05,-1,.15))
         J[k+"sho"]=J["chest"]+s*side*B["shoulder"]-sp*.02; J[k+"elb"]=J[k+"sho"]+g(k+"arm",(s*.18,-1,0))*B["arm"]; J[k+"wri"]=J[k+"elb"]+unit(V(*fore))*B["fore"]; J[k+"han"]=J[k+"wri"]+g(k+"hand",fore)*B["hand"]
-        J[k+"hip"]=V(s*B["hip"],0,0); J[k+"kne"]=J[k+"hip"]+g(k+"thigh",(s*.08,-1,.02))*B["thigh"]; J[k+"ank"]=J[k+"kne"]+g(k+"shin",(s*.02,-1,-.02))*B["shin"]; J[k+"toe"]=J[k+"ank"]+g(k+"foot",(s*.25,-.25,1))*B["foot"]
+        J[k+"hip"]=ry(p.get("hips",0))@V(s*B["hip"],0,0); J[k+"kne"]=J[k+"hip"]+g(k+"thigh",(s*.08,-1,.02))*B["thigh"]; J[k+"ank"]=J[k+"kne"]+g(k+"shin",(s*.02,-1,-.02))*B["shin"]; J[k+"toe"]=J[k+"ank"]+g(k+"foot",(s*.25,-.25,1))*B["foot"]
     low=min(v[1] for v in J.values())-p.get("under",.035)-p.get("lift",0)
     ahead=unit(np.cross(side,sp)) if sp[1]<.6 else ry(p.get("twist",0))@V(0,0,1)  # who lies on the back looks up
     return {k:v-V(0,low,0) for k,v in J.items()},ahead
