@@ -51,14 +51,15 @@ def words(text):
         p=re.findall(r".[ะ-ฺ็-๎\W]*",part) if re.search(NO_SPACES,part) else [part]
         out+=p[:-1]+[p[-1]+" "]
     return out
-def timed(text, start, sec, letters, most=0):
+def timed(text, start, sec, letters, most=0, times=None):
     """A spoken text as cues, each a list of (word, from, to). letters, most: how much fits in a cue, in letters and words.
-    shortcut: a word takes as long as it is written, with pauses at the punctuation; use a speech recognizer when long lines drift."""
+    times: [(from, to)] of each word, from captions.py; without them a word takes as long as it is written, with pauses at the punctuation."""
     ws=words(text)
     if not ws: return []
     long=[len(w)+(6 if re.search(r"[.!?…。！？]\W*$",w) else 3 if re.search(r"[,;:–—、，]\W*$",w) else 0) for w in ws]; long[-1]=len(ws[-1])
     at=start; timing=[]
     for w,l in zip(ws,long): d=sec*l/sum(long); timing.append((w,at,at+d)); at+=d
+    if times and len(times)==len(ws): timing=[(w,a,b) for w,(a,b) in zip(ws,times)]
     parts=[[]]  # sentences; short ones stay together
     for t in timing:
         if parts[-1] and re.search(r"[.!?…。！？]\W*$",parts[-1][-1][0]) and sum(len(x[0]) for x in parts[-1])+len(t[0])>letters/2: parts.append([])
@@ -71,9 +72,9 @@ def timed(text, start, sec, letters, most=0):
     return cues
 HOLD = .3  # seconds that words stay after they are spoken, when no others come
 def srt(said):
-    """said: [(start, seconds, text)] of the film, as a subtitle file."""
+    """said: [(start, seconds, text) and perhaps the times of its words] of the film, as a subtitle file."""
     def clock(t): ms=round(t*1000); return f"{ms//3600000:02}:{ms//60000%60:02}:{ms//1000%60:02},{ms%1000:03}"
-    cues=[c for at,sec,text in said for c in timed(text,at,sec,80)]
+    cues=[c for at,sec,text,*times in said for c in timed(text,at,sec,80,0,*times)]
     ends=[min(c[-1][2]+HOLD,max(c[-1][2],nxt[0][1])) for c,nxt in zip(cues,cues[1:])]+[c[-1][2]+HOLD for c in cues[-1:]]
     return "\n".join(f"{n}\n{clock(c[0][1])} --> {clock(end)}\n{''.join(w for w,_,_ in c).strip()}\n" for n,(c,end) in enumerate(zip(cues,ends),1))
 
@@ -82,31 +83,39 @@ def plain(text): return text.translate({123:"(",125:")",92:"/"})  # { } \ are co
 def capitals(text, lang): return (text.replace("i","İ") if lang in ("tr","az") else text).upper()
 def colour(c, alpha=0): return f"&H{alpha:02X}{c[5:7]}{c[3:5]}{c[1:3]}".upper()
 def dark(c): return sum(k*int(c[i:i+2],16) for k,i in ((.299,1),(.587,3),(.114,5)))<140
+SAFE = {"top":.125,"bottom":.2,"side":.115}  # parts of an upright picture. The apps cover up to .11, .17 and .11 of it: ZONES in frontend/captions.js has each of them
+def room(w, h, at):
+    """(the part of the width that stays free on each side of a caption, the part of the height under or over it). In an upright film the apps have their buttons there."""
+    return (SAFE["side"],SAFE.get(at,0)) if h>1.6*w else (.07,.2 if h>w and at=="bottom" else .1 if h>w else .07)
+def sweep(q):
+    """A cue in which the colour runs through each word while it is said, and waits in the rests."""
+    out=""; now=q[0][1]
+    for x,a,b in q: out+=(rf"{{\k{wait}}}" if (wait:=round((a-now)*100))>0 else "")+rf"{{\kf{round((b-a)*100)}}}{x}"; now=max(now,b)
+    return out.strip()
 def script(w, h, dur, st, lang, said, logo=False, words=()):
     """The ASS script for a film of dur seconds, end card included. words: [(start, seconds, text, place, size)] of single scenes."""
     u=min(w,h); end=dur-card_sec(st); font,scale,_=LETTERING[st["lettering"]]; styles=[]; events=[]
     def clock(t): cs=max(0,round(t*100)); return f"{cs//360000}:{cs//6000%60:02}:{cs//100%60:02}.{cs%100:02}"
-    def style(name, font, size, main, *, second="#ffffff", outline=0, shadow=0, italic=False, box=0, align=5, margin=0):
-        styles.append(f"Style: {name},{font},{size*u:.1f},{colour(main)},{colour(second)},&H30000000,{'&H48000000' if box else '&H60000000'},0,{-int(italic)},0,0,100,100,0,0,{4 if box else 1},{outline*u:.1f},{(box or shadow)*u:.1f},{align},{w*.07:.0f},{w*.07:.0f},{margin:.0f},1")
+    def style(name, font, size, main, *, second="#ffffff", outline=0, shadow=0, italic=False, box=0, align=5, margin=0, side=.07):
+        styles.append(f"Style: {name},{font},{size*u:.1f},{colour(main)},{colour(second)},&H30000000,{'&H48000000' if box else '&H60000000'},0,{-int(italic)},0,0,100,100,0,0,{4 if box else 1},{outline*u:.1f},{(box or shadow)*u:.1f},{align},{w*side:.0f},{w*side:.0f},{margin:.0f},1")
     def event(name, a, b, text, layer=0): events.append(f"Dialogue: {layer},{clock(a)},{clock(b)},{name},,0,0,0,,{text}")
     def lines(text, big, small):  # the first line large, the others small
         first,*more=[plain(x.strip()) for x in text.strip().splitlines()] or [""]
         return rf"{{\fs{big*u*scale:.1f}}}{first}"+"".join(rf"\N{{\fs{small*u*scale:.1f}}}{x}" for x in more)
     if st["captions"] and said:
-        c=CAPTIONS[st["captions"]]; size=c["size"]*st["captions_size"]/100; most=c.get("words",0); accent=colour(st["accent"])
-        letters=max(8,min(80,int((1 if most else 2)*.86*w/(c["wide"]*size*u))))
-        # in an upright film the buttons of the apps cover the lower part
+        c=CAPTIONS[st["captions"]]; size=c["size"]*st["captions_size"]/100; most=c.get("words",0); accent=colour(st["accent"]); side,low=room(w,h,st["captions_at"])
+        letters=max(8,min(80,int((1 if most else 2)*(1-2*side)*w/(c["wide"]*size*u))))
         style("Caption",c["font"],size,c.get("colour","#ffffff") if not c.get("sweep") else st["accent"],outline=c.get("outline",0),shadow=c.get("shadow",0),italic=c.get("italic",False),
-              box=c.get("box",0),align={"bottom":2,"middle":5,"top":8}[st["captions_at"]],margin=h*(.2 if h>w and st["captions_at"]=="bottom" else .1 if h>w else .07))
-        cues=[q for at,sec,text in said for q in timed(plain(capitals(text,lang) if c.get("upper") else text),at,sec,letters,most)]
+              box=c.get("box",0),align={"bottom":2,"middle":5,"top":8}[st["captions_at"]],margin=h*low,side=side)
+        cues=[q for at,sec,text,*times in said for q in timed(plain(capitals(text,lang) if c.get("upper") else text),at,sec,letters,most,*times)]
         for n,q in enumerate(cues):
             stop=min(q[-1][2]+HOLD, end, cues[n+1][0][1] if n+1<len(cues) else end); joined="".join(x for x,_,_ in q).strip()
             if re.search("[֐-ࣿ]",joined): event("Caption",q[0][1],stop,joined)  # right to left: colours inside a line would break it up
-            elif c.get("sweep"): event("Caption",q[0][1],stop,"".join(rf"{{\kf{round((b-a)*100)}}}{x}" for x,a,b in q).strip())
+            elif c.get("sweep"): event("Caption",q[0][1],stop,sweep(q))
             elif most:
-                for i,(_,a,b) in enumerate(q):
+                for i,(_,a,_) in enumerate(q):
                     grow=r"{\fscx86\fscy86\t(0,90,\fscx100\fscy100)}" if not i else ""
-                    event("Caption",a,b if i+1<len(q) else stop,grow+"".join(rf"{{\c{accent}&}}{x.strip()}{{\r}} " if k==i else x for k,(x,_,_) in enumerate(q)).strip())
+                    event("Caption",a,q[i+1][1] if i+1<len(q) else stop,grow+"".join(rf"{{\c{accent}&}}{x.strip()}{{\r}} " if k==i else x for k,(x,_,_) in enumerate(q)).strip())
             else: event("Caption",q[0][1],stop,joined)
     if words: style("Words",font,.085,"#ffffff",shadow=.004,outline=.0025,margin=h*.08)
     for at,sec,text,place,size in words:  # on the layer of the captions: libass moves one of them when they would meet

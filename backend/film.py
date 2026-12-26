@@ -5,7 +5,7 @@ import copy, hashlib, json, os, re, shutil, threading, time, uuid
 from pathlib import Path
 import cv2
 import numpy as np
-import faces, finish, grade, models, motion, planner, props, reviewer, rig, stage, titles
+import captions, faces, finish, grade, models, motion, planner, props, reviewer, rig, stage, titles
 import stills as sizes  # stills() here gives scenes their first picture
 import pipeline as P
 from config import *
@@ -274,7 +274,7 @@ def edit(ctx, e):
         if s["id"] in before and not fresh&set(here): taken_back(s,*before[s["id"]],told(ctx,s))
     return ctx
 
-UNDONE = ("style","settings","cast","removed_cast","scenes","removed","sounds","removed_sounds","song","logo","narrator","narrators","brand","score","laid_by")
+UNDONE = ("style","settings","cast","removed_cast","scenes","removed","sounds","removed_sounds","song","logo","narrator","narrators","brand","score","laid_by","heard")
 def snapshot(ctx): return json.dumps({k:ctx[k] for k in UNDONE if k in ctx})
 def mark(ctx):
     """Different as soon as something is different that an edit can change. An edit says with it which film it started from."""
@@ -524,6 +524,7 @@ def signature(ctx):
     if nar and any(again:=[(n:=s.get("narr") or {}).get("again") and ([p["wav"] for p in n.get("parts",[]) if p.get("again")] or n["wav"]) for s in ctx["scenes"]]): more["again"]=again  # the same words, another recording
     if any(s["vol"]!=100 for s in ctx["scenes"]): more["vol"]=[s["vol"] for s in ctx["scenes"]]
     if ctx.get("sounds"): more["sounds"]=[[x[k] for k in ("wav","at","from","len","vol","talk","fade")]+([list(ramps(x))] if ramps(x)!=ramps({**x,"fade_in":None,"fade_out":None}) else []) for x in ctx["sounds"]]
+    if written_:=captions.mark(ctx): more["captions"]=written_
     if finer(ctx): more["detail"]=True
     if st["match"] and len(ctx["scenes"])>1: more["match"]=[st["match_by"],*alike(ctx)]+["tone"]*st["match_tone"]
     if st["finish"]!="none": more["finish"]=st["finish"]
@@ -669,7 +670,7 @@ def view(ctx, job=None, brief=False):
         scenes.append({**{k:v for k,v in s.items() if k not in ("narr","sfx","noises","voices","endkey","likeness","before")}, "recording":(recording(s) or {}).get("own"),
             "line":n and {"wav":n["wav"],"sec":n["sec"],"fresh":bool(recording(s)) or n["key"]==narr_key(ctx,s),"parts":[{"at":p["at"],"sec":p["sec"],"wav":p["wav"]} for p in n.get("parts",[])],"versions":[] if brief else line_versions(ctx,s)}, "on":goes_on(ctx,i), "effect":{"wav":x[0]["wav"],"at":x[1],"sec":x[0]["sec"],"fresh":True,"from":ctx["scenes"][x[2]]["id"],"versions":kept_.get(x[2],[])} if x else {"wav":s["sfx"]["wav"],"fresh":False} if (s.get("sfx") or {}).get("of") else None, "air":(x:=air(ctx,s)) and {k:x[k] for k in ("wav","sec","name")}, "talks":bool(mouth(ctx,s)) and not own_take(s), "still":not glides(s) and s["motion"] not in ("static","handheld"), "strangers":strangers(ctx,s),
             "state":"new" if not t else "stale" if s["stale"] or outdated(ctx,s) else "ok",
-            "broken":jumps(ctx,i), "meets":meets(ctx,i), "lost":lost(ctx,i), "whole":whole(ctx,s), "films":None if brief else filmed(ctx,s)})
+            "broken":jumps(ctx,i), "meets":meets(ctx,i), "lost":lost(ctx,i), "whole":whole(ctx,s), "written":bool(captions.entry(ctx,s)), "films":None if brief else filmed(ctx,s)})
     states=[s["state"] for s in scenes]; f=ctx.get("file"); f=f if f and (OUTDIR/f).is_file() else None
     kept=beside(ctx["fid"])
     built=bool(f and set(states)<={"ok"} and ctx.get("built")==signature(ctx))  # the file has every change in it, also while a job makes something from it
@@ -793,7 +794,7 @@ def need(ctx, again=()):
     long+=titles.card_sec(st); size+=long*(2*W*H*DENSE["step"]+area*DENSE["film"])
     return round(size*st["fps"]+long*1e6)  # and a megabyte of sound for each second
 
-ONLY_NAMED = ("follows","leads","built","notes","same","before")  # here a file is only named, to compare it: it need not be there
+ONLY_NAMED = ("heard","follows","leads","built","notes","same","before")  # here a file is only named, to compare it: it need not be there
 def shows(x):
     """The names of all files that something in the manifest needs."""
     if isinstance(x,str): return {x}
@@ -1212,9 +1213,9 @@ def render(j, ctx, what="film", sid=None, text="", who=()):
     """film: render what is missing or edited, check, mix. take (new image) / animate (same image) / image: one scene.
     rest: this scene and those that continue its shot. stills: preview images. end: the picture a scene arrives at.
     voice: record one scene's line, or say it again when there is a recording that fits (text: the number of the line that is said again, when there are several). sound: other sound effects for one scene. score: compose another version of the music. cast: draw a cast member anew, or all that have no
-    picture. same: compare who and what is seen in several scenes. alike: see one_look(), text is the name and sid the scene. retouch: change the picture of a scene or cast member as the text says. change: change a scene's take, see alter(). speed, fit: see recut()."""
+    picture. same: compare who and what is seen in several scenes. alike: see one_look(), text is the name and sid the scene. hear: see captions.py, text is the language. retouch: change the picture of a scene or cast member as the text says. change: change a scene's take, see alter(). speed, fit: see recut()."""
     scenes=ctx["scenes"]
-    if what in ("cast","retouch","end","voice","sound","score","speed","fit","same","alike"):
+    if what in ("cast","retouch","end","voice","sound","score","speed","fit","same","alike","hear"):
         j["eta"]=time.time()+15; s=next((s for s in scenes if s["id"]==sid),None); j["scene"]=s and sid
         if what=="score": compose(j,ctx,sum(length(take(ctx,x) or {"sec":x["seconds"]}) for x in scenes)+1+titles.card_sec(ctx["settings"]))
         elif what=="voice": narrations(j,ctx,[s],again=[int(text)] if text else range(len(turns(s))) if current(ctx,s) else ())
@@ -1222,6 +1223,7 @@ def render(j, ctx, what="film", sid=None, text="", who=()):
         elif what=="alike": one_look(j,ctx,text,sid)
         elif what in ("speed","fit"): recut(j,ctx,s,what,float(text) if what=="speed" else text)
         elif what=="sound": effects(j,ctx,s)
+        elif what=="hear": captions.hear(j,ctx,sid,text)
         elif what=="cast":
             for c in [member(ctx,sid)] if sid else [c for c in ctx["cast"] if not c["image"]]: c["own"]=False; portrait(j,ctx,c); sid and redrawn(ctx,c)
         elif what=="retouch":
@@ -1326,7 +1328,7 @@ def subtitles(ctx):
     said=ctx.get("said") or []; own,words=spoken_words(ctx); have={own:words}
     for lang,known in ctx.get("translated",{}).items():
         if lang in LANG_NAMES and all(w in known for w in words): have.setdefault(lang,[known[w] for w in words])
-    return {lang:[(at,sec,w) for (at,sec,_),w in zip(said,ws)] for lang,ws in have.items()} if said else {}
+    return {lang:[(*x[:2],w,*(x[3:] if x[2]==w else [])) for x,w in zip(said,ws)] for lang,ws in have.items()} if said else {}
 
 def sample(ctx, part):
     """A small picture (JPEG) of how the captions, the title or the end card look in this film."""
@@ -1473,15 +1475,7 @@ def mix(j, ctx):
     takes,secs,voices,starts=lay(j,ctx); music=None; gains=even(j,ctx,takes)
     clips=enlarge(j,ctx,takes); short=LARGE.get(st["upscale"],0); text=titles.key(st,logo(ctx),written(ctx)); grows=short and min(P.ff_size(clips[0]))!=short
     j["step"]="Joining the scenes"; silent=join(ctx, takes, clips, gains, out("silent.mp4"), last=not (text or grows)); dur=P.ff_dur(silent)
-    lines=[(i,*x) for i,(s,(_,sec)) in enumerate(zip(ctx["scenes"],voices)) if sec for x in uttered(s)]; lang=st["captions"] and st["captions_lang"] or st["lang"]; aloud=[x[-1] for x in lines]
-    if lang!=st["lang"]: lines=[(*x,text) for (*x,_),text in zip(lines,translated(j,ctx,aloud,lang))]; j["step"]="Joining the scenes"
-    # shortcut: the captions of a line that a trim cuts off show all its words in the time that is left; cut them too when lines get word times
-    said=[]; spoke=[]
-    for (i,a,sec,text),own in zip(lines,aloud):  # a: when the line begins in the scene's recording
-        b,e=P.voiced(voices[i][0],a,sec); a,sec=b,e-b  # the words come with the voice, not with the silence before it
-        at,skip=starts[i]; at+=max(0,a-skip); sec-=max(0,skip-a)
-        if ends(takes[i])!=[0,0]: sec=min(sec,secs[i]-at)
-        if text and sec>0: said.append((round(sum(secs[:i])+at,3),round(sec,3),text)); spoke.append(own)
+    said,spoke,lang=captions.said(j,ctx,takes,secs,voices,starts)
     words=[(round(sum(secs[:i]),3),secs[i],*w) for i,w in enumerate(written(ctx)) if w[0]]
     if st["sfx"]: effects(j,ctx)
     voice,sfx=tracks(ctx,takes,secs,voices,starts,dur,out)
@@ -1495,7 +1489,7 @@ def mix(j, ctx):
     if text: j["step"]="Adding the text"; titles.finish(mixed, final, short, st, lang, said, pic, st["fps"], st["fade"], words)
     elif grows: j["step"]=f"Upscaling to {st['upscale']}"; P.upscale_video(mixed, final, short)
     else: shutil.copy(mixed, final)
-    old=[ctx.get("file"),*(x["file"] for x in ctx.get("exports",[]))]; ctx["file"]=final.name; ctx["exports"]=[]; ctx["said"]=said; ctx["spoke"]={"lang":st["lang"],"words":spoke}; ctx["words"]=words; ctx["built"]=signature(ctx); save(ctx)
+    old=[ctx.get("file"),*(x["file"] for x in ctx.get("exports",[]))]; ctx["file"]=final.name; ctx["exports"]=[]; ctx["said"]=said; ctx["spoke"]=spoke; ctx["words"]=words; ctx["built"]=signature(ctx); save(ctx)
     for f in tmp+[OUTDIR/x for x in old if x]:
         try: f.unlink(missing_ok=True)
         except OSError: pass  # still open in a player; removed with the film

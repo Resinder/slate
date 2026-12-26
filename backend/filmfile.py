@@ -2,7 +2,7 @@
 Every file of a film begins with the film's id, and so does its name in the manifest: with another id in both, nothing has to be made again.
 A .slate file may come from a stranger, so nothing in it is believed: see checked()."""
 import datetime, json, re, shutil, uuid, zipfile
-import film, projects, review
+import captions, film, projects, review
 from config import *
 
 KNOWN = 1  # raise it when an older Slate Studio could not work with the file
@@ -108,6 +108,7 @@ def unpack(src):
         for c in ctx["cast"]:  # their files are named by whoever wrote this one
             if "looks" in c: c["looks"]=[{"id":l["id"],"file":l["file"],**{k:str(l.get(k) or "")[:n] for k,n in (("name",60),("look",1000),("how",120),("of",40))}} for l in c["looks"][:40] if re.fullmatch("[0-9a-f]{6}",l["id"]) and re.fullmatch(own(new),l["file"])]
         film.edit(ctx,{k:ctx[k] for k in ("title","style","synopsis","settings","cast","scenes","sounds") if k in ctx})  # the same bounds as for what the page sends
+        if "heard" in ctx: ctx["heard"]=captions.checked(ctx["heard"])
         film.save(ctx); film.beside(new,**renamed(more,old,new)); film.card(ctx)  # what cannot be shown must not get into the list of films
     except Problem: clear(new); raise
     except Exception as e: clear(new); print("film file:",repr(e)[:300]); raise Problem("This is not a film file of Slate Studio, or it is damaged.")

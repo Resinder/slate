@@ -2,12 +2,13 @@
 import json, re, shutil, uuid
 from urllib.parse import quote
 import cv2
-import brands, enhance, export, faces, film, filmfile, library, planner, projects, review, reviewer, screenplay, scriptfile, series as serial, stars, stretch, titles, webpage, writer
+import brands, captions, enhance, export, faces, film, filmfile, library, planner, projects, review, reviewer, screenplay, scriptfile, series as serial, stars, stretch, titles, webpage, writer
 import models as M
 import pipeline as P
 from config import LANG_NAMES, MAX_PICTURES, MAX_SCENES, OUTDIR, PLATFORMS
 from fastapi import APIRouter, Form, Body, File, UploadFile, HTTPException
 from fastapi.responses import Response, StreamingResponse
+from pydantic import BaseModel, Field
 from web.common import from_library, receive
 from web.jobs import GPU, running, start_job
 from web.quick import NO_CHANGE, NO_DETAIL, can_animate
@@ -254,10 +255,10 @@ def film_back(fid:str, to:str=Body(...,embed=True)):
 @router.post("/film/{fid}/render")
 def film_render(fid:str, what:str=Body("film"), scene:str=Body(""), text:str=Body(""), who:list[str]=Body([])):
     """what: film (everything missing or edited, then the mix), take / animate / image (one scene), rest (it and the scenes that continue its shot), stills (preview images);
-    end / voice / sound / score / cast / retouch / change / same / alike: see film.render. alike without a scene: as the library shows it. scene: also the id of a cast member, for cast and retouch. who: the cast members change puts in the video."""
+    end / voice / sound / score / cast / retouch / change / same / alike / hear (write down what is said in a video of the user's own, or in all of them; text: its language): see film.render. alike without a scene: as the library shows it. scene: also the id of a cast member, for cast and retouch. who: the cast members change puts in the video."""
     with film.lock:
         idle(fid); ctx=get_film(fid)
-        if what not in ("film","stills","take","animate","image","rest","end","voice","sound","score","cast","retouch","change","speed","fit","same","alike"): raise HTTPException(400,"unknown render")
+        if what not in ("film","stills","take","animate","image","rest","end","voice","sound","score","cast","retouch","change","speed","fit","same","alike","hear"): raise HTTPException(400,"unknown render")
         if what in ("end","cast","retouch","alike") and not M.has("references"): raise HTTPException(400,"This needs FLUX.2 klein. You can download it on the Models page.")
         someone=next((c for c in ctx["cast"] if c["id"]==scene),None) if what in ("cast","retouch") else None; one=next((s for s in ctx["scenes"] if s["id"]==scene),None)
         if what=="retouch" and not (text.strip() and ((someone or one or {}).get("image"))): raise HTTPException(400,"Say what should change, in a picture that exists.")
@@ -271,6 +272,11 @@ def film_render(fid:str, what:str=Body("film"), scene:str=Body(""), text:str=Bod
             if not (text in ("fill","whole") if what=="fit" else re.fullmatch(r"\d(\.\d+)?",text) and .25<=float(text)<=8): raise HTTPException(400,"unknown choice")
         if what=="same" and sum(bool(film.take(ctx,s)) for s in ctx["scenes"])<2: raise HTTPException(400,"Render at least two scenes first.")
         if what=="alike" and not any(x["name"]==text and (any(q["id"]==scene and q["state"]=="same" for q in x["scenes"]) or not scene and x["id"]) and any(q["state"]=="other" for q in x["scenes"]) for x in (film.compared(ctx) or {"things":[]})["things"]): raise HTTPException(400,"Check the scenes again first.")
+        if what=="hear":
+            if not M.has("dub"): raise HTTPException(400,"Writing down what is said needs the model Dubbing. You can download it on the Models page.")
+            if text and text not in LANG_NAMES: raise HTTPException(400,"unknown language")
+            if scene and not one: raise HTTPException(404,"This scene does not exist any more.")
+            if not any(captions.can_hear(ctx,s) for s in ([one] if scene else ctx["scenes"])): raise HTTPException(400,"Choose a video of your own that has sound.")
         if what=="voice" and not (one and film.turns(one)): raise HTTPException(400,"There is no line to say yet.")
         if what=="voice" and text and not (re.fullmatch(r"\d{1,2}",text) and int(text)<len(film.turns(one))): raise HTTPException(400,"unknown line")
         if what=="sound" and not (one and film.sounds(ctx,one)): raise HTTPException(400,"Say first what is heard in this scene.")
@@ -280,10 +286,10 @@ def film_render(fid:str, what:str=Body("film"), scene:str=Body(""), text:str=Bod
         if what=="film" and film.finer(ctx) and not M.has("detail"): raise HTTPException(400,NO_DETAIL)
         if what=="end" and not (one and (one["ending"] or one["stage_end"] and one["motion"]!="orbit")): raise HTTPException(400,"Describe first how the scene ends.")
         if what=="cast" and not (someone["look"] if someone else not scene and any(c["look"] for c in ctx["cast"])): raise HTTPException(400,"Describe first how they look.")
-        if what in ("voice","sound","score","cast","same","alike") or someone: todo=[]
+        if what in ("voice","sound","score","cast","same","alike","hear") or someone: todo=[]
         elif what in ("film","stills"): todo=ctx["scenes"]
         else: todo=[s for s in ctx["scenes"] if s["id"]==scene]
-        if not todo and not (what in ("voice","sound","score","cast","same","alike") or someone): raise HTTPException(400,"There is no scene to render.")
+        if not todo and not (what in ("voice","sound","score","cast","same","alike","hear") or someone): raise HTTPException(400,"There is no scene to render.")
         for i,s in enumerate(ctx["scenes"]):
             if s in todo and not (s["visual"] or s["own"] and what!="image" or what in ("retouch","change") or what in ("film","stills") and (film.own_take(s) or film.take(ctx,s))): raise HTTPException(400,f"Scene {i+1} has no description yet.")
         if what in ("film","take","animate","rest","change"):  # said now, not when the disk is full half-way
@@ -458,6 +464,25 @@ def film_enhance_cut(fid:str, scene:str=Body(...), cuts:list[tuple[float,float]]
         except ValueError as e: raise HTTPException(400,str(e))
         film.save(ctx)
     return {**shown(ctx,was),"cut":got}
+
+class Line(BaseModel):
+    start:int=Field(alias="from"); to:int; was:str; text:str=Field(max_length=2000)
+@router.get("/film/{fid}/heard/{scene}")
+def film_heard(fid:str, scene:str):
+    """What was heard in a video of the user's own: {sound, language, lines: [{from, to: numbers of words, start, end: seconds of the sound, text}]}."""
+    ctx=get_film(fid); s=next((s for s in ctx["scenes"] if s["id"]==scene),None); x=s and captions.entry(ctx,s)
+    if not x: raise HTTPException(404,"Nothing was written down for this clip yet.")
+    return {"sound":x["wav"],"language":x["lang"],"lines":captions.lines(ctx,s)}
+@router.post("/film/{fid}/heard/{scene}")
+def film_correct(fid:str, scene:str, lines:list[Line]=Body(...,embed=True)):
+    """Correct what was heard: [{from, to, was, text}]. Without text a line is not shown. One step to undo."""
+    with film.lock:
+        idle(fid); ctx=get_film(fid); was=film.snapshot(ctx); s=next((s for s in ctx["scenes"] if s["id"]==scene),None)
+        if not s: raise HTTPException(404,"This scene does not exist any more.")
+        try: captions.correct(ctx,s,[{"from":l.start,"to":l.to,"was":l.was,"text":l.text} for l in lines])
+        except ValueError: raise HTTPException(409,"These words have changed meanwhile. Open them again.")
+        film.save(ctx)
+    return shown(ctx,was)
 
 @router.get("/film/{fid}/text/{part}.jpg")
 def film_text(fid:str, part:str):

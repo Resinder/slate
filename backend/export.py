@@ -141,5 +141,5 @@ def for_platform(j, ctx, tmp, p, look):
     P.check_stop(); gains=film.even(j,ctx,takes); j["step"]="Joining the scenes"; text=titles.key(st,film.logo(ctx),film.written(ctx)); joined=film.join(ctx,takes,new,gains,tmp/"joined.mp4",last=not text); full=tmp/"full.mp4"
     P.ff("-i",joined,"-i",OUTDIR/ctx["file"],"-map","0:v","-map","1:a?","-c","copy",full)
     if not text: return full
-    P.check_stop(); j["step"]="Adding the text"; pic=film.logo(ctx); lang=st["captions"] and st["captions_lang"] or st["lang"]
+    P.check_stop(); j["step"]="Adding the text"; pic=film.logo(ctx); lang=st["captions"] and st["captions_lang"] or film.spoken_words(ctx)[0]
     return titles.finish(full,tmp/"text.mp4",0,st,lang,ctx.get("said") or [],pic and OUTDIR/pic,st["fps"],st["fade"],ctx.get("words") or [])
