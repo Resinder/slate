@@ -59,8 +59,8 @@ def test_scenes():
     x=api("POST",f"/film/{fid}/copy",{}); at2=f"/film/{x['fid']}/unused"; x=edit(x,scenes=x["scenes"][:1]); assert api("GET",at2)["own"]==1; api("DELETE",at2); assert not any(n.endswith("_source") for n in HERE(x["fid"])) and any(n.endswith("_source") for n in HERE(fid))  # a video of the user's goes with its scene, and only in this film
     # two parts of one clip show the same file: it stays for the one that still shows it
     s=v["scenes"]; v=edit(v,scenes=[s[0],{**s[0],"id":"abcdef","like":s[0]["id"]},s[1]],settings={"upscale":"None"}); both=v["scenes"][1]["takes"][0]["clip"]; assert both==v["scenes"][0]["takes"][0]["clip"]
-    ctx=film.load(fid); x=ctx["scenes"][0]; f=OUT/f"{fid}_{x['id']}_t9.mp4"; shutil.copy(OUT/both,f); x["takes"].append({**x["takes"][0],"clip":f.name}); x["take"]=1; film.save(ctx)
-    assert api("GET",at)["takes"]==1; v=api("DELETE",at); assert (OUT/both).is_file() and f.is_file() and [y["takes"][0]["clip"] for y in v["scenes"][:2]]==[f.name,both] and film.number(film.load(fid)["scenes"][0])==10
+    ctx=film.load(fid); x=ctx["scenes"][0]; f=OUT/f"{fid}_{x['id']}_t9.mp4"; shutil.copy(OUT/both,f); x["takes"].append({**x["takes"][0],"clip":f.name}); x["take"]=1; said=OUT/f"{fid}_{x['id']}_voice.wav"; said.write_bytes(b"x"); x["voices"]=[{"key":["Hi","en",""],"wav":said.name,"sec":1}]; film.save(ctx)  # voices: earlier versions of a line, which the page still offers
+    assert api("GET",at)["takes"]==1; v=api("DELETE",at); assert said.is_file() and (OUT/both).is_file() and f.is_file() and [y["takes"][0]["clip"] for y in v["scenes"][:2]]==[f.name,both] and film.number(film.load(fid)["scenes"][0])==10
 
 if __name__ == "__main__":
     try: start(); [globals()["test_"+n]() for n in sys.argv[1:] or ("room","unused","scenes")]
