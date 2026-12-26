@@ -3,7 +3,7 @@ decides who gets in. The work is done by the functions of web/, the same that th
 import asyncio, ipaddress, json, math, os, re, shutil, socket, threading, time, urllib.request, uuid
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
-import animate, brands, draw, dub, enhance, export, film, finish, library, logo, phones, poster, reviewer, setup, titles
+import animate, brands, draw, dub, enhance, export, film, finish, library, logo, phones, poster, reviewer, rig, setup, titles
 import models as M
 import pipeline as P
 from config import *
@@ -17,7 +17,7 @@ from fastapi.openapi.utils import get_openapi
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 from starlette.datastructures import Headers
-from web import store
+from web import jobs as J, store
 from web.common import Answer, KINDS, about, inside, receive
 from web.jobs import JOBS, cancel, running, start_job
 from web.dubs import dub_job, dub_words, new_dub
@@ -34,7 +34,7 @@ DAY = 86400; MAX_FILE = 2*2**30; MAX_JSON = 2**20  # bytes
 PAUSES = (5,30,120)  # seconds between the tries of a callback
 
 # ================= ERRORS =================
-CODES = {400:"bad_request",403:"forbidden",404:"not_found",405:"method_not_allowed",409:"conflict",413:"too_large",422:"invalid",500:"internal",502:"no_answer"}
+CODES = {400:"bad_request",403:"forbidden",404:"not_found",405:"method_not_allowed",409:"conflict",413:"too_large",422:"invalid",500:"internal",502:"no_answer",507:"disk_full"}
 def problem(status, message): return Answer({"error":{"code":CODES.get(status,"error"),"message":str(message)}},status_code=status)
 
 async def failed(request, e):
@@ -43,6 +43,7 @@ async def failed(request, e):
     if isinstance(e,RequestValidationError):
         return problem(422,"; ".join(f"{'.'.join(map(str,x['loc'][1:]))}: {x['msg']}" for x in e.errors())) if ours else Answer({"detail":[{k:x[k] for k in ("type","loc","msg")} for x in e.errors()]},422)  # not what was sent: NaN cannot be sent back
     if hasattr(e,"status_code"): return problem(e.status_code,e.detail) if ours else await http_exception_handler(request,e)
+    if J.full(e): return problem(507,J.told(e)) if ours else Answer({"detail":J.told(e)},507)
     return problem(500,"Something went wrong in Slate Studio. Its window says what.") if ours else PlainTextResponse("Internal Server Error",500)
 
 # ================= WHO GETS IN =================
@@ -214,9 +215,9 @@ class Workflow(BaseModel):
 def choose(**values):
     """Refuse a word that is not in the vocabulary: the pages only offer what there is, so the pages' endpoints go on without it."""
     known={"fmt":FORMATS,"finish":finish.LOOKS,"upscale":("None",*film.LARGE),"look":LOOKS,"shot":SHOTS,"angle":ANGLES,"lens":LENSES,"light":LIGHTS,"motion":MOTION_EN,"lang":LANG_NAMES,"lyrics_lang":LANG_NAMES,"font":titles.LETTERING,"mark":logo.MARKS,"style":poster.STYLES}
-    if values.get("imgmodel","auto")!="auto": known["imgmodel"]=draw.usable()
-    if values.get("vidmodel","auto")!="auto": known["vidmodel"]=animate.usable()
-    if values.get("lora"): known["lora"]=[l["id"] for l in P.loras()]
+    if values.get("imgmodel","auto")!="auto": known["imgmodel"]=draw.usable()+[x["id"] for x in rig.named() if x["as"]=="picture"]
+    if values.get("vidmodel","auto")!="auto": known["vidmodel"]=animate.usable()+[x["id"] for x in rig.named() if x["as"]=="video"]
+    if values.get("lora"): known["lora"]=[l["id"] for l in rig.loras()]
     if values.get("voice"): known["voice"]=[v["id"] for v in library.voices()]
     if values.get("brand"): known["brand"]=[b["id"] for b in brands.listed()]
     for k,v in values.items():
@@ -282,12 +283,12 @@ def renders(ctx):
 def film_job(fid, c, write):
     """One job from the storyboard, which write(j) gives, to the finished film and its versions."""
     def work(j):
-        ctx=write(j); P.check_stop(); film.save(ctx); film.render(j,ctx)
-        if c.platforms: export.make(j,ctx,list(dict.fromkeys(c.platforms)),c.frame)
+        ctx=write(j); P.check_stop(); film.begin(ctx,"film",None,["render",{"what":"film","scene":"","text":"","who":[]}]); film.render(j,ctx)
+        if to:=list(dict.fromkeys(c.platforms)): film.begin(ctx,"export",None,["export",{"to":to,"look":c.frame}]); export.make(j,ctx,to,c.frame)
     def failed(msg):
         with film.lock:
             if ctx:=film.load(fid): ctx["error"]=msg; film.save(ctx)
-    return start_job(fid,work,failed,kind="film",what="film")["job_id"]
+    return start_job(fid,work,failed,lambda: film.ended(fid),kind="film",what="film")["job_id"]
 
 def make_film(c):
     """Write the storyboard and render it. What can be refused is refused now, not after the writer has worked for minutes."""

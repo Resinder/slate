@@ -24,7 +24,7 @@ async function walk(name){
   let fid="";
   await does("writes a storyboard",async()=>{
     await open("make/film"); await page.locator("textarea:visible").first().fill("A robot finds a flower."); await page.getByText("Write storyboard").first().click();
-    await page.waitForURL(/film\/\w{12}/); fid=page.url().split("/").pop(); await until("three scenes",async()=>await page.locator(".shot").count()===3);
+    await page.waitForURL(/film\/\w{12}/); fid=page.url().split("/").pop(); await until("three scenes",async()=>await page.locator(".card").count()===3);
   });
   await does("says how long a new film gets, and keeps the rarer shapes under More",async()=>{
     await open("make/film"); const n=page.locator("[data-d=scenes]"), says=()=>page.locator("#roughly").innerText(), more=page.locator("[data-k='Feed 4:5 (560×704)']"), was=await n.inputValue();
@@ -37,8 +37,20 @@ async function walk(name){
     assert(/queue/.test(why[0])&&why[1]&&why[2]&&!why[3],"the reason: "+why);
   });
   await does("changes a scene, and takes it back",async()=>{
-    await press(".shot"); const words=page.locator("#side textarea:visible").first(), was=await words.inputValue(), kept=async v=>JSON.stringify((await get("film/"+fid)).scenes[0]).includes(v);
+    await press(".card"); const words=page.locator("#side textarea:visible").first(), was=await words.inputValue(), kept=async v=>JSON.stringify((await get("film/"+fid)).scenes[0]).includes(v);
     await words.fill("Çağrı ışığı görür"); await until("saved",()=>kept("Çağrı ışığı görür")); await press("[data-k=bundo]"); await until("taken back",()=>kept(was)); assert.equal(await words.inputValue(),was);
+  });
+  await does("moves scenes on the storyboard, which stays open",async()=>{
+    await open("film/"+fid); if(!await page.locator(".board").isVisible()) await press("#vtabs [data-k=board]"); const order=()=>page.evaluate(()=>F.scenes.map(s=>s.id)), [a,b,c]=await order(), card=id=>page.locator(`.card[data-id="${id}"]`);
+    await card(a).click(); await page.locator("#info .shead h2").filter({hasText:"Scene 1"}).waitFor(); assert(await page.locator(".board").isVisible(),"the board closed");
+    if(look.hasTouch) await press("[data-k=sheetshut]"); else{
+      const to=await card(c).boundingBox(), at=await card(a).boundingBox(); await page.mouse.move(at.x+40,at.y+40); await page.mouse.down(); await page.mouse.move(to.x+to.width-9,to.y+40); await page.mouse.up(); assert.deepEqual(await order(),[b,c,a],"dragged in one quick move");
+      await press("#vtabs [data-act=undo]"); assert.deepEqual(await order(),[a,b,c]);
+    }
+    await card(b).focus(); await page.keyboard.press("Alt+ArrowLeft"); assert.deepEqual(await order(),[b,a,c]); assert.equal(await page.evaluate(()=>document.activeElement.dataset.id),b,"the card lost the keyboard"); if(look.hasTouch) await press("[data-k=sheetshut]"); await press("#vtabs [data-act=undo]");  // the sheet lies over the cards
+    await page.locator("#vtabs [data-act=printboard]").focus(); for(const k of ["End","Home","ArrowRight"]) await page.keyboard.press(k); assert(await page.locator(".board").isVisible(),"a key on a button closed the board");
+    await card(c).click(); if(look.hasTouch) await press("[data-act=scenemore]"); await press("#side [data-act=moveto]"); await page.selectOption("#moveto",a); await press("dialog .primary"); await until("moved to the front",async()=>(await order())[0]===c);
+    if(look.hasTouch) await press("[data-k=sheetshut]"); await press("#vtabs [data-k=film]"); await page.locator("#strip").waitFor(); assert.equal(await page.evaluate(()=>sel),look.hasTouch?null:c,"what is chosen"); await press("#vtabs [data-k=board]"); await press("#vtabs [data-act=undo]"); assert.deepEqual(await order(),[a,b,c]); await until("saved",async()=>(await get("film/"+fid)).scenes.map(s=>s.id).join()===[a,b,c].join());
   });
   await does("makes the film",async()=>{
     await fetch(U+`film/${fid}/render`,{method:"POST",headers:{"Content-Type":"application/json"},body:'{"what":"film"}'}); await until("the film",async()=>(await get("film/"+fid)).file,90);
@@ -55,6 +67,12 @@ async function walk(name){
     await press("[data-k=sheetshut]"); await sheet.waitFor({state:"detached"});
     for(const t of ["Undo","Split","Delete"]){const b=await page.locator("#tools button").filter({hasText:t}).boundingBox(); assert(b.width>=44&&b.height>=44,t+" is too small for a finger");}
     await press("[data-act=moretools]"); await page.locator("#deeds").getByText("Freeze the picture").waitFor(); await page.keyboard.press("Escape");
+  });
+  await does("makes one line again and takes the first one back, and hears one channel alone",async()=>{
+    await open("film/"+fid); const line=async()=>(await get("film/"+fid)).scenes[0].line, was=(await line()).wav, takes=async()=>JSON.stringify((await get("film/"+fid)).scenes.map(s=>s.takes)), drawn=await takes();
+    if(look.hasTouch) await page.locator("#which select").selectOption("narr"); await press("#rows [data-ch=narr]"); await press("[data-act=blockagain]"); await until("another version",async()=>(await line()).wav!==was); await until("it is shown",()=>page.evaluate(()=>!busy()&&document.querySelectorAll("#fields .tries li").length===2));
+    await press("[data-act=blockuse]"); await until("the first version",async()=>(await line()).wav===was); assert.equal(await takes(),drawn,"a picture was made again");
+    await press("[data-act=chsolo]"); assert(await page.evaluate(()=>rough()&&silent("music")&&!silent("narr")),"the music is still heard"); await press("[data-act=challs]"); assert(!await page.evaluate(()=>quieted()));
   });
   await does("exports it",async()=>{await press("[data-act=exports]"); await page.locator("dialog[open]").waitFor(); const zip=page.locator("dialog [data-v=editor]"); assert(!await zip.isVisible(),"the rest is not folded"); await press("[data-fold=editor] summary"); await zip.waitFor(); await page.keyboard.press("Escape"); await page.locator("dialog[open]").waitFor({state:"hidden"});});
   await does("edits files of its own",async()=>{

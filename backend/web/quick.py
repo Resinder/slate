@@ -1,7 +1,7 @@
 """Slate Studio — HTTP: a video, picture, song, sound or voice from one form."""
 import os, json, shutil, uuid
 from pathlib import Path
-import animate, draw, film, library, planner
+import animate, draw, film, library, planner, rig
 import models as M
 import motion as moving
 import pipeline as P
@@ -13,7 +13,9 @@ from web.jobs import start_job
 router=APIRouter()
 
 def run_job(j, jid, p):
-    src=p["src"]
+    src=p["src"]; draws=p["kind"]=="image" and p["topic"] and not p["refs"] or p["kind"]=="video" and not src; moves=p["kind"]=="video" and not (src and P.probe(src)[0]=="video") and not (p["lips"] and p["voicetext"].strip())
+    for model,as_,on in ((p["imgmodel"],"picture",draws),(p["vidmodel"],"video",moves)):
+        if on and model.startswith(rig.MARK): j["step"]="Checking your workflow"; rig.ready(model,as_,p["lora"] if as_=="picture" and rig.takes(model,p["lora"]) else "")
     if p["imgmodel"]=="auto" and (p["kind"]=="image" and p["topic"] or p["kind"]=="video" and not src):  # AI picks the image model from the topic
         j["step"]="Choosing an image model"; p["imgmodel"]=planner.pick_model(p["topic"], P.image_models(p["lora"]))
     if p["kind"]=="music":
@@ -25,7 +27,7 @@ def run_job(j, jid, p):
     elif p["kind"]=="image":
         a=src and P.own_photo(src,OUTDIR/f"{jid}_start.png")
         if p["refs"]: j["step"]="Drawing from your pictures"; a=P.klein(p["scene"],[P.own_photo(f,f.with_suffix(".png")) for f in p["refs"]],p["w"],p["h"])
-        elif p["topic"]: j["step"]=f"Drawing with {draw.titles().get(p['imgmodel'],p['imgmodel'])}"; a=P.picture(p["scene"],p["imgmodel"],p["w"],p["h"],p["lora"],src=a,change=p["change"])
+        elif p["topic"]: j["step"]=f"Drawing with {rig.title(p['imgmodel']) if p['imgmodel'].startswith(rig.MARK) else draw.titles().get(p['imgmodel'],p['imgmodel'])}"; a=P.picture(p["scene"],p["imgmodel"],p["w"],p["h"],p["lora"],src=a,change=p["change"])
         dst=OUTDIR/f"{jid}_made{'.png' if p['cutout'] else a.suffix}"
         if p["cutout"]: j["step"]="Removing the background"; P.cutout(a,dst)
         else: shutil.copy(a,dst)
@@ -47,7 +49,9 @@ def run_job(j, jid, p):
             if voice and p["lips"]:
                 j["step"]="Animating, the lips follow the voice"; video=P.talk(start,voice,f'{p["topic"]}. The person speaks, the lips clearly forming the words: "{p["voicetext"]}"',p["seconds"],w,h,OUTDIR/f"{jid}_raw.mp4",fps); P.glide(video,p["motion"])
                 voice=P.build_track([(None,P.LEAD),(voice,P.ff_dur(video))],P.ff_dur(video),OUTDIR/f"{jid}_said.wav"); tmp.append(voice)
-            else: video=P.render_one_scene(bp,frames,start,w,h,f"{jid}_raw",lambda part:j.__setitem__("step","Animating"+(f", {part}" if part else "")),fps,model=animate.films(p["vidmodel"],p["motion"],p["roomy"]))
+            else:
+                video=P.render_one_scene(bp,frames,start,w,h,f"{jid}_raw",lambda part:j.__setitem__("step","Animating"+(f", {part}" if part else "")),fps,model=animate.films(p["vidmodel"],p["motion"],p["roomy"]))
+                if (heard:=OUTDIR/f"{jid}_raw_sound.wav").is_file() and not p["sfx"]: sfx=heard  # a workflow can make its own
             if p["motion"]=="handheld": P.handheld(video)
         if p["detail"]: tmp.append(video); video=P.detail(video,OUTDIR/f"{jid}_large.mp4",fps,lambda part:j.__setitem__("step","Drawing fine detail"+(f", {part}" if part else "")))
         dur=P.ff_dur(video); tmp.append(video)
@@ -74,6 +78,7 @@ NO_CHANGE="Changing a video needs Bernini-R. You can download it on the Models p
 NO_DETAIL="Drawing fine detail needs SeedVR2. You can download it on the Models page, or enlarge without it."
 def can_animate(model):
     """Refuse a video model that is not whole now, not when it is its turn."""
+    if model.startswith(rig.MARK): return  # the job asks ComfyUI first of all, see film.workflows_ready
     try: animate.pick(model)
     except RuntimeError as e: raise HTTPException(400,str(e))
 @router.post("/generate")
@@ -97,7 +102,8 @@ def generate(kind:str=Form("video"),topic:str=Form(""),motion:str=Form("static")
     if sfx and kind=="video" and not M.has("effects"): raise HTTPException(400,"Sound effects need Stable Audio 3. You can download it on the Models page.")
     if detail and upscale in film.LARGE and kind=="video" and not M.has("detail"): raise HTTPException(400,NO_DETAIL)
     if kind=="video" and not restyle: can_animate(vidmodel)
-    if kind in ("video","image") and not (file and file.filename or refs):
+    if kind=="image" and imgmodel.startswith(rig.MARK) and file and file.filename and topic and not refs: raise HTTPException(400,"This workflow draws from words alone. Choose another picture model to change a picture.")
+    if kind in ("video","image") and not (file and file.filename or refs or imgmodel.startswith(rig.MARK)):
         try: P.image_models(lora)
         except RuntimeError as e: raise HTTPException(400,str(e))
     if lips and not M.has("lips"): raise HTTPException(400,"Lip sync needs LTX-2. You can download it on the Models page.")

@@ -447,8 +447,9 @@ hold = False  # Slate is about to start again: the rest of the list waits for th
 leaving = False  # it ends now: a job that began in these seconds would be lost
 def downloads():
     """needs: the site that gives the file only with an API key, while there is none. shut: the maker sells it, so trying again does not help. page: where the site shows the model."""
+    with lock: all_=[dict(d) for d in DOWNLOADS.values()]
     has=has_keys(); needs=lambda d,s: s if d["status"]=="error" and "API key" in d["error"] and s and not has[s] else ""
-    return {"items":[{**{k:d[k] for k in ("id","name","file","size","done","status","error","step","how")},"needs":needs(d,site_of(d["url"])),"page":(d["info"] or {}).get("url",""),"shut":d.get("shut",False)} for d in list(DOWNLOADS.values())],"restarting":hold}
+    return {"items":[{**{k:d[k] for k in ("id","name","file","size","done","status","error","step","how")},"needs":needs(d,site_of(d["url"])),"page":(d["info"] or {}).get("url",""),"shut":d.get("shut",False)} for d in all_],"restarting":hold}
 def closed(d, answer=None):
     """Why a site does not give a file: its maker sells it, it wants a key, or the key there is does not open it. answer: the refusal itself, which holds the reason."""
     site=site_of(d["url"]) or "huggingface"; name=NAMES[site]; until=(d["info"] or {}).get("paid",""); said={}
@@ -543,8 +544,8 @@ def download(site, id, file=""):
     if site=="set":
         s=next((s for s in MODEL_SETS if s["id"]==id),None)
         if not s: raise Problem("Unknown model.")
+        if not program(id): WITH[id][1]()  # first: it says when this computer cannot run it
         fetch(s["name"],s["files"])
-        if not program(id): WITH[id][1]()
     elif site=="civitai":
         if not str(id).isdigit(): raise Problem("Unknown model.")
         v,_=fetch_json(f"{CIVITAI}/api/v1/model-versions/{id}")
@@ -584,12 +585,11 @@ def work():
             d=next((d for d in DOWNLOADS.values() if d["status"]=="waiting"),None)
             if not d or hold: begin.working=False; return
             d["status"]="running"
-        try: d["status"]="done" if GET.get(d["how"],transfer)(d) else "stopped" if d["stop"] else "waiting"
-        except Problem as e: d["error"],d["status"]=str(e),"error"
-        except Exception as e: print("download:",repr(e)[:300]); d["error"],d["status"]="The download failed. Try again: it goes on from where it stopped.","error"
-        d["step"]=""
+        try: now="done" if GET.get(d["how"],transfer)(d) else "stopped" if d["stop"] else "waiting"
+        except Problem as e: d["error"],now=str(e),"error"
+        except Exception as e: print("download:",repr(e)[:300]); d["error"],now="The download failed. Try again: it goes on from where it stopped.","error"
         try:
-            with lock: keep()
+            with lock: d["step"],d["status"]="",now; keep()  # in one step: nobody sees "done" while the list on the disk still has it
         except OSError as e: print("downloads:",e)  # a full disk: the others go on, or say so themselves
         if d["status"]=="done" and not d["how"]:
             try: arrived(f"{d['folder']}/{d['file']}")
@@ -631,10 +631,10 @@ def transfer(d, place=None):
         if place(part,d) is False: return False
         part.unlink(); return True
     try:
-        keys=[] if d["file"].endswith((".onnx",".gguf",".ckpt",".bin")) else header(part)[0]  # these only come from MODEL_SETS
+        keys=[] if d["file"].endswith((".onnx",".gguf",".ckpt",".bin",".json")) else header(part)[0]  # these only come from MODEL_SETS
         if keys and not as_long(str(part),have,part.stat().st_mtime_ns): raise ValueError("not as long as it says")
     except ValueError: part.unlink(); raise Problem("This is not a valid safetensors file. It was deleted.")
-    folder=d["folder"] or folder_of(keys); to=MODELS/folder/d["file"]; to.parent.mkdir(exist_ok=True)
+    folder=d["folder"] or folder_of(keys); to=MODELS/folder/d["file"]; to.parent.mkdir(parents=True,exist_ok=True)
     if there(to): to=to.with_name(f"{to.stem}-{d['id'][:6]}{to.suffix}")  # another model with the same file name; a damaged file makes room for the new one
     for n in range(60):  # Windows: a virus scanner reads a large new file for a while
         try: os.replace(part,to); break

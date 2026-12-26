@@ -187,6 +187,22 @@ def test_comfy_run():
             try: assert server.comfy_run({"1":"x"}).name=="a.png" and falls==1
             except server.engines.Fell as e: assert falls==9 and "ComfyUI" in str(e) and "10054" not in str(e),e
             assert len(tries)==want and tries==[{"prompt":{"1":"x"}}]*want,tries
+        # it lost the graphics card but still answers: it is stopped, and a new one gets the same graph once more, and no more than that
+        E=server.engines; e=E.ALL["comfy"]; was=E.ready,e.stop,e.proc,e.fell
+        class Program:
+            def poll(self): return None
+        def ready(*a): e.proc=e.proc or Program()
+        def stop(): stops.append(e.proc); e.proc=None
+        E.ready,e.stop=ready,stop
+        try:
+            for falls,want in ((1,2),(9,2)):
+                e.proc=None; stops=[]; tries=[]; server.jpost=lambda url,body,**k: {} if url.endswith("/free") else tries.append(body) or {"prompt_id":"p"}
+                server.jget=lambda *a: done() if len(tries)>falls else {"p":{"status":{"status_str":"error","messages":[["execution_error",{"node_type":"KSampler","exception_type":"RuntimeError","exception_message":"CUDA error: unknown error\n"}]]}}}
+                try: assert server.comfy_run({"1":"x"}).name=="a.png" and falls==1
+                except E.Fell as x: assert falls==9 and "lost the graphics card" in str(x) and "unknown error" in str(x),x
+                assert tries==[{"prompt":{"1":"x"}}]*want and len(set(stops))==len(stops)==min(falls,want),(tries,stops)
+            e.proc=Program(); stops=[]; E.lost("comfy",None,""); E.lost("comfy",Program(),""); assert not stops  # not the one that was asked, or not ours
+        finally: E.ready,e.stop,e.proc,e.fell=was
         # the memory runs out: the graph is interrupted, ComfyUI gives its memory back, and the same graph runs once more; the second time it stays
         asked=[]; graph={"1":"the same"}; room=server.MIN_FREE_RAM; free=server.release; server.MIN_FREE_RAM=0; server.release=lambda e: asked.append(e)
         def post(url,body,**k): asked.append(url.rsplit("/",1)[1]); asked[-1]=="prompt" and (runs.append(body["prompt"]),len(runs)==1 and (server.LOW.set() if low else server.STOP.set())); return {"prompt_id":"p"}
@@ -223,7 +239,7 @@ def test_voice_sample():
             self.send_response(200); self.end_headers(); self.wfile.write(_mk(["-f","lavfi","-i",f"sine=f=400:d={abs(sec)}:r=48000","-af","volume="+("0.3" if sec>0 else "0.0005")],OUT/"_t_said.wav").read_bytes())
         def log_message(self,*a): pass
     s=http.server.HTTPServer(("127.0.0.1",0),H); threading.Thread(target=s.serve_forever,daemon=True).start()
-    real=server.release,server.VOICE,server.STEADY,server.ACTED; server.release=lambda e: None; server.VOICE=f"http://127.0.0.1:{s.server_port}"; server.STEADY=server.VOICE+"/steady"; server.ACTED=server.VOICE+"/acting"; files=[]
+    real=server.release,server.VOICE,server.STEADY,server.ACTED,server.NATURAL; server.release=lambda e: None; server.VOICE=f"http://127.0.0.1:{s.server_port}"; server.STEADY=server.VOICE+"/steady"; server.ACTED=server.VOICE+"/acting"; server.NATURAL=server.VOICE+"/natural"; files=[]
     def say(*a,**k): got.clear(); files.append(server.g_voice(*a,**k)); return server.ff_dur(files[-1])
     def loud(f): return float(re.findall(r"I:\s+(\S+) LUFS",server.ff("-i",f,"-af","ebur128","-f","null","-"))[-1])
     ref=_mk(["-f","lavfi","-i","sine=duration=2"],OUT/"_t_ref.wav"); line="Good morning to all of you, my friends."
@@ -271,8 +287,17 @@ def test_voice_sample():
     lengths[:]=[25,4]; assert abs(say(line,like=ref,how="sad")-4)<0.3 and len(got)==2  # beyond some seconds it only makes noises
     say(line,like=ref); assert got[0]["steady"]
     say(line,like=ref,how="sad",acted_only=True); assert not {"acting","steady"}&set(got[0])
+    # the most natural one, once it is installed, says what nobody has to act, when the words of the recording to copy are known
+    installed.add("natural"); say(line,like=ref,words="Slate 2.",seed=8,lang="tr"); assert len(got)==1 and got[0].pop("speaker_ref_b64") and got==[{"input":line,"lang":"tr","speaker_ref_text":"Slate iki.","seed":8,"natural":True}],got
+    say(line,like=ref,words="Hi.",steady=False); assert got[0]["natural"] and got[0]["lang"]=="en"  # a narrator too
+    say(line,instruct="male, elderly",seed=5); made,copy=got; assert made=={"input":"(male, elderly)"+line,**TUNED,"seed":5} and copy["natural"] and copy["speaker_ref_text"]==line,got
+    say(text,like=ref,words="Hi.",lang="en"); assert len(got)>2 and all(g["natural"] and g["speaker_ref_text"]=="Hi." for g in got)
+    say(line,like=ref); assert got[0]["steady"]; say(line,instruct="calm",steady=False); assert got==[{"input":"(calm)"+line,**TUNED,"seed":got[0]["seed"]}],got  # a narrator's voice is made up as before
+    say("Hallo Welt",like=ref,words="Hi."); assert "natural" not in got[0]  # it has to be told the language
+    say("In 1923",like=ref,words="Hi.",lang="ru"); assert "natural" not in got[0]
+    say(line,like=ref,words="Hi.",how="sad"); assert got[0]["acting"]; say(line,like=ref,words="Hi.",acted_only=True); assert "natural" not in got[0]
     for f in (*files,ref,OUT/"_t_said.wav"): f.unlink()
-    assert not list(OUT.glob("voice_*")); s.shutdown(); server.release,server.VOICE,server.STEADY,server.ACTED=real; server.models.has=has
+    assert not list(OUT.glob("voice_*")); s.shutdown(); server.release,server.VOICE,server.STEADY,server.ACTED,server.NATURAL=real; server.models.has=has
 
 def test_names():
     """Names are said as the user wrote down, wherever something is spoken."""

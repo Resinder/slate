@@ -31,6 +31,11 @@ def speech(name, url, sid, more=lambda: ()):
     files=[MODELS/folder/name for s in MODEL_SETS if s["id"]==sid for _,name,folder,_ in s["files"]]
     return Engine(name,SPEECH,url+"/health",lambda: [SPEECH,"-m",files[0],"-mm",files[1],"--host","127.0.0.1","--port",url.rsplit(":",1)[1],"-np",1,"-c",4096,"--no-webui",*more()],SPEECH.parent,files,300)
 
+def natural():
+    """FireRedTTS3, in ComfyUI's Python, see natural.py."""
+    files=[MODELS/folder/Path(name).name for s in MODEL_SETS if s["id"]=="natural" for _,name,folder,_ in s["files"]]
+    return Engine("Natural speech",comfy_python(),NATURAL+"/health",lambda: [comfy_python(),"-I",HERE/"natural.py",NATURAL.rsplit(":",1)[1],NATURAL_HOME,MODELS/"natural"],NATURAL_HOME,[NATURAL_HOME/"fireredtts3/llm/fireredtts3_base.py",*files],300)
+
 # the names Slate gives to what it sends to ComfyUI (pipeline.py), and those ComfyUI makes from Slate's prefixes
 OURS = re.compile(r"film_.+_[0-9a-f]{6}(\.\w+)?|(slate_(music|sfx|still|talk|solid|view|way|done|depth|skin|flow[0-9a-f]{6})|film_clip)_\d{5,}(_(_n)?|_cut)?\.\w+")  # sound has no _ after its number
 def tidy(age=86400):
@@ -114,11 +119,12 @@ class Engine:
 
 ALL = {"comfy":Engine("ComfyUI",COMFY_APP,COMFY+"/system_stats",comfy_command,COMFY_APP),
        "voice":speech("Speech",VOICE,"speech"), "steady":speech("Steady speech",STEADY,"steady"),
-       "acting":speech("Acted speech",ACTED,"acting",lambda: ("-fit","off","-ngl",99) if models.hardware()["vram"]>=15*models.GB else ())}  # it needs 12.5 GB, and would leave some of it out to be careful
-VOICES = ("voice","steady","acting")  # voice (VoxCPM2) can say everything and make up a voice; when they are installed, steady (ZONOS3-Mini) says what is calm and acting (Drama 3) what is not
+       "acting":speech("Acted speech",ACTED,"acting",lambda: ("-fit","off","-ngl",99) if models.hardware()["vram"]>=15*models.GB else ()), "natural":natural()}  # it needs 12.5 GB, and would leave some of it out to be careful
+VOICES = ("voice","steady","acting","natural")  # voice (VoxCPM2) can say everything and make up a voice; when they are installed, natural (FireRedTTS3) or steady (ZONOS3-Mini) says what is calm and acting (Drama 3) what is not
 MISSING = {"comfy":"Slate Studio needs ComfyUI for pictures, video, music and effects, and did not find it on this computer.",
            "voice":"Slate Studio has no voice yet. Get it on the Setup page.",
-           "steady":"ZONOS3-Mini is missing. Get it on the Models page.", "acting":"Drama 3 is missing. Get it on the Models page."}
+           "steady":"ZONOS3-Mini is missing. Get it on the Models page.", "acting":"Drama 3 is missing. Get it on the Models page.",
+           "natural":"FireRedTTS3 is missing. Get it on the Models page."}
 watching = threading.Event()
 
 def start():
@@ -166,6 +172,12 @@ def fell(id, p):
             if code is not None and e.proc is p: e.keep()
             said=e.fell[1] if e.fell[0] is p else ""
     return Fell(f"{e.name} {'did not answer any more' if p and code is None else 'stopped while it was working'}{'' if code is None else f' (exit code {code})'}. Close other programs that use the graphics card, then try again. If it happens again, click the engine lights, then “Make a report”: it holds the engine's log."+(f" Its last words: {said[-250:]}" if said else ""))
+def lost(id, p, why):
+    """The Fell to raise when an engine still answers but has lost the graphics card: only a new program gets it back. p as in fell; one that this Slate did not start is left alone."""
+    e=ALL[id]
+    with e.lock:
+        if p and e.proc is p and e.alive(): e.keep(); e.stop()
+    return Fell(f"{e.name} lost the graphics card, as happens after sleep or when its driver starts again. Try again. If it happens again, click the engine lights and stop the engines; if that does not help, restart the computer. What is finished is kept. {e.name} said: {why[:200]}")
 @contextlib.contextmanager
 def asked(id):
     """Around a request to an engine: Fell when it breaks off, or when no answer comes."""

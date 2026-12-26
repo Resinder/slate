@@ -74,7 +74,7 @@ def image_models(lora=""):
 def comfy_run(graph, timeout=1200, every=False):
     """Run a graph and return the file it saved (every: a list of all), which stays in COMFY_OUT until the job ends.
     timeout: seconds without a sign of life. A slow card may take as long as it needs.
-    When the memory runs out, ComfyUI gives everything back and the same graph gets one more try. It also gets one when ComfyUI ends meanwhile."""
+    When the memory runs out, ComfyUI gives everything back and the same graph gets one more try. It also gets one when ComfyUI ends meanwhile or loses the graphics card."""
     check_stop(); release("voice"); LOW.clear(); YIELDS.set(); fell=False
     try:
         while True:
@@ -90,6 +90,8 @@ def comfy_run(graph, timeout=1200, every=False):
             LOW.clear()
     finally: YIELDS.clear(); LOW.clear()
 
+# what CUDA, ROCm and Windows say when the card is gone for this program: every later graph fails too
+LOST = re.compile(r"\b(CUDA|HIP)( \w+)? error|(CUDA|HIP)_ERROR|cudnn|illegal state|\bdevice\b.{0,40}\b(lost|removed|suspended)",re.I)
 def run_graph(graph, timeout, every):
     engines.ready("comfy",check_stop); program=engines.ALL["comfy"].proc
     with engines.asked("comfy"): pid = jpost(COMFY+"/prompt", {"prompt":graph}, timeout=120)["prompt_id"]
@@ -116,7 +118,9 @@ def run_graph(graph, timeout, every):
             if st.get("status_str")=="error":
                 e=next((m[1] for m in st.get("messages",[]) if m[0]=="execution_error"),None)
                 if e and "OutOfMemory" in str(e.get("exception_type")): raise stills.Full(f"The memory of the graphics card is too small for this ({e.get('node_type')}). Try a smaller picture, a shorter video or a smaller model.")
-                raise RuntimeError(f"ComfyUI stopped at {e.get('node_type')}: {str(e.get('exception_message')).strip()[:400]}" if e else "ComfyUI: "+json.dumps(st)[:300])
+                why=str(e.get("exception_message")).strip() if e else ""
+                if LOST.search(why) and "out of memory" not in why.lower(): raise engines.lost("comfy",program,why)
+                raise RuntimeError(f"ComfyUI stopped at {e.get('node_type')}: {why[:400]}" if e else "ComfyUI: "+json.dumps(st)[:300])
             if st.get("completed") or st.get("status_str")=="success":
                 saved=[COMFY_OUT/it.get("subfolder","")/it["filename"] for o in h[pid].get("outputs",{}).values() for v in o.values() if isinstance(v,list)
                        for it in v if isinstance(it,dict) and it.get("filename") and it.get("type")=="output"]  # LoadVideo shows its input here
@@ -195,6 +199,17 @@ def breathe(f, text):
         else:
             up=np.linspace(0,1,soft); out+=[a[done:i+half-soft],a[i+half-soft:i+half]*(1-up)+a[k-half-soft:k-half]*up]; done=k-half
     if out: write_wav(f,np.concatenate([*out,a[done:]]))
+
+def height(a):
+    """How high somebody speaks in a recording (as read_wav gives it): the middle of it in Hz, 0 when nothing in it has a tone."""
+    a=a[:len(a)//3*3].reshape(-1,3).mean(1); found=[]  # 16000 a second
+    if len(a)<800: return 0
+    x=np.lib.stride_tricks.sliding_window_view(a,800)[::320]; x=x-x.mean(1,keepdims=True); loud=(x**2).mean(1); x=x[loud>max(1e-7,np.percentile(loud,90)/100)]
+    same=np.fft.irfft(abs(np.fft.rfft(x,1600))**2)[:,:267]*800/np.arange(800,533,-1)  # how much a piece is like itself some steps later: 60 to 500 Hz
+    for s in same:
+        at=np.flatnonzero((s[32:266]>=s[31:265])&(s[32:266]>=s[33:])&(s[32:266]>max(.5*s[0],.9*s[32:].max())))  # the first of the tops that are as good: the later ones are its double
+        if len(at): found.append(16000/(32+at[0]))
+    return float(np.median(found)) if len(found)>=5 else 0
 
 def pause(f):
     """The longest time in seconds that a piece is almost silent. One at its end counts double: the film would end without music."""
@@ -285,19 +300,20 @@ def as_said(text, lang=""): return spoken.as_said(text,lang or language(text))
 def aloud(text, lang):
     """The words as the engine gets them. What stands in brackets at the start is not said, it would be a direction."""
     text=as_said(" ".join(re.sub(r"^\s*[(（]([^)）]*)[)）]",r"\1 ",text).split()),lang); return spoken.turkish(text) if lang=="tr" else text
-def g_voice(text, like=None, instruct="", how="", speed=0, effect_preset="", seed=0, plain=None, lang="", acted_only=False, steady=True):
+def g_voice(text, like=None, instruct="", how="", speed=0, effect_preset="", seed=0, plain=None, lang="", acted_only=False, steady=True, words=""):
     """A wav of somebody saying the text, in the language it is written in (lang, when it is known). like: a recording whose voice
     is copied; without one, instruct describes the voice. how: the way it is said (whispering, afraid). effect_preset: one of
     VOICE_EFFECTS; plain: a file for the recording without it and without the whisper, to copy the voice from.
     Calm lines are ZONOS3's when it is installed: it speaks clearer, but cannot act. The others are Drama 3's: it sobs, pants and shouts.
     Both only copy a voice; VoxCPM2 makes it up, and says what they cannot. acted_only: VoxCPM2 in any case. steady: False for a
     narrator, whom VoxCPM2 reads (chosen by ear); Drama 3 then only gets the states of ACTING.
+    FireRedTTS3, when it is installed, says what nobody has to act, narrator or not, once it has a voice to copy and knows its words (words: what is said in like).
     The rests between the words follow the marks in the text, except where somebody acts."""
     seed=seed or random.randrange(1,2**31); played=any(w.strip().lower() in ACTING for w in how.split(","))
     ways=[re.sub("[()（）]"," ",y).strip() for y in (in_english(instruct),acted(how))]; acts=bool(ways[1]) and not acted_only and models.has("acting") and (steady or played)
     said=", ".join(x for x in ways[:1 if acts else 2] if x); said=f"({said})" if said else ""
     lang=lang or language(text); text=aloud(text,lang)
-    calm=steady and not how and not acted_only and models.has("steady") and (lang in READS or not re.search(r"\d",text)); me="acting" if acts else "steady" if calm else "voice"; parts=[""]; flow=not (acts or played or acted_only)
+    calm=not how and not acted_only and (lang in READS or not re.search(r"\d",text)); me="acting" if acts else "natural" if calm and lang in LANG_NAMES and (words if like else steady) and models.has("natural") else "steady" if calm and steady and models.has("steady") else "voice"; parts=[""]; flow=not (acts or played or acted_only)
     for s in re.split(r"(?<=[.!?…。！？])\s*(?=\S)",text):  # the engine loses its way in long texts
         if parts[-1] and len(parts[-1])+len(s)>=300: parts.append(s)
         else: parts[-1]=f"{parts[-1]} {s}".strip()
@@ -305,9 +321,9 @@ def g_voice(text, like=None, instruct="", how="", speed=0, effect_preset="", see
     if engines.ALL[me].state!="ready": release("comfy")
     files=[]; design=None; tag=uuid.uuid4().hex; out=OUTDIR/f"voice_{tag}.wav"
     try:
-        if me!="voice" and not like: like=design=OUTDIR/f"voice_{tag}_design.wav"; _say(said+parts[0],len(parts[0]),None,seed,design)
+        if me!="voice" and not like: like=design=OUTDIR/f"voice_{tag}_design.wav"; words=parts[0]; _say(said+parts[0],len(parts[0]),None,seed,design)
         for i,part in enumerate(parts):
-            files.append(OUTDIR/f"voice_{tag}_{i}.wav"); _say(script(part,how) if acts else part if calm else said+part,len(part),like or (files[0] if i else None),seed,files[-1],me,lang,part if flow else "")
+            files.append(OUTDIR/f"voice_{tag}_{i}.wav"); _say(script(part,how) if acts else said+part if me=="voice" else part,len(part),like or (files[0] if i else None),seed,files[-1],me,lang,part if flow else "",aloud(words,lang))
             if flow: breathe(files[-1],part)
         n=len(files); chain="".join(f"[{i}:a]{'apad=pad_dur=0.3' if i<n-1 else 'anull'}[a{i}];" for i in range(n))+"".join(f"[a{i}]" for i in range(n))+f"concat=n={n}:v=0:a=1"
         if speed and speed!=1: chain+=f",atempo={speed}"
@@ -333,14 +349,15 @@ def g_lines(texts, like, lang="", **more):
     for f,(b,e) in zip(out,spans): write_wav(f,a[round(max(0,b-.08)*48000):round((e+.08)*48000)])
     return out
 SAY = 300  # seconds for one line; a voice that needs longer hangs
-def _say(said, letters, like, seed, out, me="voice", lang="", text=""):
-    """One request to one of engines.VOICES. Now and then the engine repeats itself, stops early, or rests where the text (when it is given) has no mark: then another try with the next seed; the best one stays."""
-    url={"voice":VOICE,"steady":STEADY,"acting":ACTED}[me]; most=letters/6+5 if me=="acting" else letters/3+2  # seconds. Acted lines took up to 15 for 84 letters; beyond that it only made noises
-    for other in engines.VOICES:  # voice and steady need up to 15 GB together, beside what the screen takes; acting 12.5 alone
-        if other!=me and engines.ALL[other].state!="stopped" and models.hardware()["vram"]<(30 if "acting" in (me,other) else 20)*models.GB: engines.ALL[other].stop()
-    how={"voice":{"flow_steps":25,"cfg_scale":1.8},"steady":{},"acting":{"temperature":1.0,"top_p":0.9,"top_k":30}}[me]
-    body={"input":said,**how,**({"lang":lang} if me=="acting" and lang or me=="steady" and lang in READS else {}),**({"speaker_ref_b64":base64.b64encode(Path(like).read_bytes()).decode()} if like else {})}; tries=[]
-    for n in range(3):
+def _say(said, letters, like, seed, out, me="voice", lang="", text="", words=""):
+    """One request to one of engines.VOICES. Now and then the engine repeats itself, stops early, or rests where the text (when it is given) has no mark: then another try with the next seed; the best one stays.
+    The natural voice sometimes goes on as somebody else, which is heard by its height: more than 3 semitones from like is another person."""
+    url={"voice":VOICE,"steady":STEADY,"acting":ACTED,"natural":NATURAL}[me]; most=letters/6+5 if me=="acting" else letters/3+2  # seconds. Acted lines took up to 15 for 84 letters; beyond that it only made noises
+    for other in engines.VOICES:  # voice and steady need up to 15 GB together, beside what the screen takes; acting 12.5 alone, natural 8.5
+        if other!=me and engines.ALL[other].state!="stopped" and models.hardware()["vram"]<(30 if {"acting","natural"}&{me,other} else 20)*models.GB: engines.ALL[other].stop()
+    how={"voice":{"flow_steps":25,"cfg_scale":1.8},"steady":{},"acting":{"temperature":1.0,"top_p":0.9,"top_k":30},"natural":{"speaker_ref_text":words}}[me]
+    body={"input":said,**how,**({"lang":lang} if me in ("acting","natural") and lang or me=="steady" and lang in READS else {}),**({"speaker_ref_b64":base64.b64encode(Path(like).read_bytes()).decode()} if like else {})}; tries=[]; own=height(read_wav(like)) if me=="natural" else 0
+    for n in range(4 if own else 3):
         for again in (True,False):
             check_stop(); engines.ready(me,check_stop)
             try:
@@ -350,8 +367,8 @@ def _say(said, letters, like, seed, out, me="voice", lang="", text=""):
                 print("once more:",e)
         sec=ff_dur(out)
         if loudest(out)<-35: continue  # for some descriptions of a voice, about one take in 16 of VoxCPM2 is mute
-        fits=letters/30<=sec<=most; wrong=stray(out,text) if text else 0; tries.append((not fits,wrong,abs(sec-letters/14),n,out.read_bytes()))
-        if fits and not wrong: break
+        fits=letters/30<=sec<=most; wrong=stray(out,text) if text else 0; now=height(read_wav(out)) if own else 0; off=abs(12*math.log2(now/own)) if now else 0; off=off if off>3 else 0; tries.append((not fits,off,wrong,abs(sec-letters/14),n,out.read_bytes()))
+        if fits and not off and not wrong: break
     if not tries: out.unlink(); raise RuntimeError("The speech engine only gave silence for this line. Try again, or describe the voice in other words.")
     out.write_bytes(min(tries)[-1])
 
@@ -469,11 +486,11 @@ def probe(path):
     still=re.search(r"Input #0, (image2|\w+_pipe|mov,)",t) if sec is None else sec<=0.1  # a browser recording has no duration either
     return ("image" if still else "video"), sound
 
-def fill(w, h): return f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1"  # as Wan does with a start image
+def fill(w, h, at=(.5,.5)): return f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}"+(f":(iw-ow)*{at[0]}:(ih-oh)*{at[1]}" if tuple(at)!=(.5,.5) else "")+",setsar=1"  # as Wan does with a start image
 
-def framed(w, h, whole=False):
+def framed(w, h, whole=False, at=(.5,.5)):
     """The filter that puts a picture in a frame of w x h: it fills the frame, or is seen whole before a blurred copy of itself."""
-    if not whole: return fill(w,h)
+    if not whole: return fill(w,h,at)
     return (f"split[a][b];[a]{fill(w//8*2,h//8*2)},gblur=sigma={w/100:.1f},eq=brightness=-0.08,scale={w}:{h},setsar=1[back];"
             f"[b]scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,setsar=1[whole];[back][whole]overlay=(W-w)/2:(H-h)/2")
 
@@ -496,12 +513,12 @@ def own_photo(src, out, clear=False):
     ff("-i",src,"-vf",size if clear else size+",format=rgba,split[a][b];[a]lutrgb=r=255:g=255:b=255:a=255[white];[white][b]overlay=format=rgb,format=rgb24","-frames:v","1",out)
     return out
 
-def own_clip(src, w, h, out, sec=0, fps=32, speed=1, whole=False):
-    """The user's video as a scene clip: the film's size and frame rate, no sound. Holds its last frame until sec."""
+def own_clip(src, w, h, out, sec=0, fps=32, speed=1, whole=False, at=(.5,.5)):
+    """The user's video as a scene clip: the film's size and frame rate, no sound. Holds its last frame until sec. at: where the part sits that fills the frame, 0-1 across and down."""
     # shortcut: slow motion shows pictures twice; draw the ones in between with a frame interpolation model when that looks rough
     tone=sdr(src); tone=tone and f"scale={w}:{h}:force_original_aspect_ratio=increase:force_divisible_by=2,{tone},"
     enc=["-an","-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","18",out]
-    vf=even(src)+(f"setpts=PTS/{speed}," if speed!=1 else "")+f"fps={fps},"+tone+framed(w,h,whole)  # after a scale the fps filter no longer knows how long the last picture lasts and drops it
+    vf=even(src)+(f"setpts=PTS/{speed}," if speed!=1 else "")+f"fps={fps},"+tone+framed(w,h,whole,at)  # after a scale the fps filter no longer knows how long the last picture lasts and drops it
     ff("-i",src,"-map","0:v:0","-vf",vf,*enc); d=ff_dur(out)
     if sec>d: ff("-i",src,"-map","0:v:0","-vf",vf+f",tpad=stop_mode=clone:stop_duration={sec-d:.3f}",*enc)
     return out
@@ -542,11 +559,13 @@ def to_input(src, tag):
     dst=COMFY_IN/f"film_{tag}_{uuid.uuid4().hex[:6]}{Path(src).suffix}"; shutil.copy(src,dst); return dst.name
 
 def picture(prompt, model, w, h, lora="", weight=0.8, src=None, change=1.0, seed=None):
-    """Draw a picture -> file. src: a picture to redraw; change (0-1): how far to move away from it."""
+    """Draw a picture -> file. src: a picture to redraw; change (0-1): how far to move away from it. model: also a workflow of the user, see rig.py."""
+    if model.startswith("flow:"): import rig; return rig.picture(prompt,model,w,h,lora,weight)  # here, because rig.py needs this module
     return comfy_run(draw.graph(model,prompt+trigger(lora),w,h,lora,weight,src and to_input(src,"redraw"),change,seed))
+FINE = ", cinematic, highly detailed"  # what is added to the words for a first picture
 def first_frame(prompt, model, w, h, tag, lora="", weight=0.8):
     """Draw the picture a clip of w×h starts with, larger than the clip (stills.py) -> its name in ComfyUI's input folder."""
-    return to_input(stills.large(lambda W,H: picture(prompt+", cinematic, highly detailed",model,W,H,lora,weight),w,h,draw.taught(model)),tag)
+    return to_input(stills.large(lambda W,H: picture(prompt+FINE,model,W,H,lora,weight),w,h,draw.taught(model)),tag)
 
 def klein(prompt, refs, w, h, seed=None):
     """Draw a picture with FLUX.2 klein -> file. refs: the pictures the prompt calls "image 1", "image 2", ...: people, places
@@ -851,6 +870,7 @@ def frame_at(mp4, t, out_png):
 def render_one_scene(prompt, frames, start, w, h, name, status=lambda s:None, fps=32, end=None, before=None, model="auto", tail=motion.TAIL):
     """Animate from the start image (a file in ComfyUI input, like end, the picture to arrive at) for any length: chunked, each
     chunk continues from the previous one's last frame. before: the words for all chunks but the last, so that what happens in the end happens once. tail: what is added to them. frames: at base_rate(fps). Returns the clip OUTDIR/name.mp4."""
+    if model.startswith("flow:"): import rig; return rig.clip(prompt+tail,(frames-1)/base_rate(fps),start,w,h,name,status,fps,end,before and before+tail,model)
     lens=chunk_frames(frames); chunks=[]
     for ci,f in enumerate(lens):
         status(f"part {ci+1} of {len(lens)}" if len(lens)>1 else "")

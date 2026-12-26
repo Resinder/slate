@@ -1,0 +1,20 @@
+{
+ "name": "knocked out",
+ "words": "lies knocked out on the back, the arms spread wide and one knee bent",
+ "spine": [0, 0.02, -1],
+ "nod": [-0.15, 0.1, 0],
+ "twist": 0,
+ "lthigh": [0.3, 0.62, 0.75],
+ "lshin": [0.12, -0.75, 0.66],
+ "lfoot": [0.2, -0.05, 1],
+ "rthigh": [-0.25, -0.02, 1],
+ "rshin": [-0.12, -0.03, 1],
+ "rfoot": [-0.6, 0.8, 0.3],
+ "larm": [1, -0.05, -0.35],
+ "lfore": [0.6, -0.02, -0.9],
+ "rarm": [-1, -0.05, 0.15],
+ "rfore": [-0.9, -0.02, 0.5],
+ "under": 0.1,
+ "view": 70,
+ "tags": ["boxing", "hit", "struck", "hurt", "boks", "darbe", "vurul", "knockout", "down", "yere", "yat", "nakavt", "bayıl"]
+}
