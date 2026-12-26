@@ -74,7 +74,9 @@ def test_poster():
 
 def test_sorted_out():
     old=planner._llm_chat; planner._llm_chat=lambda *a,**k: json.dumps({"who":"old man","height":"short","hair":"short white beard","marks":"old man"})
-    try: assert planner.sorted_out("x","person",("who","height","hair","marks","rest"))=={"who":"old man","hair":"short white beard"}  # what is made of the words of another field is dropped
+    try:
+        assert planner.sorted_out("x","person",("who","height","hair","marks","rest"))=={"who":"old man","hair":"short white beard"}  # what is made of the words of another field is dropped
+        both={"who":"old fisherman","rest":"an old fisherman who limps"}; planner._llm_chat=lambda *a,**k: json.dumps(both); assert planner.sorted_out("x","person",("who","hair","rest"))==both  # but never who it is
     finally: planner._llm_chat=old
 def test_mood():
     assert [planner.normalize_scene({"music_mood":m})["music_mood"] for m in ("None","no music.","N/A",None," quiet, no music at first ")]==["","","","","quiet, no music at first"]

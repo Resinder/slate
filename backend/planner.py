@@ -298,8 +298,8 @@ def sorted_out(look, kind, fields):
         try:
             got=json.loads(re.search(r"\{.*\}",_llm_chat([{"role":"system","content":"You sort descriptions into fields. Output ONLY valid JSON."},{"role":"user","content":ask}],as_json=True),re.S).group(0))
             if out:={k:v for k in fields if (v:=", ".join(map(str,x)) if isinstance(x:=got.get(k),list) else str(x or "").strip())}:
-                bag={k:set(re.findall(r"\w+",v.casefold())) for k,v in out.items()}  # "short white beard" is no height: what stands in another field already is made up
-                return {k:v for n,(k,v) in enumerate(out.items()) if not any(bag[k]<bag[o] or bag[k]==bag[o] and m<n for m,o in enumerate(out) if o!=k)}
+                bag={k:set(re.findall(r"\w+",v.casefold())) for k,v in out.items()}  # "short white beard" is no height: what stands in another field already is made up. Only who or what it is always stays
+                return {k:v for n,(k,v) in enumerate(out.items()) if k==fields[0] or not any(bag[k]<bag[o] or bag[k]==bag[o] and m<n for m,o in enumerate(out) if o!=k)}
         except Exception as e: print("sorted_out:", repr(e)[:200])
     raise RuntimeError("The writer did not answer. Is Ollama running? You can also fill in the fields yourself.")
 
