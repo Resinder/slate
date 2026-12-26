@@ -128,7 +128,7 @@ def clean(src, out, found, strength, tell=lambda s:None):
         if {"noise","echo","sharp"}&{*found}: tell("Cleaning the sound"); now=sift(now,new(),strength,"noise" in found,found.get("echo",{}).get("ring",0),found.get("sharp",{}).get("over"))
         if "uneven" in found: tell("Evening out the voice"); now=level(now,new(),strength)
         gain=0
-        if {"quiet","loud"}&{*found} and (i:=loudness(now))>-60: gain=max(-20,min(30,SPEECH-i))
+        if {"quiet","loud"}&{*found} and (i:=loudness(now))>-60: gain=max(-20,min(40,SPEECH-i))
         with wave.open(str(src),"rb") as w: n=round(w.getnframes()*RATE/w.getframerate())
         P.ff("-i",now,"-af",f"volume={gain:.2f}dB:precision=float,alimiter=limit=0.89:level=0:latency=1,aresample={RATE},apad=whole_len={n},atrim=end_sample={n}","-ar",RATE,"-ac","2",out)
     finally:
@@ -171,6 +171,9 @@ def look(f, frame=None):
         if off>.16: name=("blue" if m[2]>.08 else "green" if m[1]>0 and m[0]<0 else "yellow" if m[1]>-.02 else "red") if m[2]>=m[0] or m[2]<-.08 else "red"; out.append(finding("cast",(off-.05)/.7,f"Everything is a little {name}",sure=.65 if off<.25 else .72 if off<.7 else .55,gain=[round(float(2**-k),4) for k in m]))
     if mid<.27 and hi<.93: out.append(finding("dark",(.36-mid)/.36,"The picture is too dark",sure=.75 if mid>.06 else .6,mid=round(mid,3)))  # nearly black may be meant
     if hi-lo<.72: out.append(finding("flat",(.85-hi+lo)/.6,"Nothing in it is really dark or really bright",lo=round(lo,3),hi=round(hi,3)))
+    if {"dark","cast"}<={x["kind"] for x in out}:  # dusk, or a mood that is meant: shown, but chosen only by the user
+        for x in out:
+            if x["kind"] in ("dark","cast","flat"): x["sure"]=min(x["sure"],.6)
     if min(w,h)<700: out.append(finding("detail",(1000-min(w,h))/800,f"It has only {min(w,h)} lines"+("" if models.has("detail") else ". New detail needs the model SeedVR2"),.5 if models.has("detail") else .3,can=models.has("detail"),minutes=round(P.DETAIL_RATE*30*sec*math.prod(P.larger(w,h))/6e7,1)))
     if frame and frame[1]>frame[0] and w/h>1.3*frame[0]/frame[1]: out.append(finding("upright",.6,"The film is upright and this clip is wide: it can fill the frame, with the faces in it",.6))
     return out

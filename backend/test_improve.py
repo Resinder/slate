@@ -32,6 +32,7 @@ def test_sound():
         if kind=="quiet": assert abs(I.loudness(O/"b.wav")-I.SPEECH)<.6
         if kind=="uneven": n=len(said)//2; far=lambda x: abs(loud(x,said[:n-1])-loud(x,said[n+1:])); assert far(b)>9 and far(c)<far(b)/2, (far(b),far(c))
         if kind=="sharp": assert like(c)>like(b)+.02
+    low=enhance.read(save("a.wav",a),RATE)*10**((-54-I.loudness(O/"a.wav"))/20); src=save("a.wav",low,RATE); I.clean(src,O/"b.wav",kinds(I.listen(src)),.7); assert "quiet" not in kinds(I.listen(O/"b.wav")) and abs(I.loudness(O/"b.wav")-I.SPEECH)<1.5, I.loudness(O/"b.wav")  # hardly to be heard
     quiet=np.zeros(R*3); assert I.listen(save("a.wav",quiet))==[] and I.listen(save("a.wav",quiet[:200]))==[]
 
 W,H=640,360
@@ -55,6 +56,8 @@ def test_picture():
         off=lambda v: np.mean([np.abs(I.pictures(v,t,1,f"scale={W}:{H}").astype(float)-I.pictures(good,t,1,f"scale={W}:{H}")).mean() for t in (.5,1,1.5)])
         assert kind=="shaky" or off(g)<off(f)*.8, (kind,off(f),off(g))  # nearer to the good one, not only smoother
         assert now.get(kind,0)<was[kind]*.6 and P.frames_in(f)==P.frames_in(g) and abs(P.ff_dur(f)-P.ff_dur(g))<.03 and P.ff_size(g)==P.ff_size(f), (kind,was,now)
+    dim=lambda x,k: (x*.6)**2.2; dusk=lambda x,k: dim(x,k)*np.float32([.7,.95,1.25]); sure=lambda change: {x["kind"]:x["sure"]>=I.SURE for x in I.look(filmed("c.mp4",im,change=change)) if x["kind"] in ("dark","cast","flat")}
+    assert sure(dusk)=={"cast":False,"dark":False,"flat":False} and sure(dim)["dark"], "a mood is not mended unasked, a dark picture is"
     up_=I.look(f,(1080,1920)); assert {"upright","detail"}<={x["kind"] for x in up_} and all(set(x)=={"id","kind","part","how_bad","sure","why","settings"} and 0<=x["how_bad"]<=1 for x in up_)
     assert I.named("C:\\a b\\it's.trf").count(":")==1 and "\\" in I.named("C:\\a.trf")
 
