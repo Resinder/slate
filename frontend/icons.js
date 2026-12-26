@@ -19,6 +19,7 @@ const ICONS={
   text:'<path d="M5 7.5V5h14v2.5M12 5v14M9 19h6"/>',
   mix:'<path d="M5 4v7M5 15v5M12 4v2M12 10v10M19 4v10M19 18v2M3 13h4M10 8h4M17 16h4"/>',
   check:'<path d="M4.5 12.5l5 5 10-11"/>',
+  follow:'<path d="M4 5h9v6H4zM4 18h9M17 8h3v10h-3M8.5 11v7"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',
   x:'<path d="M6 6l12 12M18 6L6 18"/>',
   left:'<path d="M14.5 5.5L8 12l6.5 6.5"/>', right:'<path d="M9.5 5.5L16 12l-6.5 6.5"/>',

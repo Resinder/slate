@@ -10,10 +10,10 @@ const READ={en:"I like this hour best, when the shops open and the street smells
   es:"Esta es la hora que más me gusta, cuando abren las tiendas y la calle huele a pan. ¿Has oído eso? Alguien se ríe arriba. Pasa, siéntate y cuéntamelo todo."};
 const TAKE_MAX=29; // seconds: the engine does not listen to more than 30
 let kept=[], sortBy="", keptSeek="", keptTag="", keptShown=60, E=null, taking=null; // the entries; the open filter (a kind, or * for favourites); the words looked for; the tag; how many are on the page; the entry in the dialog; the recording that is running
-const speaksUp=e=>!!e.sample, likely=e=>e.kind==="person"||e.kind==="voice";
+const speaksUp=e=>!!e.sample&&!e.sample.air, likely=e=>e.kind==="person"||e.kind==="voice";
 const keptWords=e=>[e.name,e.look,e.about,...e.tags,...e.looks.flatMap(l=>[l.name,l.words])].join(" ");
 const keptPic=e=>`<span class="pic">${e.image?`<img src="${esc(url(e.small))}" alt="" loading="lazy">`:icon(SORTS[e.kind][1])}</span>`;
-const keptLine=e=>[e.kind==="object"?"Thing":cap(e.kind),e.looks.length&&`${e.looks.length+1} looks`,e.kind==="person"&&(speaksUp(e)?"with a voice":"no voice yet")].filter(Boolean).join(", ");
+const keptLine=e=>[e.kind==="object"?"Thing":cap(e.kind),e.looks.length&&`${e.looks.length+1} ${e.kind==="person"?"looks":"views"}`,e.sample?.air&&"with its sound",e.kind==="person"&&(speaksUp(e)?"with a voice":"no voice yet")].filter(Boolean).join(", ");
 
 async function loadKept(){
   kept=(await api("/library")).items;
@@ -56,7 +56,7 @@ function paintEntry(){
       ${E.recording||E.sample?"":`<div class="field"><label for="reading">You will read this aloud. Change it if you like</label><textarea id="reading" data-l="read" placeholder="Two or three sentences in your own language">${esc(E.read)}</textarea></div>${field("Language",`<select data-l="lang">${langs(E.lang)}</select>`)}`}`;
   const voice=!likely(E)?"":`<h3>Voice</h3>`+(sound?`<div class="mine">${listen(sound)}<span>${esc((E.recording||E.sample).name)}</span><button type="button" class="quiet" data-act="unsound">Remove</button></div>`:"")+recorder;
   const asks=likely(E)&&[E.recording,person&&E.photo].some(f=>f&&!f.invented);  // nobody has to agree to a face or a voice that Slate Studio made up
-  d.innerHTML=`<div class="shead"><h2>${E.id?esc(E.name):"Add to the library"}</h2><button type="button" class="icon quiet" data-act="leave" aria-label="Close">${icon("x")}</button></div><form id="entry">`
+  d.innerHTML=`<div class="shead"><h2>${E.id?esc(E.name):"Add to the library"}</h2><button type="button" class="icon quiet" data-act="leave" aria-label="Close">${icon("x")}</button></div>${lookPart()}<form id="entry">`
     +(E.id?"":`<div class="seg" role="group" aria-label="What it is">${Object.entries({person:"Person",place:"Place",object:"Thing",voice:"Only a voice"}).map(([k,n])=>`<button type="button" data-act="entrykind" data-k="k${k}" data-v="${k}" aria-pressed="${k===E.kind}">${n}</button>`).join("")}</div>`)
     +picture+field("Name",`<input type="text" data-l="name" required maxlength="60" value="${esc(E.name)}" placeholder="${{person:"Ada",place:"The lighthouse",object:"The brass key",voice:"My voice"}[E.kind]}">`)
     +(E.kind==="voice"?"":inFields()?factFields():field(person?"How they look":"What it looks like",`<textarea data-l="look" placeholder="${{person:"Age, hair, face, clothes",place:"Building, colours, light, weather",object:"Material, colour, shape, size"}[E.kind]}">${esc(E.look)}</textarea>`)+`<div class="tools">${photo?`<button type="button" data-act="describe"${off}>${icon("spark")}${E.working==="describe"?"Looking at it…":"Describe it from the photo"}</button>`:""}<button type="button" data-act="sortout" data-k="sortout"${off}>${icon("notes")}${E.working==="sortout"?"Sorting…":"Sort this into fields"}</button></div>`)
@@ -64,7 +64,7 @@ function paintEntry(){
     +field("Tags, with commas between them",`<input type="text" data-l="tagged" maxlength="300" value="${esc(E.tagged)}" placeholder="harbour, episode 1">`)
     +voice+(asks?`<label class="check"><input type="checkbox" required data-l="agreed"${E.agreed?" checked":""}><span>This is me, or this person agreed to it<small>Copying a face or a voice without permission can be against the law.</small></span></label>`:"")
     +(E.leaves?`<p class="note warn" role="alert">You changed something that is not saved yet.</p>`:"")+`<div class="end">${E.leaves?`<button type="button" data-act="staying">Keep editing</button><button type="button" class="stop" data-act="leavenow">Close without saving</button>`:E.id?`<button type="button" class="quiet" data-act="unkeep">${icon("trash")}Delete</button>`:""}<button class="primary"${off||(taking?" disabled":"")}>${E.working==="save"?"Saving…":E.id?"Save":"Add to the library"}</button></div></form>`
-    +(E.id&&E.sample&&!E.recording&&!taking?`<h3>Hear this voice say something</h3>${field("Any words",`<textarea data-l="say">${esc(E.say)}</textarea>`)}${can("speech")?"":needs("Speech","VoxCPM2")}<div class="btnrow"><button type="button" data-act="say"${off||(can("speech")?"":" disabled")}>${icon("play")}${E.working==="say"?"Speaking…":"Speak"}</button>${E.heard?listen(E.heard):""}</div>`:"");
+    +(E.id&&likely(E)&&E.sample&&!E.recording&&!taking?`<h3>Hear this voice say something</h3>${field("Any words",`<textarea data-l="say">${esc(E.say)}</textarea>`)}${can("speech")?"":needs("Speech","VoxCPM2")}<div class="btnrow"><button type="button" data-act="say"${off||(can("speech")?"":" disabled")}>${icon("play")}${E.working==="say"?"Speaking…":"Speak"}</button>${E.heard?listen(E.heard):""}</div>`:"");
   d.scrollTop=at; if(focus) d.querySelector(`[data-k="${focus}"]`)?.focus();
 }
 const working=async(what,fn)=>{ // one thing at a time; the dialog may be closed, or show another entry, when it is done
