@@ -2,7 +2,7 @@
 
 ## Layout
 ```
-backend/    config.py, engines.py, draw.py, stills.py, animate.py, pipeline.py, planner.py, pens.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, motion.py, stage.py, posed.py, logo.py, poster.py, brands.py, solid.py, filmfile.py, review.py (with review.html), backup.py, dub.py, split.py, spoken.py, trash.py, stars.py, projects.py, report.py, awake.py, fresh.py, library.py, webpage.py, screenplay.py, scriptfile.py, presets.py, models.py, suits.py, room.py, finds.py, setup.py, place.py, help.py, flow.py, api.py, phones.py, mcp.py, server.py, web/ (the endpoints), fonts/, test_*.py (with scratch.py for their folders)
+backend/    config.py, engines.py, draw.py, stills.py, animate.py, pipeline.py, planner.py, pens.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, motion.py, stage.py, posed.py, logo.py, poster.py, brands.py, solid.py, filmfile.py, review.py (with review.html), backup.py, dub.py, split.py, natural.py, spoken.py, trash.py, stars.py, projects.py, report.py, awake.py, fresh.py, library.py, webpage.py, screenplay.py, scriptfile.py, presets.py, models.py, suits.py, room.py, finds.py, setup.py, place.py, help.py, flow.py, api.py, phones.py, mcp.py, server.py, web/ (the endpoints), fonts/, test_*.py (with scratch.py for their folders)
 frontend/   index.html, pair.html, app.js, home.js, works.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, brushes.js, vector.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, flow.js, library.js, writer.js, presets.js, names.js, pictures.js, cast.js, script.js, export.js, review.js, post.js, filmfile.js, parcel.js, print.js, stage.js, tell.js, trash.js, kept.js, models.js, freeing.js, finds.js, accounts.js, setup.js, place.js, backup.js, phone.js, connect.js, help.js, search.js, icons.js, app.css, fonts/, examples/, viewer/ (model-viewer)
             (plain JavaScript, no build step)
 docs/       roadmap, needs analysis and design docs; help.md, which the program shows to its users
@@ -15,7 +15,8 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   one; `read_note` (one film, brand, person…) refuses a damaged one, so that only that one is missing. `/health` names them all in `broken`.
 - **engines.py**: finds, starts, watches and stops ComfyUI and the speech engine. ComfyUI runs on Slate's own port with its own
   folders in `data/engine/`, without the user's add-ons. Speech is llama.cpp's `llama-server`, with VoxCPM2 (`voice`),
-  ZONOS3-Mini (`steady`) or Drama 3 (`acting`); the last two are a choice on the Models page. Each starts with the first line it has to say, and is stopped when ComfyUI needs
+  ZONOS3-Mini (`steady`) or Drama 3 (`acting`), or FireRedTTS3 (`natural`), which **natural.py** runs in ComfyUI's Python with its makers' own code (`data/natural/`, one commit, checked by hash);
+  the last three are a choice on the Models page. Each starts with the first line it has to say, and is stopped when ComfyUI needs
   the memory, when another one speaks and the card has no room for both, or after five quiet minutes; that last one only by the Slate that started it, because another Slate may be using it. One that a killed
   Slate left behind is used again, and ends when its memory is needed or with a click on Stop. `asked(id)` goes around each request: an engine that ends or hangs meanwhile is started again and asked once more. `ready(id)` waits for an engine and starts it when a job needs it.
   `tidy()` removes what Slate sent to ComfyUI and got back when a job ends, and what a crash left behind at the start: only files
@@ -250,6 +251,10 @@ memory.
   that spoke another language. `spoken.py` writes Turkish numbers as words, which both models misread, and names as they sound: the list in `data/names.json` counts for every
   film, voice and dub, because `P.g_voice` asks it. Subtitles keep the name as written. `film.narr_key` and `dub.said_as` hold the respelled line only when it differs, so a new name
   makes the lines it stands in count as not spoken yet, and no others.
+- **The natural voice**: FireRedTTS3, once installed, reads the narrator and every calm line of a character. It needs a recording to copy *and its words*: `film.words_in` knows them for lines
+  of the film and for a made narrator (`tellers[].said`), not for a recording that the user brought; that one goes on with VoxCPM2 or ZONOS3-Mini. `natural.py` loads the makers' code as it is and sets three things from outside:
+  sdpa in place of flash_attn, the language model in bfloat16, and no word tables in the codec (1.6 GB that speech never reads). Where torchaudio is missing it stands in for the two functions that are used.
+  On an RTX card with 16 GB a passage took about 2.2 times its length and 12.9 GB at most (before the tables were left out), so nothing else stays on the card beside it.
 - **Uploads** (`POST /film/{id}/upload`): `use` says what the file is for.
   - `picture`: a picture becomes the scene's start picture. A video becomes a take with a `source`; it is never scored
     or redone, and is refitted from its source when the format or the narration changes. Without `scene`, a new scene

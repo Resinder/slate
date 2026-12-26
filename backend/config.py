@@ -76,6 +76,8 @@ COMFY = f"http://127.0.0.1:{COMFY_PORT}"        # pictures, video, music, effect
 VOICE = "http://127.0.0.1:17861"                # speech: llama.cpp's server, which setup.py gets
 STEADY = "http://127.0.0.1:17862"               # the same program with the model for calm lines
 ACTED = "http://127.0.0.1:17863"                # and with the model that acts
+NATURAL = "http://127.0.0.1:17864"              # the most natural voice, see natural.py
+NATURAL_HOME = DATA/"natural"                    # its makers' code, which setup.py gets
 SPEECH = DATA/"speech"/("llama-server.exe" if os.name=="nt" else "llama-server")
 DUB = DATA/"dub"                                 # the programs that listen to a video, see dub.py; setup.py gets them
 ENGINE = DATA / "engine"; COMFY_IN, COMFY_OUT = ENGINE/"input", ENGINE/"output"  # what goes to ComfyUI and comes from it; engines.py empties them
@@ -121,6 +123,7 @@ _LTX_PARTS = [(_LTX,"ltx-2-19b-dev-fp8.safetensors","checkpoints",27078716018),
     ("Comfy-Org/ltx-2","split_files/text_encoders/gemma_3_12B_it_fp4_mixed.safetensors","text_encoders",9447702218)]
 _CUT = [("Comfy-Org/BiRefNet","background_removal/birefnet.safetensors","background_removal",444473596),
     ("Comfy-Org/BiRefNet","background_removal/lucida.safetensors","background_removal",884878856)]
+_FIRE = "FireRedTeam/FireRedTTS3"
 MODEL_SETS = [  # what Slate itself works with. about: the repository that describes it; files: repository, path in it, model folder, bytes
     {"id":"picture","name":"Z-Image Turbo","job":"Draws the first picture of every scene","about":"Tongyi-MAI/Z-Image-Turbo","files":[
         (_ZIT,"split_files/diffusion_models/z_image_turbo_bf16.safetensors","diffusion_models",12309866400),PARTS["qwen_3_4b"],PARTS["ae"]]},
@@ -163,6 +166,9 @@ MODEL_SETS = [  # what Slate itself works with. about: the repository that descr
     {"id":"acting","name":"Drama 3","job":"Acts the lines: it sobs, pants, shouts, laughs and coughs as the scene asks. Built with Fish Audio","about":"fishaudio/drama-3","ads":True,"licence":"Fish Audio Community: free below $500,000 yearly revenue, not for a voice service you offer to others","files":[  # and this one too
         ("LattifAI/Drama-3-GGUF","drama3-2bpw-k192.gguf","speech",8646023296),
         ("LattifAI/Drama-3-GGUF","mmproj-drama3-q8_0.gguf","speech",2171976224)]},
+    {"id":"natural","name":"FireRedTTS3","job":"Reads the narration and the calm lines of characters, the most natural of the voices. It copies a voice, takes longer and needs an NVIDIA card with 16 GB","about":"FireRedTeam/FireRedTTS3","ads":True,"licence":"Apache 2.0","files":[  # in the folders where its makers' code looks for them
+        *((_FIRE,f"{d}/{f}","natural/"+d,size) for d,f,size in (("fireredtts3_base","model.safetensors",8482608484),("fireredtts3_base","config.json",420),("redae","model.safetensors",3775160672),("redae","config.json",853),
+            ("campp","campplus_voxceleb.bin",29357703),("text_tokenizer","tokenizer.json",11422654),("text_tokenizer","tokenizer_config.json",9732)))]},
     {"id":"music","name":"ACE-Step 1.5","job":"Composes the music, with tempo, key and sung words","about":"ACE-Step/Ace-Step1.5","files":[
         (_ACE,"checkpoints/ace_step_1.5_turbo_aio.safetensors","checkpoints",10025478736)]},
     {"id":"effects","name":"Stable Audio 3","job":"Makes the sound effects, from what is heard in each scene","about":"stabilityai/stable-audio-3-medium","ads":True,"licence":"Stability AI Community: free below $1 million yearly revenue","files":[

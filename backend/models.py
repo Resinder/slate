@@ -362,7 +362,7 @@ def installed():
         for f in files: f["here"]=there(MODELS/f["path"])
         mine|={f["path"] for f in files}; card=info.get("set:"+s["id"],{})
         sets.append({**card,"id":s["id"],"name":s["name"],"job":s["job"],"ads":s.get("ads",card.get("ads")),"licence":s.get("licence",card.get("licence")),"files":files,
-            "size":sum(f["size"] for f in files),"heavy":(sum if s["id"]=="acting" else max)(f["size"] for f in files if not f["path"].startswith("text_encoders/")),"missing":sum(f["size"] for f in files if not f["here"]),"program":program(s["id"])})
+            "size":sum(f["size"] for f in files),"heavy":(sum if s["id"] in ("acting","natural") else max)(f["size"] for f in files if not f["path"].startswith("text_encoders/")),"missing":sum(f["size"] for f in files if not f["here"]),"program":program(s["id"])})
         sets[-1]["fit"]=fit(sets[-1]["heavy"],hw)  # heavy: without the text encoders, which work before the model and leave; both halves of a voice that acts work at once
     advise(sets,hw)
     items=[]
@@ -533,8 +533,8 @@ def download(site, id, file=""):
     if site=="set":
         s=next((s for s in MODEL_SETS if s["id"]==id),None)
         if not s: raise Problem("Unknown model.")
+        if not program(id): WITH[id][1]()  # first: it says when this computer cannot run it
         fetch(s["name"],s["files"])
-        if not program(id): WITH[id][1]()
     elif site=="civitai":
         if not str(id).isdigit(): raise Problem("Unknown model.")
         v,_=fetch_json(f"{CIVITAI}/api/v1/model-versions/{id}")
@@ -621,10 +621,10 @@ def transfer(d, place=None):
         if place(part,d) is False: return False
         part.unlink(); return True
     try:
-        keys=[] if d["file"].endswith((".onnx",".gguf",".ckpt",".bin")) else header(part)[0]  # these only come from MODEL_SETS
+        keys=[] if d["file"].endswith((".onnx",".gguf",".ckpt",".bin",".json")) else header(part)[0]  # these only come from MODEL_SETS
         if keys and not as_long(str(part),have,part.stat().st_mtime_ns): raise ValueError("not as long as it says")
     except ValueError: part.unlink(); raise Problem("This is not a valid safetensors file. It was deleted.")
-    folder=d["folder"] or folder_of(keys); to=MODELS/folder/d["file"]; to.parent.mkdir(exist_ok=True)
+    folder=d["folder"] or folder_of(keys); to=MODELS/folder/d["file"]; to.parent.mkdir(parents=True,exist_ok=True)
     if there(to): to=to.with_name(f"{to.stem}-{d['id'][:6]}{to.suffix}")  # another model with the same file name; a damaged file makes room for the new one
     for n in range(60):  # Windows: a virus scanner reads a large new file for a while
         try: os.replace(part,to); break

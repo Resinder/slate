@@ -285,19 +285,20 @@ def as_said(text, lang=""): return spoken.as_said(text,lang or language(text))
 def aloud(text, lang):
     """The words as the engine gets them. What stands in brackets at the start is not said, it would be a direction."""
     text=as_said(" ".join(re.sub(r"^\s*[(（]([^)）]*)[)）]",r"\1 ",text).split()),lang); return spoken.turkish(text) if lang=="tr" else text
-def g_voice(text, like=None, instruct="", how="", speed=0, effect_preset="", seed=0, plain=None, lang="", acted_only=False, steady=True):
+def g_voice(text, like=None, instruct="", how="", speed=0, effect_preset="", seed=0, plain=None, lang="", acted_only=False, steady=True, words=""):
     """A wav of somebody saying the text, in the language it is written in (lang, when it is known). like: a recording whose voice
     is copied; without one, instruct describes the voice. how: the way it is said (whispering, afraid). effect_preset: one of
     VOICE_EFFECTS; plain: a file for the recording without it and without the whisper, to copy the voice from.
     Calm lines are ZONOS3's when it is installed: it speaks clearer, but cannot act. The others are Drama 3's: it sobs, pants and shouts.
     Both only copy a voice; VoxCPM2 makes it up, and says what they cannot. acted_only: VoxCPM2 in any case. steady: False for a
     narrator, whom VoxCPM2 reads (chosen by ear); Drama 3 then only gets the states of ACTING.
+    FireRedTTS3, when it is installed, says what nobody has to act, narrator or not, once it has a voice to copy and knows its words (words: what is said in like).
     The rests between the words follow the marks in the text, except where somebody acts."""
     seed=seed or random.randrange(1,2**31); played=any(w.strip().lower() in ACTING for w in how.split(","))
     ways=[re.sub("[()（）]"," ",y).strip() for y in (in_english(instruct),acted(how))]; acts=bool(ways[1]) and not acted_only and models.has("acting") and (steady or played)
     said=", ".join(x for x in ways[:1 if acts else 2] if x); said=f"({said})" if said else ""
     lang=lang or language(text); text=aloud(text,lang)
-    calm=steady and not how and not acted_only and models.has("steady") and (lang in READS or not re.search(r"\d",text)); me="acting" if acts else "steady" if calm else "voice"; parts=[""]; flow=not (acts or played or acted_only)
+    calm=not how and not acted_only and (lang in READS or not re.search(r"\d",text)); me="acting" if acts else "natural" if calm and lang in LANG_NAMES and (words if like else steady) and models.has("natural") else "steady" if calm and steady and models.has("steady") else "voice"; parts=[""]; flow=not (acts or played or acted_only)
     for s in re.split(r"(?<=[.!?…。！？])\s*(?=\S)",text):  # the engine loses its way in long texts
         if parts[-1] and len(parts[-1])+len(s)>=300: parts.append(s)
         else: parts[-1]=f"{parts[-1]} {s}".strip()
@@ -305,9 +306,9 @@ def g_voice(text, like=None, instruct="", how="", speed=0, effect_preset="", see
     if engines.ALL[me].state!="ready": release("comfy")
     files=[]; design=None; tag=uuid.uuid4().hex; out=OUTDIR/f"voice_{tag}.wav"
     try:
-        if me!="voice" and not like: like=design=OUTDIR/f"voice_{tag}_design.wav"; _say(said+parts[0],len(parts[0]),None,seed,design)
+        if me!="voice" and not like: like=design=OUTDIR/f"voice_{tag}_design.wav"; words=parts[0]; _say(said+parts[0],len(parts[0]),None,seed,design)
         for i,part in enumerate(parts):
-            files.append(OUTDIR/f"voice_{tag}_{i}.wav"); _say(script(part,how) if acts else part if calm else said+part,len(part),like or (files[0] if i else None),seed,files[-1],me,lang,part if flow else "")
+            files.append(OUTDIR/f"voice_{tag}_{i}.wav"); _say(script(part,how) if acts else said+part if me=="voice" else part,len(part),like or (files[0] if i else None),seed,files[-1],me,lang,part if flow else "",aloud(words,lang))
             if flow: breathe(files[-1],part)
         n=len(files); chain="".join(f"[{i}:a]{'apad=pad_dur=0.3' if i<n-1 else 'anull'}[a{i}];" for i in range(n))+"".join(f"[a{i}]" for i in range(n))+f"concat=n={n}:v=0:a=1"
         if speed and speed!=1: chain+=f",atempo={speed}"
@@ -333,13 +334,13 @@ def g_lines(texts, like, lang="", **more):
     for f,(b,e) in zip(out,spans): write_wav(f,a[round(max(0,b-.08)*48000):round((e+.08)*48000)])
     return out
 SAY = 300  # seconds for one line; a voice that needs longer hangs
-def _say(said, letters, like, seed, out, me="voice", lang="", text=""):
+def _say(said, letters, like, seed, out, me="voice", lang="", text="", words=""):
     """One request to one of engines.VOICES. Now and then the engine repeats itself, stops early, or rests where the text (when it is given) has no mark: then another try with the next seed; the best one stays."""
-    url={"voice":VOICE,"steady":STEADY,"acting":ACTED}[me]; most=letters/6+5 if me=="acting" else letters/3+2  # seconds. Acted lines took up to 15 for 84 letters; beyond that it only made noises
-    for other in engines.VOICES:  # voice and steady need up to 15 GB together, beside what the screen takes; acting 12.5 alone
-        if other!=me and engines.ALL[other].state!="stopped" and models.hardware()["vram"]<(30 if "acting" in (me,other) else 20)*models.GB: engines.ALL[other].stop()
-    how={"voice":{"flow_steps":25,"cfg_scale":1.8},"steady":{},"acting":{"temperature":1.0,"top_p":0.9,"top_k":30}}[me]
-    body={"input":said,**how,**({"lang":lang} if me=="acting" and lang or me=="steady" and lang in READS else {}),**({"speaker_ref_b64":base64.b64encode(Path(like).read_bytes()).decode()} if like else {})}; tries=[]
+    url={"voice":VOICE,"steady":STEADY,"acting":ACTED,"natural":NATURAL}[me]; most=letters/6+5 if me=="acting" else letters/3+2  # seconds. Acted lines took up to 15 for 84 letters; beyond that it only made noises
+    for other in engines.VOICES:  # voice and steady need up to 15 GB together, beside what the screen takes; acting 12.5 alone, natural 12.9
+        if other!=me and engines.ALL[other].state!="stopped" and models.hardware()["vram"]<(30 if {"acting","natural"}&{me,other} else 20)*models.GB: engines.ALL[other].stop()
+    how={"voice":{"flow_steps":25,"cfg_scale":1.8},"steady":{},"acting":{"temperature":1.0,"top_p":0.9,"top_k":30},"natural":{"speaker_ref_text":words}}[me]
+    body={"input":said,**how,**({"lang":lang} if me in ("acting","natural") and lang or me=="steady" and lang in READS else {}),**({"speaker_ref_b64":base64.b64encode(Path(like).read_bytes()).decode()} if like else {})}; tries=[]
     for n in range(3):
         for again in (True,False):
             check_stop(); engines.ready(me,check_stop)

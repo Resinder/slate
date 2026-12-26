@@ -72,7 +72,7 @@ def test_film():
     try:
         ctx=new(long,"Kimse onun adını bilmez.","Ama herkes onu tanır.",manner="dry documentary")
         got=speak(ctx); made=got[0]; assert made[0]=="one" and made[2] is None and made[3]["instruct"]=="dry documentary" and made[3]["steady"] is False and long in made[1] and len(made[1])>80,got
-        teller=film.teller(ctx); assert got[1:]==[("breath",[s["narration"] for s in ctx["scenes"]],teller["wav"],{"steady":False,"lang":"tr"})],got
+        teller=film.teller(ctx); assert got[1:]==[("breath",[s["narration"] for s in ctx["scenes"]],teller["wav"],{"steady":False,"lang":"tr","words":made[1]})],got  # what the voice to copy says goes along
         assert film.view(ctx)["teller"]==teller["wav"] and not film.view(ctx)["narrator"] and all(film.view(ctx)["scenes"][i]["line"]["fresh"] for i in range(3))
         assert not speak(ctx)
         # one line changed: the ones beside it are said with it, but keep their recordings
@@ -90,10 +90,10 @@ def test_film():
         ctx=new(long,"Kimse bilmez.",manner="dry documentary"); mine=OUT/f"{ctx['fid']}_mine.wav"; mine.write_bytes(spoken("x.wav",3).read_bytes()); film.attach(ctx,"voice","",{"wav":mine.name,"name":"Me","sec":3})
         assert speak(ctx)==[("breath",[long,"Kimse bilmez."],mine.name,{"steady":False,"lang":"tr"})] and not film.view(ctx)["teller"]
         # ZONOS3-Mini for who picks it
-        ctx["settings"]["reader"]="steady"; assert not film.view(ctx)["scenes"][0]["line"]["fresh"] and speak(ctx)[0][3]["steady"] is True
+        ctx["settings"]["reader"]="steady"; assert not film.view(ctx)["scenes"][0]["line"]["fresh"] and speak(ctx)[0][3]["steady"] is True and "words" not in said[0][3]
         # a film from before: its recordings are still right, and a new line copies them
         ctx=new(long,"Kimse bilmez."); a=ctx["scenes"][0]; w=OUT/f"{ctx['fid']}_old.wav"; w.write_bytes(spoken("x.wav",1).read_bytes()); a["narr"]={"key":[long,"tr",""],"wav":w.name,"sec":1}
-        got=speak(ctx); assert len(got)==1 and got[0][2]==w.name and a["narr"]["wav"]==w.name and not film.view(ctx)["teller"],got
+        got=speak(ctx); assert len(got)==1 and got[0][2]==w.name and got[0][3]["words"]==long and a["narr"]["wav"]==w.name and not film.view(ctx)["teller"],got
     finally: P.g_voice,P.g_lines,P.release=real
 
 def test_writer():

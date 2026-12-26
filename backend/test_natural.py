@@ -1,0 +1,44 @@
+"""Self-check for natural.py: the small server that speaks with FireRedTTS3, with a stand-in for the network, which needs torch and a card."""
+import base64, contextlib, io, json, os, subprocess, sys, threading, urllib.error, urllib.request, wave
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import numpy as np
+import natural
+from config import LANG_NAMES
+
+def sound(sec, rate=24000, ways=1):
+    b=io.BytesIO(); w=wave.open(b,"wb"); w.setnchannels(ways); w.setsampwidth(2); w.setframerate(rate)
+    w.writeframes((np.sin(np.arange(int(sec*rate)*ways)/20)*9000).astype("<i2").tobytes()); w.close(); return b.getvalue()
+
+class Voice:
+    """Stands in for natural.Voice and keeps what it was asked."""
+    def __init__(self): self.asked=[]
+    def say(self, **a):
+        self.asked.append(a)
+        if a["text"]=="too much": raise MemoryError("no room on the card")
+        return np.sin(np.arange(12000)/20).astype(np.float32)*2  # louder than a file can be
+
+def test_server():
+    v=Voice(); s=natural.server(0,v); threading.Thread(target=s.serve_forever,daemon=True).start(); url=f"http://127.0.0.1:{s.server_address[1]}"
+    def post(body, path="/tts", **head):
+        r=urllib.request.Request(url+path,body if isinstance(body,bytes) else json.dumps(body).encode(),{"Content-Type":"application/json",**head})
+        try: return 200,urllib.request.urlopen(r,timeout=20).read()
+        except urllib.error.HTTPError as e: return e.code,e.read()
+    try:
+        assert urllib.request.urlopen(url+"/health",timeout=20).status==200
+        ref=base64.b64encode(sound(1,48000,2)).decode(); good={"input":"Merhaba.","speaker_ref_b64":ref,"speaker_ref_text":"Selam.","lang":"tr","seed":7}
+        code,got=post(good); w=wave.open(io.BytesIO(got)); a=v.asked[-1]
+        assert code==200 and (w.getnchannels(),w.getframerate(),w.getnframes())==(1,24000,12000)
+        assert np.abs(np.frombuffer(w.readframes(12000),"<i2").astype(int)).max()==32767  # cut off, not turned over into noise
+        assert (a["text"],a["like_text"],a["lang"],a["seed"],a["rate"])==("Merhaba.","Selam.","Turkish",7,48000) and a["like"].shape==(48000,)  # one ear is enough
+        for bad in ({**good,"input":" "},{**good,"speaker_ref_b64":""},{**good,"speaker_ref_text":""},{**good,"lang":"xx"},{**good,"speaker_ref_b64":"AAAA"},b"{"): assert post(bad)[0]==400,bad
+        n=len(v.asked); assert post(good,Origin="https://example.com")[0]==403 and post(good,"/else")[0]==404 and len(v.asked)==n  # a page in the browser does not make it speak
+        with contextlib.redirect_stderr(io.StringIO()): code,said=post({**good,"input":"too much"})
+        assert code==500 and b"no room on the card" in said and post(good)[0]==200  # and it goes on
+    finally: s.shutdown(); s.server_close()
+
+def test_languages():
+    """It speaks every language that a film can have."""
+    assert natural.LANGS==LANG_NAMES
+
+if __name__=="__main__":
+    test_server(); test_languages(); print("ok: speaks, refuses, goes on after an error, knows Slate's languages")
