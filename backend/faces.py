@@ -15,6 +15,7 @@ STRANGER = 0.2      # the same person in dark, coloured light can score as low a
 LIKELY = 0.3        # good enough for somebody seen from the side in the dark
 FAINT = 0.1         # below this it is probably somebody else in the picture
 SMALL = (28, 64)    # pixels: narrower faces come out wrong when they are redrawn, wider ones lose their expression
+SEEN = 832          # pixels: YuNet gets the picture this large at most. It was made for faces up to about 300 wide, and above 500 it hardly knows them
 REDRAW = ("Replace the face of the person in image 1 with the face of the person in image 2. Same head pose, same expression, "
           "same lighting, same background, same film look.")
 TMP = Path(tempfile.gettempdir())
@@ -33,7 +34,9 @@ def write(im, name): f=TMP/f"slate_face_{name}.png"; cv2.imencode(".png",im)[1].
 def find(im):
     """The faces in a picture, the largest first: [(what makes it recognisable, (x, y, width, height))]"""
     with lock:
-        look,compare=nets(); look.setInputSize((im.shape[1],im.shape[0])); _,rows=look.detect(im)
+        look,compare=nets(); k=min(1,SEEN/max(im.shape[:2])); small=cv2.resize(im,None,fx=k,fy=k,interpolation=cv2.INTER_AREA) if k<1 else im
+        look.setInputSize((small.shape[1],small.shape[0])); _,rows=look.detect(small)
+        if rows is not None: rows[:,:14]/=k  # the box and the points; the last number is how sure it is
         return [(compare.feature(compare.alignCrop(im,r)).copy(),tuple(map(float,r[:4]))) for r in sorted([] if rows is None else rows,key=lambda r:-r[2]*r[3])]
 
 def alike(a, b): return float(np.dot(a.ravel(),b.ravel())/(np.linalg.norm(a)*np.linalg.norm(b)))

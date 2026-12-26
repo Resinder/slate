@@ -3,7 +3,7 @@
 function sheetsHtml(){
   const at=starts(), st=F.settings, music=!st.music?"":F.song?`your music, ${F.song}`:st.musicstyle, n=F.scenes.length;
   const line=x=>{const who=F.cast.find(c=>c.id===x.speaker); return `<p class="line"><b>${esc(who?nameless(who):"Narrator")}${x.how?` <i>(${esc(x.how)})</i>`:""}</b>${esc(x.narration)}</p>`;};
-  const row=(s,i)=>{const p=thumb(s), camera=["shot","angle","lens","light"].filter(k=>s[k]).map(k=>nameOf(k,s[k])+(k==="angle"&&/^(low|high|ground)$/.test(s[k])?" angle":""));
+  const row=(s,i)=>{const p=next(s)||onBill(s), camera=["shot","angle","lens","light"].filter(k=>s[k]).map(k=>nameOf(k,s[k])+(k==="angle"&&/^(low|high|ground)$/.test(s[k])?" angle":""));
     if(s.motion!=="static") camera.push(nameOf("motion",s.motion));
     if(i) camera.push(s.continues?"No cut":s.enter?nameOf("enter",s.enter):""); const words=st.narrate?linesOf(s):[];
     return `<tr><th scope="row">${i+1}<small>${clock(at[i])}<br>${secs(span(s,i))}</small></th><td><div class="cell">${p?`<img src="${url(p)}" alt="">`:"No picture yet"}</div></td>
