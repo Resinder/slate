@@ -9,7 +9,7 @@ backend/    (one short group per line: add a file to its group, so that two bran
             titles.py, grade.py, finish.py, export.py, review.py (with review.html)
             logo.py, poster.py, brands.py
             solid.py
-            dub.py, split.py, natural.py, spoken.py, enhance.py, stretch.py
+            dub.py, split.py, natural.py, spoken.py, enhance.py, improve.py, stretch.py
             library.py, looks.py, faces.py
             webpage.py, screenplay.py, scriptfile.py
             projects.py, series.py, presets.py, stars.py, trash.py
@@ -23,7 +23,7 @@ backend/    (one short group per line: add a file to its group, so that two bran
 frontend/   (plain JavaScript, no build step)
             index.html, pair.html, app.css, app.js, icons.js
             home.js, works.js, search.js, trash.js, kept.js
-            timeline.js, insert.js, rough.js, finish.js, trim.js, tones.js, stretch.js, enhance.js
+            channels.js, timeline.js, insert.js, rough.js, finish.js, trim.js, tones.js, stretch.js, enhance.js, improve.js
             panels.js, craft.js, stage.js, cast.js
             quick.js, pictures.js, brushes.js, vector.js
             logo.js, poster.js, brands.js, print.js
@@ -157,6 +157,10 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   nothing; `cut` makes the clip into several clips of the same file (`film.twin`), so that everything can be pulled out again. Breaths and pauses come from the sound alone, by how loud and how
   noise-like it is against this speaker's own voice; words come from whisper (`dub.listen`), whose times are too rough to cut by, so every cut is moved to the quiet around it. `film.tracks` crosses
   the sound over 20 ms where a recording jumps, and a scene's `closer` hides the jump in the picture. shortcut: the limits were set on made recordings (`test_enhance.py`), not on many real voices.
+- **improve.py**: better sound and picture for a video of the user's own, with findings of the same kind (`{id, kind, part, how_bad, sure, why, settings}`). `measure` changes nothing; `apply` makes a new
+  take with files of its own and `better: {of: {source, sound}, kinds, strength}`. It always starts from the user's file, never from a copy, and does every piece of the same recording together. No kinds: the way
+  back. Sound: `sift` learns the noise where nobody speaks and takes noise, late echo and sharp S out in one pass; ffmpeg does hum, clipping and loudness; a very noisy voice goes through `dub.separate`
+  when that model is there. Picture: ffmpeg, vid.stab when the build has it, SeedVR2 for detail. shortcut: the limits were set on made recordings (`test_improve.py`), not on many real ones.
 - **flow.py**: the user's own ComfyUI workflows, one `data/flows/<id>.json` each. `fields()` makes the form from ComfyUI's own description of every node
   (`/object_info`): inputs that come from another node are left out, and words, files, models and sizes stand first (`main`). `fill()` puts the values in, checked
   against that description, with a new seed and output names of our own (`slate_flow…`, so `engines.tidy` finds them). Each file of a run becomes a work of its own;
@@ -233,6 +237,8 @@ memory.
   back. When the words of a rendered scene, the look and the format come back too, its take and picture are valid again
   (`taken_back`). What the server changes itself (a file, a voice, a brand, a render) answers with `was`, a name for the film before it;
   `POST /film/{id}/back` goes there and keeps what was rendered since. The page has both kinds in one undo list. These names are gone after a restart.
+- **Interrupted**: a job notes in the manifest what it is (`began`, see `film.begin`), and every end that the user is told about, done, stopped or failed, takes the
+  note away (`film.ended`). A note without a running job is a crash or a power cut: `film.interrupted` says where it was and which request goes on, and the page offers that. Nothing starts by itself.
 - **Two windows on one film**: every view of a film has a `rev` (`film.mark`), and an edit says from which one it started. When the film
   was changed since then the answer is 409, and the page shows the newest and offers its own as an undo step (`catchUp` in app.js, also called when
   the window comes to the front). An edit without `rev` is taken as it is. Lists, logos and posters are read again then too (`repaint` in trash.js).
@@ -430,10 +436,12 @@ Somebody who says only a few words gets a voice that is less like theirs. The so
   A transition starts at the cut and never changes how long the film is: under it the clip before goes on with what is trimmed off
   its end, picture and sound (`concat_clips`, `film.tracks`). Sliding a clip over the one before trims that one by as much (`overlap`, `blend`).
 - `insert.js`: the + between two clips and at both ends: a scene from a sentence, files, a title, a black moment. A title and a black moment are photos of black, made in the browser.
+- `channels.js`: the sound channels under the clips. `blocks()` says what lies where (a line, effects that may run on under several scenes, the music) and whether it is made; the panel of a block makes another version of it alone or takes an earlier one (`spoken`, `noise` and `tune` in what is saved). `muted` and `solo` are only for listening: while one is on, the quick preview plays instead of the finished film.
 - `tones.js`: the user's own sounds under the clips: their lane, their settings, moving, trimming and splitting them.
 - `stretch.js`: a sound longer than its file or at another speed (`POST /film/{fid}/sound/{sid}`), its fades and the line for how loud, and `carryTones`: when clips change, the sounds
   that begin in a clip stay with its picture. `change`, `upload` and a pulled edge call it; one switch turns it off, kept in the browser.
 - `enhance.js`: “Take out breaths and pauses”: what `enhance.py` found, to choose from and to listen to, and the cut (`POST /film/{fid}/enhance`, then `/enhance/cut`).
+- `improve.js`: “Improve sound and picture”: what `improve.py` measured, to choose from, how much, and the way back (`POST /film/{fid}/improve`, then `/improve/apply`).
 - `rough.js`: the play head (`T`), and playing a film before it is rendered: the browser shows the clips, voices and music one after another, with the words
   on a clip and the user's own sounds, and blends them as the film will (`mixed` follows the paces of ffmpeg's xfade). Titles and
   captions come with the render. When the film is up to date, the player shows the finished file, and the play head follows it.

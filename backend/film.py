@@ -48,6 +48,16 @@ def load(fid):
         if "settings" not in ctx: ctx=migrate(ctx); save(ctx)
         return complete(ctx)
 
+def begin(ctx, what, scene, again):
+    """Note in the film which job works on it now, so that it is known after a crash. scene: the one scene (or cast member) it is about. again: [the last part of the address, the body] of the request that goes on with it.
+    The job saves the film as it has it, so the note belongs in the job's own ctx."""
+    ctx["began"]={"what":what,"scene":scene,"again":again,"takes":sum(len(s["takes"]) for s in ctx["scenes"])}; save(ctx)
+def ended(fid):
+    """The job came to an end that the user was told about: done, stopped or failed."""
+    with lock:
+        ctx=load(fid)
+        if ctx and ctx.pop("began",None): save(ctx)
+
 def complete(ctx):
     """Give a film from before some feature what it does not have yet, so that it stays as it was made."""
     for k,v in {**DEFAULTS,"fps":32,"match":False,"match_tone":False,"finish":"none"}.items(): ctx["settings"].setdefault(k,v)
@@ -183,7 +193,7 @@ def edit(ctx, e):
     st=ctx["settings"]; style=ctx["style"]; size=frame_size(ctx); before={s["id"]:(dict(s),told(ctx,s)) for s in ctx.get("removed",[])+ctx["scenes"]}
     for k in ("title","style","synopsis"):
         if k in e: ctx[k]=str(e[k]).strip()[:4000]
-    if "error" in e and not e["error"]: ctx["error"]=None  # read, and closed
+    if "error" in e and not e["error"]: ctx["error"]=None; ctx.pop("began",None)  # read, and closed
     for k,v in (e.get("settings") or {}).items():
         if k in DEFAULTS: st[k]=type(DEFAULTS[k])(v)
     if st["fps"] not in FPS or st["key"] not in ("",*KEYS) or st["beat"] not in ("2","3","4","6"): raise ValueError("unknown choice")
@@ -522,7 +532,7 @@ def signature(ctx):
     """Everything the finished file depends on; differs from ctx['built'] -> the file is out of date."""
     st=ctx["settings"]; nar=st["narrate"]
     def said(s): n=recording(s); k=narr_key(ctx,s); x=turns(s); return n["wav"] if n else k if x and (x[0]["speaker"] or len(k)>3) else x[0]["narration"] if x else ""
-    def scene(s): t=take(ctx,s) or {}; return [t.get("clip"), said(s) if nar else ""]+(["mute"] if t.get("sound") and s.get("mute") else ["speech"] if speech(t,s) else [])+([t["trim"]] if t.get("trim") else [])
+    def scene(s): t=take(ctx,s) or {}; return [t.get("clip"), said(s) if nar else ""]+(["mute"] if t.get("sound") and s.get("mute") else ["speech"] if speech(t,s) else [])+([t["trim"]] if t.get("trim") else [])+(["better",t.get("sound")] if t.get("better") else [])
     # only what differs from how films used to be, so that an older film is still up to date
     more={k:st[k] for k,old in (("fps",32),("fade",False),("vol_voice",100),("vol_music",100),("vol_sfx",100)) if st[k]!=old}
     if any(come:=["" if s["continues"] else s["enter"] for s in ctx["scenes"]]): more["enter"]=come
@@ -686,10 +696,27 @@ def view(ctx, job=None, brief=False):
     kept=beside(ctx["fid"])
     built=bool(f and set(states)<={"ok"} and ctx.get("built")==signature(ctx))  # the file has every change in it, also while a job makes something from it
     status=("running" if job else "done" if built else "changed" if f else "partial" if set(states)-{"new"} else "draft")
-    return {**{k:ctx.get(k) for k in ("fid","title","synopsis","mode","cta","style","settings","error","failed","brand")},"sounds":ctx.get("sounds",[]),**{k:(ctx.get(k) or {}).get("name") for k in ("song","narrator")},"narrator_file":(ctx.get("narrator") or {}).get("wav"),"teller":None if ctx["settings"]["voice"] or ctx.get("narrator") else (teller(ctx) or {}).get("wav"),"logo":ctx.get("logo"),"music":(m if (m:=ctx.get("score")) and m["tags"]==music_key(ctx) else None) or ctx.get("song"),"subtitles":list(subtitles(ctx)) if f else [],**{k:kept.get(k) for k in ("post","cover","review")},"file":f,"built":built,"exports":[x for x in ctx.get("exports",[]) if x["film"]==f],"status":status,
+    return {**{k:ctx.get(k) for k in ("fid","title","synopsis","mode","cta","style","settings","error","failed","brand")},"sounds":ctx.get("sounds",[]),**{k:(ctx.get(k) or {}).get("name") for k in ("song","narrator")},"narrator_file":(ctx.get("narrator") or {}).get("wav"),"teller":None if ctx["settings"]["voice"] or ctx.get("narrator") else (teller(ctx) or {}).get("wav"),"logo":ctx.get("logo"),"music":(m if (m:=ctx.get("score")) and m["tags"]==music_key(ctx) else None) or ctx.get("song"),"subtitles":list(subtitles(ctx)) if f else [],**{k:kept.get(k) for k in ("post","cover","review")},"file":f,"built":built,"exports":[x for x in ctx.get("exports",[]) if x["film"]==f],"status":status,"interrupted":None if job else interrupted(ctx,status,states),
             "cast":[{**c,"fits":first_voice(c["look"])} for c in ctx["cast"]],"tunes":[{"wav":t["wav"],"sec":t["sec"],"used":t["wav"]==(ctx.get("score") or {}).get("wav")} for t in ctx["tunes"]],"references":with_klein(ctx),"same":compared(ctx),
             "size":frame_size(ctx),**({} if brief else {"change_time":round(change_time(ctx)),"estimate":round(estimate(ctx)),"rev":mark(ctx)}),"scenes":scenes,
             "job":job and {"what":job.get("what"),"part":job.get("part"),"step":job["step"],"scene":job.get("scene"),"eta":left(ctx,job)}}
+def interrupted(ctx, status, states):
+    """What a crash or a power cut broke off, see begin(): {what, scene: where it goes on, again}, or None when nothing of it is missing. Nothing goes on by itself."""
+    if not (b:=ctx.get("began")): return None
+    what,sid,again=b["what"],b["scene"],b["again"]; ids=[s["id"] for s in ctx["scenes"]]
+    if sid and sid not in ids+[c["id"] for c in ctx["cast"]]: return None  # deleted since then
+    if what in ("take","animate","rest","change"):  # each of its scenes gets one take; those that have it are not made again
+        i=ids.index(sid); end=i+1
+        while what=="rest" and end<len(ids) and ctx["scenes"][end]["continues"]: end+=1
+        i+=max(0,sum(len(s["takes"]) for s in ctx["scenes"])-b["takes"])
+        if i<end: sid=ids[i]; again=[again[0],{**again[1],"scene":sid}]
+        elif not ctx.get("file"): return None
+        else: what,sid,again="film",None,["render",{"what":"film","scene":"","text":"","who":[]}]  # only the film is still to be put together
+    if what=="export": return {"what":what,"scene":None,"again":again} if status=="done" else None  # changed since then: it has to be updated first
+    if what=="film":
+        if status=="done": return None
+        sid=next((s["id"] for s,state in zip(ctx["scenes"],states) if state!="ok"),None)
+    return {"what":what,"scene":sid,"again":again}
 def left(ctx, job):
     """Seconds until the job is done. A film is saved after every step, so what is missing and the time of the last save tell it."""
     if job.get("what")!="film": return max(0,round(job.get("eta",0)-time.time()))
@@ -739,16 +766,19 @@ def still(ctx, sid, at, out):
 def fit(ctx, t, src, sec=0):
     """(Re)make the clip of an uploaded video in the film's format, at its speed, at least sec long."""
     w,h=frame_size(ctx); t["blur"]=shown_whole(ctx,t.get("fit"),t.get("shape")); name=f"{ctx['fid']}_{uuid.uuid4().hex[:6]}_own"
-    fps=ctx["settings"]["fps"]; clip=P.own_clip(src, w, h, OUTDIR/f"{name}.mp4", sec, fps, t.get("speed",1), t["blur"]); d=P.ff_dur(clip)
+    fps=ctx["settings"]["fps"]; clip=P.own_clip(src, w, h, OUTDIR/f"{name}.mp4", sec, fps, t.get("speed",1), t["blur"], t.get("aim",(.5,.5))); d=P.ff_dur(clip)
     old=t.get("clip"); t.update(clip=clip.name, thumb=P.frame_at(clip, d/2, OUTDIR/f"{name}.jpg").name, size=[w,h], sec=d, fps=fps); trim(t,t.get("trim"))
-    for s in ctx["scenes"]:  # the same picture under a new name: what continues it still does
+    if old: renamed(ctx,old,clip.name)
+def renamed(ctx, old, new):
+    """The same picture under a new name: what continues it still does."""
+    for s in ctx["scenes"]:
         for x in s["takes"]:
-            if old and x["follows"]==old: x["follows"]=clip.name
-            if old and x.get("leads",[0])[0]==old: x["leads"][0]=clip.name
+            if x["follows"]==old: x["follows"]=new
+            if x.get("leads",[0])[0]==old: x["leads"][0]=new
 
 def recut(j, ctx, s, what, value):
     """Another take of the user's video: faster or slower (speed), or seen whole or filling the frame (fit). One that was made before is used again. What is trimmed off stays off."""
-    t=s["takes"][s["take"]]; new={**t,what:value}; made=lambda x: [x.get("source"),x.get("speed",1),x.get("fit",""),x["size"],x.get("fps",32)]; k=t.get("speed",1)/new.get("speed",1)
+    t=s["takes"][s["take"]]; new={**t,what:value}; made=lambda x: [x.get("source"),x.get("better"),x.get("speed",1),x.get("fit",""),x["size"],x.get("fps",32)]; k=t.get("speed",1)/new.get("speed",1)
     n=next((n for n,x in enumerate(s["takes"]) if made(x)==made(new) and x["size"]==frame_size(ctx) and (OUTDIR/x["clip"]).is_file()),None)
     if n is None:
         P.check_stop(); j["step"]="Fitting your video"
@@ -1451,7 +1481,7 @@ def enlarge(j, ctx, takes):
         P.check_stop(); step=f"{'Fine detail' if redraws(ctx,t) else 'Enlarging'}, scene {n}"; j["step"]=step; part=dst.with_name(dst.stem+"_part.mp4"); fps=t.get("fps",32); src=original(t)
         if redraws(ctx,t): P.detail(OUTDIR/t["clip"],part,fps,lambda more:j.__setitem__("step",step+(f", {more}" if more else "")))
         elif src and t.get("photo"): P.photo(OUTDIR/src,part,w,h,t["sec"]-1/fps,fps,t["move"],t.get("blur",False))
-        else: P.own_clip(OUTDIR/(src or t["clip"]),w,h,part,t["sec"],fps,*((t.get("speed",1),t.get("blur",False)) if src else ()))
+        else: P.own_clip(OUTDIR/(src or t["clip"]),w,h,part,t["sec"],fps,*((t.get("speed",1),t.get("blur",False),t.get("aim",(.5,.5))) if src else ()))
         os.replace(part,dst); save(ctx)  # save: the time that is left counts from it
     return [large(ctx,t) for t in takes]
 def join(ctx, takes, clips, gains, out, last=False):

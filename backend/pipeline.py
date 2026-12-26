@@ -486,11 +486,11 @@ def probe(path):
     still=re.search(r"Input #0, (image2|\w+_pipe|mov,)",t) if sec is None else sec<=0.1  # a browser recording has no duration either
     return ("image" if still else "video"), sound
 
-def fill(w, h): return f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1"  # as Wan does with a start image
+def fill(w, h, at=(.5,.5)): return f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}"+(f":(iw-ow)*{at[0]}:(ih-oh)*{at[1]}" if tuple(at)!=(.5,.5) else "")+",setsar=1"  # as Wan does with a start image
 
-def framed(w, h, whole=False):
+def framed(w, h, whole=False, at=(.5,.5)):
     """The filter that puts a picture in a frame of w x h: it fills the frame, or is seen whole before a blurred copy of itself."""
-    if not whole: return fill(w,h)
+    if not whole: return fill(w,h,at)
     return (f"split[a][b];[a]{fill(w//8*2,h//8*2)},gblur=sigma={w/100:.1f},eq=brightness=-0.08,scale={w}:{h},setsar=1[back];"
             f"[b]scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,setsar=1[whole];[back][whole]overlay=(W-w)/2:(H-h)/2")
 
@@ -513,12 +513,12 @@ def own_photo(src, out, clear=False):
     ff("-i",src,"-vf",size if clear else size+",format=rgba,split[a][b];[a]lutrgb=r=255:g=255:b=255:a=255[white];[white][b]overlay=format=rgb,format=rgb24","-frames:v","1",out)
     return out
 
-def own_clip(src, w, h, out, sec=0, fps=32, speed=1, whole=False):
-    """The user's video as a scene clip: the film's size and frame rate, no sound. Holds its last frame until sec."""
+def own_clip(src, w, h, out, sec=0, fps=32, speed=1, whole=False, at=(.5,.5)):
+    """The user's video as a scene clip: the film's size and frame rate, no sound. Holds its last frame until sec. at: where the part sits that fills the frame, 0-1 across and down."""
     # shortcut: slow motion shows pictures twice; draw the ones in between with a frame interpolation model when that looks rough
     tone=sdr(src); tone=tone and f"scale={w}:{h}:force_original_aspect_ratio=increase:force_divisible_by=2,{tone},"
     enc=["-an","-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","18",out]
-    vf=even(src)+(f"setpts=PTS/{speed}," if speed!=1 else "")+f"fps={fps},"+tone+framed(w,h,whole)  # after a scale the fps filter no longer knows how long the last picture lasts and drops it
+    vf=even(src)+(f"setpts=PTS/{speed}," if speed!=1 else "")+f"fps={fps},"+tone+framed(w,h,whole,at)  # after a scale the fps filter no longer knows how long the last picture lasts and drops it
     ff("-i",src,"-map","0:v:0","-vf",vf,*enc); d=ff_dur(out)
     if sec>d: ff("-i",src,"-map","0:v:0","-vf",vf+f",tpad=stop_mode=clone:stop_duration={sec-d:.3f}",*enc)
     return out

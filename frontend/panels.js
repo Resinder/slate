@@ -226,7 +226,7 @@ const noises=s=>(s.state!=="new"&&current(s)?.sound?`<h3>The sound of ${current(
 const mood=s=>F.settings.music&&!F.song?field("Mood of the music here",`<input type="text" data-f="music_mood" value="${esc(s.music_mood)}" placeholder="for example: hopeful piano">`):"";
 function paintFields(){
   if(page!=="film"||!F) return; const s=scene(), el=$("#fields"), sheet=onSheet(); el.disabled=$("#first").disabled=busy(); el.hidden=sheet&&!sheetMore; $("#first").innerHTML=sheet&&!joint(s)?weSee(s):"";
-  const x=heldTone(); el.innerHTML=x?toneFields(x):s?sides[sideOf(s)](s):filmPanels[panel](); samples(); stageThumbs();
+  const x=heldTone(), b=heldBlock(); el.innerHTML=x?toneFields(x):b?blockFields(b):s?sides[sideOf(s)](s):filmPanels[panel](); samples(); stageThumbs();
 }
 const someone=b=>F.cast.find(c=>c.id===b.dataset.id);
 const WISHES=[["Night","Make it a clear night with cold moonlight."],["Winter","Make it deep winter: snow on everything and a pale grey sky."],["Rain","Make it a rainy day: wet ground, dark clouds and falling rain."],["Golden hour","Give it the low, warm light just before sunset."],

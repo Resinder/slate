@@ -27,8 +27,8 @@ let stretching=false;
 async function stretchTone(id,body,say){ // the server makes the longer or slower file; one step to undo
   if(busy()||stretching) return; const {fid}=F; stretching=true; let v; if(rolling) roll(false);
   try{await settle(); v=await api(`/film/${fid}/sound/${id}`,body);}catch(e){oops(e);} stretching=false;
-  if(page!=="film"||F.fid!==fid) return; if(!v){$("#tracks")._html=null; return paintStrip();}
-  const {seam}=v; delete v.seam; F=v; turned(v); ahead=true; sel=null; also.clear(); tone=id; drawn++; $("#tracks")._html=null; paint(); paintFields(); const x=F.sounds.find(x=>x.id===id); if(x) heardFrom(seam??x.at+2,say(x,seam));
+  if(page!=="film"||F.fid!==fid) return; if(!v){redraw(); return paintStrip();}
+  const {seam}=v; delete v.seam; F=v; turned(v); ahead=true; sel=null; also.clear(); tone=id; drawn++; redraw(); paint(); paintFields(); const x=F.sounds.find(x=>x.id===id); if(x) heardFrom(seam??x.at+2,say(x,seam));
 }
 function askKind(x){ // -> "go on", "speak" or null. A voice never goes on by itself: its words would come twice
   return new Promise(ok=>{const d=$("#dialog"), way=(v,pic,name,text)=>`<button class="way" value="${v}">${icon(pic)}<span><b>${name}</b><small>${text}</small></span></button>`; d.className="pluses"; d._html=null;

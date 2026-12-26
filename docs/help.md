@@ -74,7 +74,7 @@ The cast holds people, places and things that come back. Slate Studio draws each
 
 ## An open edit
 <!-- timeline #/make/edit -->
-<!-- words: split trim freeze speed clip photo zaman çizelge böl kırp dondur hızlandır yavaşlat klip kısalt -->
+<!-- words: split trim freeze speed clip photo zaman çizelge böl kırp dondur hızlandır yavaşlat klip kısalt noise hum echo loud dark shaky better gürültü uğultu yankı karanlık titrek iyileştir -->
 The timeline of the Edit room.
 
 1. **Arrange your clips.** Drag to move, pull the edges to trim. Slide a clip a little over the one beside it, and the two blend. <!-- #time -->
@@ -83,6 +83,8 @@ The timeline of the Edit room.
 4. **Finish the film.** This makes one video file. After that you can export it. <!-- #acts -->
 
 “Take out breaths and pauses”, on a clip with speech, listens and shows what it found: breaths, long pauses, filler words, words said twice. Listen to each, choose, and cut them all at once. A long pause gets as short as the speaker’s usual one. Filler words and repeats need the model Dubbing. “Closer” sets how near a clip is seen.
+
+“Improve sound and picture” measures a clip of yours: background noise, hum, echo, a voice too quiet or uneven, too dark, pale, a wrong colour, a shaky camera, grain. It ticks what is worth mending; you choose what and how much. Your own file never changes, and “Take back” returns to it. New details for a small picture take long and need SeedVR2; they are never ticked for you.
 
 The + adds a scene from one sentence, a file, a title or a black moment.
 
@@ -349,6 +351,8 @@ Picture is ComfyUI, which makes pictures, videos, music and effects. Voice speak
 
 “This computer was almost out of memory”: making room did not help. The message names the programs that use the most memory. Close them, or choose a smaller format or shorter scenes, and render again. What is finished is kept.
 
+“The render was interrupted at scene 4 of 9”: Slate Studio or the computer stopped in the middle of the work, by a crash, a power cut or an update of Windows. What was finished is kept, and nothing starts by itself: open the film and press “Go on”, and only what is missing is made.
+
 A note such as “needs FLUX.2 klein” means that a model is missing. Get it on the Models page.
 
 If nothing here helps, make a report: click the engine lights (at the bottom of the menu; on a phone and in an open film at the top), then “Make a report”. It holds the state of the engines and the last lines of their logs. Read it, copy it, and give it to somebody who helps you, or write to the makers on GitHub. Slate Studio sends it nowhere by itself.
@@ -388,6 +392,15 @@ When people talk to each other in one scene, press Add an answer under the first
 When a brand or a person is read wrongly, choose “How names are said” under Voice and write the name the way it sounds in the language of the film. Only the lines it stands in are spoken again with the next render.
 
 The lips of a person follow the words when the model LTX-2 is installed. The person must be large enough in the picture. The camera stands almost still in such a scene.
+
+## Make one sound again
+<!-- sound #/make/film -->
+<!-- words: again redo only one block layer track channel narrator character voice line effect version mute solo tekrar yeniden sadece yalnız katman kanal anlatıcı konuşma karakter efekt müzik sürüm sustur -->
+Every kind of sound has its own channel on the timeline: Narrator, Characters, Effects, Your sounds and Music. Click a block and press “Another version”: only this line, these effects or the music is made again. The picture and all other sounds stay. The versions from before are listed under it; “Use” puts one back into the film, and nothing is made for that. A right click on a block offers the same.
+
+One recording of effects can run on under several scenes. It is one block, and another version changes it in all of them. “Changed” on a block means that its words are different now, “Not made yet” that the next update of the film makes it. When the lips move with a line, another version may not match them until you make a new take.
+
+M mutes a channel and S lets you hear only that one. Both are for listening and change nothing in the film. The button beside them sets the volume in the film. With the arrow keys you go from block to block and from channel to channel. On a phone you choose the channel by its name.
 
 ## Music and sound effects in a film
 <!-- score #/make/film -->

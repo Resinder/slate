@@ -2,7 +2,7 @@
 import json, re, shutil, uuid
 from urllib.parse import quote
 import cv2
-import brands, enhance, export, faces, film, filmfile, library, planner, projects, review, reviewer, screenplay, scriptfile, series as serial, stars, stretch, titles, webpage, writer
+import brands, enhance, export, faces, film, filmfile, improve, library, planner, projects, review, reviewer, screenplay, scriptfile, series as serial, stars, stretch, titles, webpage, writer
 import models as M
 import pipeline as P
 from config import LANG_NAMES, MAX_PICTURES, MAX_SCENES, OUTDIR, PLATFORMS
@@ -29,11 +29,14 @@ def shown(ctx, was):
 def idle(fid):
     if running(fid): raise HTTPException(409,"This film is rendering. Stop it first, or wait until it is done.")
 
-def film_job(ctx, work, **extra):
-    """Start a job of this film; if it fails, the film says why."""
+def film_job(ctx, work, again, **extra):
+    """Start a job of this film; if it fails, the film says why. again: see film.begin."""
     def failed(msg):
         with film.lock: c=film.load(ctx["fid"]); c.update(error=msg,failed=extra); film.save(c)
-    ctx["error"]=None; film.save(ctx); start_job(ctx["fid"], work, failed, kind="film", **extra)
+    def done(): film.ended(ctx["fid"]); ctx.pop("began",None)  # also in the one that the answer to the page is made from
+    ctx["error"]=None; film.begin(ctx,extra["what"],extra.get("scene"),again)
+    try: start_job(ctx["fid"], work, failed, done, kind="film", **extra)
+    except HTTPException: done(); raise
 
 @router.get("/films")
 def films():
@@ -294,7 +297,7 @@ def film_render(fid:str, what:str=Body("film"), scene:str=Body(""), text:str=Bod
             except filmfile.Problem as e: raise HTTPException(507,str(e))
         was=film.snapshot(ctx)
         if what=="alike" and not scene: from_library(library.base_to_film,ctx,next(x["id"] for x in film.compared(ctx)["things"] if x["name"]==text)); film.save(ctx)  # the picture in the library counts
-        film_job(ctx, lambda j: film.render(j,ctx,what,scene,text.strip()[:1000],who), what=what, scene=scene or None)
+        film_job(ctx, lambda j: film.render(j,ctx,what,scene,text.strip()[:1000],who), ["render",{"what":what,"scene":scene,"text":text,"who":who}], what=what, scene=scene or None)
     return shown(ctx,was)
 
 @router.get("/film/{fid}/unused")
@@ -317,7 +320,7 @@ def film_export(fid:str, to:str|list[str]=Body(...), look:str=Body("fill")):
         idle(fid); ctx=get_film(fid)
         if not to or not {*to}<={"editor","review",*PLATFORMS} or look not in ("fill","fit"): raise HTTPException(400,"unknown export")
         if film.view(ctx)["status"]!="done": raise HTTPException(400,"The film is not up to date. Update it first.")
-        film_job(ctx, lambda j: export.make(j,ctx,to,look), what="export")
+        film_job(ctx, lambda j: export.make(j,ctx,to,look), ["export",{"to":to,"look":look}], what="export")
     return show(ctx)
 
 @router.post("/film/{fid}/notes")
@@ -462,6 +465,29 @@ def film_enhance_cut(fid:str, scene:str=Body(...), cuts:list[tuple[float,float]]
         film.save(ctx)
     return {**shown(ctx,was),"cut":got}
 
+@router.post("/film/{fid}/improve")
+def film_improve(fid:str, scene:str=Body(...,embed=True)):
+    """Measure the sound and the picture of a video of the user's own: a job whose result is {findings: [{id, kind, part, how_bad, sure, why, settings}], on, strength}. part: sound or picture; how_bad: 0-1; from
+    sure .7 on it is worth mending without looking first; settings.can is false when this computer cannot. on: what is mended now. POST /film/{fid}/improve/apply mends."""
+    idle(fid); ctx=get_film(fid); own_video(ctx,scene)
+    def work(j): j["step"]="Listening and looking"; return improve.measure(ctx,scene)
+    return start_job(uuid.uuid4().hex[:12],work)
+@router.post("/film/{fid}/improve/apply")
+def film_improve_apply(fid:str, scene:str=Body(...), kinds:list[str]=Body(...), strength:float=Body(.7)):
+    """Mend these kinds, in every piece of the same recording; none: the user's own file again, which is never changed. A job like a render, one step to undo. strength: 0.1-1."""
+    if unknown:=set(kinds)-{*improve.SOUND,*improve.PICTURE}: raise HTTPException(400,f"There is nothing called “{sorted(unknown)[0][:40]}”.")
+    if not .1<=strength<=1: raise HTTPException(400,"strength: 0.1 to 1.")
+    with film.lock:
+        idle(fid); ctx=get_film(fid); own_video(ctx,scene); was=film.snapshot(ctx)
+        def work(j): improve.apply(j,ctx,scene,kinds,strength); P.check_stop(); film.save(ctx)
+        film_job(ctx,work,["improve/apply",{"scene":scene,"kinds":kinds,"strength":strength}],what="improve",scene=scene)
+    return shown(ctx,was)
+def own_video(ctx, sid):
+    s=next((s for s in ctx["scenes"] if s["id"]==sid),None)
+    if not s: raise HTTPException(404,"This scene does not exist any more.")
+    try: improve.mine(ctx,sid)
+    except ValueError as e: raise HTTPException(400,str(e))
+
 @router.get("/film/{fid}/text/{part}.jpg")
 def film_text(fid:str, part:str):
     if part not in ("caption","title","card"): raise HTTPException(404,"not found")
@@ -484,7 +510,7 @@ def film_translate_subtitles(fid:str, langs:list[str]=Body(...,embed=True)):
         def work(j):
             for lang in dict.fromkeys(langs):
                 if lang not in have: P.check_stop(); film.translated(j,ctx,words,lang)
-        film_job(ctx, work, what="export")
+        film_job(ctx, work, ["subtitles",{"langs":langs}], what="export")
     return show(ctx)
 
 @router.post("/film/{fid}/voice")
