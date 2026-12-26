@@ -53,6 +53,12 @@ def checked(raw):
 # ---------------- the mannequin ----------------
 BONES = dict(spine=.50,neck=.06,head=.13,shoulder=.18,hip=.095,arm=.29,fore=.26,hand=.10,thigh=.43,shin=.43,foot=.17)
 LIMBS = ("spine",*(s+k for s in "lr" for k in ("arm","fore","hand","thigh","shin","foot")))
+SWAP = {"left":"right","right":"left","sol":"sağ","sağ":"sol","orthodox":"southpaw","southpaw":"orthodox","solak":"sağlak","sağlak":"solak"}
+def mirrored(p):
+    """The same pose in a mirror: whoever boxes southpaw stands and strikes as an orthodox boxer does, the other way round. One of the two is drawn, so that they cannot differ."""
+    say=lambda t: re.sub(r"\w+",lambda m: SWAP.get(m[0],m[0]),t); other=lambda k: {"l":"r","r":"l"}[k[0]]+k[1:] if k in LIMBS and k!="spine" else k
+    return {other(k):-v if k in ("twist","hips","view") else [-v[0]+0.,*v[1:]] if k in LIMBS or k=="nod" else say(v) if k in ("name","words","stance") else [say(x) for x in v] if k=="tags" else v for k,v in p.items()}
+POSES |= {q["name"]:q for p in list(POSES.values()) if p.get("stance") for q in [mirrored(p)]}  # stance: "orthodox" in a file
 def posture(who):
     """The pose of somebody with the limbs that were moved. A hand goes along with its forearm."""
     p,limbs=POSES[who["pose"]],who.get("limbs") or {}; return {k:v for k,v in p.items() if k[1:]!="hand" or k[0]+"fore" not in limbs}|limbs
@@ -277,7 +283,8 @@ def preview(scene, w, h, end=False, still=None, size=640):
         "grips":{b.who["id"]:{g:[round(x/w,4),round(y/h,4)] for g in GRIPS for x,y,z in (project(c,b.J[g]),) if z>.1 and 0<x<w and 0<y<h} for b in bodies if not b.box}},[b.who["id"] for b in bodies if not visible(b,cam)]
 
 if __name__=="__main__":
-    for f,p in FILES.items():
+    twins=[(f.with_name("-".join(re.findall("[a-z0-9]+",q["name"]))+".json"),q) for f,p in FILES.items() if p.get("stance") for q in [mirrored(p)]]
+    for f,p in [*FILES.items(),*twins]:
         who=lambda pose,**k: checked([{"pose":pose,"turn":p.get("view",28),**k}])[0]; s={"stage":[who(p.get("from",p["name"]))],"shot":"full"}
         if "to" in p: aside,ahead,turn=p.get("path",[0,0,0]); x,_,z=ry(p.get("view",28))@V(aside,0,ahead); s["stage_end"]=[who(p["to"],x=float(x),z=float(z),turn=p.get("view",28)+turn)]  # the way as the person sees it
         pics=[cv2.resize(picture(*setting(s,x*2,400,end)),(x,200),interpolation=cv2.INTER_AREA) for x,end in (((160,False),(160,True)) if "to" in p else ((320,False),))]

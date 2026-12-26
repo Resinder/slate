@@ -1,0 +1,23 @@
+{
+ "name": "jab at full reach, orthodox",
+ "words": "throws a straight left jab at head height with the arm fully stretched, the left foot in front",
+ "stance": "orthodox",
+ "spine": [-0.02, 1.0, 0.159],
+ "nod": [0.0, 0.22, 0.12],
+ "twist": -78,
+ "hips": -46,
+ "lthigh": [0.076, -0.891, 0.448],
+ "lshin": [0.143, -0.986, -0.091],
+ "lfoot": [-0.191, -0.235, 0.953],
+ "rthigh": [-0.329, -0.927, -0.18],
+ "rshin": [-0.03, -0.81, -0.586],
+ "rfoot": [-0.59, -0.588, 0.553],
+ "larm": [-0.097, 0.066, 0.993],
+ "lfore": [-0.141, 0.196, 0.97],
+ "rhand": [0.148, 0.984, 0.098],
+ "rarm": [-0.37, -0.703, 0.607],
+ "rfore": [0.162, 0.741, 0.651],
+ "view": -62,
+ "holds": {"elbow": [165, 180], "knees": [127, 170], "front": [54, 75], "source": "The arm opens after the contact (the same studies); how far is an estimate"},
+ "tags": ["boxing", "punch", "boks", "yumruk", "vur", "direkt", "ön el", "sol", "orthodox", "sağlak"]
+}

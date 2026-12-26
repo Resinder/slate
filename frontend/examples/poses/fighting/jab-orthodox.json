@@ -1,0 +1,23 @@
+{
+ "name": "jab, orthodox",
+ "words": "throws a straight left jab at head height, the left foot in front, at the moment it lands",
+ "stance": "orthodox",
+ "spine": [-0.02, 1.0, 0.06],
+ "nod": [0.0, 0.22, 0.12],
+ "twist": -72,
+ "hips": -46,
+ "lthigh": [0.077, -0.891, 0.447],
+ "lshin": [0.142, -0.988, -0.067],
+ "lfoot": [-0.191, -0.235, 0.953],
+ "rthigh": [-0.335, -0.929, -0.158],
+ "rshin": [-0.024, -0.81, -0.585],
+ "rfoot": [-0.59, -0.588, 0.553],
+ "larm": [0.257, -0.211, 0.943],
+ "lfore": [-0.506, 0.364, 0.782],
+ "rhand": [0.148, 0.984, 0.098],
+ "rarm": [-0.359, -0.691, 0.627],
+ "rfore": [0.217, 0.807, 0.549],
+ "view": -62,
+ "holds": {"elbow": [110, 130], "knees": [127, 159], "front": [54, 68], "source": "70 boxers, straight punches at contact: elbow 110 to 130. Knees and weight: Dinu and Louis 2020, 15 elite boxers, hardest punch at a bag: mean and spread at contact. Which knee is not said, so both are held to it"},
+ "tags": ["boxing", "punch", "boks", "yumruk", "vur", "direkt", "ön el", "sol", "orthodox", "sağlak"]
+}

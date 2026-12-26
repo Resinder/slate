@@ -1,0 +1,23 @@
+{
+ "name": "rear uppercut, orthodox",
+ "words": "drives a right uppercut up under the chin, the left foot in front and the right heel up",
+ "stance": "orthodox",
+ "spine": [0.0, 1.0, -0.01],
+ "nod": [0.0, 0.22, 0.12],
+ "twist": 36,
+ "hips": 40,
+ "lthigh": [0.075, -0.894, 0.441],
+ "lshin": [0.127, -0.991, 0.05],
+ "lfoot": [-0.321, -0.235, 0.917],
+ "rthigh": [-0.209, -0.977, -0.041],
+ "rshin": [-0.11, -0.675, -0.729],
+ "rfoot": [-0.028, -0.824, 0.567],
+ "lhand": [-0.148, 0.984, 0.098],
+ "larm": [0.208, -0.725, 0.657],
+ "lfore": [-0.407, 0.887, 0.216],
+ "rarm": [0.118, -0.118, 0.986],
+ "rfore": [0.095, 0.953, 0.286],
+ "view": 62,
+ "holds": {"elbow": [87, 113], "knees": [134, 158], "front": [43, 57], "source": "Dinu and Louis 2020, 15 elite boxers, hardest punch at a bag: mean and spread at contact. Which knee is not said, so both are held to it"},
+ "tags": ["boxing", "punch", "boks", "yumruk", "vur", "aparkat", "arka el", "sağ", "orthodox", "sağlak"]
+}
