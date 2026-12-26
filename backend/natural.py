@@ -1,6 +1,6 @@
 """Slate Studio — the natural voice: a small server that speaks with FireRedTTS3. Runs in ComfyUI's Python, which has torch (engines.py starts it):
 
-    python natural.py port code models        code: the folder that setup.py unpacked; models: the four folders of its weights
+    python natural.py port code models [address]        code: the folder that setup.py unpacked; models: the four folders of its weights; address: where it listens when Slate runs on another computer (SLATE_NATURAL), such as 0.0.0.0
 
 The code is its makers' own (https://github.com/FireRedTeam/FireRedTTS3, Apache 2.0) and stays as it is; what it needs changed is set from here.
 It answers like llama.cpp's server, so that pipeline.py asks every voice the same way: GET /health, and POST /tts with "input",
@@ -20,7 +20,7 @@ def written(a, rate=24000):
     with wave.open(b,"wb") as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate); w.writeframes((np.clip(a,-1,1)*32767).round().astype("<i2").tobytes())
     return b.getvalue()
 
-def server(port, voice):
+def server(port, voice, host="127.0.0.1"):
     class Handler(http.server.BaseHTTPRequestHandler):
         def log_message(self, *a): pass
         def answer(self, code, b, kind="text/plain; charset=utf-8"):
@@ -39,7 +39,7 @@ def server(port, voice):
             except Exception as e: traceback.print_exc(); self.answer(500,repr(e)[:300].encode())
     # not HTTPServer: it asks for its own name first, which takes a Mac long. Threads: it says that it is there while it speaks
     class Server(http.server.socketserver.ThreadingTCPServer): allow_reuse_address=sys.platform!="win32"; daemon_threads=True
-    return Server(("127.0.0.1",port),Handler)
+    return Server((host,port),Handler)
 
 def resample(a, was, now):
     """A sound (1, samples) at another rate, by a windowed sinc with torchaudio's numbers."""
@@ -89,4 +89,4 @@ class Voice:
         return a[0].float().cpu().numpy()
 
 if __name__=="__main__":
-    server(int(sys.argv[1]),Voice(*map(Path,sys.argv[2:4]))).serve_forever()
+    server(int(sys.argv[1]),Voice(*map(Path,sys.argv[2:4])),*sys.argv[4:5]).serve_forever()

@@ -5,7 +5,7 @@ One dub is <id>_dub.json in OUTDIR with files beside it; the finished video is <
 import contextlib, copy, json, os, re, shutil, subprocess, threading, time, traceback, uuid
 import numpy as np
 from pathlib import Path
-import config, engines, planner, reviewer
+import config, engines, planner, remote, reviewer
 import pipeline as P
 from config import *
 
@@ -118,6 +118,9 @@ TOOLS = {"whisper":"whisper-cli"+EXE,"sherpa":"sherpa-onnx-offline-speaker-diari
 def tool(folder, at=None):
     """The program or the small model that setup.py unpacked, or None."""
     return next((f for f in ((at or config.DUB)/folder).rglob(TOOLS[folder]) if f.is_file()),None)
+def hears():
+    """Can speech be written down here? Taking voices out of a sound (separate) needs more."""
+    return bool(config.WHISPER) or P.models.has("dub")
 def run(cmd, tell=lambda part:None, part=r"^([\d.]+)$", home=OUTDIR):
     """Run a program in the folder home, beside the job: it says how far it is (part finds the number, 0-1 or per cent), and stops with the job. Returns all it said."""
     P.check_stop(); said=[]
@@ -149,6 +152,7 @@ def separate(src, out, tell):
     run([engines.comfy_python(),"-I",HERE/"split.py",MODELS/"dub/MelBandRoformer.ckpt",src,out],tell)
 def listen(wav, lang, tell, before=""):
     """before: words that seem to come before it, for the way it is written down. (language, [(word, seconds at which it begins, ... ends)]) of a mono wav at 16000 Hz. The times are rough at pauses: lines() mends them."""
+    if config.WHISPER: P.check_stop(); lang,parts=remote.listen(wav,lang,before); P.check_stop(); return lang,words(parts,lang)
     home=MODELS/"dub"; out=home/f"{wav.stem}.words.json"; told=home/f"{wav.stem}.args"
     try:
         with lent(wav,home):

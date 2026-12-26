@@ -73,6 +73,8 @@ pip install -r requirements.txt
 python backend/server.py --open
 ```
 
+**On a server or a NAS**: [docs/docker.md](docs/docker.md) has the container, with the engines beside it or on another computer.
+
 ### What you need
 
 - A graphics card from NVIDIA. Slate Studio is tested with 16 GB; the Models page says what fits yours.

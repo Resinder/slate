@@ -3,7 +3,7 @@ import http.client, json, os, shutil, socket, subprocess, sys, threading, time
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent)); import config, scratch
 TMP=scratch.folder().resolve(); HERE=TMP/"slate/backend"; HERE.mkdir(parents=True); FAR=TMP/"disk/Slate films"
-config.HERE=HERE; config.DATA=TMP/"slate/data"; config.OUTDIR=HERE/"outputs"; config.OUTDIR.mkdir(); config.AWAY=None; config.SETTINGS.clear()
+config.HERE=config.FILMS=HERE; config.DATA=TMP/"slate/data"; config.OUTDIR=HERE/"outputs"; config.OUTDIR.mkdir(); config.AWAY=None; config.SETTINGS.clear()
 import filmfile, place, setup, trash
 import models as M
 import pipeline as P

@@ -1,0 +1,12 @@
+*
+!requirements.txt
+!LICENSE
+!README.md
+!backend
+!frontend
+!docs/help.md
+backend/test_*.py
+backend/outputs
+backend/deleted
+**/__pycache__
+**/*.log

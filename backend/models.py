@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote, unquote, urlencode
+import remote
 from awake import awake
 from suits import why, FITS, GB, WHOLE, day, fit, full_size, grade, load, paid, pick, rank, stem, base_of, unused
 from config import *
@@ -288,6 +289,7 @@ def advise(sets, hw):
         elif card and need(s)>1.75*card and not s["needed"]: s["why"]="Most of it would run from system memory here, which takes very long."
         elif s["ads"] is False: s["why"]="Its licence does not allow ads."
         s["advised"]=not s["why"]; s["first"]=s["needed"] or s["id"]=="speech" or s["id"]=="music" and s["advised"]  # without a voice a film that speaks stops
+        if s["missing"] and remote.listed() and not all(remote.ours(f["path"]) for f in s["files"]): s["why"]="Its files go into the ComfyUI on the other computer."; s["advised"]=s["first"]=False
 
 # ---------------- what is installed ----------------
 MAIN = ("checkpoints","diffusion_models","unet")  # folders of complete models; the others hold parts of them
@@ -311,7 +313,7 @@ def whole(path):
     if path.suffix.lower()!=".safetensors": return True
     try: st=path.stat(); return as_long(str(path),st.st_size,st.st_mtime_ns)
     except OSError: return True  # another program holds it: nothing is known
-def there(path): return path.is_file() and whole(path)
+def there(path): return path.is_file() and whole(path) or remote.has(path)
 
 def folder_of(keys):
     """The model folder a file belongs in, by its tensors: file names and site categories are often wrong."""
@@ -341,7 +343,7 @@ def kind(rel, info):
     if "ace_step" in n: return "music"
     return "video" if re.search(r"Wan|LTX|Video|SVD|MiniMax",base) or base not in BASES and re.search(r"wan2|wan_|ltx|hunyuan.?video|svd|minimax.?h3(?!.?image)",n) else "picture"
 WITH = {}  # model set that needs a program of its own -> (is that here, get it); setup.py fills it in
-def program(sid): return sid not in WITH or WITH[sid][0]()
+def program(sid): return sid not in WITH or remote.speaks(sid) or WITH[sid][0]()
 _looked=threading.local()
 @contextlib.contextmanager
 def once():
@@ -356,7 +358,7 @@ def has(sid):
     if sid not in sets: sets[sid]=_has(sid)
     return sets[sid]
 def _has(sid):
-    return program(sid) and all(there(MODELS/folder/Path(p).name) for s in MODEL_SETS if s["id"]==sid for _,p,folder,_ in s["files"])
+    return remote.speaks(sid) or program(sid) and all(there(MODELS/folder/Path(p).name) for s in MODEL_SETS if s["id"]==sid for _,p,folder,_ in s["files"])
 def unknown(have, mine, info):
     again=lambda i: i.get("site")=="civitai" and not i["images"] and not i.get("seen")  # from before pictures were taken from videos
     return [r for r in have if (r not in info or again(info[r])) and r not in mine and r.endswith(".safetensors") and r.split("/")[0] in (*MAIN,"loras") and whole(MODELS/r)]
@@ -369,7 +371,7 @@ def installed():
     sets=[]; mine=set()
     for s in MODEL_SETS:
         files=[{"file":Path(p).name,"path":f"{folder}/{Path(p).name}","size":size} for _,p,folder,size in s["files"]]
-        for f in files: f["here"]=there(MODELS/f["path"])
+        for f in files: f["here"]=remote.speaks(s["id"]) or there(MODELS/f["path"])
         mine|={f["path"] for f in files}; card=info.get("set:"+s["id"],{})
         sets.append({**card,"id":s["id"],"name":s["name"],"job":s["job"],"ads":s.get("ads",card.get("ads")),"licence":s.get("licence",card.get("licence")),"files":files,
             "size":sum(f["size"] for f in files),"heavy":(sum if s["id"]=="acting" else max)(f["size"] for f in files if not f["path"].startswith("text_encoders/")),"missing":sum(f["size"] for f in files if not f["here"]),"program":program(s["id"])})
@@ -381,7 +383,7 @@ def installed():
         items.append({"path":rel,"file":rel.rsplit("/",1)[-1],"kind":k,"size":size,"at":(MODELS/rel).stat().st_mtime,"fit":fit(load(rel,size,i.get("base")),hw),"mine":rel in mine,"damaged":not whole(MODELS/rel),
                       **{x:i.get(x) for x in ("name","by","about","base","words","images","ads","licence","url","site")}})
     items.sort(key=lambda i:(i["kind"],(i["name"] or i["file"]).lower()))
-    start_scan(have,mine); disk=shutil.disk_usage(MODELS) if MODELS.is_dir() else None
+    start_scan(have,mine); disk=next((shutil.disk_usage(p) for p in (MODELS,*MODELS.parents) if p.is_dir()),None)  # the folder comes with the first model
     return {"hardware":{**hw,"free":disk.free if disk else 0,"disk":disk.total if disk else 0},"sets":sets,"items":items,"scanning":scan.now,"keys":has_keys(),"folder":str(MODELS)}
 
 def forget(paths):
@@ -463,6 +465,7 @@ def closed(d, answer=None):
     return Problem(f"{name} gives this file only to people with an account{'' if site=='civitai' else ' who accepted its terms'}. Add your {name} API key, then try again.")
 
 def add(name, url, size, sha, folder, info, file, how=""):
+    if not how and (no:=remote.refusal(file,folder)): raise Problem(no)
     did=hashlib.sha1(url.encode()).hexdigest()[:12]
     with lock:
         if DOWNLOADS.get(did,{}).get("status") in ("waiting","running"): return

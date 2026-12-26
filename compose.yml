@@ -1,0 +1,37 @@
+# Everything on one Linux computer with an NVIDIA card: docker compose up -d. docs/docker.md explains it.
+services:
+  slate:
+    build: {context: ., args: {COMMIT: "${COMMIT:-}"}}
+    image: slate-studio
+    # The network of the computer itself: Setup opens only at 127.0.0.1 there, other devices use a code from the log
+    network_mode: host
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 30s
+    environment:
+      SLATE_HOST: 0.0.0.0
+      SLATE_PORT: ${SLATE_PORT:-7860}
+      # all: the speech engine draws on Vulkan or CUDA
+      NVIDIA_DRIVER_CAPABILITIES: all
+    volumes:
+      # films, settings, ComfyUI, the speech engine and the models: 100 GB and more
+      - slate:/slate
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - {driver: nvidia, count: all, capabilities: [gpu]}
+  ollama:
+    image: ollama/ollama
+    restart: unless-stopped
+    ports: ["127.0.0.1:11434:11434"]
+    volumes:
+      - ollama:/root/.ollama
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - {driver: nvidia, count: all, capabilities: [gpu]}
+volumes:
+  slate:
+  ollama:

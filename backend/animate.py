@@ -4,7 +4,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 from config import *
-import draw, models
+import draw, models, remote
 
 SET = next(s for s in MODEL_SETS if s["id"]=="video")
 QUICK = "ltx-2"  # what a film calls LTX-2 when it animates, and not only moves lips
@@ -22,6 +22,7 @@ def all_models():
     """{name: {high, low: (folder, path in it) or None, other: the path of a half that is not here}}. name: the high half's path without the extension, as films store it."""
     found={"high":{},"low":{}}; out={}
     for folder,rel,f in draw.files("diffusion_models","unet"):
+        if remote.has(f): continue
         st=f.stat()
         if f.name in OWN or not _wan(str(f),st.st_size,st.st_mtime_ns) or not (h:=models.half(rel,"wan2.2")): continue  # high and low look the same inside: only names tell
         found[h[0]].setdefault(rel.lower(),((folder,rel),h[1]))

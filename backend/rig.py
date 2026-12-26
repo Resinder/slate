@@ -270,7 +270,7 @@ def picture(prompt, model, w, h, lora="", weight=.8):
 def evened(src, w, h, fps, out):
     """A clip as the film needs it: its size and its frame rate. Pictures in between are drawn where the workflow makes fewer; without the file for that, some are shown twice."""
     rate=re.search(r"([\d.]+) fps",P.says(src)); rate=float(rate[1]) if rate else fps
-    if rate<fps*.95 and (config.MODELS/"frame_interpolation"/config.SMOOTH).is_file():
+    if rate<fps*.95 and ((f:=config.MODELS/"frame_interpolation"/config.SMOOTH).is_file() or P.remote.has(f)):
         up=next((k for k in range(2,6) if rate*k>=fps and rate*k%fps<.01),max(3,math.ceil(fps/rate)))
         g={"v":P.N("LoadVideo",file=P.to_input(src,"flow")),"c":P.N("GetVideoComponents",video=["v",0])}
         g|={"cv":P.N("CreateVideo",images=P.smooth(g,["c",0],up),fps=rate*up),"o":P.N("SaveVideo",video=["cv",0],filename_prefix="film_clip",format="auto",codec="auto")}; src=P.comfy_run(g,timeout=1800)

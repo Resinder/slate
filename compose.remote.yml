@@ -1,0 +1,25 @@
+# Only Slate Studio here, for example on a NAS; the engines are on another computer: docker compose -f compose.remote.yml up -d
+# Write their addresses into a file .env beside this one, such as SLATE_COMFY=http://192.168.1.20:8188. What is left out does not work, the rest does. docs/docker.md explains it.
+services:
+  slate:
+    build: {context: ., args: {COMMIT: "${COMMIT:-}"}}
+    image: slate-studio
+    network_mode: host
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 30s
+    environment:
+      SLATE_HOST: 0.0.0.0
+      SLATE_PORT: ${SLATE_PORT:-7860}
+      SLATE_COMFY: ${SLATE_COMFY:-}
+      SLATE_VOICE: ${SLATE_VOICE:-}
+      SLATE_STEADY: ${SLATE_STEADY:-}
+      SLATE_ACTING: ${SLATE_ACTING:-}
+      SLATE_NATURAL: ${SLATE_NATURAL:-}
+      SLATE_WHISPER: ${SLATE_WHISPER:-}
+      SLATE_WHISPER_MODEL: ${SLATE_WHISPER_MODEL:-whisper-1}
+      SLATE_LLM_BASE: ${SLATE_LLM_BASE:-http://127.0.0.1:11434/v1}
+    volumes:
+      - slate:/slate
+volumes:
+  slate:

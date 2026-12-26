@@ -20,7 +20,7 @@ def read(f, rate=RATE):
     return np.frombuffer(raw,np.float32)
 def words(f, lang, tell):
     """(language, [(word, from, to)]) of a sound, or ("",[]) without the Dubbing models. lang: "" when nobody knows."""
-    if not models.has("dub"): return lang,[]
+    if not dub.hears(): return lang,[]
     wav=f.with_name(f"{f.stem}_{uuid.uuid4().hex[:6]}_16.wav")
     try:
         ff("-i",f,"-ac","1","-ar",str(RATE),wav); got,heard=dub.listen(wav,lang,tell,SAID.get(lang,""))
