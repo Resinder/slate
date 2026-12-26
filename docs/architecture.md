@@ -233,6 +233,8 @@ memory.
   back. When the words of a rendered scene, the look and the format come back too, its take and picture are valid again
   (`taken_back`). What the server changes itself (a file, a voice, a brand, a render) answers with `was`, a name for the film before it;
   `POST /film/{id}/back` goes there and keeps what was rendered since. The page has both kinds in one undo list. These names are gone after a restart.
+- **Interrupted**: a job notes in the manifest what it is (`began`, see `film.begin`), and every end that the user is told about, done, stopped or failed, takes the
+  note away (`film.ended`). A note without a running job is a crash or a power cut: `film.interrupted` says where it was and which request goes on, and the page offers that. Nothing starts by itself.
 - **Two windows on one film**: every view of a film has a `rev` (`film.mark`), and an edit says from which one it started. When the film
   was changed since then the answer is 409, and the page shows the newest and offers its own as an undo step (`catchUp` in app.js, also called when
   the window comes to the front). An edit without `rev` is taken as it is. Lists, logos and posters are read again then too (`repaint` in trash.js).

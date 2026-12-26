@@ -349,6 +349,8 @@ Picture is ComfyUI, which makes pictures, videos, music and effects. Voice speak
 
 “This computer was almost out of memory”: making room did not help. The message names the programs that use the most memory. Close them, or choose a smaller format or shorter scenes, and render again. What is finished is kept.
 
+“The render was interrupted at scene 4 of 9”: Slate Studio or the computer stopped in the middle of the work, by a crash, a power cut or an update of Windows. What was finished is kept, and nothing starts by itself: open the film and press “Go on”, and only what is missing is made.
+
 A note such as “needs FLUX.2 klein” means that a model is missing. Get it on the Models page.
 
 If nothing here helps, make a report: click the engine lights (at the bottom of the menu; on a phone and in an open film at the top), then “Make a report”. It holds the state of the engines and the last lines of their logs. Read it, copy it, and give it to somebody who helps you, or write to the makers on GitHub. Slate Studio sends it nowhere by itself.

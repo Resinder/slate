@@ -233,7 +233,8 @@ function paint(){ // everything that comes from the server; the form fields are 
   const at=j&&F.scenes.findIndex(s=>s.id===j.scene)+1;
   put($("#prog"),loading()?`<div class="now"><span>${loading()}</span></div>`:run?`<div class="now"><span class="live">${j.step.startsWith("Waiting")?"In the queue":j.what==="export"?"Exporting":"Rendering"}</span><span>${at?`${edit?"Clip":"Scene"} ${at} of ${n}: `:""}${j.part?esc(j.part)+": ":""}${esc(j.step)}</span><span class="dust small">${j.eta?about(j.eta)+" left":""}</span><span class="grow"></span>${j.what==="film"?stages(j.step):""}${tellButton()}</div>`
     :thinking?.fid===F.fid?`<div class="now"><span class="live">${thinking.live||"Writing"}</span><span>${esc(thinking.text)}</span><span class="dust small">You can go on meanwhile.</span></div>`
-    :F.error?`<div class="fail" role="alert"><span>${wentWrong()} ${esc(F.error)}</span><button type="button" class="quiet icon" data-act="hush" data-k="hush" title="Close" aria-label="Close">${icon("x")}</button></div>`:"");
+    :F.error?`<div class="fail" role="alert"><span>${wentWrong()} ${esc(F.error)}</span><button type="button" class="quiet icon" data-act="hush" data-k="hush" title="Close" aria-label="Close">${icon("x")}</button></div>`
+    :F.interrupted?`<div class="fail" role="alert"><span>${brokenOff()}</span><button type="button" data-act="goon" data-k="goon">Go on</button><button type="button" class="quiet icon" data-act="hush" data-k="hush" title="Close" aria-label="Close">${icon("x")}</button></div>`:"");
   put($("#whylocked"),!run?"":`<p class="note small"><span>${loading()?`${loading()} You can change this again when it has arrived.`:`${j.step.startsWith("Waiting")?"The film waits in the queue":j.what==="export"?"The film is being exported":"Slate Studio is working on this film"}. You can change this again when it is finished.`}</span>${loading()?"":`<button type="button" class="stop" data-act="stop" data-k="stophere"${stopping?" disabled":""}>${stopping?"Stopping…":"Stop"}</button>`}</p>`);
   put($("#aged"),agedWords(scene())); put($("#filmedby"),filmedBy(scene()));
   paintView(); paintStrip(); paintInfo();
@@ -241,6 +242,10 @@ function paint(){ // everything that comes from the server; the form fields are 
 function wentWrong(){ // what stopped, and what is left of it
   const {what,scene:id}=F.failed||{}, n=id?F.scenes.findIndex(s=>s.id===id)+1:0;
   return `<b>${what==="export"?"The export":n?`The work on ${F.mode==="edit"?"clip":"scene"} ${n}`:"The render"} stopped with an error.</b>${what==="export"?" The film itself is fine, and so are the versions that were finished.":F.status==="done"?" Your finished film is unchanged.":/ kept\.$/.test(F.error)?"":" What was finished is kept."}`;
+}
+function brokenOff(){ // a crash or a power cut
+  const {what,scene:id}=F.interrupted, n=F.scenes.findIndex(s=>s.id===id)+1;
+  return `<b>${what==="export"?"The export was interrupted.":n?`The render was interrupted at ${F.mode==="edit"?"clip":"scene"} ${n} of ${F.scenes.length}.`:what==="film"?"The render was interrupted while the film was put together.":"The work on this film was interrupted."}</b> Slate Studio or the computer stopped in the middle of it. What was finished is kept.`;
 }
 // The way through a whole render. A step's name says where it is; a stage that this film does not have passes its steps to the one after it.
 const STAGES=[["Narration","voice",/narration/i,s=>s.narrate],["Pictures","picture",/image|picture before|drawing/i],["Motion","motion",/animating|your video/i],["Check","check",/against the script|looks the same/i,s=>s.qc_check],
@@ -469,7 +474,8 @@ const acts=together(finishActs,craftActs,brushActs,panelActs,homeActs,worksActs,
   stop:async()=>{stopping=true; paint(); try{await api("/cancel/"+F.fid,{});}catch(e){stopping=false; paint(); oops(e);}},
   link:b=>{const find=()=>F.scenes.find(s=>s.id===b.dataset.id), s=find(); if(joint(s)) chooser("enter",s.enter,v=>change(()=>{find().enter=v;})); else change(()=>{s.continues=!s.continues;});},
   take:b=>{const n=+b.dataset.n; old=true; watching=false; n===scene().take?paint():change(()=>{scene().take=n;});}, next:()=>{old=watching=false; paint();}, keep:()=>change(()=>{scene().keep=true;}), fine:()=>change(()=>{scene().fine=true;}), looks:()=>{board=false; panel="cast"; pick(null); $("#looks")?.scrollIntoView({block:"start"});}, disown:()=>change(()=>{scene().drop=true;}),
-  hush:async()=>{try{await api("/film/"+F.fid,{error:null}); F.error=null; paint();}catch(e){oops(e);}},
+  hush:async()=>{try{await api("/film/"+F.fid,{error:null}); F.error=F.interrupted=null; paint();}catch(e){oops(e);}},
+  goon:()=>{const [at,b]=F.interrupted.again; return at==="render"?render(b.what,b.scene,b.text,b.who):startExport(at,b);},
   undo:()=>undo(), aitools:()=>{aiOpen=!aiOpen; paintInfo();}, scenemore:()=>{sheetMore=!sheetMore; paintInfo(); $("#fields").hidden=!sheetMore;},
   add:()=>{change(()=>{const c=blankScene({}); F.scenes.push(c); sel=c.id; also.clear(); watching=false;}); $("#side textarea").focus();},
   printboard:printBoard, board:b=>{board=!!b.dataset.v; watching=false; if(sel) pick(null); else paint();}, panel:b=>{panel=b.dataset.v; sel||block?pick(null):(paintInfo(),paintFields());},
