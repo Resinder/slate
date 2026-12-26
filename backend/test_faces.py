@@ -56,6 +56,10 @@ assert asked==["whole","face"] and l["a"]>.9 and (im[220,420]==ADA).all() and (i
 # it is thrown away when it is no better, or much brighter
 for colour in (faint,(255,60,60)):
     asked.clear(); src=picture("small2",(400,200,40,faint)); drawn[:]=[src]; klein.colour=colour; pic,l=faces.likest(draw,{"a":ada}); assert asked==["whole","face"] and pic==src and l["a"]<.363,(colour,l)
+# the new face passes for somebody else, or somebody else in the picture is no longer known: the first picture stays
+asked.clear(); src=picture("lost",(400,200,40,(218,208,68))); drawn[:]=[src]; klein.colour=TOM; pic,l=faces.likest(draw,people); assert asked==["whole","face"] and pic==src and list(l)==["a"],(asked,l)
+real=faces.who; box=(400,200,40,40); two={"a":(.3,box),"t":(.2,box)}; seen=[two,{"a":(.9,box),"x":(.9,box)},two]; faces.who=lambda *_: seen.pop(0)
+drawn[:]=[src]; klein.colour=(218,208,68); assert faces.likest(draw,{**people,"x":tom})==(src,{"a":.3,"t":.2}) and not seen; faces.who=real
 # a large stranger: the whole picture once more, and the better one stays
 asked.clear(); bad,good=picture("bad",(300,100,150,TOM)),picture("good",(300,100,150,ADA)); drawn[:]=[bad,good]; assert faces.likest(draw,{"a":ada})[0]==good and asked==["whole"]*2
 drawn[:]=[picture("bad1",(300,100,150,mix(ADA,TOM,.3))),bad]; first=drawn[0]; assert faces.likest(draw,{"a":ada})[0]==first
