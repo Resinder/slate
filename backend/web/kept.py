@@ -7,7 +7,7 @@ from config import OUTDIR
 import cv2, numpy as np
 from fastapi import APIRouter, Form, Body, File, UploadFile, HTTPException
 from fastapi.responses import FileResponse, Response, StreamingResponse
-from web.common import from_library, inside, let_go, picture_in, receive, swept
+from web.common import from_library, inside, let_go, no_room, picture_in, receive, swept
 from web.films import get_film
 from web.jobs import start_job
 from web.logos import read_logo
@@ -39,7 +39,7 @@ def library_put(id:str=Form(""), kind:str=Form("person"), name:str=Form(""), loo
         elif "voice" in without: new.update(voice="",sample=False)
         return library.show(from_library(library.put,id,kind=kind,name=name.strip()[:60],look=look.strip()[:1000],about=about.strip()[:2000],speed=max(0.5,min(1.5,speed)),**extra,**new))
     except ValueError as e: raise HTTPException(400,str(e))
-    except RuntimeError as e: print("library:",e); raise HTTPException(400,"Slate Studio cannot read this file. Save it as JPG, PNG, MP3 or WAV and try again.")
+    except RuntimeError as e: print("library:",e); no_room(e); raise HTTPException(400,"Slate Studio cannot read this file. Save it as JPG, PNG, MP3 or WAV and try again.")
     finally:
         for f in OUTDIR.glob(f"{tag}*"): f.unlink(missing_ok=True)
 
@@ -79,7 +79,7 @@ def ambience_file(id:str, file:UploadFile=File(...)):
         if not P.probe(raw)[1]: raise ValueError("There is no sound in this file.")
         return library.show(from_library(looks.sound,id,raw,file.filename or "Recording"))
     except ValueError as e: raise HTTPException(400,str(e))
-    except RuntimeError as e: print("ambience:",e); raise HTTPException(400,"Slate Studio cannot read this file. Save it as MP3 or WAV and try again.")
+    except RuntimeError as e: print("ambience:",e); no_room(e); raise HTTPException(400,"Slate Studio cannot read this file. Save it as MP3 or WAV and try again.")
     finally:
         for f in OUTDIR.glob(f"{tag}*"): f.unlink(missing_ok=True)
 @router.delete("/library/{id}/ambience")
@@ -96,7 +96,7 @@ def look_photo(id:str, look:str, file:UploadFile=File(...)):
         if P.probe(raw)[0]!="image": raise ValueError("There is no picture in this file.")
         return library.show(from_library(looks.photo,id,look,P.own_photo(raw,OUTDIR/f"{tag}.png")))
     except ValueError as e: raise HTTPException(400,str(e))
-    except RuntimeError as e: print("look:",e); raise HTTPException(400,"Slate Studio cannot read this file. Save it as JPG or PNG and try again.")
+    except RuntimeError as e: print("look:",e); no_room(e); raise HTTPException(400,"Slate Studio cannot read this file. Save it as JPG or PNG and try again.")
     finally:
         for f in OUTDIR.glob(f"{tag}*"): f.unlink(missing_ok=True)
 @router.delete("/library/{id}/looks/{look}")

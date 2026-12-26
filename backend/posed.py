@@ -44,4 +44,5 @@ def read(im):
     for s,n in (("l",0),("r",1)):
         for k,a,b in (("arm",11,13),("fore",13,15),("hand",15,19),("thigh",23,25),("shin",25,27),("foot",27,31)):
             if here[a+n] and here[b+n]: limbs[s+k]=d(a+n,b+n).tolist()
-    return {"pose":stage.nearest(limbs),"limbs":limbs,"turn":round(turn)}
+    pose=stage.nearest(limbs); a=stage.POSES[pose].get("hips",0)  # a photo is read from the hips; a pose may turn its own
+    return {"pose":pose,"limbs":stage.turned(limbs,a) if hips else limbs,"turn":round(turn-a if hips else turn)}

@@ -2,12 +2,12 @@
 Every file of a film begins with the film's id, and so does its name in the manifest: with another id in both, nothing has to be made again.
 A .slate file may come from a stranger, so nothing in it is believed: see checked()."""
 import datetime, json, re, shutil, uuid, zipfile
-import captions, film, projects, review
+import captions, film, improve, projects, review
 from config import *
 
 KNOWN = 1  # raise it when an older Slate Studio could not work with the file
 ENDS = "mp4|webm|wav|flac|mp3|png|jpe?g|webp"  # nothing that a browser would run
-LEFT = ("laid_by","removed","removed_sounds","removed_cast","error","failed","export","exports","root")  # what only undo and the last job need, and what the film is a version of
+LEFT = ("laid_by","removed","removed_sounds","removed_cast","error","failed","began","export","exports","root")  # what only undo and the last job need, and what the film is a version of
 # What people and the writer wrote. The page escapes these; nothing else can hold a sign that means something in a page or in a path.
 WORDS = {"title","style","synopsis","cta","name","own","look","text","visual","narration","how","action","acted","blocking","ending","sound","music_mood","changed","depicts","issues","title_text","card_text",
          "lyrics","musicstyle","music","fmt","imgmodel","vidmodel","lora","auto_model","built","key","endkey","tags","of","said","words","translated","line","about","what","looks","noted","clash","by","manner","made"}
@@ -88,6 +88,15 @@ def checked(x, key="", take=False):
         for y in x: checked(y,key,take or key=="takes")
     elif isinstance(x,str) and not SAFE.fullmatch(x): raise ValueError(key)
 def no_number(x): raise ValueError(x)
+def mended(t, fid):
+    """What improve.py left in a take, out of a file: only what it writes there. Its names become paths, and "aim" goes to ffmpeg."""
+    if "aim" in t:
+        x,y=t["aim"]
+        if not all(type(k) in (int,float) and 0<=k<=1 for k in (x,y)): raise ValueError("aim")
+    if "better" not in t: return
+    b=t["better"]; of=b["of"]; named=lambda n: isinstance(n,str) and re.fullmatch(own(fid),n)
+    if not (named(of["source"]) and (of["sound"] is None or named(of["sound"])) and {*b["kinds"]}<={*improve.SOUND,*improve.PICTURE} and type(b["strength"]) in (int,float) and 0<=b["strength"]<=1
+            and {*b.get("fit",())}<={"","fill","whole"} and {*of}=={"source","sound"} and {*b}<={"of","kinds","strength","fit"}): raise ValueError("better")
 def unpack(src):
     """A .slate file as a new film, or a Problem. Returns the film."""
     new=uuid.uuid4().hex[:12]
@@ -105,6 +114,8 @@ def unpack(src):
             for i in all_:
                 with z.open(i) as a, (OUTDIR/i.filename.replace(old,new,1)).open("wb") as b: shutil.copyfileobj(a,b,1<<20)
         ctx=film.complete({k:v for k,v in renamed(ctx,old,new).items() if k not in LEFT})
+        for s in ctx["scenes"]:
+            for t in s["takes"]: mended(t,new)
         for c in ctx["cast"]:  # their files are named by whoever wrote this one
             if "looks" in c: c["looks"]=[{"id":l["id"],"file":l["file"],**{k:str(l.get(k) or "")[:n] for k,n in (("name",60),("look",1000),("how",120),("of",40))}} for l in c["looks"][:40] if re.fullmatch("[0-9a-f]{6}",l["id"]) and re.fullmatch(own(new),l["file"])]
         film.edit(ctx,{k:ctx[k] for k in ("title","style","synopsis","settings","cast","scenes","sounds") if k in ctx})  # the same bounds as for what the page sends

@@ -123,7 +123,7 @@ function bringDialog(id,voice){ // id: the cast member it replaces, or "" for a 
 }
 async function bring(entry,id,voice){
   const e=kept.find(e=>e.id===entry), had=new Set(F.cast.map(c=>c.id)), fid=F.fid;
-  try{await settle(); const v=await api(`/film/${fid}/bring`,{entry,member:id,voice}); if($("#dialog").open) $("#dialog").close(); if(F?.fid!==fid) return;
+  try{await settle(); if(!voice) readNames(); const v=await api(`/film/${fid}/bring`,{entry,member:id,voice}); if($("#dialog").open) $("#dialog").close(); if(F?.fid!==fid) return;
     if(!voice) member=id||v.cast.find(c=>!had.has(c.id))?.id||member; took(v,voice?`${id?nameless(v.cast.find(c=>c.id===id)):"The narrator"} speaks like ${e?.name||"that"} now.`:`${e?.name||"It"} is in the film.`);}catch(e){oops(e);}
 }
 async function keep(id){

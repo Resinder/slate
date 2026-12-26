@@ -98,7 +98,7 @@ def base_of(base, name):
     """What a model is made for; by its name when nobody else says it."""
     return base or next((b for b,rx in GUESS if rx.search(name)),"")
 def unused(kind, base, name):
-    """{title, text} why Slate cannot use a model or an add-on, in words for somebody who knows no model names; url: where to read more."""
+    """{title, text} why Slate cannot use a model or an add-on, in words for somebody who knows no model names; url: where to read more; flow: the user can use it through a ComfyUI workflow (rig.py)."""
     base=base_of(base,name); all_=f"{base} {name}".lower(); lora=kind=="lora"; says=lambda title,text,**more: {"title":title,"text":text,**more}; has=lambda rx: re.search(rx,all_)
     if has(r"minimax[-_ ]?h3(?![-_ ]?image)"): return says("MiniMax H3","Its licence does not allow it in many countries, and films made with it may not be shown there. So Slate Studio leaves it out.",url="https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE")
     if not lora and has(r"ace[-_ ]?step|stable[-_ ]?audio|seedvr"): return says("Slate Studio has its own","It already has a model for this job, and works with that one. These are other versions of it.")
@@ -108,6 +108,6 @@ def unused(kind, base, name):
     if video:
         if has(r"(?<!i)t2v"): return says("Videos from words alone","Slate Studio makes a picture first and lets it move, so that people and places stay the same. These models cannot start from a picture.")
         if has("i2v-a14b"): return says("Half a model","This kind of video model comes in two files that belong together, and one of them is missing.")
-        return says("Other kinds of video models","Every kind has to be run in its own way, and Slate Studio knows that way for Wan 2.2 and LTX-2 only.")
+        return says("Other kinds of video models","Every kind has to be run in its own way, and Slate Studio knows that way for Wan 2.2 and LTX-2 only.",flow=True)
     if not base: return says("Nobody says what these are","Neither their page nor the file tells which kind of model they are, so Slate Studio does not know how to run them.")
-    return says("Add-ons for other kinds of models","An add-on works only with the kind of model it was made for, and Slate Studio cannot run that kind yet.") if lora else says("Other kinds of picture models","Every kind has to be run in its own way, and Slate Studio does not know the way for these yet.")
+    return says("Add-ons for other kinds of models","An add-on works only with the kind of model it was made for, and Slate Studio cannot run that kind yet.",flow=True) if lora else says("Other kinds of picture models","Every kind has to be run in its own way, and Slate Studio does not know the way for these yet.",flow=True)

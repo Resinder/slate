@@ -1,0 +1,22 @@
+{
+ "name": "high guard, orthodox",
+ "words": "stands in a high guard, both fists at the head and the elbows in, the chin down, the left foot in front",
+ "stance": "orthodox",
+ "spine": [0.0, 1.0, 0.06],
+ "nod": [0.0, 0.12, 0.2],
+ "twist": -42,
+ "hips": -32,
+ "lthigh": [0.065, -0.903, 0.426],
+ "lshin": [0.119, -0.993, -0.004],
+ "lfoot": [-0.321, -0.235, 0.917],
+ "rthigh": [-0.329, -0.943, 0.055],
+ "rshin": [0.005, -0.883, -0.47],
+ "rfoot": [-0.665, -0.412, 0.623],
+ "lhand": [-0.148, 0.984, 0.098],
+ "larm": [0.168, -0.581, 0.796],
+ "lfore": [-0.356, 0.909, -0.218],
+ "rhand": [0.148, 0.984, 0.098],
+ "rarm": [-0.201, -0.668, 0.717],
+ "rfore": [0.393, 0.857, 0.333],
+ "tags": ["boxing", "guard", "block", "defend", "boks", "gard", "savun", "blok", "duruş", "orthodox", "düz"]
+}

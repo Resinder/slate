@@ -4,8 +4,10 @@
 const STAGE={s:null,from:"",later:false,talks:false,end:false,who:"",list:false,find:"",view:{},error:"",touched:false,drag:null,eye:null,asked:0,timer:0,grip:"",hold:null};
 const FIGURES=["#5b8fdc","#e08a50","#57b56a","#b45fb0"];  // the mannequins' colours in backend/stage.py
 const LOOKING={ahead:"Straight ahead",camera:"Into the camera",left:"To their left",right:"To their right",up:"Up",down:"Down"};
-const GRIPS={neck:"Upper body",lelb:"Left elbow",lwri:"Left hand",relb:"Right elbow",rwri:"Right hand",lkne:"Left knee",lank:"Left foot",rkne:"Right knee",rank:"Right foot"};
+const HEAD=[["Head turned to their left",73,-73],["Head tilted to their left",40,-40],["Head down",60,-65]];  // how far a neck goes: NECK in backend/stage.py
+const GRIPS={head:"Head",neck:"Upper body",lelb:"Left elbow",lwri:"Left hand",relb:"Right elbow",rwri:"Right hand",lkne:"Left knee",lank:"Left foot",rkne:"Right knee",rank:"Right foot"};
 const POSE_GROUPS={standing:"Standing",sitting:"Sitting",moving:"Moving",gestures:"Gestures",ground:"On the ground",things:"Things"};
+const poseGroups=()=>[...new Set([...Object.keys(POSE_GROUPS),...O.poses.map(p=>p.group)])].map(g=>[g,POSE_GROUPS[g]||cap(g)]);  // a new folder of poses needs no line here
 const poseOf=name=>O.poses.find(p=>p.name===name)||O.poses.find(p=>p.name==="stand");
 const isThing=p=>!!poseOf(p.pose).thing;
 const posePic=(name,group)=>`/static/examples/poses/${group}/${slug(name)}.webp`;
@@ -88,7 +90,7 @@ function changed(fn,form=true){fn(); STAGE.touched=true; form?paintStage():paint
 function paintGrips(){
   const T=STAGE, p=picked(), at=p&&!$("#seen").hidden&&seenNow()?.camera.grips?.[p.id]||{}; if(!at[T.grip]&&!T.hold) T.grip="";
   put($("#grips"),Object.entries(at).map(([g,[x,y]])=>`<button type="button" class="grip" data-k="grip${g}" data-act="grip" data-id="${g}" aria-pressed="${g===T.grip}" style="left:${x*100}%;top:${y*100}%" aria-label="${GRIPS[g]}. The arrow keys move it." title="${GRIPS[g]}"></button>`).join(""));
-  put($("#gripbar"),!Object.keys(at).length?"":(T.grip?`<b>${GRIPS[T.grip]}</b><button type="button" data-act="gripnear" data-k="near" data-v=".08" title="Nearer to the camera">Nearer</button><button type="button" data-act="gripnear" data-k="far" data-v="-.08" title="Farther from the camera">Farther</button>`:"Drag a dot to move an arm, a leg or the upper body.")
+  put($("#gripbar"),!Object.keys(at).length?"":(T.grip?`<b>${GRIPS[T.grip]}</b><button type="button" data-act="gripnear" data-k="near" data-v=".08" title="Nearer to the camera">Nearer</button><button type="button" data-act="gripnear" data-k="far" data-v="-.08" title="Farther from the camera">Farther</button>`:"Drag a dot to move an arm, a leg, the head or the upper body.")
     +(p.limbs?`<button type="button" class="quiet" data-act="gripsoff" data-k="gripsoff">${icon("undo")}Back to “${esc(p.pose)}”</button>`:""));
 }
 // Every pull is told from where the body was when it began, so nothing adds up. One request at a time; the newest point wins.
@@ -177,6 +179,7 @@ function personForm(){
     ${T.end||thing?"":`<span class="lab">What happens until the end</span><div class="acts">${O.actions.map(a=>`<button type="button" data-act="stagedo" data-id="${esc(a.name)}"><img src="${posePic(a.name,"actions")}" alt="" loading="lazy">${esc(cap(a.name))}</button>`).join("")}</div>`}
     ${fits.length?row(thing?"Which one":"Who this is",[pill("stagewho","",!who,thing?"Anything":"Anybody"),...fits.map(c=>pill("stagewho",c.id,who===c.id,nameless(c),mini(c)))]):""}
     ${thing?"":row("Looks",[...O.gazes.map(g=>pill("stagelook",g,p.gaze===g,LOOKING[g]||g)),...others.map(o=>pill("stagelook",o.id,p.gaze===o.id,"At "+calledOn(o,all)))])}
+    ${thing?"":HEAD.map(([name,most,least],i)=>slide(`data-t="head${i}"`,name,p.limbs?.head?.[i]||0,least,most,1,"°")).join("")}
     ${row("Turn toward",[pill("stageturn","",null,"The camera"),...others.map(o=>pill("stageturn",o.id,null,calledOn(o,all))),all.length===2&&!all.some(isThing)?pill("stageface","",null,"Face each other"):""])}
     ${slide(`data-t="turn"`,"Turned",p.turn,-180,180,5,"°")}${slide(`data-t="tall"`,"Height",p.tall,thing?.1:.5,thing?6:2.4,.05," m")}
     <div class="tools">${T.end&&!T.later?`<button type="button" data-act="stagefree">${icon("x")}Leave the end free</button>`:""}${all.length>1||T.end?`<button type="button" data-act="stageout">${icon("trash")}Take ${esc(calledOn(p,all))} off</button>`:""}</div>`;
@@ -184,7 +187,7 @@ function personForm(){
 const poseList=()=>`<div class="find"><button type="button" class="quiet icon" data-act="stageposes" aria-label="Back">${icon("left")}</button><input type="search" data-t="find" value="${esc(STAGE.find)}" placeholder="Find a pose: wave, phone, work…" aria-label="Find a pose"></div><div id="poses"></div>`;
 function findPose(){
   const found=O.poses.filter(x=>hasWords([x.name,x.group,x.about,...x.tags].join(" "),STAGE.find));
-  $("#poses").innerHTML=Object.entries(POSE_GROUPS).map(([g,name])=>{const list=found.filter(x=>x.group===g);
+  $("#poses").innerHTML=poseGroups().map(([g,name])=>{const list=found.filter(x=>x.group===g);
     return list.length?`<h3>${name}</h3><div class="poses">${list.map(x=>`<button type="button" data-act="stagepose" data-id="${esc(x.name)}" aria-pressed="${x.name===picked().pose}"><img src="${posePic(x.name,g)}" alt="" loading="lazy">${esc(cap(x.name))}</button>`).join("")}</div>`:"";}).join("")
     ||`<p class="dust">There is no such pose. Take one that is close, and say the rest under “What we see”.</p>`;
 }
@@ -194,6 +197,7 @@ function takePose(p,name){
 }
 function stageTyped(k,v){
   if(k==="find"){STAGE.find=v; findPose();}
+  else if(k.startsWith("head")) changed(()=>{const p=picked(), head=[...p.limbs?.head||[0,0,0]]; head[k[4]]=v; const {head:_,...rest}=p.limbs||{}, limbs=head.some(Boolean)?{...rest,head}:rest; if(Object.keys(limbs).length) p.limbs=limbs; else delete p.limbs;},false);
   else changed(()=>(k==="turn"||k==="tall"?picked():STAGE.s)[k]=v,false);
 }
 const stageActs={
