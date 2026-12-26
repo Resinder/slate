@@ -44,7 +44,7 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   environment variable or another service than Ollama turns choosing off.
 - **planner.py**: writes the storyboard (`plan_film`, `plan_ad`) through an OpenAI-compatible LLM. Ollama by default,
   changeable with `SLATE_LLM_*`. The style goes into every picture prompt, so it holds no characters: their looks are
-  added to the scenes that show them. With `seen`, what the user's pictures show, it makes one scene for each picture in their order;
+  added to the scenes that show them. The writer shortens names: `same_one` takes its "Elif" for the "Elif Arslan" of the library, unless two fit. With `seen`, what the user's pictures show, it makes one scene for each picture in their order;
   after a second wrong count, a picture without a scene gets its own description. Shot, angle and light stay empty: they are in the picture.
   `ollama` reads every answer of Ollama as a stream, also for reviewer.py: a slow computer may write as long as it needs, only silence counts as
   a failure. While it waits it calls `meanwhile`, where `web/jobs.py` ends a job that was stopped and counts the words in its step.
