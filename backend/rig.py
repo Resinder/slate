@@ -190,4 +190,6 @@ def keep(id, use):
         d=flow.get(id); old=((d.pop("use",None) or {}).get("tried") or {}).get("file"); flow.write({**d,**({"use":use} if use else {})}); return old
 def shown(id):
     """What the page of the workflow shows: what was found, and what the user keeps."""
-    d=flow.get(id); return {"found":find(d["graph"],flow.specs(d["graph"])),"use":d.get("use")}
+    d=flow.get(id); t=(d.get("use") or {}).get("tried")
+    if t and not (config.OUTDIR/t["file"]).is_file(): t["file"]=""  # the workflow was deleted and brought back
+    return {"found":find(d["graph"],flow.specs(d["graph"])),"use":d.get("use")}

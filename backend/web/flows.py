@@ -24,7 +24,13 @@ def flow_show(id:str): return {**of_flow(flow.show,id),**of_flow(rig.shown,id)}
 @router.post("/flows/{id}")
 def flow_rename(id:str, name:str=Body(...,embed=True)): from_library(flow.rename,id,name); return {"ok":True}
 @router.delete("/flows/{id}")
-def flow_delete(id:str): from_library(flow.delete,id); return {"ok":True}
+def flow_delete(id:str):
+    """The clip of its trial goes at once; what the trial measured stays with the workflow, for when it is brought back."""
+    try: clip=((flow.get(id).get("use") or {}).get("tried") or {}).get("file")
+    except (KeyError,ValueError): clip=None  # gone already, or damaged
+    from_library(flow.delete,id)
+    if clip: film.discard(clip)
+    return {"ok":True}
 
 @router.post("/flows/{id}/try")
 def flow_try(id:str, as_:str=Body(...,alias="as"), at:dict[str,str]=Body(...), values:dict[str,str|bool|int|float]=Body({})):

@@ -84,6 +84,7 @@ def test_trial():
     make["wait"]=True; j=go()["job_id"]; time.sleep(.3); api("POST","/cancel/"+j,{}); assert over(j)["status"]=="cancelled" and kept()==u; make["wait"]=False
     make["size"]="640:640"; over(go()["job_id"]); n=kept()["tried"]; assert not n["shaped"] and not (OUT/t["file"]).exists() and (OUT/n["file"]).is_file()
     api("POST","/flows/"+id,{"name":"Ship"}); assert kept()["tried"]==n
+    api("DELETE","/flows/"+id); assert not (OUT/n["file"]).exists(); api("POST",f"/deleted/{id}/restore",{}); assert kept()["tried"]=={**n,"file":""}; over(go()["job_id"]); n=kept()["tried"]; assert (OUT/n["file"]).is_file()
     api("DELETE",f"/flows/{id}/use"); assert kept() is None and not (OUT/n["file"]).exists(); api("DELETE","/flows/"+id); api("DELETE",f"/flows/{id}/use",None,404)
 
 if __name__=="__main__":

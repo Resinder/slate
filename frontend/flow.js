@@ -88,7 +88,7 @@ const RIGAS={picture:"It draws pictures",video:"It animates a picture"}, RIGROLE
 const rigStart=()=>{const u=flow.use, as=u?.as||""; rig={as,at:{...(as&&flow.found[as]),...u?.at}}; paintModelUse();};
 function rigTried(t){
   const facts=[`${t.size[0]} × ${t.size[1]}`,t.sec&&`${t.sec} s at ${Math.round(t.fps)} pictures a second`,t.sec&&(t.sound?"with sound":"without sound"),`made in ${spent(t.took)}`].filter(Boolean).join(", "), u=url(t.file);
-  return `<figure class="made">${t.sec?`<video src="${u}" controls loop playsinline aria-label="The trial"></video>`:`<img src="${u}" alt="The trial">`}<figcaption><p class="small">${esc(facts)}</p></figcaption></figure>`
+  return `<figure class="made">${!t.file?"":t.sec?`<video src="${u}" controls loop playsinline aria-label="The trial"></video>`:`<img src="${u}" alt="The trial">`}<figcaption><p class="small">${esc(facts)}</p></figcaption></figure>`
     +(t.shaped||!rig.at.width?"":`<p class="note small warn">It did not take the size it was asked for. Choose other fields for width and height, or none.</p>`)+(t.starts===false?`<p class="note small warn">The video does not seem to begin with the picture it was given. Look at it before you count on it.</p>`:"")
     +`<p class="note small">It works, and Slate Studio keeps this. One of the next updates lets you choose it in films, and under Picture and Video.</p>`;
 }
