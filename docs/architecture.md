@@ -9,7 +9,7 @@ backend/    (one short group per line: add a file to its group, so that two bran
             titles.py, grade.py, finish.py, export.py, review.py (with review.html)
             logo.py, poster.py, brands.py
             solid.py
-            dub.py, split.py, spoken.py, enhance.py, stretch.py
+            dub.py, split.py, natural.py, spoken.py, enhance.py, stretch.py
             library.py, looks.py, faces.py
             webpage.py, screenplay.py, scriptfile.py
             projects.py, series.py, presets.py, stars.py, trash.py
@@ -47,7 +47,8 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   one; `read_note` (one film, brand, person…) refuses a damaged one, so that only that one is missing. `/health` names them all in `broken`.
 - **engines.py**: finds, starts, watches and stops ComfyUI and the speech engine. ComfyUI runs on Slate's own port with its own
   folders in `data/engine/`, without the user's add-ons. Speech is llama.cpp's `llama-server`, with VoxCPM2 (`voice`),
-  ZONOS3-Mini (`steady`) or Drama 3 (`acting`); the last two are a choice on the Models page. Each starts with the first line it has to say, and is stopped when ComfyUI needs
+  ZONOS3-Mini (`steady`) or Drama 3 (`acting`), or FireRedTTS3 (`natural`), which **natural.py** runs in ComfyUI's Python with its makers' own code (`data/natural/`, one commit, checked by hash);
+  the last three are a choice on the Models page. Each starts with the first line it has to say, and is stopped when ComfyUI needs
   the memory, when another one speaks and the card has no room for both, or after five quiet minutes; that last one only by the Slate that started it, because another Slate may be using it. One that a killed
   Slate left behind is used again, and ends when its memory is needed or with a click on Stop. `asked(id)` goes around each request: an engine that ends or hangs meanwhile is started again and asked once more. `ready(id)` waits for an engine and starts it when a job needs it.
   `tidy()` removes what Slate sent to ComfyUI and got back when a job ends, and what a crash left behind at the start: only files
@@ -331,6 +332,10 @@ memory.
   that spoke another language. `spoken.py` writes Turkish numbers as words, which both models misread, and names as they sound: the list in `data/names.json` counts for every
   film, voice and dub, because `P.g_voice` asks it. Subtitles keep the name as written. `film.narr_key` and `dub.said_as` hold the respelled line only when it differs, so a new name
   makes the lines it stands in count as not spoken yet, and no others.
+- **The natural voice**: FireRedTTS3, once installed, reads the narrator and every calm line of a character. It needs a recording to copy *and its words*: `film.words_in` knows them for lines
+  of the film and for a made narrator (`tellers[].said`), not for a recording that the user brought; that one goes on with VoxCPM2 or ZONOS3-Mini. `natural.py` loads the makers' code as it is and sets three things from outside:
+  sdpa in place of flash_attn, the language model in bfloat16, and no word tables in the codec (1.6 GB that speech never reads). Where torchaudio is missing it stands in for the two functions that are used.
+  On an RTX card with 16 GB a passage took about 2.2 times its length, and the model 8 GB. It sometimes goes on as another person: `P._say` compares how high each take speaks (`P.height`) with the recording, takes up to four, and keeps the nearest.
 - **Uploads** (`POST /film/{id}/upload`): `use` says what the file is for.
   - `picture`: a picture becomes the scene's start picture. A video becomes a take with a `source`; it is never scored
     or redone, and is refitted from its source when the format or the narration changes. Without `scene`, a new scene

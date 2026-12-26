@@ -391,7 +391,7 @@ def test_direction():
     mara,attic=v["cast"]; assert got[0][-1] is True and v["references"] and v["settings"]["fps"]==24 and v["scenes"][0]["cast"]==[mara["id"],attic["id"]] and v["scenes"][0]["talks"] and not v["scenes"][1]["talks"], v
     v=run(v); a,b=v["scenes"]; mara,attic=v["cast"]
     assert CALLS.count("klein")==4 and "image" not in CALLS and [c[0] for c in CALLS if len(c)==2]==["talk","clip"] and v["status"]=="done" and "24 fps" in probe(v["file"]), (CALLS,v)
-    said=[x for x in ASKED if isinstance(x[1],dict)]; assert said[0][1]=={"instruct":film.STORYTELLER,"steady":False} and said[1:3]==[("What is this?",{"instruct":"female, elderly"}),("Nobody knew.",{"steady":False})], said
+    said=[x for x in ASKED if isinstance(x[1],dict)]; assert said[0][1]=={"instruct":film.STORYTELLER,"steady":False} and said[1:3]==[("What is this?",{"instruct":"female, elderly"}),("Nobody knew.",{"steady":False,"words":said[0][0]})], said  # the narrator is copied from the first recording, whose words go along
     drawn=[x for x in ASKED if isinstance(x[1],list) and x[1]]; assert drawn[0][1]==[mara["image"],attic["image"]] and drawn[0][0].startswith("Mara is the person from image 1. Attic is the place from image 2. ") and drawn[1][1]==[attic["image"]], drawn
     assert a["line"]["fresh"] and a["takes"][0]["lead"]==P.LEAD and [x[0] for x in ASKED if '"What is this?"' in x[0]]==['an old woman in a red coat. This person speaks, the lips clearly forming the words: "What is this?"'], (a,ASKED)
 
@@ -413,7 +413,7 @@ def test_direction():
     LIKE.clear(); v=run(v); assert LIKE==[film.load(fid)["cast"][0]["sample"]["wav"]] and v["status"]=="done", LIKE
     # how a line is said: only that line is said again, and the next ones copy a normal one instead of the whisper
     s=v["scenes"]; s[1]["how"]="whispering"; v=edit(v,scenes=s); assert states(v)==["ok","ok"] and [x["line"]["fresh"] for x in v["scenes"]]==[True,False], v
-    v=run(v,"voice",b["id"]); assert ASKED==[("Nobody.",{"how":"whispering","steady":False})] and v["scenes"][1]["line"]["fresh"], ASKED
+    v=run(v,"voice",b["id"]); assert ASKED==[("Nobody.",{"how":"whispering","steady":False,"words":said[0][0]})] and v["scenes"][1]["line"]["fresh"], ASKED
     ctx=film.load(fid); who=film.narr_key(ctx,ctx["scenes"][1])[1:3]; clear=lambda x,**more: {"wav":f"{x}.wav","key":["x",*who,more]}
     ctx["scenes"]=[{"narr":clear("a",how="whispering")},{"narr":{**clear("b"),"plain":"b.plain.wav"}}]; [(OUT/x).write_bytes(b"") for x in ("a.wav","b.plain.wav")]
     key=clear("c")["key"]; assert film.first_said(ctx,key)["wav"]=="b.plain.wav"; (OUT/"b.plain.wav").unlink(); assert film.first_said(ctx,key)["wav"]=="a.wav"; (OUT/"a.wav").unlink(); assert not film.first_said(ctx,key)

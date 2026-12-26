@@ -12,7 +12,7 @@ const FITNOTE={slow:"It is larger than your card's memory, so part of it works f
 const tags=(c,fit=c.fit,got)=>`<div class="tags">${got?`<span class="good">On this computer</span>`:""}${FIT[fit]?`<span class="${FIT[fit][0]}">${FIT[fit][1]}</span>`:""}${c.paid?`<span class="mid">${c.paid==="always"?"Paid on Civitai":"Paid until "+freeFrom(c.paid)}</span>`:""}${c.ads===false?`<span class="mid">Not for ads</span>`:""}</div>`;
 const TYPES={picture:"Picture model",lora:"Style add-on (LoRA)",video:"Video model",music:"Music model",part:"Part of a model"};
 const typeOf=c=>c.kind?TYPES[c.kind]:c.type==="LORA"?TYPES.lora:c.type==="text-to-image"||c.type==="Checkpoint"?/video/i.test(c.base)?TYPES.video:TYPES.picture:c.type==="image-to-video"?TYPES.video:cap((c.type||"").replaceAll("-"," "));
-const lacks=s=>s.missing||!s.program, PROGRAMS={speech:"speech fast",steady:"speech fast",acting:"speech fast"};  // PROGRAMS: what brings the program of a set
+const lacks=s=>s.missing||!s.program, PROGRAMS={speech:"speech fast",steady:"speech fast",acting:"speech fast",natural:"natural"};  // PROGRAMS: what brings the program of a set
 const coming=s=>loads.some(d=>(d.status==="waiting"||d.status==="running")&&(d.how&&PROGRAMS[s.id]?.includes(d.how)||s.files.some(f=>f.file===d.file)));  // is something this set lacks on its way?
 const active=()=>loads.some(d=>d.status==="waiting"||d.status==="running");
 const isHere=c=>!!I?.own?.includes(`${c.site}:${c.id}`);
@@ -65,7 +65,7 @@ function paintTab(){
   $("#mbody")._html=null; if(Z.tab==="mine") return paintMine();
   $("#mbody").innerHTML=`<form id="find" role="search"></form><div id="found"></div>`; paintFind(); paintRig(); if(Z.items||!Z.on) paintFound(); else find();
 }
-const KIND={picture:"picture",lora:"spark",video:"motion",quick:"motion",music:"music",speech:"voice",steady:"voice",acting:"voice",effects:"sound",dub:"globe",references:"person",faces:"person",lips:"lips",detail:"spark",change:"look",pose:"person",follow:"motion",cutout:"cut",solid:"object"};
+const KIND={picture:"picture",lora:"spark",video:"motion",quick:"motion",music:"music",speech:"voice",steady:"voice",acting:"voice",natural:"voice",effects:"sound",dub:"globe",references:"person",faces:"person",lips:"lips",detail:"spark",change:"look",pose:"person",follow:"motion",cutout:"cut",solid:"object"};
 const pic=c=>`<div class="pic">${icon(KIND[c.kind]||(c.type==="LORA"?"spark":"picture"))}${c.images?.length?`<img src="${esc(c.images[0])}" alt="" loading="lazy" referrerpolicy="no-referrer">`:""}</div>`;  // the icon stays behind the picture, in case that does not load
 const clipOf=u=>u.includes("/anim=false,")?u.replace("/anim=false,","/transcode=true,"):"";  // the video that a picture from Civitai was taken from
 document.addEventListener("error",e=>{if(e.target.matches?.("#mbody .pic img,.shots img,.brush img,.racks img")) e.target.remove();},true);
