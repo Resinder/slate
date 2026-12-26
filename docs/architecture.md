@@ -2,7 +2,7 @@
 
 ## Layout
 ```
-backend/    config.py, engines.py, draw.py, stills.py, animate.py, pipeline.py, planner.py, pens.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, stage.py, posed.py, logo.py, poster.py, brands.py, solid.py, filmfile.py, review.py (with review.html), backup.py, dub.py, split.py, spoken.py, trash.py, stars.py, projects.py, report.py, awake.py, fresh.py, library.py, webpage.py, screenplay.py, scriptfile.py, presets.py, models.py, suits.py, room.py, finds.py, setup.py, place.py, help.py, flow.py, api.py, phones.py, mcp.py, server.py, web/ (the endpoints), fonts/, test_*.py (with scratch.py for their folders)
+backend/    config.py, engines.py, draw.py, stills.py, animate.py, pipeline.py, planner.py, pens.py, writer.py, reviewer.py, titles.py, grade.py, export.py, film.py, motion.py, stage.py, posed.py, logo.py, poster.py, brands.py, solid.py, filmfile.py, review.py (with review.html), backup.py, dub.py, split.py, spoken.py, trash.py, stars.py, projects.py, report.py, awake.py, fresh.py, library.py, webpage.py, screenplay.py, scriptfile.py, presets.py, models.py, suits.py, room.py, finds.py, setup.py, place.py, help.py, flow.py, api.py, phones.py, mcp.py, server.py, web/ (the endpoints), fonts/, test_*.py (with scratch.py for their folders)
 frontend/   index.html, pair.html, app.js, home.js, works.js, rough.js, timeline.js, tones.js, trim.js, panels.js, craft.js, brushes.js, vector.js, quick.js, logo.js, poster.js, brands.js, solid.js, dub.js, flow.js, library.js, writer.js, presets.js, names.js, pictures.js, cast.js, script.js, export.js, review.js, post.js, filmfile.js, parcel.js, print.js, stage.js, tell.js, trash.js, kept.js, models.js, freeing.js, finds.js, accounts.js, setup.js, place.js, backup.js, phone.js, connect.js, help.js, search.js, icons.js, app.css, fonts/, examples/, viewer/ (model-viewer)
             (plain JavaScript, no build step)
 docs/       roadmap, needs analysis and design docs; help.md, which the program shows to its users
@@ -51,6 +51,11 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
 - **writer.py**: works on a storyboard that exists: changes one scene, adds one, or goes through the whole script. Each field of
   the answer is checked like one from a user, a field that only repeats the old words is dropped, and a scene the model forgot
   stays. An answer without use gets one more try. It changes nothing itself: it returns `[{id, set}]`, without `id` for a new scene.
+- **motion.py**: what the video model is told. It sees the first picture, so a scene with an `action` (what moves, written by the writer, changeable under
+  Movement) sends only the camera's move, the action and the ending, without the words that `pipeline.render_one_scene` adds otherwise. LTX-2 makes
+  things up when it is told little: it gets the action first and the whole description after it. An empty `action` is as before, so older films stay as
+  they are. When the description changes and the action does not, `acted` keeps the description it was written for, and the action is not used until it
+  is changed, confirmed (`fits`), or the description comes back. `SLATE_MOTION_WORDS=0` is the old way; `tools/compare_motion.py` makes both with the same seeds.
 - **reviewer.py**: scores a frame against its description (`verify_scene`) and decides about retries (`improve`). `describe` puts a picture into words.
   `notes` says who and what is in a picture, and `compare` finds in the notes of all scenes who has to look the same and where they do not. The
   model sees one picture at a time and only describes; whether a difference counts is decided in code (`_apart`), because the model calls the same

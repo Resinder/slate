@@ -6,7 +6,7 @@ import cv2, psutil
 import numpy as np
 from pathlib import Path
 from config import *
-import animate, draw, engines, grade, models, planner, spoken, stills
+import animate, draw, engines, grade, models, motion, planner, spoken, stills
 from draw import N
 
 # ---- HTTP helpers ----
@@ -625,9 +625,9 @@ def smooth(g, images, times):
     return ["fi",0]
 
 QUICK_AREA = 1280*704  # pixels of a frame that quick_i2v draws, whatever the film's frame: at half of it LTX-2 made things up
-def quick_i2v(start, prompt, frames, w, h, fps, end=None):
+def quick_i2v(start, prompt, frames, w, h, fps, end=None, seed=None):
     """What comfy_i2v does, with LTX-2: first at half the size, then doubled and gone over again. As many frames as comfy_i2v gives for the same number. Its own sound is not taken."""
-    only("ltx"); up,nth=FPS[fps]; rate=30 if fps==60 else fps; want=(frames-1)*up*rate//(nth*fps)+1; made=-(-(want-1)//8)*8+1
+    only("ltx"); seed=random.randint(1,2**31) if seed is None else seed; up,nth=FPS[fps]; rate=30 if fps==60 else fps; want=(frames-1)*up*rate//(nth*fps)+1; made=-(-(want-1)//8)*8+1
     k=(QUICK_AREA/(w*h))**0.5; gw,gh=(max(256,round(x*k/64)*32) for x in (w,h)); g=ltx(prompt,rate)
     size=lambda n: {"width":gw*n,"height":gh*n}
     g|={"l1":N("EmptyLTXVLatentVideo",**size(1),length=made,batch_size=1),"um":N("LatentUpscaleModelLoader",model_name="ltx-2-spatial-upscaler-x2-1.0.safetensors"),"l2":N("LTXVLatentUpsampler",samples=["v1",2],upscale_model=["um",0],vae=["ck",2]),
@@ -637,19 +637,19 @@ def quick_i2v(start, prompt, frames, w, h, fps, end=None):
         def pic(of): g.update({f"{of}s{n}":N("ImageScale",image=[of,0],upscale_method="lanczos",**size(n),crop="center"),f"{of}{n}":N("LTXVPreprocess",image=[f"{of}s{n}",0],img_compression=33 if n==1 else 0)}); return [f"{of}{n}",0]
         g[f"i{n}"]=N("LTXVImgToVideoInplace",vae=["ck",2],image=pic("im"),latent=[f"l{n}",0],strength=1.0,bypass=False); pos,neg,video=["c",0],["c",1],[f"i{n}",0]
         if end: g[f"e{n}"]=N("LTXVAddGuide",positive=pos,negative=neg,vae=["ck",2],latent=video,image=pic("last"),frame_idx=want-1,strength=1.0); pos,neg,video=([f"e{n}",i] for i in range(3))
-        g|={f"g{n}":N("CFGGuider",model=["lo",0],positive=pos,negative=neg,cfg=1.0),f"r{n}":N("RandomNoise",noise_seed=random.randint(1,2**31)),f"al{n}":N("LTXVConcatAVLatent",video_latent=video,audio_latent=sound),
+        g|={f"g{n}":N("CFGGuider",model=["lo",0],positive=pos,negative=neg,cfg=1.0),f"r{n}":N("RandomNoise",noise_seed=seed+n),f"al{n}":N("LTXVConcatAVLatent",video_latent=video,audio_latent=sound),
             f"sa{n}":N("SamplerCustomAdvanced",noise=[f"r{n}",0],guider=[f"g{n}",0],sampler=["k",0],sigmas=[steps,0],latent_image=[f"al{n}",0]),f"sp{n}":N("LTXVSeparateAVLatent",av_latent=[f"sa{n}",0]),
             f"v{n}":N("LTXVCropGuides",positive=pos,negative=neg,latent=[f"sp{n}",0])}
     g|={"d":N("VAEDecodeTiled",samples=["v2",2],vae=["ck",2],tile_size=512,overlap=64,temporal_size=64,temporal_overlap=8),"cut":N("ImageFromBatch",image=["d",0],batch_index=0,length=want)}
     g|={"cv":N("CreateVideo",images=smooth(g,["cut",0],fps//rate),fps=float(fps)),"o":N("SaveVideo",video=["cv",0],filename_prefix="film_clip",format="auto",codec="auto")}
     raw=comfy_run(g,timeout=1800); out=raw.with_name(raw.stem+"_n.mp4"); ff("-i",raw,"-an","-vf",fill(w,h),"-c:v","libx264","-pix_fmt","yuv420p","-preset","fast","-crf","15",out); return out
 
-def comfy_i2v(start_name, prompt, frames, w=640, h=640, fps=32, end=None, model="auto"):
+def comfy_i2v(start_name, prompt, frames, w=640, h=640, fps=32, end=None, model="auto", seed=None):
     """Wan 2.2 i2v, brought to the frame rate by drawing frames in between. start_name: a png in ComfyUI input; end: one to arrive at. The speed-up LoRA
     keeps the camera nearly still, so the first quarter, where the movement is decided, is made without it (k0). cfg 3.5 there burned the colours in 2 of 4 clips.
     model: one of animate.usable(). LTX-2 has a graph of its own. A Wan model with the speed-up built in cannot do that first quarter without it."""
-    own=animate.pick(model); seed=random.randint(1,2**31)
-    if own==animate.QUICK: return quick_i2v(start_name,prompt,frames,w,h,fps,end)
+    own=animate.pick(model); seed=random.randint(1,2**31) if seed is None else seed
+    if own==animate.QUICK: return quick_i2v(start_name,prompt,frames,w,h,fps,end,seed)
     only("wan")
     g={"clip":{"class_type":"CLIPLoader","inputs":{"clip_name":"umt5_xxl_fp8_e4m3fn_scaled.safetensors","type":"wan","device":"default"}},
        "vae":{"class_type":"VAELoader","inputs":{"vae_name":"wan_2.1_vae.safetensors"}},
@@ -828,16 +828,16 @@ def frame_at(mp4, t, out_png):
     if not Path(out_png).exists(): ff("-i",mp4,*at,*out)  # a .ts or .mts with few whole pictures: ffmpeg jumps behind the last of them and finds nothing. Slower: from the start
     return out_png
 
-def render_one_scene(prompt, frames, start, w, h, name, status=lambda s:None, fps=32, end=None, before=None, model="auto"):
+def render_one_scene(prompt, frames, start, w, h, name, status=lambda s:None, fps=32, end=None, before=None, model="auto", tail=motion.TAIL):
     """Animate from the start image (a file in ComfyUI input, like end, the picture to arrive at) for any length: chunked, each
-    chunk continues from the previous one's last frame. before: the words for all chunks but the last, so that what happens in the end happens once. frames: at base_rate(fps). Returns the clip OUTDIR/name.mp4."""
+    chunk continues from the previous one's last frame. before: the words for all chunks but the last, so that what happens in the end happens once. tail: what is added to them. frames: at base_rate(fps). Returns the clip OUTDIR/name.mp4."""
     lens=chunk_frames(frames); chunks=[]
     for ci,f in enumerate(lens):
         status(f"part {ci+1} of {len(lens)}" if len(lens)>1 else "")
         if ci: start=last_frame_to_input(chunks[-1], f"{name}c{ci}")
         loc=OUTDIR/f"{name}_c{ci}.mp4"
         last=ci==len(lens)-1
-        shutil.copy(comfy_i2v(start, (prompt if last else before or prompt)+", cinematic, smooth motion, highly detailed", f, w, h, fps, end if last else None, model), loc); chunks.append(loc)
+        shutil.copy(comfy_i2v(start, (prompt if last else before or prompt)+tail, f, w, h, fps, end if last else None, model), loc); chunks.append(loc)
     clip=OUTDIR/f"{name}.mp4"; concat_clips(chunks, clip, fps)
     for c in chunks: rid(c)
     return clip
