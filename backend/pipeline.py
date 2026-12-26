@@ -6,7 +6,7 @@ import cv2, psutil
 import numpy as np
 from pathlib import Path
 from config import *
-import animate, draw, engines, finish, grade, models, planner, spoken
+import animate, draw, engines, finish, grade, models, motion, planner, spoken, stills
 from draw import N
 
 # ---- HTTP helpers ----
@@ -115,7 +115,7 @@ def run_graph(graph, timeout, every):
             st = h[pid].get("status",{})
             if st.get("status_str")=="error":
                 e=next((m[1] for m in st.get("messages",[]) if m[0]=="execution_error"),None)
-                if e and "OutOfMemory" in str(e.get("exception_type")): raise RuntimeError(f"The memory of the graphics card is too small for this ({e.get('node_type')}). Try a smaller picture, a shorter video or a smaller model.")
+                if e and "OutOfMemory" in str(e.get("exception_type")): raise stills.Full(f"The memory of the graphics card is too small for this ({e.get('node_type')}). Try a smaller picture, a shorter video or a smaller model.")
                 raise RuntimeError(f"ComfyUI stopped at {e.get('node_type')}: {str(e.get('exception_message')).strip()[:400]}" if e else "ComfyUI: "+json.dumps(st)[:300])
             if st.get("completed") or st.get("status_str")=="success":
                 saved=[COMFY_OUT/it.get("subfolder","")/it["filename"] for o in h[pid].get("outputs",{}).values() for v in o.values() if isinstance(v,list)
@@ -524,20 +524,20 @@ def to_input(src, tag):
     """Copy an image into ComfyUI's input folder, return its name there."""
     dst=COMFY_IN/f"film_{tag}_{uuid.uuid4().hex[:6]}{Path(src).suffix}"; shutil.copy(src,dst); return dst.name
 
-def picture(prompt, model, w, h, lora="", weight=0.8, src=None, change=1.0):
+def picture(prompt, model, w, h, lora="", weight=0.8, src=None, change=1.0, seed=None):
     """Draw a picture -> file. src: a picture to redraw; change (0-1): how far to move away from it."""
-    return comfy_run(draw.graph(model,prompt+trigger(lora),w,h,lora,weight,src and to_input(src,"redraw"),change))
+    return comfy_run(draw.graph(model,prompt+trigger(lora),w,h,lora,weight,src and to_input(src,"redraw"),change,seed))
 def first_frame(prompt, model, w, h, tag, lora="", weight=0.8):
-    """Draw the picture a clip starts with -> its name in ComfyUI's input folder."""
-    return to_input(picture(prompt+", cinematic, highly detailed",model,w,h,lora,weight),tag)
+    """Draw the picture a clip of w×h starts with, larger than the clip (stills.py) -> its name in ComfyUI's input folder."""
+    return to_input(stills.large(lambda W,H: picture(prompt+", cinematic, highly detailed",model,W,H,lora,weight),w,h,draw.taught(model)),tag)
 
-def klein(prompt, refs, w, h):
+def klein(prompt, refs, w, h, seed=None):
     """Draw a picture with FLUX.2 klein -> file. refs: the pictures the prompt calls "image 1", "image 2", ...: people, places
     or things to show again, or the picture to change."""
     w,h=(max(256,round(x/16)*16) for x in (w,h))
     g={"m":N("UNETLoader",unet_name="flux-2-klein-4b-fp8.safetensors",weight_dtype="default"),"c":N("CLIPLoader",clip_name="qwen_3_4b.safetensors",type="flux2",device="default"),"v":N("VAELoader",vae_name="flux2-vae.safetensors"),
        "p":N("CLIPTextEncode",clip=["c",0],text=prompt),"z":N("ConditioningZeroOut",conditioning=["p",0]),"l":N("EmptyFlux2LatentImage",width=w,height=h,batch_size=1),
-       "s":N("Flux2Scheduler",steps=4,width=w,height=h),"k":N("KSamplerSelect",sampler_name="euler"),"r":N("RandomNoise",noise_seed=random.randint(1,2**31))}
+       "s":N("Flux2Scheduler",steps=4,width=w,height=h),"k":N("KSamplerSelect",sampler_name="euler"),"r":N("RandomNoise",noise_seed=random.randint(1,2**31) if seed is None else seed)}
     pos,neg=["p",0],["z",0]
     for i,f in enumerate(refs):
         g|={f"i{i}":N("LoadImage",image=to_input(f,"ref")),f"t{i}":N("ImageScaleToTotalPixels",image=[f"i{i}",0],upscale_method="lanczos",megapixels=1.0,resolution_steps=16),f"e{i}":N("VAEEncode",pixels=[f"t{i}",0],vae=["v",0]),
@@ -625,9 +625,9 @@ def smooth(g, images, times):
     return ["fi",0]
 
 QUICK_AREA = 1280*704  # pixels of a frame that quick_i2v draws, whatever the film's frame: at half of it LTX-2 made things up
-def quick_i2v(start, prompt, frames, w, h, fps, end=None):
+def quick_i2v(start, prompt, frames, w, h, fps, end=None, seed=None):
     """What comfy_i2v does, with LTX-2: first at half the size, then doubled and gone over again. As many frames as comfy_i2v gives for the same number. Its own sound is not taken."""
-    only("ltx"); up,nth=FPS[fps]; rate=30 if fps==60 else fps; want=(frames-1)*up*rate//(nth*fps)+1; made=-(-(want-1)//8)*8+1
+    only("ltx"); seed=random.randint(1,2**31) if seed is None else seed; up,nth=FPS[fps]; rate=30 if fps==60 else fps; want=(frames-1)*up*rate//(nth*fps)+1; made=-(-(want-1)//8)*8+1
     k=(QUICK_AREA/(w*h))**0.5; gw,gh=(max(256,round(x*k/64)*32) for x in (w,h)); g=ltx(prompt,rate)
     size=lambda n: {"width":gw*n,"height":gh*n}
     g|={"l1":N("EmptyLTXVLatentVideo",**size(1),length=made,batch_size=1),"um":N("LatentUpscaleModelLoader",model_name="ltx-2-spatial-upscaler-x2-1.0.safetensors"),"l2":N("LTXVLatentUpsampler",samples=["v1",2],upscale_model=["um",0],vae=["ck",2]),
@@ -637,19 +637,19 @@ def quick_i2v(start, prompt, frames, w, h, fps, end=None):
         def pic(of): g.update({f"{of}s{n}":N("ImageScale",image=[of,0],upscale_method="lanczos",**size(n),crop="center"),f"{of}{n}":N("LTXVPreprocess",image=[f"{of}s{n}",0],img_compression=33 if n==1 else 0)}); return [f"{of}{n}",0]
         g[f"i{n}"]=N("LTXVImgToVideoInplace",vae=["ck",2],image=pic("im"),latent=[f"l{n}",0],strength=1.0,bypass=False); pos,neg,video=["c",0],["c",1],[f"i{n}",0]
         if end: g[f"e{n}"]=N("LTXVAddGuide",positive=pos,negative=neg,vae=["ck",2],latent=video,image=pic("last"),frame_idx=want-1,strength=1.0); pos,neg,video=([f"e{n}",i] for i in range(3))
-        g|={f"g{n}":N("CFGGuider",model=["lo",0],positive=pos,negative=neg,cfg=1.0),f"r{n}":N("RandomNoise",noise_seed=random.randint(1,2**31)),f"al{n}":N("LTXVConcatAVLatent",video_latent=video,audio_latent=sound),
+        g|={f"g{n}":N("CFGGuider",model=["lo",0],positive=pos,negative=neg,cfg=1.0),f"r{n}":N("RandomNoise",noise_seed=seed+n),f"al{n}":N("LTXVConcatAVLatent",video_latent=video,audio_latent=sound),
             f"sa{n}":N("SamplerCustomAdvanced",noise=[f"r{n}",0],guider=[f"g{n}",0],sampler=["k",0],sigmas=[steps,0],latent_image=[f"al{n}",0]),f"sp{n}":N("LTXVSeparateAVLatent",av_latent=[f"sa{n}",0]),
             f"v{n}":N("LTXVCropGuides",positive=pos,negative=neg,latent=[f"sp{n}",0])}
     g|={"d":N("VAEDecodeTiled",samples=["v2",2],vae=["ck",2],tile_size=512,overlap=64,temporal_size=64,temporal_overlap=8),"cut":N("ImageFromBatch",image=["d",0],batch_index=0,length=want)}
     g|={"cv":N("CreateVideo",images=smooth(g,["cut",0],fps//rate),fps=float(fps)),"o":N("SaveVideo",video=["cv",0],filename_prefix="film_clip",format="auto",codec="auto")}
     raw=comfy_run(g,timeout=1800); out=raw.with_name(raw.stem+"_n.mp4"); ff("-i",raw,"-an","-vf",fill(w,h),*finish.encode(False,15),out); return out
 
-def comfy_i2v(start_name, prompt, frames, w=640, h=640, fps=32, end=None, model="auto"):
+def comfy_i2v(start_name, prompt, frames, w=640, h=640, fps=32, end=None, model="auto", seed=None):
     """Wan 2.2 i2v, brought to the frame rate by drawing frames in between. start_name: a png in ComfyUI input; end: one to arrive at. The speed-up LoRA
     keeps the camera nearly still, so the first quarter, where the movement is decided, is made without it (k0). cfg 3.5 there burned the colours in 2 of 4 clips.
     model: one of animate.usable(). LTX-2 has a graph of its own. A Wan model with the speed-up built in cannot do that first quarter without it."""
-    own=animate.pick(model); seed=random.randint(1,2**31)
-    if own==animate.QUICK: return quick_i2v(start_name,prompt,frames,w,h,fps,end)
+    own=animate.pick(model); seed=random.randint(1,2**31) if seed is None else seed
+    if own==animate.QUICK: return quick_i2v(start_name,prompt,frames,w,h,fps,end,seed)
     only("wan")
     g={"clip":{"class_type":"CLIPLoader","inputs":{"clip_name":"umt5_xxl_fp8_e4m3fn_scaled.safetensors","type":"wan","device":"default"}},
        "vae":{"class_type":"VAELoader","inputs":{"vae_name":"wan_2.1_vae.safetensors"}},
@@ -662,13 +662,14 @@ def comfy_i2v(start_name, prompt, frames, w=640, h=640, fps=32, end=None, model=
        "llo":{"class_type":"LoraLoaderModelOnly","inputs":{"model":["mlo",0],"lora_name":"wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors","strength_model":1.0}},
        "shi":{"class_type":"ModelSamplingSD3","inputs":{"model":["lhi",0],"shift":5.0}},
        "slo":{"class_type":"ModelSamplingSD3","inputs":{"model":["llo",0],"shift":5.0}},
-       "i2v":{"class_type":"WanImageToVideo","inputs":{"positive":["pos",0],"negative":["neg",0],"vae":["vae",0],"width":int(w),"height":int(h),"length":int(frames),"batch_size":1,"start_image":["img",0]}},
+       "i2v":{"class_type":"WanImageToVideo","inputs":{"positive":["pos",0],"negative":["neg",0],"vae":["vae",0],"width":int(w),"height":int(h),"length":int(frames),"batch_size":1,"start_image":["small",0]}},
+       "small":N("ImageScale",image=["img",0],upscale_method="lanczos",width=int(w),height=int(h),crop="center"),  # the node itself scales bilinear, which makes a large picture jagged
        "shi0":N("ModelSamplingSD3",model=["mhi",0],shift=5.0),
        "k0":N("KSamplerAdvanced",model=["shi0",0],add_noise="enable",noise_seed=seed,steps=8,cfg=2.0,sampler_name="euler",scheduler="simple",positive=["i2v",0],negative=["i2v",1],latent_image=["i2v",2],start_at_step=0,end_at_step=2,return_with_leftover_noise="enable"),
        "khi":{"class_type":"KSamplerAdvanced","inputs":{"model":["shi",0],"add_noise":"disable","noise_seed":seed,"steps":4,"cfg":1.0,"sampler_name":"euler","scheduler":"simple","positive":["i2v",0],"negative":["i2v",1],"latent_image":["k0",0],"start_at_step":1,"end_at_step":2,"return_with_leftover_noise":"enable"}},
        "klo":{"class_type":"KSamplerAdvanced","inputs":{"model":["slo",0],"add_noise":"disable","noise_seed":seed,"steps":4,"cfg":1.0,"sampler_name":"euler","scheduler":"simple","positive":["i2v",0],"negative":["i2v",1],"latent_image":["khi",0],"start_at_step":2,"end_at_step":4,"return_with_leftover_noise":"disable"}},
        "dec":{"class_type":"VAEDecode","inputs":{"samples":["klo",0],"vae":["vae",0]}}}
-    if end: g["last"]=N("LoadImage",image=end); g["i2v"]["class_type"]="WanFirstLastFrameToVideo"; g["i2v"]["inputs"]["end_image"]=["last",0]
+    if end: g["last"]=N("LoadImage",image=end); g["i2v"]["class_type"]="WanFirstLastFrameToVideo"; g["i2v"]["inputs"]["end_image"]=["lasts",0]; g["lasts"]=N("ImageScale",image=["last",0],upscale_method="lanczos",width=int(w),height=int(h),crop="center")
     if own: g["mhi"]["inputs"]["unet_name"],g["mlo"]["inputs"]["unet_name"]=(own[k].replace("/",os.sep) for k in ("high","low"))
     if own and own["fast"]:
         for k in ("lhi","llo","shi0","k0"): del g[k]
@@ -828,16 +829,16 @@ def frame_at(mp4, t, out_png):
     if not Path(out_png).exists(): ff("-i",mp4,*at,*out)  # a .ts or .mts with few whole pictures: ffmpeg jumps behind the last of them and finds nothing. Slower: from the start
     return out_png
 
-def render_one_scene(prompt, frames, start, w, h, name, status=lambda s:None, fps=32, end=None, before=None, model="auto"):
+def render_one_scene(prompt, frames, start, w, h, name, status=lambda s:None, fps=32, end=None, before=None, model="auto", tail=motion.TAIL):
     """Animate from the start image (a file in ComfyUI input, like end, the picture to arrive at) for any length: chunked, each
-    chunk continues from the previous one's last frame. before: the words for all chunks but the last, so that what happens in the end happens once. frames: at base_rate(fps). Returns the clip OUTDIR/name.mp4."""
+    chunk continues from the previous one's last frame. before: the words for all chunks but the last, so that what happens in the end happens once. tail: what is added to them. frames: at base_rate(fps). Returns the clip OUTDIR/name.mp4."""
     lens=chunk_frames(frames); chunks=[]
     for ci,f in enumerate(lens):
         status(f"part {ci+1} of {len(lens)}" if len(lens)>1 else "")
         if ci: start=last_frame_to_input(chunks[-1], f"{name}c{ci}")
         loc=OUTDIR/f"{name}_c{ci}.mp4"
         last=ci==len(lens)-1
-        shutil.copy(comfy_i2v(start, (prompt if last else before or prompt)+", cinematic, smooth motion, highly detailed", f, w, h, fps, end if last else None, model), loc); chunks.append(loc)
+        shutil.copy(comfy_i2v(start, (prompt if last else before or prompt)+tail, f, w, h, fps, end if last else None, model), loc); chunks.append(loc)
     clip=OUTDIR/f"{name}.mp4"; concat_clips(chunks, clip, fps)
     for c in chunks: rid(c)
     return clip

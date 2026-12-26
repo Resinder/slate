@@ -13,8 +13,8 @@ LOOKS = {
     "natural":_look("Natural","A little contrast and very fine grain",contrast=.18,glow=.08,corners=.06,grain=2),
     "warm film":_look("Warm film","Golden light, soft shadows",.96,.15,(.02,1,.93),(.015,.96,1.03),(.015,.93,1.06),.2,.12,3),
     "cool thriller":_look("Cool thriller","Cold shadows, less colour, more contrast",.78,.4,(0,.97,1.08),(.01,.98,1.02),(.03,1,.95),.08,.22,3),
-    "vintage":_look("Vintage","Faded blacks and pale, warm colours",.72,.1,(.07,.98,.95),(.055,.925,1.02),(.065,.87,1.02),.26,.2,4),
-    "black and white":_look("Black and white","Silver tones, deep blacks",0,.4,glow=.16,corners=.16,grain=4)}
+    "vintage":_look("Vintage","Faded blacks and pale, warm colours",.72,.1,(.07,.98,.95),(.055,.925,1.02),(.065,.87,1.02),.26,.2,3),
+    "black and white":_look("Black and white","Silver tones, deep blacks",0,.4,glow=.16,corners=.16,grain=3)}
 # Words of a style -> the look that suits it. First the ones that must not be missed
 WORDS = (("black and white",r"black[- ]and[- ]white|monochrom|noir|black & white"),
     ("none",r"anim[ea]|cartoon|water ?colou?r|comic|pixel|clay|felt|illustration|painting|hand-drawn|sketch|3d"),  # nobody filmed these

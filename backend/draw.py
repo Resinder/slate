@@ -4,7 +4,7 @@ import os, random, re
 from functools import lru_cache
 from pathlib import Path
 from config import *
-import models
+import models, stills
 
 N = lambda kind,**inputs: {"class_type":kind,"inputs":inputs}
 
@@ -126,13 +126,17 @@ def settings(name, family):
     if family=="sdxl" and says("lightning|hyper|turbo|dmd|lcm"): own={"steps":8,"cfg":2}  # made for few steps
     return {"sampler":"euler","scheduler":"simple","guidance":0,**own}
 
+def taught(name):
+    """The megapixels a model draws well at, or None: it draws at any size."""
+    m=all_models().get(plain(name)); return m and FAMILIES[m["family"]].get("mp")
+
 def graph(name, prompt, w, h, lora="", weight=0.8, src=None, change=1.0, seed=None):
     """The graph that draws a picture. src: a picture in ComfyUI's input folder to redraw; change (0-1): how far to move away from it."""
     m=all_models().get(plain(name))
     if not m: raise RuntimeError(f"The picture model “{name}” is not installed. Choose another one, or download it on the Models page.")
     if lack:=missing(m): raise RuntimeError(f"The picture model “{name}” still needs {', '.join(Path(PARTS[p][1]).name for p in lack)}. Download it on the Models page.")
     f=FAMILIES[m["family"]]; how=settings(name,m["family"]); seed=random.randint(1,2**31) if seed is None else seed; change=float(change) if src else 1.0
-    own=lambda rel: rel.replace("/",os.sep); k=(f["mp"]*1e6/(w*h))**0.5 if "mp" in f else 1; gw,gh=(max(256,round(x*k/16)*16) for x in (w,h))
+    own=lambda rel: rel.replace("/",os.sep); k=(f["mp"]*1e6/(w*h))**0.5 if "mp" in f and not stills.NEAR[0]<=w*h/1e6/f["mp"]<=stills.NEAR[1] else 1; gw,gh=(max(256,round(x*k/16)*16) for x in (w,h))
     g={"m":N("CheckpointLoaderSimple",ckpt_name=own(m["file"])) if m["folder"]=="checkpoints" else N("UNETLoader",unet_name=own(m["file"]),weight_dtype="default")}
     model,clip,vae=["m",0],["m",1],["m",2]
     if not m["whole"]:
