@@ -38,7 +38,7 @@ function huntAll(){
   add("Go to","help","Problem report","To copy, when something goes wrong","error bug log support",()=>acts.report());
   for(const x of work){const r=ROOMS.find(r=>r.id===x.room), made=`${r.name}, ${madeOn(x.at)}`; add("Your work",r.pic,x.title,x.title===made?"No name yet":made,`${x.asked?.topic||""} ${x.about||""} ${x.project||""}`,at(x.href),x.thumb?url(x.thumb):x.room==="poster"?`/poster/${x.id}/wide.jpg?w=640&v=${x.at}`:x.room==="logo"?logoFile(x,"colour","svg"):"");}
   for(const p of projectNames()) add("Projects","work",p,things(work.filter(x=>x.project===p).length),"client campaign folder",()=>openProject(p));
-  for(const e of kept) add("Library",SORTS[e.kind][1],e.name,keptLine(e),`${e.look} ${e.about}`,async()=>{if(await reach("#/library",()=>page==="library"&&$("#kept").firstChild&&kept.some(x=>x.id===e.id))) openEntry(e.id);},e.image?url(e.image):"");
+  for(const e of kept) add("Library",SORTS[e.kind][1],e.name,keptLine(e),keptWords(e),async()=>{if(await reach("#/library",()=>page==="library"&&$("#kept").firstChild&&kept.some(x=>x.id===e.id))) openEntry(e.id);},e.image?url(e.small):"");
   for(const b of brandList()) add("Brands","look",b.name,"Brand","",at("#/brands/"+b.id));
   for(const p of presets) add("Presets","spark",p.name,`Start a film with it. ${presetLine(p)}`,p.style,async()=>{if(await reach("#/make/film",()=>page==="films"&&$("[data-act=presets]"))) usePreset(p.id);});
   for(const w of hunt.flows) add("Workflows","flow",w.name,"Workflow","comfyui",at("#/make/flow/"+w.id));

@@ -346,7 +346,7 @@ dialog.post .copied{position:relative;margin-top:8px} dialog.post .copied .field
 /* ---- library ---- */
 .grid.kept{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))} #kept .chips{margin-bottom:22px} .kept .pic{aspect-ratio:1} .kept .tile{display:block}
 .kept .tile>.hear{opacity:1;top:auto;right:auto;position:absolute;inset:8px 8px auto auto;background:#000b;width:38px;min-height:38px} #kept .onpic{aspect-ratio:1;place-items:end;padding:8px} #kept .onpic .hear{width:38px;min-height:38px}
-dialog.entry h3{margin:20px 0 10px} dialog.entry .pic img{max-height:none;margin:0;border-radius:0} .entrypic{display:grid;grid-template-columns:150px minmax(0,1fr);gap:18px;margin-bottom:18px} .entrypic .pic{aspect-ratio:1} .entrypic p{margin:10px 0 0}
+dialog.entry h3{margin:20px 0 10px} .factlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:0 12px} .keptmore{justify-content:center;margin-top:28px} dialog.entry .pic img{max-height:none;margin:0;border-radius:0} .entrypic{display:grid;grid-template-columns:150px minmax(0,1fr);gap:18px;margin-bottom:18px} .entrypic .pic{aspect-ratio:1} .entrypic p{margin:10px 0 0}
 .taking{background:var(--s2);border-radius:14px;padding:18px;margin-bottom:16px} .read{font-size:21px;line-height:1.5;margin:0 0 16px} .taking meter{flex:1;height:8px;background:none} .taking meter::-webkit-meter-bar{background:var(--s1);border:0;border-radius:9px;height:8px} .taking meter::-webkit-meter-optimum-value{background:var(--yellow)} .taking output{font-variant-numeric:tabular-nums}
 dialog.entry .end .quiet{margin-right:auto} dialog.entry .check{margin-top:18px}
 
