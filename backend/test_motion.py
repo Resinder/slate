@@ -1,5 +1,5 @@
 """Self-check for motion.py: what the video model is told, and when the words about movement still count. No engine needed."""
-import os, sys
+import os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config, scratch; TMP=scratch.folder(); config.DATA=TMP/"data"; config.OUTDIR=TMP/"out"; config.COMFY_IN=TMP/"in"; config.OUTDIR.mkdir(); config.COMFY_IN.mkdir()
 import film, filmfile, motion, planner, writer, pipeline as P
@@ -33,6 +33,10 @@ def clip(start,prompt,*a,**k): f=TMP/f"c{len(seen)}.mp4"; f.write_bytes(b""); se
 real=P.comfy_i2v; P.comfy_i2v=clip; P.render_one_scene("walks",113,"a.png",64,64,"n",tail=""); assert len(seen)>1 and set(seen)=={"walks"},seen
 seen.clear(); P.render_one_scene("walks",33,"a.png",64,64,"n"); assert seen==["walks"+motion.TAIL]
 P.comfy_i2v=real; P.only=lambda family: None; P.filmed=lambda g,*a: seen.append(g); P.animate.pick=lambda m: None; P.comfy_i2v("a.png","p",33,64,64,24,seed=5); assert seen[-1]["k0"]["inputs"]["noise_seed"]==5
+
+# no gear in words for a model: "locked on a tripod" drew a tripod on the beach
+gear=re.compile(r"\b(tripods?|doll(y|ies)|cranes?|drones?|rigs?|gimbals?|steadicam|jibs?|trucks?|rails?|tracks?|slider)\b",re.I)
+named=[(k,v) for table in (config.MOTION_EN,config.SHOTS,config.ANGLES,config.LENSES) for k,v in table.items() if gear.search(v)]; assert not named, named
 
 # the writer writes them, may change them, and a film file may hold them
 assert '"action"' in planner.SCENE and "action" in writer.FIELDS and {"action","acted"}<=filmfile.WORDS and planner.normalize_scene({"action":None})["action"]==""

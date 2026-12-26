@@ -211,9 +211,9 @@ PLATFORMS = {
 }
 def base_rate(fps): up,nth=FPS[fps]; return fps*nth/up
 # what the user (or the writer) chooses by name -> the words the models are given
-# a camera move comes first in the text for the video model and says what the picture shows in the end: a short phrase at the end hardly moved the camera
+# never the name of gear: the video model drew the tripod that the camera should have stood on. A camera move comes first in the text for the video model and says what the picture shows in the end: a short phrase at the end hardly moved the camera
 MOTION_EN = {
-    "static":"The camera is locked on a tripod and does not move.",
+    "static":"Static shot, the camera does not move.",
     "dolly in":"The camera pushes in: it moves forward toward the subject until the subject fills the frame.",
     "dolly out":"The camera pulls back: it moves away from the subject, the subject gets smaller and more of the place comes into view.",
     "slow zoom":"The camera creeps closer very slowly and evenly, the subject becomes a little larger.",
@@ -224,15 +224,15 @@ MOTION_EN = {
     "whip pan":"The camera whips to the right in one very fast pan, everything smears into horizontal motion blur, then it stops on new scenery.",
     "tilt up":"The camera tilts up slowly: the ground leaves the picture at the bottom, the sky above fills most of it, the tops of the scenery stay at the bottom edge.",
     "tilt down":"The camera tilts down: it turns downward to the ground, the sky leaves the picture at the top.",
-    "truck left":"The camera trucks left: it slides sideways to the left, near things pass faster than the background.",
-    "truck right":"The camera trucks right: it slides sideways to the right, near things pass faster than the background.",
-    "crane up":"The camera cranes up: it rises high above the subject and looks down on the place from above.",
-    "crane down":"The camera cranes down: it sinks from above to just over the ground and looks up at the subject.",
+    "truck left":"The camera slides sideways to the left, near things pass faster than the background.",
+    "truck right":"The camera slides sideways to the right, near things pass faster than the background.",
+    "crane up":"The camera goes up: it rises high above the subject and looks down on the place from above.",
+    "crane down":"The camera goes down: it sinks from above to just over the ground and looks up at the subject.",
     "orbit":"The camera orbits: it circles around the subject to the other side, the background sweeps past behind.",
     "tracking":"Tracking shot: the subject walks and the camera follows close behind at the same speed, the place passes by.",
     "leading":"Leading shot: the subject walks toward us and the camera moves backward in front at the same speed, the face stays in view.",
-    "aerial":"Aerial drone shot: the camera climbs high into the air and glides over the place, the subject becomes tiny far below.",
-    "handheld":"The camera is locked on a tripod and does not move."}  # the model hardly shakes, so pipeline.handheld does it
+    "aerial":"Aerial shot: the camera climbs high into the air and glides over the place, the subject becomes tiny far below.",
+    "handheld":"Static shot, the camera does not move."}  # the model hardly shakes, so pipeline.handheld does it
 # the camera while somebody speaks: (zoom, x, y) at the first and the last frame; x and y say where in the picture the window sits, 0-1.
 # LTX-2 closes the mouth when it moves the camera, so it films standing still and pipeline.glide moves the finished picture
 TALK_MOVES = {
