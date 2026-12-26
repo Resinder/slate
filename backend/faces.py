@@ -83,7 +83,7 @@ def likest(draw, people):
     im=read(pic); got=who(people,find(im)); changed=False
     for p in [p for p,(score,box) in got.items() if FAINT<=score<SAME and SMALL[0]<=box[2]<SMALL[1]]:
         score,box=got[p]; new=redrawn(im,box,people[p]); then=who(people,find(new)); light=cut(im,box,1).mean()
-        if len(then)>=len(got) and then[p][0]>score and abs(cut(new,box,1).mean()-light)<=light*.15: im,got,changed=new,then,True
+        if then.keys()>=got.keys() and then[p][0]>score and abs(cut(new,box,1).mean()-light)<=light*.15: im,got,changed=new,then,True
     if changed: pic=write(im,"done")
     if any(score<STRANGER and box[2]>=SMALL[1] for score,box in got.values()):
         other=draw(); then=who(people,find(read(other)))
