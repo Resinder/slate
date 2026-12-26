@@ -721,7 +721,7 @@ def test_talk():
     assert sorted(s["cast"])==sorted((mara,tom)) and [(r["speaker"],r["narration"],r["how"]) for r in s["replies"]]==[(tom,"At the harbour.","whispering"),(mara,"All the night?","")] and not s["talks"], s
     LIKE.clear(); v=run(v); assert v["status"]=="done" and "talk" not in [c[0] for c in CALLS] and said()==["Nobody knew.","Where were you?","All the night?","At the harbour."], (CALLS,ASKED)
     n=narr(); a,b,c=n["parts"]; assert LIKE==[None,v["teller"],None,a["wav"],None], LIKE  # first a voice is made for the narrator; her second line copies her first one; Tom has not spoken yet
-    assert [p["at"] for p in n["parts"]]==[0,round(a["sec"]+film.ANSWER,3),round(a["sec"]+b["sec"]+2*film.ANSWER,3)] and abs(n["sec"]-c["at"]-c["sec"])<.05 and v["scenes"][0]["line"]["parts"][1]=={"at":b["at"],"sec":b["sec"]}, n
+    assert [p["at"] for p in n["parts"]]==[0,round(a["sec"]+film.ANSWER,3),round(a["sec"]+b["sec"]+2*film.ANSWER,3)] and abs(n["sec"]-c["at"]-c["sec"])<.05 and v["scenes"][0]["line"]["parts"][1]=={"at":b["at"],"sec":b["sec"],"wav":b["wav"]}, n
     assert loud(n["wav"],b["at"]-.25,b["at"]-.1)<-60<-30<loud(n["wav"],b["at"]+.1,b["at"]+b["sec"]-.1), n
     lines=film.load(v["fid"])["said"]; at=lines[0][0]; assert [x[2] for x in lines]==["Where were you?","At the harbour.","All the night?","Nobody knew."] and all(abs(x[0]-at-p["at"])<.03 and abs(x[1]-p["sec"])<.03 for x,p in zip(lines,n["parts"])), lines
     # only the line that changed is said again
@@ -751,6 +751,11 @@ def test_again():
     s=v["scenes"]; s[0].update(replies=[],speaker="abcabc",lips=False); v=run(edit(v,cast=[{"id":"abcabc","kind":"person","name":"Mara","look":"an old woman"}],scenes=s),"voice",a["id"]); one=v["scenes"][0]["line"]["wav"]; LIKE.clear()
     for _ in range(3): v=run(v,"voice",a["id"])
     assert LIKE==[one]*3 and (OUT/one).is_file() and v["scenes"][0]["line"]["wav"]!=one, (one,LIKE)
+    # that first one may be another line's: its words go with it, also when that line is deleted
+    s=v["scenes"]; s[0].update(narration="Come in.",replies=[{"speaker":"abcabc","narration":"Sit down.","how":""}]); v=run(edit(v,scenes=s),"voice",a["id"]); v=run(v,"voice",a["id"]); x,y=film.load(fid)["scenes"][0]["narr"]["parts"]
+    assert x["plain"]==y["plain"]==one and x["said"]==y["said"]!="Sit down.", (one,x,y)
+    s=v["scenes"]; s[0].update(narration="Sit down.",replies=[]); v=run(edit(v,scenes=s),"voice",a["id"]); assert not CALLS, "that line has its recording"
+    LIKE.clear(); v=run(v,"voice",a["id"]); n=film.load(fid)["scenes"][0]["narr"]; assert LIKE==[one] and n["said"]==x["said"] and all(m.get("words",x["said"])==x["said"] for _,m in ASKED), (LIKE,n,ASKED)
     # stopped or failed: the recording from before stays
     P.g_voice=lambda *x,**k: 1/0; api("POST",f"/film/{fid}/render",{"what":"voice","scene":a["id"]}); w=wait(fid,ok=False); P.g_voice=say; assert w["error"] and w["scenes"][0]["line"]==v["scenes"][0]["line"] and (OUT/w["scenes"][0]["line"]["wav"]).is_file(), w
 

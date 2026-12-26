@@ -892,9 +892,11 @@ def narration(j, ctx, s, again=()):
             o=made[i]=record(j,ctx,x,just); just.append(o)
             if i not in again: continue
             o["again"]=True; a=None if voice_of(ctx,x)[0] else first_said(ctx,k)
-            if a and a["wav"] in {p[f] for p in recorded(s) for f in ("wav","plain") if p.get(f)}:  # who has no sample speaks like their first recording: it stays, or each time would be a copy of a copy
+            calm=lambda x: "how" not in (x["key"][3:] or [{}])[0]
+            if a and (calm(a) or not calm(o)) and a["wav"] in {p[f] for p in recorded(s) for f in ("wav","plain") if p.get(f)}:  # who has no sample speaks like their first recording: it stays, or each time would be a copy of a copy
                 if o.get("plain"): discard(o["plain"])
                 o["plain"]=a["wav"]
+                if words:=a.get("said") or calm(a) and a["key"][0]: o["said"]=words  # what is said in that file, which may be another line's; nobody knows it for an acted one
         parts=[made[i] for i in range(len(said))]; stay=[p for p in parts if p not in just]
         if fits: shorter(just,room(ctx,s)-sum(p["sec"]+ANSWER for p in stay))
         n=together(ctx,s,parts); put_voice(ctx,s,n)
