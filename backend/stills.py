@@ -26,5 +26,5 @@ def large(draw, w, h, mp=None):
     TOOK=time.monotonic()-t0; return pic
 
 def seconds(small):
-    """About how long a picture takes: like the last one, else a guess from what one of 832×480 takes. shortcut: twice that was not measured; the first picture puts it right."""
-    return TOOK or small*(2 if MP else 1)
+    """About how long a picture takes: like the last one, else a guess from what one of 832×480 takes. Measured on one card: 1.5 to 1.7 times, a cast picture twice."""
+    return TOOK or small*(1.6 if MP else 1)
