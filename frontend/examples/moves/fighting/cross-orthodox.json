@@ -3,21 +3,21 @@
  "words": "throws a straight right cross at the face, the back heel turning out, and returns to the guard",
  "stance": "orthodox",
  "tags": ["boxing", "punch", "boks", "yumruk", "vur", "straight", "direkt", "arka el", "sağ"],
- "source": "Angles: see the poses. From the start of the arm to the contact about 0.1 s in a straight punch (a study of 70 boxers). The hips turn before the chest (Dinu and Louis 2020). Estimates: how long the load, the way to full reach and the return take, hooks and uppercuts, and how the head moves.",
+ "source": "Angles: see the poses. How fast the fist is as it lands: Dinu and Louis 2020, 15 elite boxers, rear hand, cross 8.1 ± 2.1, hook 11.2 ± 2.0, uppercut 10.2 ± 1.8 m/s; the times follow from it. Estimates: the same speeds for the lead hand, how long the load, the way to full reach and the return take, and how the head moves.",
  "roles": [
   {"role": "strikes", "at": [0, 0, 0], "keys": [
    {"t": 0, "moment": "guard", "pose": "high guard, orthodox"},
    {"t": 0.1, "moment": "load", "pose": "high guard, orthodox", "limbs": {"twist": -50, "hips": -36}, "plant": "r"},
-   {"t": 0.15, "moment": "drive", "limbs": {"hips": 22}, "plant": "r", "ease": "in"},
-   {"t": 0.2, "moment": "contact", "pose": "cross, orthodox", "plant": "r", "ease": "even"},
-   {"t": 0.24, "moment": "full reach", "plant": "r", "ease": "out", "pose": "cross at full reach, orthodox"},
-   {"t": 0.5, "moment": "return", "pose": "high guard, orthodox", "plant": "r"},
-   {"t": 0.62, "moment": "guard", "pose": "high guard, orthodox"}]},
+   {"t": 0.208, "moment": "drive", "limbs": {"hips": 22}, "plant": "r", "ease": "in", "way": 0.3},
+   {"t": 0.28, "moment": "contact", "pose": "cross, orthodox", "plant": "r", "ease": "on"},
+   {"t": 0.345, "moment": "full reach", "plant": "r", "ease": "out", "pose": "cross at full reach, orthodox"},
+   {"t": 0.605, "moment": "return", "pose": "high guard, orthodox", "plant": "r"},
+   {"t": 0.725, "moment": "guard", "pose": "high guard, orthodox"}]},
   {"role": "is hit", "at": [-0.193, 0.973, 180], "keys": [
    {"t": 0, "moment": "guard", "pose": "high guard, orthodox"},
-   {"t": 0.2, "moment": "hit", "pose": "high guard, orthodox"},
-   {"t": 0.245, "moment": "the head goes along", "pose": "high guard, orthodox", "plant": "r", "ease": "even", "limbs": {"spine": [0.0, 1, -0.06], "nod": [0, 0.4, -0.25]}},
-   {"t": 0.36, "moment": "gives way", "plant": "r", "ease": "out", "pose": "hit in the face, orthodox"},
-   {"t": 0.75, "moment": "guard again", "pose": "high guard, orthodox", "plant": "r"}]}],
- "blows": [{"from": 0, "to": 1, "by": "rhan", "at": "face", "t": 0.2, "delay": 0}]
+   {"t": 0.28, "moment": "hit", "pose": "high guard, orthodox"},
+   {"t": 0.35, "moment": "the head goes along", "pose": "high guard, orthodox", "plant": "r", "ease": "even", "limbs": {"spine": [0.0, 1, -0.06], "nod": [0, 0.4, -0.25]}},
+   {"t": 0.465, "moment": "gives way", "plant": "r", "ease": "out", "pose": "hit in the face, orthodox", "limbs": {}},
+   {"t": 0.855, "moment": "guard again", "pose": "high guard, orthodox", "plant": "r"}]}],
+ "blows": [{"from": 0, "to": 1, "by": "rhan", "at": "face", "t": 0.28, "delay": 0}]
 }

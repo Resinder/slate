@@ -20,7 +20,8 @@ for n,m in M.items():
     if "punch" in m["tags"]:  # five moments at least, the hips before the chest, and the fist is fastest on its way to the target
         me=tracks[0]; k={x["moment"]:x for x in me}; assert ["guard","load","drive","contact","full reach","return","guard"]==[x["moment"] for x in me],n
         done=lambda w: (k["drive"]["body"][w]-k["load"]["body"][w])/(k["contact"]["body"][w]-k["load"]["body"][w]); assert done("hips")>done("twist"),(n,done("hips"),done("twist"))
-        by=m["blows"][0]["by"]; pace=lambda a,b: np.linalg.norm(now(b)[0].J[by]-now(a)[0].J[by])/(b-a); assert pace(k["drive"]["t"],k["contact"]["t"])>pace(k["full reach"]["t"],k["return"]["t"]),n
+        by=m["blows"][0]["by"]; pace=lambda a,b: np.linalg.norm(now(b)[0].J[by]-now(a)[0].J[by])/(b-a); land=k["contact"]["t"]; v=[pace(t-.005,t) for t in land+np.arange(-20,13)*.005]; top=int(np.argmax(v))-20
+        want,spread={"hook":(11.2,2.0),"uppercut":(10.2,1.8)}.get(n.split(",")[0].split()[-1],(8.1,2.1)); assert abs(v[20]-want)<=spread and abs(top)<=5 and max(np.diff(v[:21]))<3.5,(n,top,np.round(v,1))  # m/s, Dinu and Louis 2020: fastest as it lands, without a jump on the way there
 
 # a mirror: the other hand, the other side, and the same again when mirrored twice
 a,b=M["cross, orthodox"],M["cross, southpaw"]; assert b["blows"][0]["by"]=="lhan" and b["roles"][1]["at"][0]==-a["roles"][1]["at"][0] and "straight left cross" in b["words"]
@@ -32,6 +33,9 @@ def bad(change): m=copy.deepcopy(a); change(m); return choreo.wrong(m)
 assert choreo.wrong(None) and choreo.wrong({}) and choreo.wrong({"name":"x","words":"y","source":"z","roles":[3]})
 assert "source" in bad(lambda m: m.pop("source")) and "Where" in bad(lambda m: m["roles"][0].pop("at")) and "two moments" in bad(lambda m: m["roles"][0].update(keys=[{"t":0}])) and "second 0" in bad(lambda m: m["roles"][0]["keys"][0].update(t=.01))
 assert "no body does" in bad(lambda m: m["roles"][0]["keys"][1].update(pose="fly")) and "no body does" in bad(lambda m: m["roles"][0]["keys"][1].update(limbs={"tail":[0,1,0]})) and "no body does" in bad(lambda m: m["roles"][0]["keys"][1].update(limbs={"larm":[0,0,0]})) and "no body does" in bad(lambda m: m["roles"][0]["keys"][1].update(limbs={"twist":400}))
+for change in (lambda m: m.update(blows=None),lambda m: m.update(tags=None),lambda m: m.update(tags=[1]),lambda m: m.update(tags="box"),lambda m: m.update(name=["x"]),lambda m: m.update(stance=[1]),lambda m: m["roles"][0].update(role=["x"],keys=None),lambda m: m["blows"].append(None),
+    *(lambda m,k=k,v=v: m["roles"][0]["keys"][1].update({k:v}) for k in ("pose","ease","plant","moment","limbs","turn","go","way") for v in (["x"],{"a":1},None,float("nan"),7e9)),*(lambda m,k=k,v=v: m["blows"][0].update({k:v}) for k in ("from","to","by","at","t","delay") for v in (["x"],{},None,"no",float("inf")))):
+    assert isinstance(said:=bad(change),str) and said,"accepted"
 assert "misses by" in bad(lambda m: m["roles"][1]["at"].__setitem__(1,2)) and "strikes whom" in bad(lambda m: m["blows"][0].update(to=0))
 
 # one person alone, with the smallest file there can be; and a step ahead
