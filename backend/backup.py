@@ -4,7 +4,7 @@ Bringing one back only adds: what is here already stays as it is. The file may c
 import json, os, re, shutil, tempfile, time, zipfile
 from contextlib import ExitStack
 from pathlib import Path
-import brands, config, film, filmfile, flow, library, poster, presets, series, spoken
+import brands, config, film, filmfile, flow, library, poster, presets, rig, series, spoken
 from filmfile import Problem
 
 KNOWN = 1  # raise it when an older Slate Studio could not work with the file
@@ -60,7 +60,7 @@ def a_preset(p):
     st={k:type(film.DEFAULTS[k])(v) for k,v in p["settings"].items() if k in film.DEFAULTS and k not in presets.MINE}; filmfile.checked(st)
     return {**base(p),"style":words(p.get("style") or "",4000),"voice":v if re.fullmatch("lib:[0-9a-f]{12}",v:=p.get("voice") or "") else "","settings":st}
 def a_series(s, there): return {**series.clean(s,there),"name":" ".join(words(s["name"],60).split()) or "Untitled"}
-def a_flow(f): return {**base(f),"makes":sorted({*f["makes"]}&{*flow.MAKES.values()}),"graph":flow.read(json.dumps(f["graph"],ensure_ascii=False).encode())}
+def a_flow(f): return {**base(f),"makes":sorted({*f["makes"]}&{*flow.MAKES.values()}),"graph":flow.read(json.dumps(f["graph"],ensure_ascii=False).encode()),**({"use":u} if (u:=rig.clean(f.get("use"))) else {})}
 
 def read(z):
     """What is in the zip, with nothing but what belongs there."""

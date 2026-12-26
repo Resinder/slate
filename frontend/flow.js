@@ -41,8 +41,8 @@ async function flowPage(id){
   }
   if(location.hash!==at) return;
   flow=w; flowShown=x?id:""; document.title=w.name+" · Slate Studio";
-  app.innerHTML=`<div class="page quick"><form id="flowform"></form><div class="out"><div id="orders" aria-live="polite"></div><div id="result"></div><div id="library"></div></div></div>`;
-  flowFill(x?x.asked.values:LEFT["flow"+w.id]||{}); paintOrders(); flowResult();
+  app.innerHTML=`<div class="page quick"><div><form id="flowform"></form><div id="flowrig"></div></div><div class="out"><div id="orders" aria-live="polite"></div><div id="result"></div><div id="library"></div></div></div>`;
+  flowFill(x?x.asked.values:LEFT["flow"+w.id]||{}); rigStart(); paintOrders(); flowResult();
 }
 function flowField(f,v){
   const name=`name="${esc(f.key)}"`, hint=f.about?` title="${esc(f.about)}"`:"", label=esc(f.label), files={picture:["A picture",ACCEPT.image],video:["A video",ACCEPT.follow],sound:["A sound",ACCEPT.sound],model:["A 3D model",".glb,.gltf,.obj,.fbx,.stl,.ply"]}[f.kind];
@@ -79,7 +79,52 @@ function flowResult(){
   const list=library.filter(x=>x.asked?.flow===flow.id).map(x=>({...clipWork(x),href:"#/make/flow/"+x.id})), x=list.find(x=>x.id===flowShown)||list[0];
   put($("#result"),x?madeFigure(x):`<div class="empty">${icon("flow")}<h2>Ready to run</h2><p>What this workflow makes appears here and in Your work.</p></div>`); putMade(list,x);
 }
+
+// ---- as a model: what stands for the words, the picture, the size and the length, and a trial run. rig.py finds them and measures the trial ----
+let rig={};                                  // {as, at: {role: key of a field}, job, step} of the open workflow
+const RIGAS={picture:"It draws pictures",video:"It animates a picture"}, RIGROLES={ // what a role is called, which fields can have it, and what it means when none has
+  words:["What is seen",["words","text"]],first:["First picture",["picture"]],last:["Last picture",["picture"],"A scene cannot be led to a last picture. Its words alone say how it ends."],
+  width:["Width",["number"],"The size cannot be set. What it makes is cropped to the film."],height:["Height",["number"]],length:["Length",["number"],"It always makes videos of its own length."]};
+const rigStart=()=>{const u=flow.use, as=u?.as||""; rig={as,at:{...(as&&flow.found[as]),...u?.at}}; paintModelUse();};
+function rigTried(t){
+  const facts=[`${t.size[0]} × ${t.size[1]}`,t.sec&&`${t.sec} s at ${Math.round(t.fps)} pictures a second`,t.sec&&(t.sound?"with sound":"without sound"),`made in ${spent(t.took)}`].filter(Boolean).join(", "), u=url(t.file);
+  return `<figure class="made">${!t.file?"":t.sec?`<video src="${u}" controls loop playsinline aria-label="The trial"></video>`:`<img src="${u}" alt="The trial">`}<figcaption><p class="small">${esc(facts)}</p></figcaption></figure>`
+    +(t.shaped||!rig.at.width?"":`<p class="note small warn">It did not take the size it was asked for. Choose other fields for width and height, or none.</p>`)+(t.starts===false?`<p class="note small warn">The video does not seem to begin with the picture it was given. Look at it before you count on it.</p>`:"")
+    +`<p class="note small">It works, and Slate Studio keeps this. One of the next updates lets you choose it in films, and under Picture and Video.</p>`;
+}
+// a field in the lists: its name, its node, and the number of that where two are called the same
+const rigName=(f,all)=>{const of=f=>f.label.includes(f.node)?f.label:`${f.label} (${f.node})`; return of(f)+(all.some(x=>x!==f&&of(x)===of(f))?`, node ${f.key.split(".")[0]}`:"")+(f.value===null||f.value===""?"":`: ${String(f.value).slice(0,30)}`);};
+const spent=s=>s<90?`${Math.max(1,Math.round(s))} s`:`${Math.round(s/60)} min`;
+function paintModelUse(){
+  const uses=Object.keys(flow.found||{}); if(!uses.length) return put($("#flowrig"),"");
+  const u=flow.use, same=u&&u.as===rig.as&&Object.keys({...u.at,...rig.at}).every(k=>(u.at[k]||"")===(rig.at[k]||"")), chip=(v,name)=>`<button type="button" class="chip" data-act="rigas" data-v="${v}" data-k="rigas${v}" aria-pressed="${rig.as===v}">${name}</button>`;
+  const row=k=>{const [name,kinds,without]=RIGROLES[k], cur=rig.at[k]||"", can=flow.fields.filter(f=>kinds.includes(f.kind)); if(!can.length) return without?`<p class="note small">${without}</p>`:"";
+    return field(name,`<select data-rig="${k}"${rig.job?" disabled":""}>${opt("",k==="words"||k==="first"?"Choose one":"None",cur)}${can.map(f=>opt(f.key,rigName(f,can),cur)).join("")}</select>`)+(!cur&&without?`<p class="note small">${without}</p>`:"");};
+  put($("#flowrig"),`<details${rig.as||rig.open?" open":""}><summary>Use it as a model</summary><div class="chips" role="group" aria-label="What it is used for">${chip("","Only here")}${uses.map(v=>chip(v,RIGAS[v])).join("")}</div>
+    ${rig.as?`<p class="note small">Slate Studio found these fields. Correct what is wrong. Everything else stays as it is in the form above.</p>${(rig.as==="video"?["words","first","last","width","height","length"]:["words","width","height"]).map(row).join("")}
+      <p class="note small">Read the licence of its model before you use what it makes for ads or other paid work.</p>
+      ${rig.job?`<div class="now"><span class="live">Trial</span><span class="dust small" role="status">${esc(rig.step||"Waiting for its turn")}</span><button type="button" class="stop" data-act="rigstop" data-k="rigstop">Stop</button></div>`:`<button type="button" class="${same&&u.tried?"":"primary"}" data-act="rigtry" data-k="rigtry">${same&&u.tried?"Try it again":"Try it"}</button>`}
+      ${u?.tried&&u.as===rig.as?same?rigTried(u.tried):`<p class="note small">What you had tried before stays in use until this works.</p>`:""}`
+    :`<p class="note small">Slate Studio can find the fields for words, pictures and size itself, and give them what a scene needs. It tries the workflow once before it counts.</p>`}</details>`);
+}
+document.addEventListener("change",e=>{const k=e.target.dataset?.rig; if(k&&flow){rig.at={...rig.at,[k]:e.target.value}; paintModelUse();}});
 const flowActs={
+  rigas:async b=>{
+    const w=flow, as=b.dataset.v; if(rig.job||as===rig.as) return;
+    if(!as&&w.use){try{await api(`/flows/${w.id}/use`,undefined,"DELETE");}catch(e){return oops(e);} w.use=null; if(flow!==w) return;}
+    rig={as,at:{...(as&&w.found[as]),...(w.use?.as===as&&w.use.at)},open:true}; paintModelUse();
+  },
+  rigtry:async()=>{
+    const w=flow, mine=rig; if(mine.job||![...$("#flowform").elements].every(e=>e.type==="file"||e.reportValidity())) return;  // the trial has a picture of its own
+    mine.job="…"; mine.step=""; paintModelUse(); const now=()=>flow===w&&rig===mine;
+    try{
+      const job=await api(`/flows/${w.id}/try`,{as:mine.as,at:mine.at,values:flowTyped()}); mine.job=job.job_id; await jobDone(job,j=>{if(now()&&mine.step!==j.step){mine.step=j.step; paintModelUse();}});
+      const use=(await api("/flows/"+w.id)).use; w.use=use; if(flow?.id===w.id&&flow!==w){flow.use=use; paintModelUse();} else if(!now()) toast(`${w.name} works as a model.`);
+      mine.job=""; if(now()){paintModelUse(); $("#flowrig .made")?.scrollIntoView({block:"nearest"});}
+    }catch(e){if(e.message!=="Stopped.") oops(e);}
+    mine.job=""; if(now()) paintModelUse();
+  },
+  rigstop:()=>rig.job&&api("/cancel/"+rig.job,{}).catch(oops),
   flowname:async()=>{const w=flow, name=await askText("Rename the workflow","","Rename",false,w.name); if(!name) return;
     try{await api("/flows/"+w.id,{name});}catch(e){return oops(e);} w.name=name; if(flow===w){$("#flowform h1").textContent=name; document.title=name+" · Slate Studio";}},
 };
