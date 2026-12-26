@@ -45,25 +45,6 @@ def filmed(name, im, path=lambda k:(40+k,40), change=lambda x,k:x, n=48, more=()
     for k in range(n):
         x,y=path(k); i,j=int(x),int(y); g=x-i; v=y-j; a=im[j:j+H+1,i:i+W+1]; a=a[:,:-1]*(1-g)+a[:,1:]*g; a=a[:-1]*(1-v)+a[1:]*v; p.stdin.write((change(a,k).clip(0,1)*255).astype(np.uint8).tobytes())
     p.stdin.close(); assert not p.wait(); return O/name
-import contextlib, re, sys, time
-@contextlib.contextmanager
-def told(kind):
-    """TEMPORARY (T5059): when ffmpeg refuses a repair, its whole message, and which other way of saying it works on this machine."""
-    ff=P.ff
-    def loud(*args):
-        try: return ff(*args)
-        except RuntimeError:
-            args=[*map(str,args)]; run=lambda a: subprocess.run([I.FFMPEG,"-hide_banner","-nostdin","-y",*a],capture_output=True,text=True,errors="replace")
-            print("REFUSED",kind,args,run(args).stderr[-6000:],sep="\n",flush=True); n=args.index("-vf")+1; vf=args[n]
-            for name,new,more in (("one thread",vf,["-filter_threads","1"]),("ultrafast",vf,None),("no neighbours",re.sub(":prev=1:next=1","",vf),[]),("next only",re.sub(":prev=1","",vf),[]),("prev only",re.sub(":next=1","",vf),[]),("small overlap",re.sub("overlap=.6","overlap=.5",vf),[]),("block 32",re.sub("block=16","block=32",vf),[]),
-                                  ("float dots",re.sub("fftdnoiz","format=gbrpf32le,fftdnoiz",vf),[]),("bilinear",re.sub("bicubic","bilinear",vf),[]),("no zoom",re.sub("optzoom=1","optzoom=0",vf),[]),("gbrp",re.sub("format=rgb24","format=gbrp",vf),[]),("hqdn3d",re.sub("fftdnoiz=[^,]*","hqdn3d=6:4:9:9",vf),[]),("nothing","null",[])):
-                a=[*args]; a[n]=new
-                if more is None: a[a.index("fast")]="ultrafast"
-                t=time.time(); r=run([*(more or []),*a]); print(f"  {name}: {r.returncode}, {time.time()-t:.1f} s, {r.stderr[-160:]!r}" if new!=vf or more!=[] else f"  {name}: does not apply",flush=True)
-            raise
-    P.ff=loud
-    try: yield
-    finally: P.ff=ff
 def test_picture():
     im=scene(); rng=np.random.default_rng(5); hand=rng.normal(size=(60,2))*2+60; still=lambda x,k: x
     bad=lambda f: {x["kind"]:x["how_bad"] for x in I.look(f) if x["kind"]!="detail"}
@@ -72,7 +53,8 @@ def test_picture():
         f=filmed("c.mp4",im,*([path] if path else [lambda k:(40+k,40)]),change); was=bad(f); assert kind in was, (kind,was)
         if kind=="shaky" and not I.steadies(): continue
         found={x["kind"]:x["settings"] for x in I.look(f) if x["kind"] in was}
-        with told(kind): g=I.redraw(f,O/"better",found,.8)
+        try: g=I.redraw(f,O/"better",found,.8)
+        except RuntimeError as e: raise AssertionError(kind) from e  # ffmpeg does not say which
         now=bad(g)
         off=lambda v: np.mean([np.abs(I.pictures(v,t,1,f"scale={W}:{H}").astype(float)-I.pictures(good,t,1,f"scale={W}:{H}")).mean() for t in (.5,1,1.5)])
         assert kind=="shaky" or off(g)<off(f)*.8, (kind,off(f),off(g))  # nearer to the good one, not only smoother

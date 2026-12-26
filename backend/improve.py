@@ -191,7 +191,8 @@ def redraw(src, out, found, strength, tell=lambda s:None, fps=30):
     first=[x.rstrip(",") for x in (P.even(src),P.sdr(src) or "") if x]; vf=[*first]; trf=out.with_name(out.stem+".trf"); part=out.with_name(out.stem+"_part.mp4")
     try:
         if "shaky" in found:
-            tell("Looking at how the camera moves"); vf.append(f"vidstabtransform=input={named(trf)}:smoothing={round(8+22*strength)}:optzoom=1:interpol=bicubic"); P.ff("-i",src,"-map","0:v:0","-vf",",".join([*first,f"vidstabdetect=result={named(trf)}:shakiness=7:accuracy=12"]),"-f","null","-")
+            tell("Looking at how the camera moves"); vf.append(f"vidstabtransform=input={named(trf)}:smoothing={round(8+22*strength)}:optzoom=1:interpol=bicubic")
+            P.ff("-i",src,"-map","0:v:0","-vf",",".join([*first,f"vidstabdetect=result={named(trf)}:shakiness=7:accuracy=12:fileformat=ascii"]),"-f","null","-")  # as text: the ffmpeg for Macs cannot read its own binary file
         if "grainy" in found: vf.append(f"fftdnoiz=sigma={min(20,found['grainy']['grain']*1.7)*(.5+.7*strength):.1f}:block=16:overlap=.6:prev=1:next=1")
         if {"cast","dark","flat"}&{*found}: vf+=["format=rgb24",colours(found,strength)]
         tell("Improving the picture"); P.ff("-i",src,"-map","0:v:0","-an","-vf",",".join([*vf,"scale=trunc(iw/2)*2:trunc(ih/2)*2:out_color_matrix=bt709:out_range=tv","format=yuv420p"]) ,"-fps_mode","passthrough","-colorspace","bt709","-color_primaries","bt709","-color_trc","bt709","-c:v","libx264","-preset","fast","-crf","14","-f","mp4",part)
