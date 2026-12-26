@@ -38,7 +38,7 @@ def test_editor():
     for _ in range(50):
         try: api("GET","/films"); break
         except OSError: time.sleep(0.2)
-    v=api("POST","/film",{"synopsis":"x","settings":{"fmt":"Custom","cw":320,"ch":192,"sfx":True,"match":False}}); fid=v["fid"]
+    v=api("POST","/film",{"synopsis":"x","settings":{"fmt":"Custom","cw":320,"ch":192,"sfx":True,"match":False,"finish":"none"}}); fid=v["fid"]
     api("POST",f"/film/{fid}/export",{"to":"editor"},fail=400); assert v["exports"]==[]   # nothing to export yet
     v=run(edit(v,title="A & <B> \x07")); assert v["status"]=="done"
     for bad in ({"to":"../x"},{"to":[]},{"to":["tiktok","../x"]},{"to":"tiktok","look":"stretch"}): api("POST",f"/film/{fid}/export",bad,fail=400)
@@ -51,11 +51,11 @@ def test_editor():
     at,sec,_=ctx["said"][0]; vol=lambda a,b: loud(d/"voice.wav",a,b); assert vol(0,at-.05)<-60<-30<vol(at,at+sec) and vol(at+sec+.1,6)<-60, (vol(0,at-.05),vol(at,at+sec))
 
     # trimmed at both ends: the files stay whole, and the timeline leaves out what the film leaves out
-    v=run(edit(v,scenes=[{**s,"trims":[[.5,.25] if i<2 else [0,.5]]} for i,s in enumerate(v["scenes"])],settings={"match":True,"match_by":100})); assert v["scenes"][0]["takes"][0]["trim"], v
+    v=run(edit(v,scenes=[{**s,"trims":[[.5,.25] if i<2 else [0,.5]]} for i,s in enumerate(v["scenes"])],settings={"match":True,"match_by":100,"finish":"vintage"})); assert v["scenes"][0]["takes"][0]["trim"], v
     whole=sum(t["sec"] for t in (s["takes"][0] for s in v["scenes"])); assert abs(P.ff_dur(OUT/v["file"])-(whole-2-2/24))<.05
-    v=make(v,"editor"); d,above=played(v); assert not above and abs(P.ff_dur(d/"scene-01.mp4")-v["scenes"][0]["takes"][0]["sec"])<.05
+    v=make(v,"editor"); d,above=played(v); assert "Vintage" in (d/"read me.txt").read_text(encoding="utf-8"); assert not above and abs(P.ff_dur(d/"scene-01.mp4")-v["scenes"][0]["takes"][0]["sec"])<.05
     v=make(v,"square"); assert abs(P.ff_dur(OUT/v["exports"][-1]["file"])-P.ff_dur(OUT/v["file"]))<.05
-    v=run(edit(v,scenes=[{**s,"trims":[[0,0]]} for s in v["scenes"]],settings={"match":False})); v=make(v,"editor")
+    v=run(edit(v,scenes=[{**s,"trims":[[0,0]]} for s in v["scenes"]],settings={"match":False,"finish":"none"})); v=make(v,"editor")
 
     # a transition, fades and an end card: they are on the second track, and the timeline is still the film
     old=OUT/v["exports"][0]["file"]; v=edit(v,scenes=[{**s,"enter":["","","dissolve"][i],"enter_sec":1} for i,s in enumerate(v["scenes"])],settings={"fade":True})

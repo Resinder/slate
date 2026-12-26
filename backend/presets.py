@@ -22,7 +22,7 @@ def called(name):
     return name
 
 def from_film(ctx, name):
-    """Keep the settings of a film. A name that is there already is replaced. A narrator's voice that is not in the library yet goes there too."""
+    """Keep the settings of a film -> the id. A name that is there already is replaced. A narrator's voice that is not in the library yet goes there too."""
     name=called(name); voice=""
     with lock:
         all=read(); old=next((p for p in all if p["name"].casefold()==name.casefold()),None)
@@ -31,7 +31,7 @@ def from_film(ctx, name):
             except KeyError: voice=library.from_film(ctx,"",name)["id"]
         p={"id":old["id"] if old else uuid.uuid4().hex[:12],"name":name,"at":time.time(),"style":ctx["style"],"voice":voice and "lib:"+voice,
            "settings":{k:v for k,v in ctx["settings"].items() if k in film.DEFAULTS and k not in MINE}}
-        write([x for x in all if x is not old]+[p])
+        write([x for x in all if x is not old]+[p]); return p["id"]
 
 def rename(pid, name):
     name=called(name)

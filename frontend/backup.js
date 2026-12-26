@@ -1,14 +1,14 @@
 "use strict";
 // "Backup" on the Setup page: what is kept for every film as one .slatebackup file, and bringing it back, also by dropping the file on any page.
 const isBackup=f=>/\.slatebackup$/i.test(f.name);
-const HELD={library:["entry of the library","entries of the library"],brands:["brand","brands"],presets:["preset","presets"],names:["spoken name","spoken names"],flows:["workflow","workflows"]};
+const HELD={library:["entry of the library","entries of the library"],brands:["brand","brands"],presets:["preset","presets"],names:["spoken name","spoken names"],flows:["workflow","workflows"],series:["series","series"]};
 const holds=n=>Object.keys(HELD).filter(k=>n[k]).map(k=>`${n[k]} ${HELD[k][n[k]===1?0:1]}`).join(", ");
 
 async function loadBackup(){
   let n,wrong=""; try{n=await api("/backup");}catch(e){wrong=e.message;} if(page!=="setup") return;
   if(!$("#backup").firstChild) $("#backup").innerHTML=`<details><summary>Backup</summary><div></div></details>`;
   const what=n&&holds(n);
-  put($("#backup div"),`<p class="dust small" style="max-width:70ch;margin-bottom:14px">Your library, brands, presets, names and workflows as one file, in case the disk breaks, or for another computer. A film has a file of its own: open it and choose “Copy or save”. Models, folders and keys are not in the backup.</p>
+  put($("#backup div"),`<p class="dust small" style="max-width:70ch;margin-bottom:14px">Your library, brands, presets, series, names and workflows as one file, in case the disk breaks, or for another computer. A film has a file of its own: open it and choose “Copy or save”. Models, folders and keys are not in the backup.</p>
     ${wrong?`<p class="note warn">${esc(wrong)}</p>`:`<p style="margin-bottom:14px">${what?`Now here: ${esc(what)}.`:"There is nothing to save yet."}</p>`}
     <div class="btnrow">${what?`<a class="btn" href="/backup/file" download data-k="savebackup">${icon("download")}Save a backup</a>`:""}<button type="button" data-act="bringback" data-k="bringback">${icon("upload")}Bring one back</button><span class="dust small">This only adds what is missing here.</span></div>`);
 }

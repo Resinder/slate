@@ -3,6 +3,10 @@ on:
   pull_request:
   push:
     branches: [main]
+# A new push to a pull request ends the run of the one before. On main every run has a group of its own and goes to its end.
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -23,6 +27,9 @@ jobs:
           python-version: "3.13"
           cache: pip
       - run: pip install -r requirements.txt
+      # the oldest one requirements.txt allows: its ffmpeg 7 does some things differently, and people who installed Slate Studio long ago still have it
+      - if: runner.os == 'Windows'
+        run: pip install "imageio-ffmpeg==0.6.0"
       - name: Page scripts load together
         run: node tools/check_frontend.js
       - name: Self-checks

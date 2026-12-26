@@ -1,6 +1,6 @@
 """Slate Studio — HTTP: everything that was made: the files, the list, deleting and bringing back."""
 import json, os, re, shutil, uuid
-import brands, dub, film, flow, library, presets, projects, stars, trash
+import brands, dub, film, flow, library, presets, projects, series, stars, trash
 import pipeline as P
 from config import OUTDIR, mtime, read_note
 from fastapi import APIRouter, Body, HTTPException
@@ -81,19 +81,23 @@ def favourites(ids:list[str]=Body(...), on:bool=Body(True)):
     if not all(re.fullmatch("[0-9a-f]{12}",i) for i in ids): raise HTTPException(400,"bad id")
     stars.put(ids,on); return {"ok":True}
 @router.post("/projects")
-def into_project(ids:list[str]=Body(...), name:str=Body("")):
-    """Put these into a project; "" takes them out of theirs. Returns the project's name as it was written first."""
+def into_project(ids:list[str]=Body(...), name:str=Body(""), was:dict|None=Body(None)):
+    """Put these into a project; "" takes them out of theirs. Returns the project's name as it was written first. was: the series that DELETE took away."""
     if not all(re.fullmatch("[0-9a-f]{12}",i) for i in ids): raise HTTPException(400,"bad id")
-    return {"name":projects.put(ids," ".join(name.split())[:60])}
+    name=projects.put(ids," ".join(name.split())[:60])
+    if was and name and name not in series.all_():
+        try: series.put(name,**series.clean(was))
+        except (KeyError,TypeError,ValueError,AttributeError): raise HTTPException(400,"unknown series")
+    return {"name":name}
 @router.post("/projects/name")
 def name_project(was:str=Body(...), name:str=Body(...)):
     """Another name for a project. With the name of another one, the two become one."""
     if not (name:=" ".join(name.split())[:60]): raise HTTPException(400,"Give it a name.")
-    projects.rename(was,name); return {"name":name}
+    projects.rename(was,name); series.rename(was,name); return {"name":name}
 @router.delete("/projects")
 def drop_project(name:str):
-    """The project goes, what was in it stays. Returns the ids of that: POST /projects with them brings the project back."""
-    return {"ids":projects.drop(name)}
+    """The project goes, and the series that it was; what was in it stays. Returns the ids of that and the series: POST /projects with them brings the project back."""
+    return {"ids":projects.drop(name),"was":series.drop(name)}
 @router.delete("/item/{id}")
 def delete_item(id:str):
     """Delete a film or a quick-create output with every file made for it. For a month it can be brought back."""
