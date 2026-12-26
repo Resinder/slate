@@ -56,6 +56,8 @@ if __name__=="__main__":
     assert seen[alone]["other"].lower()=="wan2.2_i2v_l_nvfp4.safetensors" and animate.titles()[fine]=="Fine motion"
     assert set(animate.told())==set(animate.titles()) and set(animate.told()[fine])=={"base","image"}
     assert not any(i["path"]=="diffusion_models/wan2.2_fine_low_noise.safetensors" for i in store.models_installed()["items"])
+    put("diffusion_models/krea2_x.safetensors"); vae="diffusion_models/minimax_h3_video_vae.safetensors"; FILES[vae]={"decoder.a":[1]}; put(vae); at={i["path"]:i for i in store.models_installed()["items"]}  # what Slate cannot use says why, and a VAE is no video model wherever it lies
+    odd=at["diffusion_models/krea2_x.safetensors"]; assert odd["base"]=="Krea 2" and odd["unused"]["title"]=="Other kinds of picture models" and at[vae]["kind"]=="part" and not at[vae].get("unused") and not any(i.get("unused") for i in at.values() if i["works"]),at
     store.models_fast(fine,True); assert animate.pick(fine)["fast"]; store.models_fast(fine,False); assert not animate.pick(fine)["fast"]; refused("not installed",store.models_fast,"nobody",True)
     # one that lost its other half and came from nowhere we know: say what to look for
     models.fetch=lambda name,files: asked.append(files); refused("wan2.2_i2v_L_nvfp4",store.models_download,"parts","diffusion_models/wan2.2_i2v_H_nvfp4.safetensors",""); assert asked==[[]]
