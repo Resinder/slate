@@ -34,7 +34,7 @@ def read_poster(id):
     note["poster"]={**poster.DEFAULTS,**note["poster"]}; return note
 def show_poster(id):
     d=read_poster(id)["poster"]; pic,cut,sign=stuff(id)
-    def seen(p=""): got=stuff(id,p); a,b,c,e=poster.subject(got[1])[0] if got[1] is not None else (.25,.25,.75,.75); return {"has":[k for k,x in zip(STUFF,got) if x is not None],"focus":[(a+c)/2,(b+e)/2]}
+    def seen(p=""): got=stuff(id,p); a,b,c,e=poster.subject(got[1])[0] if got[1] is not None else (.25,.25,.75,.75); at=f"{id}.{p}.picture.png"; return {"has":[k for k,x in zip(STUFF,got) if x is not None],"pic":at if p and (OUTDIR/at).is_file() else f"{id}.picture.png","focus":[(a+c)/2,(b+e)/2]}
     return {"id":id,"v":(OUTDIR/f"{id}.png").stat().st_mtime,**d,**seen(),"pages":[{**p,**seen(p["p"])} for p in d["pages"]],"palettes":poster.palettes(cut if cut is not None else pic,sign)}
 def poster_picture(j, id, words, src, keep, p=""):
     """The picture of a poster, or of the page p of a post, and its cut-out. src: the user's picture, taken as it is (keep) or put into a new one."""
@@ -120,8 +120,8 @@ def poster_film(fid:str, scene:str=Body(...,embed=True), anew:bool=Body(False,em
     return start_job(jid,work,done=lambda: tidied(jid),kind="poster",title=ctx["title"])
 
 @router.post("/poster/{id}/picture")
-def poster_redraw(id:str, picture:str=Form(""), keep:bool=Form(True), page:str=Form(""), file:UploadFile=File(None)):
-    """Give a poster another picture: from words, the user's own, or the user's own put into a new one. page: the key of a further picture of a post; it gets one of its own."""
+def poster_redraw(id:str, picture:str=Form(""), keep:bool=Form(True), page:str=Form(""), placed:bool=Form(False), file:UploadFile=File(None)):
+    """Give a poster another picture: from words, the user's own, or the user's own put into a new one. placed: it is the same picture with a change, so it stays where the old one sits. page: the key of a further picture of a post; it gets one of its own."""
     note=read_poster(id); mine=bool(file and file.filename)
     if page and page not in [p["p"] for p in note["poster"]["pages"]]: raise HTTPException(404,"This picture is not in the post any more.")
     if running(id): raise HTTPException(409,"This poster is being worked on.")
@@ -133,7 +133,7 @@ def poster_redraw(id:str, picture:str=Form(""), keep:bool=Form(True), page:str=F
         poster_picture(j,id,picture.strip()[:1000] or note["asked"].get("picture") or " ".join(note["poster"]["head"].split()) or note["asked"].get("topic") or note["title"],src,keep,page); j["step"]="Laying it out"
         with poster_lock:
             n=read_poster(id); d=n["poster"]; n["asked"]|={"picture":picture.strip()[:1000]} if picture.strip() and not page else {}
-            for x in d["pages"] if page else [d]:
+            for x in [] if placed else d["pages"] if page else [d]:
                 if not page or x["p"]==page: x.update(at=None,zoom=1,style="photo" if x["style"]=="words" else x["style"])
             keep_poster(id,d,n)
         return f"{id}.png"

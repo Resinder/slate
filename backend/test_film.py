@@ -14,7 +14,7 @@ def fake_engines():
     def image(prompt,model,w,h,tag,*lora):
         w,h=stills.size(w,h); P.check_stop(); CALLS.append("image"); f=config.COMFY_IN/f"{tag}_{next(n)}.png"
         P.ff("-f","lavfi","-i",f"testsrc=s={w}x{h}:d=1","-vf",hue(),"-frames:v","1",f); return f.name
-    def klein(prompt,refs,w,h):
+    def klein(prompt,refs,w,h,part=None):
         P.check_stop(); CALLS.append("klein"); ASKED.append((prompt,[Path(r).name for r in refs])); f=TMP/f"klein{next(n)}.png"
         P.ff("-f","lavfi","-i",f"testsrc=s={w}x{h}:d=1","-vf",hue(),"-frames:v","1",f); return f
     def talk(start,wav,prompt,sec,w,h,out,fps=32):

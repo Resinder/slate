@@ -567,9 +567,9 @@ def first_frame(prompt, model, w, h, tag, lora="", weight=0.8):
     """Draw the picture a clip of w×h starts with, larger than the clip (stills.py) -> its name in ComfyUI's input folder."""
     return to_input(stills.large(lambda W,H: picture(prompt+FINE,model,W,H,lora,weight),w,h,draw.taught(model)),tag)
 
-def klein(prompt, refs, w, h, seed=None):
+def klein(prompt, refs, w, h, seed=None, part=None):
     """Draw a picture with FLUX.2 klein -> file. refs: the pictures the prompt calls "image 1", "image 2", ...: people, places
-    or things to show again, or the picture to change."""
+    or things to show again, or the picture to change. part: a picture that is white where the first of them is drawn anew; around it the noise leaves it alone (paint.py)."""
     w,h=(max(256,round(x/16)*16) for x in (w,h))
     g={"m":N("UNETLoader",unet_name="flux-2-klein-4b-fp8.safetensors",weight_dtype="default"),"c":N("CLIPLoader",clip_name="qwen_3_4b.safetensors",type="flux2",device="default"),"v":N("VAELoader",vae_name="flux2-vae.safetensors"),
        "p":N("CLIPTextEncode",clip=["c",0],text=prompt),"z":N("ConditioningZeroOut",conditioning=["p",0]),"l":N("EmptyFlux2LatentImage",width=w,height=h,batch_size=1),
@@ -579,6 +579,7 @@ def klein(prompt, refs, w, h, seed=None):
         g|={f"i{i}":N("LoadImage",image=to_input(f,"ref")),f"t{i}":N("ImageScaleToTotalPixels",image=[f"i{i}",0],upscale_method="lanczos",megapixels=1.0,resolution_steps=16),f"e{i}":N("VAEEncode",pixels=[f"t{i}",0],vae=["v",0]),
             f"rp{i}":N("ReferenceLatent",conditioning=pos,latent=[f"e{i}",0]),f"rn{i}":N("ReferenceLatent",conditioning=neg,latent=[f"e{i}",0])}
         pos,neg=[f"rp{i}",0],[f"rn{i}",0]
+    if part: g|={"lm":N("LoadImageMask",image=to_input(part,"part"),channel="red"),"l":N("SetLatentNoiseMask",samples=["e0",0],mask=["lm",0])}
     g|={"g":N("CFGGuider",model=["m",0],positive=pos,negative=neg,cfg=1.0),"a":N("SamplerCustomAdvanced",noise=["r",0],guider=["g",0],sampler=["k",0],sigmas=["s",0],latent_image=["l",0]),
         "d":N("VAEDecode",samples=["a",0],vae=["v",0]),"o":N("SaveImage",images=["d",0],filename_prefix="slate_still")}
     return comfy_run(g)

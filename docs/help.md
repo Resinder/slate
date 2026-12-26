@@ -119,7 +119,7 @@ One clip from words, from a picture that starts to move, or from a video of your
 
 ## Picture
 <!-- picture #/make/picture -->
-<!-- words: image photo background transparent draw resim görsel fotoğraf arka plan şeffaf saydam çiz -->
+<!-- words: image photo background transparent brush paint over remove object repair hand retouch inpaint boya fırça sil kaldır düzelt el draw resim görsel fotoğraf arka plan şeffaf saydam çiz -->
 Draw a picture, or change one you have.
 
 1. **Say what you want to see.** Or say what should be different when you bring a picture of your own. <!-- [name=topic] -->
@@ -127,6 +127,8 @@ Draw a picture, or change one you have.
 3. **Make it.** Order up to 4 versions and keep the best one. <!-- .send -->
 
 For a picture without a background, switch on the transparent background. With a picture of your own and no words, only its background is taken away. The result is a PNG.
+
+“Paint over a part” changes only what you paint over: repair a hand, take something out, or add something. Paint a little over its edge, then say what should be there and choose “Draw it”, or choose “Take it out”. You see the result first, and can have another version; “Use it” makes a new picture of it here, and the one before stays. Everything you did not paint over stays exactly as it is. The same button is at the picture of a scene, of somebody in the cast, of a poster and of an entry in the library. This needs the model FLUX.2 klein. A picture without a background cannot be painted over: do that first, then take the background away.
 
 ## Logo
 <!-- logo #/make/logo -->

@@ -7,7 +7,7 @@ from config import OUTDIR
 import cv2, numpy as np
 from fastapi import APIRouter, Form, Body, File, UploadFile, HTTPException
 from fastapi.responses import FileResponse, Response, StreamingResponse
-from web.common import from_library, inside, let_go, no_room, picture_in, receive, swept
+from web.common import from_library, inside, let_go, no_room, picture_at, picture_in, receive, swept
 from web.films import get_film
 from web.jobs import start_job
 from web.logos import read_logo
@@ -89,12 +89,13 @@ def look_change(id:str, look:str, change:dict=Body(...)):
     """Its name, how the voice changes, or agreed: the user says that this is them."""
     from_library(lambda: looks.one(library.get(id),look)); return library.show(from_library(looks.keep,id,look,**{k:v for k,v in change.items() if k in ("name","how","agreed")}))
 @router.post("/library/{id}/looks/{look}/photo")
-def look_photo(id:str, look:str, file:UploadFile=File(...)):
+def look_photo(id:str, look:str, file:UploadFile=File(...), painted:bool=Form(False)):
+    """Another picture for a look. painted: it is the one from before with a part drawn anew, not a photo that the user vouches for."""
     tag=f"lib_{uuid.uuid4().hex[:12]}"; from_library(lambda: looks.one(library.get(id),look))
     try:
         raw=receive(file,tag)
         if P.probe(raw)[0]!="image": raise ValueError("There is no picture in this file.")
-        return library.show(from_library(looks.photo,id,look,P.own_photo(raw,OUTDIR/f"{tag}.png")))
+        return library.show(from_library(looks.photo,id,look,P.own_photo(raw,OUTDIR/f"{tag}.png"),painted is True))
     except ValueError as e: raise HTTPException(400,str(e))
     except RuntimeError as e: print("look:",e); no_room(e); raise HTTPException(400,"Slate Studio cannot read this file. Save it as JPG or PNG and try again.")
     finally:
@@ -191,8 +192,7 @@ def backup_open(file:UploadFile=File(...)):
 def describe(file:str=Body(...), kind:str=Body("person")):
     """Put a picture into words. file: as the UI knows it, a name in outputs or /library/<entry>/<name>."""
     if kind not in reviewer.LOOK: raise HTTPException(400,"unknown kind")
-    m=re.fullmatch("/library/([0-9a-f]{12})/(.+)",file); f=library.file(m[1],m[2]) if m else inside(OUTDIR,file)
-    if not f: raise HTTPException(404,"This picture is not there any more.")
+    f=picture_at(file)
     def work(j):
         j["step"]="Looking at the picture"; P.release("comfy")
         try: words=reviewer.describe(f,kind)
