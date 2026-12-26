@@ -139,7 +139,7 @@ def cut(ctx, sid, gone, zoom=True, follow=True):
     parts=[p for p in parts if p[1]>p[0]]
     if not places or not parts: raise ValueError("Nothing can be cut here: too little of the clip would be left.")
     if len(ctx["scenes"])+len(parts)-1>MOST: raise ValueError(f"The film would have more than {MOST} clips. Cut fewer places, or only the long ones.")
-    start=film.spans(ctx)[sid][0]-(a+bool(i))/fps; whole=s.get("closer",0); made=[]; bare={**s,"narration":"","replies":[],"continues":False,"enter":""}; bare.pop("narr",None); bare.pop("sfx",None)
+    start=film.spans(ctx)[sid][0]-(a+bool(i))/fps; whole=s.get("closer",0); made=[]; bare={**s,"narration":"","replies":[],"continues":False,"enter":""}; bare.pop("narr",None); bare.pop("sfx",None); bare.pop("noises",None)
     for n,(x,y) in enumerate(parts):
         piece=film.twin(bare,uuid.uuid4().hex[:6]) if n else s; now=piece["takes"][piece["take"]]; made.append(piece)
         film.trim(now,((x-bool(n))/fps,t["sec"]-y/fps))  # the join leaves out the first picture of every clip after the first

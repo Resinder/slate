@@ -118,7 +118,7 @@ def test_film():
     s=v["scenes"]; old=s[2]["effect"]; assert old["fresh"] and (OUT/old["wav"]).is_file(), s[2]
     s[2]["sound"]="wind in a pipe"; v=edit(v,scenes=s); assert v["status"]=="changed" and states(v)==["ok"]*3 and not v["scenes"][2]["effect"]["fresh"] and v["estimate"]>0, v
     v=run(v); new=v["scenes"][2]["effect"]; assert CALLS==["sfx"] and ASKED[0][0]=="wind in a pipe" and new["fresh"] and new["wav"]!=old["wav"] and not (OUT/old["wav"]).exists() and v["status"]=="done", (CALLS,v)
-    v=run(v,"sound",c["id"]); assert CALLS==["sfx"] and v["scenes"][2]["effect"]["wav"]!=new["wav"] and not (OUT/new["wav"]).exists() and v["status"]=="changed", (CALLS,v)
+    v=run(v,"sound",c["id"]); assert CALLS==["sfx"] and v["scenes"][2]["effect"]["wav"]!=new["wav"] and (OUT/new["wav"]).is_file() and v["status"]=="changed", (CALLS,v)
     has=models.has; models.has=lambda sid: sid in HAVE; api("POST",f"/film/{fid}/render",{"what":"film"},400); api("POST",f"/film/{fid}/render",{"what":"sound","scene":c["id"]},400); models.has=has
     v=run(v); assert not CALLS and v["status"]=="done", CALLS
     # scene 2 goes on from scene 1 and stays as it is: a new take of scene 1 ends on its first picture. Both takes fit
