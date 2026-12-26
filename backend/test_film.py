@@ -734,6 +734,22 @@ def test_talk():
     x,_,y=film.load(v["fid"])["scenes"]; files=lambda s: {n["wav"] for n in film.recorded(s)}; assert len(files(x))==len(files(y))==3 and not files(x)&files(y) and all((OUT/f).is_file() for f in files(y)), (x,y)
     v=edit(v,cast=[c for c in v["cast"] if c["id"]!=tom]); assert v["scenes"][0]["replies"][0]["speaker"]=="" and not v["scenes"][0]["line"]["fresh"], v
 
+def test_again():
+    """"Say it again" says it again: the same words, another recording, and nothing else is made anew, however long the new one is."""
+    v=api("POST","/film",{"synopsis":"a robot","settings":{"fmt":"Custom","cw":64,"ch":64,"sfx":False,"music":False,"qc_check":False}}); fid=v["fid"]; v=run(wait(fid)); a=v["scenes"][0]; assert v["status"]=="done"
+    v=run(v,"voice",a["id"]); b=v["scenes"][0]; assert CALLS==["voice"] and b["line"]["wav"]!=a["line"]["wav"] and b["line"]["fresh"] and LIKE[-1]==v["teller"] and v["status"]=="changed", (CALLS,LIKE,v["status"])
+    v=run(v); assert not CALLS and v["status"]=="done" and v["scenes"][0]["takes"]==a["takes"], CALLS
+    # one that comes out longer than the clip is said a little faster: the picture is not made again for it
+    say=P.g_voice; sec=v["scenes"][0]["takes"][0]["sec"]
+    def slowly(*x, **k): f=say(*x,**k); g=f.with_suffix(".slow.wav"); P.ff("-f","lavfi","-i",f"sine=duration={sec+.6}",g); os.replace(g,f); return f
+    P.g_voice=slowly; v=run(v,"voice",a["id"]); P.g_voice=say; assert sec-.1<v["scenes"][0]["line"]["sec"]<=sec, v["scenes"][0]["line"]
+    v=run(v); assert not clips() and "image" not in CALLS and v["status"]=="done" and len(v["scenes"][0]["takes"])==1, CALLS
+    # people who answer each other: all of them
+    s=v["scenes"]; s[0]["replies"]=[{"speaker":"","narration":"Who is there?","how":""}]; v=run(edit(v,scenes=s),"voice",a["id"]); assert CALLS==["voice"], CALLS  # the line that is new
+    was={n["wav"] for n in film.recorded(film.load(fid)["scenes"][0])}; v=run(v,"voice",a["id"]); now=film.recorded(film.load(fid)["scenes"][0]); assert CALLS==["voice"]*2 and len(now)==3 and not was&{n["wav"] for n in now} and v["scenes"][0]["line"]["fresh"], CALLS
+    # stopped or failed: the recording from before stays
+    P.g_voice=lambda *x,**k: 1/0; api("POST",f"/film/{fid}/render",{"what":"voice","scene":a["id"]}); w=wait(fid,ok=False); P.g_voice=say; assert w["error"] and w["scenes"][0]["line"]==v["scenes"][0]["line"] and (OUT/w["scenes"][0]["line"]["wav"]).is_file(), w
+
 def test_small():
     """A film with a voice and music is made with nothing but what "For my first film" on the Setup page gets."""
     real=models.hardware; made=[]
@@ -757,4 +773,4 @@ def test_small():
 
 if __name__ == "__main__":
     stills.MP=0  # the films here are 64 pixels wide, and large pictures for them only take time; test_stills() has them
-    test_film(); test_stills(); test_small(); test_later(); test_media(); test_photos(); test_between(); test_uploads(); test_back(); test_direction(); test_talk(); test_called(); test_cut_title(); test_trim(); test_motion(); test_match(); test_same(); test_leftovers(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")
+    test_film(); test_stills(); test_small(); test_later(); test_media(); test_photos(); test_between(); test_uploads(); test_back(); test_direction(); test_talk(); test_again(); test_called(); test_cut_title(); test_trim(); test_motion(); test_match(); test_same(); test_leftovers(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")
