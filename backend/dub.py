@@ -138,11 +138,11 @@ def separate(src, out, tell):
     """Only the voices of a file of raw stereo sound at 44100 Hz, as another. ComfyUI's Python does it: it has torch."""
     P.release("voice"); P.release("comfy")
     run([engines.comfy_python(),"-I",HERE/"split.py",MODELS/"dub/MelBandRoformer.ckpt",src,out],tell)
-def listen(wav, lang, tell):
-    """(language, [(word, seconds at which it begins, ... ends)]) of a mono wav at 16000 Hz. The times are rough at pauses: lines() mends them."""
+def listen(wav, lang, tell, before=""):
+    """before: words that seem to come before it, for the way it is written down. (language, [(word, seconds at which it begins, ... ends)]) of a mono wav at 16000 Hz. The times are rough at pauses: lines() mends them."""
     out=wav.with_suffix(".words")
     # -nfa: whisper.cpp only finds the times of words (dtw) without flash attention
-    run([tool("whisper"),"-m",MODELS/"dub/ggml-large-v3-turbo-q5_0.bin","-l",lang or "auto","-ojf","-nfa","--dtw","large.v3.turbo","-t",max(1,(os.cpu_count() or 4)//2),"-pp","-of",out.name,"-f",wav.name],tell,r"progress =\s*(\d+)%")
+    run([tool("whisper"),"-m",MODELS/"dub/ggml-large-v3-turbo-q5_0.bin","-l",lang or "auto","-ojf","-nfa","--dtw","large.v3.turbo","-t",max(1,(os.cpu_count() or 4)//2),"-pp",*(["--prompt",before] if before else []),"-of",out.name,"-f",wav.name],tell,r"progress =\s*(\d+)%")
     f=Path(f"{out}.json"); d=json.loads(f.read_bytes().decode("latin-1")); f.unlink()  # latin-1: a token may be half a letter
     return d["result"]["language"],words([(t["text"],t["t_dtw"]/100) for s in d["transcription"] for t in s["tokens"] if t["t_dtw"]>=0 and not re.fullmatch(r"\[_.*\]",t["text"])],d["result"]["language"])
 def words(tokens, lang):

@@ -2,7 +2,7 @@
 import json, re, shutil, uuid
 from urllib.parse import quote
 import cv2
-import brands, export, faces, film, filmfile, library, planner, projects, review, reviewer, screenplay, scriptfile, series as serial, stars, titles, webpage, writer
+import brands, enhance, export, faces, film, filmfile, library, planner, projects, review, reviewer, screenplay, scriptfile, series as serial, stars, stretch, titles, webpage, writer
 import models as M
 import pipeline as P
 from config import LANG_NAMES, MAX_PICTURES, MAX_SCENES, OUTDIR, PLATFORMS
@@ -402,6 +402,46 @@ def film_upload(fid:str, file:UploadFile|None=File(None), use:str=Form("picture"
         except ValueError as e: raise HTTPException(400,str(e))
         film.save(ctx)
     return shown(ctx,was)
+
+@router.post("/film/{fid}/sound/{sid}")
+def film_sound(fid:str, sid:str, upto:float=Body(0), speed:float=Body(0)):
+    """Make one of the user's sounds last until second upto of itself, longer than its file: it goes on from a place that sounds like its end. Or play it at another speed, .8 to 1.25, at the same pitch.
+    seam in the answer: the second of the film at which it goes on for the first time."""
+    if not (0<=upto<1e6 and 0<=speed<10): raise HTTPException(400,"unknown length")
+    idle(fid); ctx=get_film(fid); find=lambda ctx: next((x for x in ctx.get("sounds",[]) if x["id"]==sid),None); x=find(ctx)
+    if not x: raise HTTPException(404,"This sound is not in the film any more.")
+    try: more,seam=stretch.fit(x,upto or x["from"]+x["len"],speed,lambda: OUTDIR/f"{fid}_{uuid.uuid4().hex[:6]}_sound.wav")
+    except ValueError as e: raise HTTPException(400,str(e))
+    with film.lock:
+        idle(fid); ctx=get_film(fid); was=film.snapshot(ctx); now=find(ctx)
+        if not now or now["wav"]!=x["wav"]: raise HTTPException(409,"The film was changed in the meantime. Try it again.")
+        now.update(more); film.save(ctx)
+    return {**shown(ctx,was),"seam":seam and round(now["at"]+seam-now["from"],3)}
+
+@router.post("/film/{fid}/enhance")
+def film_enhance(fid:str, scene:str=Body(...), lang:str=Body("")):
+    """Listen to a video of the user's own: a job whose result is {findings: [{id, kind, from, to, words, sure, why}], language, words, sound}. kind: pause, breath, filler, repeat or false_start; from and to are
+    seconds of the clip; from sure .7 on it is worth cutting without listening first. Nothing is changed: POST /film/{fid}/enhance/cut does that."""
+    if lang and lang not in LANG_NAMES: raise HTTPException(400,"unknown language")
+    idle(fid); ctx=get_film(fid); s=next((s for s in ctx["scenes"] if s["id"]==scene),None)
+    if not s: raise HTTPException(404,"This scene does not exist any more.")
+    t=film.take(ctx,s)
+    if not t or not t.get("source") or not t.get("sound"): raise HTTPException(400,"Choose a video of your own that has sound.")
+    def work(j): j["step"]="Listening"; return enhance.listen(ctx,scene,lang,lambda k: j.__setitem__("step",f"Writing down what is said, {min(99,int(k*100))}%"))
+    return start_job(uuid.uuid4().hex[:12],work)
+
+@router.post("/film/{fid}/enhance/cut")
+def film_enhance_cut(fid:str, scene:str=Body(...), cuts:list[tuple[float,float]]=Body(...), zoom:bool=Body(True), follow:bool=Body(True)):
+    """Take these seconds of a clip [[from, to]] out: it becomes several clips. One step to undo. zoom: every second piece is seen a little larger, so that the picture does not jump. follow: the user's own sounds
+    stay under what they lie under. cut in the answer: {cuts, seconds, left}."""
+    with film.lock:
+        idle(fid); ctx=get_film(fid); was=film.snapshot(ctx)
+        if not any(s["id"]==scene for s in ctx["scenes"]): raise HTTPException(404,"This scene does not exist any more.")
+        if not all(abs(k)<1e6 for c in cuts for k in c): raise HTTPException(400,"unknown second")
+        try: got=enhance.cut(ctx,scene,cuts,zoom,follow)
+        except ValueError as e: raise HTTPException(400,str(e))
+        film.save(ctx)
+    return {**shown(ctx,was),"cut":got}
 
 @router.get("/film/{fid}/text/{part}.jpg")
 def film_text(fid:str, part:str):

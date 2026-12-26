@@ -40,7 +40,7 @@ def fake_engines():
         return f
     P.g_voice=say; P.g_lines=lambda *a,**k: None  # each line alone; test_voice.py has several in one breath
     P.g_music=lambda tags,sec,song=None,change=None,**more: ASKED.append((tags,more)) or MUSIC.append((song and round(P.ff_dur(song)),change)) or tone("music",sec); P.g_sfx=lambda words,sec: ASKED.append((words,sec)) or tone("sfx",sec+1)
-    reviewer.verify_scene=lambda *a: {"match":SCORES.pop(0) if SCORES else 90,"depicts":"x","issues":"none"}; reviewer.notes=lambda pic,more=False: []; reviewer.compare=lambda scenes,cast=(),more=False: []
+    film.props.look=lambda *a,**k: ""; reviewer.verify_scene=lambda *a: {"match":SCORES.pop(0) if SCORES else 90,"depicts":"x","issues":"none"}; reviewer.notes=lambda pic,more=False: []; reviewer.compare=lambda scenes,cast=(),more=False: []
     plan={"title":"Robot","style":"ink","scenes":[{"visual":"a robot","seconds":2,"narration":"Hello there."},
         {"visual":"it walks","seconds":2,"narration":"","continues":True},{"visual":"a flower","seconds":2,"narration":""}]}
     planner.plan_film=lambda *a,**k: planner.normalize_plan(plan)
@@ -582,6 +582,9 @@ def test_match():
     assert v["status"]=="done" and 2<step(v)<18 and abs(P.ff_dur(OUT/v["file"])-long)<0.03, (step(v),P.ff_dur(OUT/v["file"]),v)
     assert edit(v,settings={"match_by":999})["settings"]["match_by"]==100; api("POST",f"/film/{fid}",{"settings":{"match_by":"x"}},fail=400)
     v=run(edit(v,settings={"match":False})); assert v["status"]=="done" and step(v)>20, step(v)
+    rgb=lambda v: list(P.frame_at(OUT/v["file"],1,TMP/"g.ppm").read_bytes()[-3:]); a,_,b=rgb(v); assert abs(a-b)<6 and v["settings"]["finish"]=="natural"      # the look of the whole film: nothing is rendered for it, and text is not needed
+    v=edit(v,settings={"finish":"vintage"}); assert v["status"]=="changed" and states(v)==["ok"]*2; v=run(v); a,_,b=rgb(v); assert v["status"]=="done" and a-b>12 and not clips(), (a,b)
+    v=run(edit(v,settings={"finish":"none","title_text":"Hello"})); a,_,b=rgb(v); assert v["status"]=="done" and abs(a-b)<6, (a,b); v=run(edit(v,settings={"title_text":""}))
     v=edit(v,settings={"match":True}); assert v["status"]=="changed"; s=v["scenes"]; s[0]["light"],s[1]["light"]="moonlight","overcast"; v=run(edit(v,scenes=s)); assert step(v)>20, step(v)      # two lights
     v=edit(v,settings={"match":False}); v=run(v); p=OUT/f"{fid}.job.json"; m=json.loads(p.read_text()); del m["settings"]["match"],m["settings"]["match_by"]; p.write_text(json.dumps(m))
     v=api("GET",f"/film/{fid}"); assert v["status"]=="done" and v["settings"]["match"] is False, v

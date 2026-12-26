@@ -49,7 +49,7 @@ Your own videos, photos and music on a timeline. No model is needed.
 ## The open film
 <!-- storyboard #/make/film -->
 <!-- words: undo redo scene take print character cast consistent same geri al sahne çekim yazdır karakter oyuncu kadro aynı görün tutarlı açılış yeniden çiz kendiliğinden kaydet -->
-The storyboard and the timeline of a film or an ad. What you change is saved by itself, and undo takes it back (Ctrl+Z).
+The storyboard and the timeline of a film or an ad. Changes are saved by themselves; Ctrl+Z takes them back.
 
 1. **Watch and read.** Switch between the film and its storyboard. <!-- #vtabs -->
 2. **Choose a scene.** Click it on the timeline. Drag it to move it, pull its edges to trim it. On a phone it opens in a sheet, with the rest under More. <!-- #strip -->
@@ -78,11 +78,17 @@ The cast holds people, places and things that come back. Slate Studio draws each
 The timeline of the Edit room.
 
 1. **Arrange your clips.** Drag to move, pull the edges to trim. Slide a clip a little over the one beside it, and the two blend. <!-- #time -->
-2. **Cut at the play head.** Split, freeze the picture for a moment, duplicate, delete, and put words on a clip. “?” lists the keys. On a phone, the rest is under Tools. <!-- #tools -->
+2. **Cut at the play head.** Split, freeze the picture, duplicate, delete, put words on a clip. “?” lists the keys. On a phone, the rest is under Tools. <!-- #tools -->
 3. **Set each clip.** With a clip chosen: speed, loudness, text, and how it fits the frame. Without one: format, music, voice, captions and title. <!-- #side -->
 4. **Finish the film.** This makes one video file. After that you can export it. <!-- #acts -->
 
-A right click on a clip or a sound opens a menu with what you can do to it. Drop more files on the timeline at any time. A photo stands still, or the camera glides over it. A finished clip can also be changed with AI if the model Bernini-R is installed.
+“Take out breaths and pauses”, on a clip with speech, listens and shows what it found: breaths, long pauses, filler words, words said twice. Listen to each, choose, and cut them all at once. A long pause gets as short as the speaker’s usual one. Filler words and repeats need the model Dubbing. “Closer” sets how near a clip is seen.
+
+The + adds a scene from one sentence, a file, a title or a black moment.
+
+Pull the end of a sound to make it longer than its file: music goes on in time, wind without a gap, and a voice speaks slower. Its line sets how loud it is, its two dots fade it; so do its settings. Sounds move with their clips, unless you turn that off beside “T” or under Tools.
+
+A right click on a clip or a sound opens its menu. Drop files on the timeline at any time. A photo stands still, or the camera glides over it. The model Bernini-R can change a finished clip.
 
 ## Video
 <!-- video #/make/video -->
@@ -355,6 +361,11 @@ To show the movement yourself, open Movement in the scene and choose a video und
 <!-- text #/make/film -->
 <!-- words: subtitle caption title logo end card credits altyazı alt yazı başlık yazı kapanış jenerik -->
 Open a film, choose no scene, and open Text among the settings. There are captions in several styles and languages, an opening title, your logo and an end card. For subtitles as files (SRT), press Export. Words on one scene are set in the scene itself, under Text.
+
+## The look of the whole film
+<!-- finish #/make/film -->
+<!-- words: look tone colour color grade vintage cinematic black white görünüm renk ton sinematik siyah beyaz -->
+Look of the whole film, under Finish, gives all scenes one tone: natural, warm, cool, vintage, or black and white. You see it at once, and no scene is rendered again.
 
 ## Voices and moving lips in a film
 <!-- lips #/make/film -->

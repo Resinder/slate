@@ -48,6 +48,19 @@ hope this helps!'''
     p=planner._parse_plan(__import__("json").dumps({"cast":[{"name":"Ada","look":"an old man","kind":"place"},{"name":"Bo","look":"a dog"}],"scenes":[{"visual":"ADA's hands lift the cup+, Bo sleeps"},{"visual":"Adam runs","cast":["Bo"]},{"visual":"Ada waves","cast":["Ada"]}]}),known=known)
     assert [(c["name"],c["kind"],c["look"]) for c in p["cast"]]==[("Ada","person","a girl"),("Cup+","object","Cup+"),("Bo","person","a dog")],p["cast"]
     ada,cup,bo=[c["id"] for c in p["cast"]]; assert [s["cast"] for s in p["scenes"]]==[[ada,cup],[bo],[ada]],p["scenes"]
+    # the writer shortens a name: "Elif" is the "Elif Arslan" of the library and no second person
+    elif_={"name":"Elif Arslan","kind":"person","look":"a woman of 34"}; js=__import__("json").dumps
+    def names(known,cast,scenes): p=planner._parse_plan(js({"cast":[{"name":n,"look":"x","kind":k} for n,k in cast],"scenes":scenes}),known=known); by={c["id"]:c["name"] for c in p["cast"]}; return [*by.values()],[[by[i] for i in s["cast"]] for s in p["scenes"]],[[by.get(x["speaker"],"") for x in (s,*s["replies"])] for s in p["scenes"]]
+    P_="person"; sc=lambda *cast,**k: {"visual":"By the sea","cast":[*cast],**k}
+    assert names([elif_],[("Elif Arslan",P_),("Elif",P_),("Neighbor",P_),("The Boat","object")],[sc("Elif"),sc("Elif","Neighbor"),sc("Elif"),sc("Elif","The Boat")])[:2]==(["Elif Arslan","Neighbor","The Boat"],[["Elif Arslan"],["Elif Arslan","Neighbor"],["Elif Arslan"],["Elif Arslan","The Boat"]])
+    kaya={**elif_,"name":"Elif Kaya"}; assert names([elif_,kaya],[("Elif",P_)],[sc("Elif")])[:2]==(["Elif Arslan","Elif Kaya","Elif"],[["Elif"]]) and names([elif_],[("Elif",P_),("Elif Kaya",P_)],[sc("Elif")])[1]==[["Elif"]]
+    assert names([elif_],[("Bo",P_),("Elif",P_)],[sc(speaker="Bo",narration="Hi.",replies=[{"speaker":"Elif","narration":"Yes."},{"speaker":"ARSLAN","narration":"No."}])])[2]==[["Bo","Elif Arslan","Elif Arslan"]]
+    assert names([elif_],[("Elif Arslan Hanim",P_)],[sc("Elif Arslan Hanim")])[1]==[["Elif Arslan"]] and names([{**elif_,"name":"Cemal Amca"}],[("Cemal",P_)],[sc("Cemal")])[1]==[["Cemal Amca"]]
+    for other in ("Elif's mother","Mother of Elif","Mr Aslan","Elifnur"): assert names([{**elif_,"name":"Elif"}],[(other,P_)],[sc(other)])[1]==[[other]],other
+    boat={"name":"Fishing Boat","kind":"object","look":"old"}; assert names([boat],[("The Boat","object"),("Fishing",P_)],[sc("The Boat","Fishing")])[1]==[["The Boat","Fishing"]]
+    shows=lambda text,*known,cast=(): names([*known],cast,[{"visual":text}])[1][0]; assert shows("Elif opens the door",elif_)==["Elif Arslan"] and shows("Elif opens",elif_,kaya)==[] and shows("An old man sleeps. Old nets",{**elif_,"name":"Old Fisherman"})==[] and shows("Elif opens",elif_,cast=[("Elif Demir",P_)])==[]
+    script=[{"seen":"","lines":[{"speaker":"ELIF","narration":"Hello.","how":"","off":off}],"text":"","sound":"","music":"","seconds":4,"cut":False} for off in (True,False)]; old=planner._llm_chat; planner._llm_chat=lambda *a,**k: js({"lang":"en","title":"T","style":"s","cast":[],"scenes":[{"scene":1,"visual":"An empty room"},{"scene":2,"visual":"A room"}]})
+    p=planner.plan_script(script,known=[elif_]); planner._llm_chat=old; assert [c["name"] for c in p["cast"]]==["Elif Arslan"] and [len(s["cast"]) for s in p["scenes"]]==[0,1] and all(s["speaker"] for s in p["scenes"]),p
     assert planner._parse_plan('{"scenes":[]}',known=known) is None and planner._chosen([])==""
     for write in (planner.plan_film, planner.plan_ad):  # both ways of asking can be put together
         for dialogue in (False, True):

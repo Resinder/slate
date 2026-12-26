@@ -1,7 +1,7 @@
 """Writes the storyboard: synopsis -> scenes.
 Any OpenAI-compatible chat API works (local Ollama by default, others through SLATE_LLM_*)."""
 import http.client, os, re, json, queue, threading, uuid, urllib.error, urllib.request
-import draw, stage
+import draw, finish, stage
 from config import ACTING, VOICE_HOW, MOTION_EN, SHOTS, ANGLES, LENSES, LIGHTS, TRANSITIONS, LANG_NAMES
 
 SAME = "the language of the text above"  # instead of the name of a language
@@ -18,14 +18,15 @@ CONTINUES=('"continues":"true ONLY if this is the same uninterrupted shot as the
 # The picture model draws whatever the text names, so a character described in the style turns up in every scene, also instead of another one.
 STYLE=('"style":"the visual style only, 6-14 words: the medium, two or three colours and the mood that suit THIS story, in colour unless the synopsis asks for black and white. NO time of day, weather, person, animal, object or place here, it is added to every scene"')
 CAST=('"cast":[{"name":"short English name as the scenes use it, one entry per character even if the story reveals who they are later","kind":"person, place or object (an animal counts as person)","look":"what it looks like in every scene: age, build, hair, clothes, material, colours; under 20 words"}]')
-LOOK=STYLE+","+CAST
+FINISH=f'"finish":"the grade that goes over the whole finished film and suits the style, one of: {", ".join(finish.LOOKS)}. none for everything that is drawn or animated"'
+LOOK=STYLE+","+FINISH+","+CAST
 MANNER='"manner":"how a narrator tells this story, for a voice actor, English, 2 to 6 words, such as warm storyteller or dry documentary, whatever suits THIS one"'
 _one=lambda table: ", ".join(k for k in table)
-SCENE=('"visual":"what the camera sees in THIS scene, English, present tense. Begin with the place, the time of day and the weather, and say them again in every scene, because each picture is drawn on its own; then who is there and one clear action. Do NOT repeat the style or the looks, they are added automatically",'
-       '"action":"what MOVES from the first second of this scene to its last, for a video model that already sees the picture: who does what and how fast, then hair, cloth, water, smoke or light. English, 15-40 words, only what can happen in these few seconds. Say who by what is seen, such as the old man, never by name. No place, looks, style or camera",'
+SCENE=('"visual":"what the camera sees in THIS scene, English, present tense. Begin with the place, the time of day and the weather, and say them again in every scene, because each picture is drawn on its own; then who is there and one clear action. When only hands or a part of somebody are seen, say whose, with age and sex: the wrinkled hands of an old woman. Do NOT repeat the style or the looks, they are added automatically",'
+       '"action":"what MOVES from the first second of this scene to its last, for a video model that already sees the picture: who does what and how fast, then hair, cloth, water, smoke or light. English, 15-45 words, one action only, nothing that is done and undone. When somebody holds or uses a thing, say how it is at the start and at the end: the closed diary stays closed, or the closed box is open at the end. Say who by what is seen, with age and sex, such as the old man, never by name. No place, looks, style or camera",'
        '"cast":["names from the cast above that are visible in this scene; whatever is named here must have an entry with a look above"],'
        '"blocking":"where each one is in the frame and which way they face, under 15 words",'
-       f'"shot":"one of: {_one(SHOTS)}","angle":"one of: {_one(ANGLES)}","light":"one of: {_one(LIGHTS)}","motion":"one of: {_one(MOTION_EN)}",'
+       f'"shot":"one of: {_one(SHOTS)}; a wide shot for an aerial or crane move","angle":"one of: {_one(ANGLES)}","light":"one of: {_one(LIGHTS)}","motion":"one of: {_one(MOTION_EN)}",'
        '"sound":"what can be HEARD in this scene besides voices and music, English, 10-25 words: each thing that makes a sound and how it sounds, near or far, indoors or outdoors"')
 
 ALOUD="written to be said aloud: natural spoken sentences, with a comma or full stop where a speaker takes a breath"  # the voices rest at the marks, see pipeline.breathe
@@ -126,7 +127,7 @@ def normalize_plan(plan):
     if 3*sum(bool(x["how"]) for x in told)>len(told):  # where every line is something special none is, and the voice jumps
         for x in told: x["how"]=""
     lang=str(plan.get("lang") or "").strip().lower(); lang=next((k for k,name in LANG_NAMES.items() if lang in (k,name.lower())),"")
-    return {"title":called(str(plan.get("title","")),80), "lang":lang, "style":str(plan.get("style","")).strip(), "manner":str(plan.get("manner") or "").strip(" ."), "cast":list(cast.values()), "scenes":out}
+    return {"title":called(str(plan.get("title","")),80), "lang":lang, "style":str(plan.get("style","")).strip(), "finish":str(plan.get("finish") or "").strip().lower(), "manner":str(plan.get("manner") or "").strip(" ."), "cast":list(cast.values()), "scenes":out}
 
 def known_as(name): return str(name or "").strip().casefold().replace("i\u0307","i").replace("ı","i")  # IŞIK, Işık and ışık are one person
 def called(text, most=60):
@@ -144,14 +145,40 @@ def _parse_plan(content, seen=(), strict=False, known=()):
         plan["scenes"]=[{**s,"visual":words if sec else s.get("visual") or words,"shot":"","angle":"","light":"","continues":False,**({"seconds":sec} if sec else {})} for s,(words,sec) in zip([*got,*[{}]*len(seen)],seen)]
     return _with(known,plan)
 
-def named(c, text): return re.search(rf"(?<!\w){re.escape(c['name'])}(?!\w)",text,re.I)
+PLAIN = {*"a an the of and with or old young little big small tall man woman boy girl child lady mr mrs ms miss dr sir captain king queen prince princess doctor professor uncle aunt".split()}  # words in a name that alone name nobody
+def _words(name): return [w for x in known_as(name).split() if (w:=x.strip(".,;:!?\"()"))]
+def same_one(name, kind, known):
+    """Whom of known the writer means with this name: "Elif" is "Elif Arslan", and so is "Elif Arslan Hanim". None when nobody fits, or two. Elif's mother is somebody else."""
+    new=_words(name); fits=[]
+    for k in known:
+        if kind and k["kind"]!=kind: continue
+        old=_words(k["name"]); short,long=(new,old) if len(new)<=len(old) else (old,new); more=[w for w in long if w not in short]
+        if {*short}<={*long} and {*short}-PLAIN and (long is old or not {*more}&{"of","and","with","&","ve"}): fits.append(k)
+    return next((k for k in known if known_as(k["name"])==known_as(name)),None) or (fits[0] if len(fits)==1 else None)
+def named(c, text, cast=()):
+    """Is this one in the text, by the whole name, or a person by the first name when no other person in the cast has it?"""
+    if re.search(rf"(?<!\w){re.escape(c['name'])}(?!\w)",text,re.I): return True
+    first=next((w for w in _words(c["name"]) if w not in PLAIN),""); shown=c["name"].split()
+    if c["kind"]!="person" or len(shown)<2 or not first or any(x is not c and x["kind"]=="person" and first in _words(x["name"]) for x in cast): return False
+    return any(w[:1].isupper() and known_as(w)==first for w in re.findall(r"\w+",text))
 def _with(known, plan):
     """The checked plan (see normalize_plan), with known in the cast and in every scene that is about them."""
-    cast=[c for c in plan.get("cast") or [] if isinstance(c,dict)]; drawn={known_as(c.get("name")):c.get("look") for c in cast}  # how the writer imagines them
+    cast=[]; whose={}; drawn={}; given=[{**c,"name":str(c.get("name") or ""),"kind":c["kind"] if c.get("kind") in KINDS else "person"} for c in plan.get("cast") or [] if isinstance(c,dict)]
+    others=[c for c in given if not same_one(c["name"],c["kind"],known)]
+    for c in given:  # a second "Elif" beside the "Elif Arslan" of the library would be drawn as a stranger
+        k=same_one(c["name"],c["kind"],known); drawn.setdefault(known_as((k or c)["name"]),c.get("look"))  # how the writer imagines them
+        if k and known_as(k["name"])!=known_as(c["name"]) and not same_one(c["name"],c["kind"],others): whose[known_as(c["name"])]=k["name"]
+        else: cast.append(c)
+    here={known_as(c["name"]) for c in cast}
+    def real(name):
+        if not isinstance(name,str) or known_as(name) in here: return name
+        return whose.get(known_as(name)) or (same_one(name,"",known) or {"name":name})["name"]
+    if known: plan["scenes"]=[{**s,**({"cast":[real(n) for n in s["cast"]]} if isinstance(s.get("cast"),list) else {}),**({"speaker":real(s["speaker"])} if "speaker" in s else {}),
+        **({"replies":[{**r,"speaker":real(r.get("speaker"))} if isinstance(r,dict) else r for r in s["replies"]]} if isinstance(s.get("replies"),list) else {})} if isinstance(s,dict) else s for s in plan.get("scenes") or []]
     plan["cast"]=[{**k,"look":k["look"] or (not k.get("image") and drawn.get(known_as(k["name"]))) or k["name"]} for k in known]+cast  # the first of a name counts
     plan=normalize_plan(plan); names={known_as(k["name"]) for k in known}
     for s in plan["scenes"] if plan else []:  # it sometimes writes about somebody and forgets to say that they are in the scene
-        s["cast"]=[*s["cast"],*(c["id"] for c in plan["cast"] if known_as(c["name"]) in names and c["id"] not in s["cast"] and named(c,s["visual"]))][:8]
+        s["cast"]=[*s["cast"],*(c["id"] for c in plan["cast"] if known_as(c["name"]) in names and c["id"] not in s["cast"] and named(c,s["visual"],plan["cast"]))][:8]
     return plan
 
 def _plan(sysmsg, usr, seen=(), known=()):
@@ -291,7 +318,7 @@ def plan_script(shots, ad=False, known=()):
             try:
                 said=json.loads(re.search(r"\{.*\}",_llm_chat([{"role":"system","content":sysmsg},{"role":"user","content":usr}],as_json=True),re.S).group(0)); found=[x for x in said["scenes"] if isinstance(x,dict)]
             except Exception as e: print("planner:",repr(e)[:200]); continue
-            answered=True; plan=plan or {k:str(said.get(k) or "") for k in ("lang","title","manner","style")}; cast+=[c for c in said.get("cast") or [] if isinstance(c,dict)]
+            answered=True; plan=plan or {k:str(said.get(k) or "") for k in ("lang","title","manner","style","finish")}; cast+=[c for c in said.get("cast") or [] if isinstance(c,dict)]
             for x in found:
                 if str(x.get("scene")).strip().isdigit() and int(x["scene"]) in nos and str(x.get("visual") or "").strip(): got.setdefault(int(x["scene"]),x)
         if not answered: return None
@@ -300,10 +327,10 @@ def plan_script(shots, ad=False, known=()):
         x=got.get(n,{}); line,*replies=s["lines"] or [{}]; keep={k:x[k] for k in ("action","cast","blocking","shot","angle","light","motion","continues") if x.get(k)}
         scenes.append({**keep,"visual":x.get("visual") or s["seen"] or "The same place, a moment later","sound":x.get("sound") or s["sound"],"music_mood":x.get("music_mood") or s["music"],"text":s["text"],"seconds":s["seconds"] or 4,
             **({"continues":False} if s["cut"] else {}),**{k:line.get(k,"") for k in ("speaker","how","narration")},"replies":replies,"lips":not line.get("off")})
-    plan=_with(known,{**plan,"cast":cast+[{"name":n,"kind":"person","look":n} for n in speakers],"scenes":scenes}); ids={known_as(c["name"]):c for c in plan["cast"]}
+    plan=_with(known,{**plan,"cast":cast+[{"name":n,"kind":"person","look":n} for n in speakers],"scenes":scenes}); whom=lambda name: same_one(name,"person",plan["cast"])
     for s,raw in zip(plan["scenes"],shots):  # who is only heard is not in the picture, unless it shows them
-        for c in [ids[known_as(l["speaker"])] for l in raw["lines"] if l["off"] and l["speaker"]]:
-            if c["id"] in s["cast"] and not named(c,s["visual"]) and not any(known_as(l["speaker"])==known_as(c["name"]) and not l["off"] for l in raw["lines"]): s["cast"].remove(c["id"])
+        for c in [c for l in raw["lines"] if l["off"] and l["speaker"] and (c:=whom(l["speaker"]))]:
+            if c["id"] in s["cast"] and not named(c,s["visual"],plan["cast"]) and not any(l["speaker"] and whom(l["speaker"]) is c and not l["off"] for l in raw["lines"]): s["cast"].remove(c["id"])
     return plan
 
 def translate(lines, lang):

@@ -122,13 +122,13 @@ const filmPanels={
       +field("Sound of the recording",`<select data-s="voice_effect">${opt("","Clean",st.voice_effect)}${O.voice_effects.map(e=>opt(e,cap(e),st.voice_effect)).join("")}</select>`)
       +`<div class="tools">${namesButton()}</div><p class="note small">Characters have their own voices: open them under Cast. To hear a line, open its scene and choose Sound.</p>`);},
   music:musicPanel, text:textPanel, notes:()=>notesPanel(),
-  finish:()=>{const st=F.settings; return `<fieldset class="field rates"><legend class="lab">Pictures per second</legend>${[...O.fps,...O.fps.some(f=>f.fps===st.fps)?[]:[{fps:st.fps,about:"How this film was made"}]].map(f=>`<label><input type="radio" name="fps" data-s="fps" value="${f.fps}"${f.fps===st.fps?" checked":""}><b>${f.fps}</b><span>${f.about}</span></label>`).join("")}</fieldset>`
+  finish:()=>{const st=F.settings; return looksRow()+`<fieldset class="field rates"><legend class="lab">Pictures per second</legend>${[...O.fps,...O.fps.some(f=>f.fps===st.fps)?[]:[{fps:st.fps,about:"How this film was made"}]].map(f=>`<label><input type="radio" name="fps" data-s="fps" value="${f.fps}"${f.fps===st.fps?" checked":""}><b>${f.fps}</b><span>${f.about}</span></label>`).join("")}</fieldset>`
     +(F.scenes.some(s=>s.takes.length)?`<p class="note small">Another number means rendering the movement of every scene again.</p>`:"")
     +field("Enlarge the film to",`<select data-s="upscale">${O.upscales.map(u=>opt(u,u==="None"?"Original size":u,st.upscale)).join("")}</select>`)
     +(st.upscale==="None"?"":fineDetail(`data-s="detail"`,st.detail))
     +check(`data-s="fade"`,st.fade,"Fade in and out","The film opens from black and ends in black.")
     +check(`data-s="match"`,st.match,"Match colours between scenes","Scenes that look nearly the same get the same brightness and colours. A night stays a night.")
-    +(st.match?slide(`data-s="match_by"`,"How much",st.match_by,0,100,10,"%"):"")
+    +(st.match?slide(`data-s="match_by"`,"How much",st.match_by,0,100,10,"%")+check(`data-s="match_tone"`,st.match_tone,"Match contrast and black too","A pale, flat scene gets nearer to the others."):"")
     +`<h3>Sound mix</h3>`+effectsOn("From what is heard in each scene. Open a scene and choose Sound to change it or try it.")
     +slide(`data-s="vol_voice"`,"Voices",st.vol_voice,0,200,5,"%")+slide(`data-s="vol_music"`,"Music",st.vol_music,0,200,5,"%")+slide(`data-s="vol_sfx"`,"Effects",st.vol_sfx,0,200,5,"%")
     +`<h3>Quality</h3>`+check(`data-s="qc_check"`,st.qc_check,"Check every scene","Compares the picture with your description and scores it. Then compares the scenes: do people, things and places look the same in all of them?")
@@ -161,8 +161,10 @@ const paceOf=s=>`<span class="lab">Speed</span>`+chips("speed","Speed",SPEEDS.ma
 const begins=s=>F.scenes[0]===s?"":choice("enter",s.enter)+(s.enter?slide(`data-f="enter_sec"`,"How long the transition takes",s.enter_sec,...MIX,.1," s"):"");
 const ownMove=s=>(s.photo?asPhoto(s)+field("Seconds",`<input type="number" data-f="seconds" min="0.5" max="60" step="any" value="${s.seconds}">`)
     +`<span class="lab">Camera over the photo</span><div class="chips" role="group" aria-label="Camera over the photo">${["static",...Object.keys(O.glides)].map(m=>`<button type="button" class="chip" data-act="glide" data-v="${m}" data-k="g${m}" aria-pressed="${s.motion===m}">${m==="static"?"Still":nameOf("motion",m)}</button>`).join("")}</div>`
-    :paceOf(s)+`<p class="note small">Pull the edges of the clip on the timeline to trim it, or press S to split it at the play head.</p>`)
+    :paceOf(s)+slide(`data-f="closer"`,"Closer",s.closer||0,0,50,1,"%")+`<p class="note small">Pull the edges of the clip on the timeline to trim it, or press S to split it at the play head.</p>`)
   +inFrame(s.fit?s.fit==="whole":s.whole)+begins(s);
+// which model films the scene and why; paint() keeps it too
+const filmedBy=s=>s?.films?`<p class="note small">Filmed with ${esc(s.films[0])}: ${esc(s.films[1])}.</p>`:"";
 // what the video model is told. paint() keeps the note under it: only the server knows that the words are older than the description
 const agedWords=s=>s?.action&&(s.acted??s.visual)!==s.visual?`<p class="note small">Not used now: the description has changed since this was written. Change it too, or keep it.<br><button type="button" data-act="fits" data-k="fits">It still fits</button></p>`:"";
 const moving=s=>field("What moves",`<textarea data-f="action" placeholder="Optional. For example: the old man turns his head slowly, his coat moves in the wind">${esc(s.action)}</textarea>`)+`<div id="aged" role="status">${agedWords(s)}</div>`;
@@ -185,7 +187,7 @@ const sides={
     +`<span class="lab">Size</span>`+chips("textsize","Size",[["small","Small"],["medium","Medium"],["large","Large"]],s.text_size)
     +`<span class="lab">Lettering, for the whole film</span>`+chips("lettering","Lettering",O.lettering.map(l=>[l,l]),F.settings.lettering)
     +`<p class="note small">They are there as long as the clip. A title over the opening and captions of what is said are among the settings of the whole film, under Text.</p>`,
-  move:s=>joint(s)||s.photo?ownMove(s):(s.state!=="new"&&current(s)?.source?paceOf(s)+inFrame(s.whole):s.image&&s.own?asPhoto(s):"")+choice("motion",s.motion).replace(`class="choice"`,`class="choice big"`)
+  move:s=>joint(s)||s.photo?ownMove(s):(s.state!=="new"&&current(s)?.source?paceOf(s)+inFrame(s.whole):s.image&&s.own?asPhoto(s):"")+choice("motion",s.motion).replace(`class="choice"`,`class="choice big"`)+`<div id="filmedby" role="status">${filmedBy(s)}</div>`
     +(s.follow||s.talks?"":moving(s))
     +(s.talks&&s.still?`<p class="note small">The camera stands still here, because somebody speaks. ${s.continues?"In a scene that continues the previous shot it can only move closer.":"It can move closer, back, sideways, up or down."}</p>`:"")
     +(F.scenes[0]===s?"":check(`data-f="continues"`,s.continues,"Continue the previous shot","No cut: this scene starts from the last frame of the one before."))
