@@ -1,6 +1,8 @@
 """Slate Studio — the program: the app with its pages, who may ask it, and the start.
 The endpoints are in web/, one module per kind of work; the public API in api.py and mcp.py; config in config.py."""
 import errno, http.client, json, mimetypes, os, signal, socket, subprocess, sys, threading, time, urllib.request, webbrowser
+if os.name=="nt": import msvcrt
+else: import fcntl
 AGAIN=75  # the exit code that asks for a new start
 def serve(args):
     """Run the program with these arguments, and again each time it asks for that. Here and not in the start scripts: an old one runs on after an update."""
@@ -17,7 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I/embedded py
 import api, engines, mcp, phones, place, report, setup, trash
 import models as M
 import psutil
-from config import FRONTEND, INDEX_HTML
+from config import DATA, FRONTEND, INDEX_HTML
 from web import dubs, files, films, flows, jobs, kept, logos, objects, packages, posters, quick, serials, stages, store, studio
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
@@ -55,7 +57,7 @@ def index(): return INDEX_HTML.read_text(encoding="utf-8")
 for m in (jobs,quick,logos,objects,flows,posters,files,dubs,films,packages,kept,serials,stages,store,studio,api,mcp): app.include_router(m.router)
 for e in (StarletteHTTPException,RequestValidationError,Exception): app.add_exception_handler(e,api.failed)
 
-PORT=7860; HOME=f"http://127.0.0.1:{PORT}"
+PORT=setup.PORT; HOME=f"http://127.0.0.1:{PORT}"
 def running():
     """Is it Slate that answers at the address?"""
     try:
@@ -65,6 +67,23 @@ def holder():
     """The name of the program that has the port, or ""."""
     try: return next((psutil.Process(c.pid).name() for c in psutil.net_connections("tcp") if c.pid and c.status==psutil.CONN_LISTEN and c.laddr.port==PORT),"")
     except psutil.Error: return ""
+def alone(every=5):
+    """Two Slates on two ports would write over each other's films: the second one waits. The system frees the file when its Slate ends, however that happens. None: Slate runs already, at this address."""
+    f=(DATA/"slate.lock").open("a"); said=False
+    while True:
+        try:
+            if os.name=="nt": f.seek(0); msvcrt.locking(f.fileno(),msvcrt.LK_NBLCK,1)
+            else: fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            return f
+        except (BlockingIOError,PermissionError):
+            if running(): f.close(); return None
+            if not said: said=True; report.say("Slate Studio still runs at another address. Shut it down there, or close its window: this one then goes on by itself.")
+        except OSError: return f  # a disk that knows no locks
+        time.sleep(every)
+def both():
+    """How to run Slate beside the program that has its port. Not 7861: Gradio programs take the next free one from 7860 on."""
+    other=7980 if PORT!=7980 else 7981
+    return "To use both, give Slate Studio another port: "+(f"press Windows+R, enter setx SLATE_PORT {other}, close this window and start Slate Studio again." if os.name=="nt" else f"end it here and start it with SLATE_PORT={other} ./start-slate.sh")
 def claim(host, every=5):
     """Take the address before any engine starts, and wait while another program has it. None: Slate runs already."""
     said=False
@@ -78,12 +97,12 @@ def claim(host, every=5):
             if running(): return None
             if not said:
                 who=holder(); said=True; kept=os.name=="nt" and not who and getattr(e,"winerror",0)==10013
-                report.say(f"Windows keeps port {PORT} for itself, often for WSL, Hyper-V or Docker. Restart the computer, then start Slate Studio again." if kept else
-                    f"{who or 'Another program'} already uses the address {HOME}, which Slate Studio needs. Close it: Slate Studio then goes on by itself.")
+                report.say(f"Windows keeps port {PORT} for itself, often for WSL, Hyper-V or Docker. Restart the computer, then start Slate Studio again. {both()}" if kept else
+                    f"{who or 'Another program'} already uses the address {HOME}, which Slate Studio needs. Close it: Slate Studio then goes on by itself. {both()}")
         time.sleep(every)
 
 if __name__=="__main__":
-    import uvicorn; report.keep(); door=claim(setup.listens())
+    import uvicorn; report.keep(); lock=alone(); door=lock and claim(setup.listens())  # lock: held as long as this runs
     if not door: report.say("Slate Studio runs already: this one ends."); "--open" in sys.argv and webbrowser.open(HOME); sys.exit(0)
     engines.start(); M.resume()
     if setup.HOST: phones.announce()

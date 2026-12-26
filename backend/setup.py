@@ -102,6 +102,10 @@ def set_writer(name): pens.checked(name); save(writer=name); pens.use(name)
 
 # ---------------- other computers: keys for the API, and phones (phones.py) ----------------
 HOST=os.environ.get("SLATE_HOST","").strip()  # for a server without a screen: where to listen, whatever the settings say
+def usable(port):
+    """The port that was asked for, else 7860: below 1024 the system may refuse it, and four belong to the engines."""
+    return int(port) if re.fullmatch("[0-9]{4,5}",port) and 1024<=int(port)<65536 and int(port) not in range(COMFY_PORT,COMFY_PORT+4) else 7860
+ASKED=os.environ.get("SLATE_PORT","").strip(); PORT=usable(ASKED)  # not in the settings: the start scripts need it too, and nobody can open Setup while the port is taken
 def listens():
     """The address the server listens on: this computer alone, or its networks as well."""
     return HOST or "0.0.0.0" if HOST or SETTINGS.get("api_open") or SETTINGS.get("phones_open") else "127.0.0.1"
