@@ -488,30 +488,55 @@ def seen(ctx, s, end=False):
     if not (s["stage_end"] if end else stage.start(s)): return members(ctx,s)
     bodies,cam=stage.setting(s,*frame_size(ctx),end); there={b.who["who"] for b in bodies if stage.visible(b,cam)}; placed={p["who"] for p in stage.start(s)+s["stage_end"]}
     return [c for c in members(ctx,s) if c["id"] in there or c["kind"]!="person" and c["id"] not in placed]
-def wording(s, part, text, log=None):
-    """One part of what the models are told about a scene: text, or what the user wants to say instead ("" leaves it out). log: where the page reads the parts from."""
-    text=text or ""; mine=s.get("reworded",{}).get(part) if text else None  # what is not said cannot be said differently
-    if log is not None: log.append({"part":part,"text":mine["text"] if mine else text,"slate":text,"mine":bool(mine),"moved":bool(mine) and mine["of"]!=text})
-    return mine["text"].rstrip(" .,") if mine else text
+def wording(s, part, text, log=None, said=None):
+    """One part of what the models are told about a scene: text, or what the user wants to say instead ("" leaves it out). said: the text in English, when that is what is sent. log: where the page reads the parts from."""
+    text=text or ""; said=said or text; mine=s.get("reworded",{}).get(part) if text else None  # what is not said cannot be said differently
+    if log is not None: log.append({"part":part,"text":mine["text"] if mine else said,"slate":text,"mine":bool(mine),"moved":bool(mine) and mine["of"]!=text})
+    return mine["text"].rstrip(" .,") if mine else said
+
+# Words that hardly any other language has. A text without them is asked about, and one that is English already comes back as it is.
+IN_ENGLISH = re.compile(r"\b(?:the|and|with|his|their|are|from|into|(?:in|on|of|at|by|to|has) an?)\b",re.I)
+def english(ctx, text):
+    """What a picture is drawn from instead of the user's words, or None when they are not in English yet: the picture models leave out much of what is said in another language.
+    The film keeps it beside the words (`english`), so nothing is out of date by it. Names stay: the pictures of the cast are presented by them."""
+    text=text.strip(" .,"); bare=text; here=planner.names_in(names(ctx).values(),text)
+    for name in here: bare=bare.replace(name,"")
+    if not re.search(r"[^\W\d_]",bare) or IN_ENGLISH.search(bare): return text
+    new=ctx.get("english",{}).get(text); return new if new and all(n in new for n in here) else None
+def drawn_words(ctx, s, end=False):
+    """The user's words that the picture of this scene is drawn from, without those they said differently for the models. end: also those of its last picture."""
+    parts=[("style",ctx["style"]),("visual",s["visual"]),("where","" if stage.start(s) or s["stage_end"] else s["blocking"]),*(("look_"+c["id"],c["look"]) for c in seen(ctx,s)),("ending",s["ending"] if end and not s["end_own"] else "")]
+    return [x for k,x in parts if x and k not in s.get("reworded",{})]
+def to_english(j, ctx, texts):
+    """Have the writer put these words into English, all at once: it and ComfyUI do not fit into the memory together. What it did not answer is not asked again in this job, and is drawn from as it is."""
+    tried=j.setdefault("tried",[]); new=[x for x in dict.fromkeys(t.strip(" .,") for t in texts) if english(ctx,x) is None and x not in tried]
+    if not new: return
+    P.check_stop(); j["step"]="Putting the words into English"; tried+=new; P.release("voice"); P.release("comfy")
+    for n in range(0,len(new),20):
+        P.check_stop(); some=new[n:n+20]; ctx.setdefault("english",{}).update(planner.seen_in_english(some,list(names(ctx).values()))); save(ctx)
+        if not any(english(ctx,x) for x in some): break  # no writer, or none that can do it
 def names(ctx): return {c["id"]:c["name"] for c in ctx["cast"] if c["name"]}
 def where(ctx, s):
     """Where everyone is: what the stage shows, or else the user's words. Never both, they could disagree."""
     return stage.words(*stage.setting(s,*frame_size(ctx)),names(ctx)) if stage.start(s) else "" if s["stage_end"] else s["blocking"].rstrip(" .,")
-def describe(ctx, s, still=False, log=None):
-    """What is to be seen in the scene, with the looks of the cast."""
+def describe(ctx, s, still=False, log=None, say=lambda text: text):
+    """What is to be seen in the scene, with the looks of the cast. say: puts the user's words into those that are sent."""
     here=seen(ctx,s); here=here+[c for c in seen(ctx,s,end=True) if c not in here] if s["stage_end"] and not still else here
-    return ". ".join(x for x in [wording(s,"visual",s["visual"].rstrip(" .,"),log),wording(s,"where",where(ctx,s),log)]+[wording(s,"look_"+c["id"],f"{c['name']}: {c['look'].rstrip(' .')}",log) for c in here if c["look"]] if x)
+    visual=s["visual"].rstrip(" .,"); at=where(ctx,s); looks=[(c,c["look"].rstrip(" .")) for c in here if c["look"]]
+    return ". ".join(x for x in [wording(s,"visual",visual,log,say(visual)),wording(s,"where",at,log,at if stage.start(s) else say(at))]+[wording(s,"look_"+c["id"],f"{c['name']}: {look}",log,f"{c['name']}: {say(look)}") for c,look in looks] if x)
 def begins(s):
     """The first picture's shot and angle in words, as the camera's move needs them. A stage has its own camera."""
     return (SHOTS.get(s["shot"],""),ANGLES.get(s["angle"],"")) if stage.start(s) or s["stage_end"] else motion.begins(s["motion"],s["shot"],s["angle"])
 def prompt(ctx, s, still=False, before=False, log=None):
-    """The scene in words: for its picture (still), its video, or the part of its video before what happens in the end. log: gets its parts, in this order, see wording()."""
+    """The scene in words: for its picture (still), its video, or the part of its video before what happens in the end. log: gets its parts, in this order, see wording().
+    A picture is drawn from English words, as far as there are any, see english(). shortcut: a video gets the user's own; put them into English too when that is measured to move better."""
+    put=(lambda text: english(ctx,text) or text) if still else lambda text: text
     ends_=lambda: ". ".join(x for x in (wording(s,"moves",stage.moves(s,names(ctx)),log),wording(s,"ending",s["ending"].rstrip(" .,"),log)) if x); say=lambda part,text: wording(s,part,text,log); angle="" if stage.start(s)+s["stage_end"] and s["angle"] in stage.ROUND else s["angle"]
     shot="" if len(stage.start(s))>1 and s["shot"]=="over the shoulder" else s["shot"]  # its words would add one more person
     camera="" if still else say("camera",MOTION_EN[s["motion"]]); camera+="."*bool(camera and camera[-1] not in ".!?"); act="" if still else motion.action(s) and say("action",motion.action(s))
     if act and not quick(ctx,s): return motion.words(camera,act,"" if before else ends_())
     seen_as=begins(s) if still and not (stage.start(s) or s["stage_end"]) else (SHOTS.get(shot),ANGLES.get(angle))
-    whole=", ".join(x for x in [say("style",ctx["style"].rstrip(" .,")), say("shot",seen_as[0]), say("angle",seen_as[1]), describe(ctx,s,still or before,log), say("light",LIGHTS.get(s["light"])), say("lens",LENSES.get(s["lens"]))] if x); end="" if still or before else ends_()
+    style=ctx["style"].rstrip(" .,"); whole=", ".join(x for x in [wording(s,"style",style,log,put(style)), say("shot",seen_as[0]), say("angle",seen_as[1]), describe(ctx,s,still or before,log,put), say("light",LIGHTS.get(s["light"])), say("lens",LENSES.get(s["lens"]))] if x); end="" if still or before else ends_()
     if end and not act: whole=", ".join(x for x in (whole,f"in the end: {end}") if x)
     return motion.words(camera,act,end,whole) if act else camera+" "*bool(camera)+whole
 def people(ctx, s): return [c for c in members(ctx,s) if c["kind"]=="person"]
@@ -1030,6 +1055,7 @@ def stills(j, ctx, scenes, vet=False):
     vet: check the new ones and redraw the weak, because drawing takes seconds and animating takes minutes.
     All are drawn before any is checked: loading the two models in turn takes longer than using them."""
     st=ctx["settings"]; new=[s for s in scenes if not (s["image"] and (OUTDIR/s["image"]).is_file())]; score={}
+    to_english(j,ctx,[x for s in new for x in drawn_words(ctx,s,models.has("references"))])  # all words first, see there
     for s in new: s["image"]=draw(j,ctx,s); s["own"]=False; save(ctx)
     if not (vet and st["qc_check"] and st["autofix"]): return
     new=[s for s in new if s["visual"]]; pics=[s["image"] for s in new]
@@ -1058,8 +1084,9 @@ POSES = {"person":("{} seen from head to knees, standing, facing the camera, rel
 def drawn(draw, w, h): return _retry(lambda: sizes.large(draw,w,h))
 def portrait(j, ctx, c):
     """The picture every scene that shows this cast member is drawn from."""
+    to_english(j,ctx,[ctx["style"],c["look"]]); say=lambda text: english(ctx,text) or text
     P.check_stop(); j["step"]=f"Drawing {c['name'] or 'the cast'}"; pose,w,h=POSES[c["kind"]]
-    c["image"]=keep_picture(ctx,c["id"],drawn(lambda w,h: P.klein(", ".join(x for x in (ctx["style"].rstrip(" .,"),pose.format(c["look"].rstrip(" .") or c["name"])) if x),[],w,h),w,h)); save(ctx)
+    c["image"]=keep_picture(ctx,c["id"],drawn(lambda w,h: P.klein(", ".join(x for x in (say(ctx["style"].rstrip(" .,")),pose.format(say(c["look"].rstrip(" .")) or c["name"])) if x),[],w,h),w,h)); save(ctx)
 def keep_picture(ctx, owner, src):
     img=OUTDIR/f"{ctx['fid']}_{owner}_{uuid.uuid4().hex[:6]}{src.suffix}"; shutil.copy(src,img); return img.name
 
@@ -1094,6 +1121,7 @@ def tells(ctx, i):
     else:
         staged,placed,here=shown(ctx,s); drawn_from=here is not None
         put("picture",lambda log: prompt(ctx,s,still=True,log=log),(figures(ctx,s,here,2) if staged else "")+presented(here,placed,2 if staged else 1) if drawn_from else "","" if drawn_from else P.FINE)
+        out["picture"]["later"]=any(english(ctx,x) is None for x in drawn_words(ctx,s))  # the writer puts them into English before it is drawn
     if s["photo"]: out["movement"]={"none":"photo"}
     elif mouth(ctx,s): put("movement",lambda log: spoken(ctx,s,log))
     elif led(s): put("movement",lambda log: prompt(ctx,s,still=True,log=log))
@@ -1169,6 +1197,7 @@ def end_picture(j, ctx, s, start, new=False):
     done=wording(s,"ending",s["ending"].rstrip(" ."))  # with the words of the user, when they say it differently to the models
     key=[done if s.get("reworded") else s["ending"],s["image"] if not s["continues"] else None,frame_size(ctx)]+([s[k] for k in ("stage_end","stage","shot","angle","lens","motion")] if there else [])
     if new or s["continues"] or s.get("endkey")!=key or not (s["end"] and (OUTDIR/s["end"]).is_file()):
+        if "ending" not in s.get("reworded",{}): to_english(j,ctx,[s["ending"]]); done=english(ctx,done) or done  # not in the key: the picture stays when only the English is new
         P.check_stop(); j["step"]="Drawing the last image"
         now=f"The same scene a moment later, same people, clothes, place, light and style as image {2 if there else 1}. "; refs=[start]; plan=None
         if there:
@@ -1313,7 +1342,8 @@ def render(j, ctx, what="film", sid=None, text="", who=()):
         elif what in ("speed","fit"): recut(j,ctx,s,what,float(text) if what=="speed" else text)
         elif what=="sound": effects(j,ctx,s)
         elif what=="cast":
-            for c in [member(ctx,sid)] if sid else [c for c in ctx["cast"] if not c["image"]]: c["own"]=False; portrait(j,ctx,c); sid and redrawn(ctx,c)
+            these=[member(ctx,sid)] if sid else [c for c in ctx["cast"] if not c["image"]]; to_english(j,ctx,[ctx["style"],*(c["look"] for c in these)])
+            for c in these: c["own"]=False; portrait(j,ctx,c); sid and redrawn(ctx,c)
         elif what=="retouch":
             x=s or member(ctx,sid); j["step"]="Changing the picture"
             pic=keep_picture(ctx,sid,drawn(lambda w,h: P.klein(f"{text.rstrip(' .')}. Keep everything else exactly as it is in image 1.",[OUTDIR/x["image"]],w,h),*(frame_size(ctx) if s else POSES[x["kind"]][1:])))
@@ -1327,6 +1357,7 @@ def render(j, ctx, what="film", sid=None, text="", who=()):
     if what!="change": workflows_ready(j,ctx,what,sid)
     if what=="film":  # each kind of work for all scenes at once, as far as the scenes allow: every change of engine reloads gigabytes
         said=narrations(j,ctx,scenes)
+        to_english(j,ctx,[x for s in scenes if to_render(ctx,s) and not own_take(s) for x in drawn_words(ctx,s,models.has("references"))])  # also the last pictures, which are drawn between the clips
         stills(j,ctx,[s for i,s in enumerate(scenes) if not (i and s["continues"]) and (to_render(ctx,s) or not own_take(s) and said[i][1]>take(ctx,s)["sec"])],vet=True)
         for i,s in enumerate(scenes):
             t=take(ctx,s)
