@@ -1,6 +1,6 @@
 """Self-check for workflows as the picture and video models of films, scenes, Picture and Video (rig.py), with fake engines and real ffmpeg clips. Run: python test_rig_film.py"""
 from test_rig import *
-import animate, draw
+import animate, draw, models
 
 SENT=[]; MAKE={"most":None,"sound":True}
 def picture_flow(): return {"1":node("Loader",ckpt_name="toon.safetensors"),"2":node("Encode","CLIP Text Encode (Positive Prompt)",text="a fox",clip=["1",1]),"3":node("Encode",text="blurry",clip=["1",1]),
@@ -12,10 +12,10 @@ def fake_comfy(g, timeout, every=False):
     if "9" in g: a=g["5"]["inputs"]; f=f.with_suffix(".png"); P.ff("-f","lavfi","-i",f"testsrc=s={a['width']}x{a['height']}:d=1","-frames:v","1",f); return [f]
     a=g["6"]["inputs"]; f=f.with_suffix(".mp4"); n=min(a["length"],MAKE["most"] or 999)
     P.ff("-loop","1","-i",config.COMFY_IN/g["3"]["inputs"]["image"],*(["-f","lavfi","-i","sine=frequency=440"] if MAKE["sound"] else []),"-vf",f"scale={a['width']//8}:{a['height']//8},setsar=1","-r",16,"-t",n/16,"-pix_fmt","yuv420p",f); return [f]
-def bring(graph, name, as_):
+def bring(graph, name, as_, **more):
     """A workflow that was tried, as the page leaves it."""
     id=flow.add(raw(graph),name); d=flow.get(id); g=d["graph"]; said=flow.specs(g); at=rig.checked(g,said,as_,rig.find(g,said)[as_])
-    rig.keep(id,{"as":as_,"at":at,"values":{},"tried":{"took":6,"size":[848,480],"file":"x","at":1,**({"fps":16.0,"sec":3.06,"sound":True,"most":5.0,"pair":rig.needs_last(g,said,at)} if as_=="video" else {})}}); return rig.MARK+id
+    rig.keep(id,{"as":as_,"at":at,"values":{},**more,"tried":{"took":6,"size":[848,480],"file":"x","at":1,**({"fps":16.0,"sec":3.06,"sound":True,"most":5.0,"pair":rig.needs_last(g,said,at)} if as_=="video" else {})}}); return rig.MARK+id
 def scenes(v, *change): return [{**s,**c} for s,c in zip(v["scenes"],change)]
 def bad(fn, *args):
     try: fn(*args)
@@ -24,7 +24,7 @@ def bad(fn, *args):
 
 def test_names():
     p,m=bring(picture_flow(),"Fox maker","picture"),bring(moving(),"Boat","video"); other=rig.MARK+flow.add(raw(picture_flow()),"Never tried")
-    assert rig.named()==[{"id":m,"name":"Boat","as":"video"},{"id":p,"name":"Fox maker","as":"picture"}] and rig.title(p)=="Fox maker" and rig.arrives("auto") and rig.arrives(m)
+    assert rig.named()==[{"id":m,"name":"Boat","as":"video","family":""},{"id":p,"name":"Fox maker","as":"picture","family":""}] and rig.title(p)=="Fox maker" and rig.arrives("auto") and rig.arrives(m)
     assert not {p,m,other}&{*draw.usable(),*animate.usable()}  # never in Auto
     assert "Never tried" in bad(rig.ready,other,"picture") and "Fox maker" in bad(rig.ready,p,"video") and "not on this computer" in bad(rig.ready,rig.MARK+"0"*12,"video") and "not on this computer" in bad(rig.ready,rig.MARK+"../x","video")
     have=MODEL["Loader"]; MODEL["Loader"]={"input":{"required":{"ckpt_name":[["real.safetensors"],{}]}}}; assert "toon.safetensors" in bad(rig.ready,p,"picture"); MODEL["Loader"]=None; e=bad(rig.ready,p,"picture"); assert "Loader" in e and "Fox maker" in e; MODEL["Loader"]=have; rig.ready(p,"picture")
@@ -69,6 +69,23 @@ def test_film(p, m):
     api("DELETE","/flows/"+m.removeprefix(rig.MARK)); v=api("GET","/film/"+v["fid"]); assert v["status"]=="done" and v["scenes"][0]["films"][0]=="a workflow that is not here"
     v=edit(v,scenes=scenes(v,{"visual":"a wooden robot"},{},{})); api("POST",f"/film/{v['fid']}/render",{"what":"film"}); assert "not on this computer" in wait(v["fid"],ok=False)["error"]
 
+def test_addons(p):
+    """An add-on for the model inside a workflow: offered with it, sent with it, left out in a scene that draws with something else, and said by name when it is gone."""
+    f=config.MODELS/"loras"/"sub"/"krea2 ink.safetensors"; f.parent.mkdir(parents=True,exist_ok=True); f.write_bytes((h:=b'{"a":{"dtype":"U8","shape":[2000000],"data_offsets":[0,2000000]}}').__len__().to_bytes(8,"little")+h+b"\0"*2_000_000); models.start_scan=lambda *a: None; lora="sub/krea2 ink"; lists=MODEL["Lora"]["input"]["required"]; lists["lora_name"]=NAMED("quick.safetensors","sub"+chr(92)+"krea2 ink.safetensors")
+    assert not [l for l in api("GET","/models")["loras"] if l["id"]==lora]; k=bring({**with_loader(),"9":node("SaveImage",images=["4",0],filename_prefix="x"),"5":node("Empty",width=512,height=512)},"Krea","picture",base="Krea 2")
+    all_=api("GET","/models"); assert [(l["family"],l["only"]) for l in all_["loras"] if l["id"]==lora]==[("Krea 2",True)] and next(x["family"] for x in all_["flows"] if x["id"]==k)=="Krea 2" and rig.takes(k,lora) and not rig.takes(p,lora) and not rig.takes("auto",lora)
+    i=next(i for i in api("GET","/models/installed")["items"] if i["path"].endswith("ink.safetensors")); assert i["works"] and i["use"]==["lora",lora],i
+    v=api("POST","/film",{"synopsis":"three things","settings":{"fmt":"Custom","cw":64,"ch":64,"music":False,"narrate":False,"qc_check":False,"match":False,"finish":"none","imgmodel":k,"lora":lora,"lora_weight":.5}}); v=edit(v,scenes=scenes(v,{},{"imgmodel":p,"continues":False},{"imgmodel":"auto"}))
+    SENT.clear(); v=run(v); assert v["status"]=="done" and [("slate_addon" in g,"14" in g) for g in SENT]==[(True,True),(False,False)] and SENT[0]["slate_addon"]["inputs"]["strength_model"]==.5,[list(g) for g in SENT]
+    # deleted: said by its name and the scene, before anything is made
+    f.unlink(); v=edit(v,scenes=scenes(v,{"visual":"a tin robot"},{},{})); SENT.clear(); api("POST",f"/film/{v['fid']}/render",{"what":"film"}); e=wait(v["fid"],ok=False)["error"]; assert e.startswith("Scene 1: ") and "krea2 ink" in e and not SENT,e
+    r=send("/generate",None,topic="a dog",fmt="Custom",cw=64,ch=64,kind="image",imgmodel=k,lora=lora); assert "krea2 ink" in over(r["job_id"])["error"]
+
+def test_first_scene(p):
+    """A scene that went on from one that is deleted draws a picture of its own: another model for that puts it out of date."""
+    v=api("POST","/film",{"synopsis":"three things","settings":{"fmt":"Custom","cw":64,"ch":64,"music":False,"narrate":False,"qc_check":False,"match":False,"finish":"none"}}); v=edit(v,scenes=scenes(v,{},{"continues":True},{})); v=run(v)
+    v=edit(v,scenes=v["scenes"][1:]); v=run(v); assert states(v)==["ok","ok"] and v["scenes"][0]["continues"]; v=edit(v,scenes=scenes(v,{"imgmodel":p},{})); assert states(v)==["stale","ok"]; SENT.clear(); v=run(v); assert len(SENT)==1 and v["status"]=="done"
+
 def test_quick(p, m):
     def quick(data, fail=None, **f): r=send("/generate",data,fail,topic="a dog",fmt="Custom",cw=64,ch=64,**f); return r and over(r["job_id"])
     SENT.clear(); r=quick(None,kind="image",imgmodel=p); assert r["status"]=="done" and r["result"].endswith(".png") and len(SENT)==1 and "a dog" in SENT[0]["2"]["inputs"]["text"],r
@@ -78,7 +95,7 @@ def test_quick(p, m):
     assert [x["id"] for x in api("GET","/models")["flows"]]==[x["id"] for x in rig.named()]
 
 if __name__=="__main__":
-    stills.MP=0; config.MODELS=TMP/"models"; P.MODELS=config.MODELS; first=P.first_frame; one=P.render_one_scene; P.jget=lambda url,*a: {k:MODEL[k]} if (k:=url.rsplit("/",1)[1]) in MODEL and MODEL[k] else {}
+    stills.MP=0; config.MODELS=P.MODELS=draw.MODELS=models.MODELS=TMP/"models"; first=P.first_frame; one=P.render_one_scene; P.jget=lambda url,*a: {k:MODEL[k]} if (k:=url.rsplit("/",1)[1]) in MODEL and MODEL[k] else {}
     fake_engines(); fake=P.first_frame; P.comfy_run=fake_comfy; P.only=lambda family: None
     P.first_frame=lambda prompt,model,*a: (first if model.startswith(rig.MARK) else fake)(prompt,model,*a)
     p,m=test_names(); test_clip(m)
@@ -86,5 +103,5 @@ if __name__=="__main__":
     for _ in range(50):
         try: api("GET","/flows"); break
         except OSError: time.sleep(.2)
-    test_quick(p,m); test_film(p,m)
+    test_quick(p,m); test_film(p,m); test_first_scene(p); test_addons(p)
     print("ok: workflows as models in films",flush=True); P.STOP.set(); shutil.rmtree(TMP,ignore_errors=True); os._exit(0)

@@ -166,6 +166,8 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   pictures that nobody gives (`spare`). `trial()` runs it once in the job queue and measures the result. What works is kept as `use` in the workflow's file; one from a backup has to be tried again.
   Then it is a model called `flow:<id>` for `pipeline.picture` and `pipeline.render_one_scene`, in a film's settings or in one scene (`imgmodel`, `vidmodel`; "" is as in the film). It is never in
   `draw.usable()` or `animate.usable()`, so Auto and the writer cannot choose it. `film.workflows_ready()` asks ComfyUI about all that a job needs, as the first step of that job.
+  A style add-on goes into a second loader behind the one in the workflow. `rig.loras()` adds those that only a workflow can use to `pipeline.loras()` (`only`); what goes together is told by `family`, for a kind
+  that Slate does not know the name of its base model. `suits.unused()` says with `flow` which kinds the Models page sends to the workflow page.
 - **looks.py**: other looks of a person in the library, always drawn from the base picture. `draw` tries up to three times: the close-up of the face joins in when it was somebody else,
   stronger words when nothing changed (`STILL`, measured in a trial). `library.mark` says what the page tells about it.
   Places and things have them too (`view`): the light of a place comes from its picture, another side is made up once (`made`), and the light of that side is drawn from it (`after`). `sight` knows whether a place is a room (rain then stays behind the panes) and what stands on its other side: the writer looks at the

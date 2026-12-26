@@ -224,7 +224,7 @@ The settings of one workflow, and what it made.
 3. **Go on with the result.** Download it, or choose “Go on with it” to take it into another room or a film. The pen gives it a name. “Reuse settings” puts its settings back into the form. <!-- #result -->
 4. **Use it as a model.** Say whether the workflow draws pictures or animates a picture. Slate Studio finds the fields for the words, the pictures, the size and the length; correct what is wrong. “Try it” makes one picture or a clip of about two seconds and shows what came out. Only what worked is kept. <!-- #flowrig -->
 
-From then on it stands under “Your workflows” wherever a picture or video model is chosen: for a film (Look), for one scene (Picture, Movement), and under Picture and Video. Slate Studio never picks one by itself. A long scene is made in parts, each from the last picture of the one before. When the workflow makes sound, the scene has it, and Sound can mute it. If a model file or a node is missing, the film says so by name before it draws anything.
+From then on it stands under “Your workflows” wherever a picture or video model is chosen: for a film (Look), for one scene (Picture, Movement), and under Picture and Video. Slate Studio never picks one by itself. A long scene is made in parts, each from the last picture of the one before. When the workflow makes sound, the scene has it, and Sound can mute it. A workflow that draws and has a place for a style add-on (LoRA) can also take those of a film: say what its model is, and the film offers the add-ons made for it. The one inside the workflow stays. In a scene with another picture model that the add-on does not go with, it is left out, and the scene says so. If a model file or a node is missing, the film says so by name before it draws anything.
 
 The licence of the model in it is yours to read before you use the result for paid work. A workflow with a field that leads to a folder outside ComfyUI's own does not run.
 
@@ -288,7 +288,7 @@ Newer versions are looked for once a day, or when you press “Look for newer ve
 
 A file that is longer or shorter than it should be is damaged, and gives broken pictures. Slate Studio does not use it: it stands at the top of Installed, where you download it again or delete it.
 
-Some models fit your card, and Slate Studio still cannot use them. They stand together at the end of Installed, and each group says why. In Find more, Only what works here leaves them out of a search; switch it off to see them with the reasons.
+Some models fit your card, and Slate Studio still cannot use them. They stand together at the end of Installed, and each group says why. Where it can work, “Use it through a workflow” leads to the page Workflow, which says how. In Find more, Only what works here leaves them out of a search; switch it off to see them with the reasons.
 
 A download goes on after a restart.
 
