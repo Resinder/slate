@@ -37,7 +37,7 @@ def one(what, x, kind):
     return {**e,"name":text(x["name"],60),"words":text(x.get("words") or "",500),"changes":facts(x.get("changes") or {},kind,"state","view"),"how":text(x.get("how") or "",120),"of":text(x.get("of") or "",40),
             "alike":None if alike is None else max(-1,min(1,float(alike))),"agreed":x.get("agreed") is True,"still":x.get("still") is True,
             "after":x["after"] if re.fullmatch("[0-9a-f]{6}",x.get("after") or "") else "","made":x.get("made") is True}  # after: the side of a place it is the light of; made: a side that nobody has seen
-def sight(x): return x and {"of":text(x["of"],40),"inside":x["inside"] is True,**{k:text(x.get(k) or "",n) for k,n in (("far",60),("seen",200),("opposite",160))}}
+def sight(x): return x and {"of":text(x["of"],40),"inside":x["inside"] is True,**{k:text(x.get(k) or "",n) for k,n in (("light",60),("far",60),("seen",200),("opposite",160))}}
 def extras(e): return [x[key] for k,(key,_) in LISTS.items() for x in e.get(k) or [] if x.get(key)]
 
 def folder(eid):

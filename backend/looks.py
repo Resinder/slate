@@ -19,12 +19,12 @@ IDEAS = {"person":{"Short hair":{"hair":"hair cut very short"}, "Long hair":{"ha
     "Heavier":{"build":"much heavier: round full cheeks, double chin, thick neck, broad waist, the clothes sit tightly"},
     "Older":{"age":"about 20 years older than in image 1, greying hair, fine lines round the eyes","how":"deeper and slower"},
     "Winter coat":{"clothes":"a thick dark winter coat and a scarf"}, "Work clothes":{"clothes":"worn work clothes"}, "Festive":{"clothes":"elegant evening clothes"}},
-  "place":{"Day":{"light":"bright daylight"}, "Evening":{"light":"low warm evening light, long soft shadows, the lamps are on"}, "Night":{"light":"night, a dark sky, only lamps and a little moonlight"},
+  "place":{"Day":{"light":"bright daylight"}, "Evening":{"light":"low warm evening sun, long soft shadows"}, "Night":{"light":"night, a dark sky, only lamps and a little moonlight"},
     "Rain":{"state":"it rains, a grey sky, wet ground"}, "Snow":{"state":"snow lies on the ground and the roofs, snow is falling, cold pale light"},
     "The other side":{"view":OTHER}},
   "object":{"Back":{"view":"seen from behind"}, "Side":{"view":"seen from the side"}, "Opened":{"view":"opened, so that the inside can be seen"}}}
-INSIDE = {"Night":{"light":"night, behind the window panes it is dark, the lamps in the room are on"}, "Rain":{"state":"it rains outside, grey sky, raindrops run down the outside of the glass"},
-    "Snow":{"state":"it snows outside, snow lies out there on the ground and the roofs, cold pale light"}}  # the same in a room, where the picture model else lets it rain on the tables
+INSIDE = {"Evening":{"light":"low warm evening light, long soft shadows, the lamps are on"}, "Night":{"light":"night, behind the window panes it is dark, the lamps in the room are on"}, "Rain":{"state":"it rains outside, grey sky, raindrops run down the outside of the glass"},
+    "Snow":{"state":"it snows outside, snow lies out there on the ground and the roofs, cold pale light"}}  # the same in a room, where the picture model else lets it rain on the tables; in the open air, words like lamps and walls make it build a ceiling
 ROOM = re.compile(r"\b(room|kitchen|bedroom|bathroom|hallway|corridor|office|attic|cellar|basement|classroom|interior|indoors|inside)\b",re.I)  # only words that leave no doubt; else the writer looks at the picture
 OPEN = re.compile(r"\b(street|harbou?r|port|quay|beach|forest|field|garden|park|mountain|sea|square|road|rooftop|courtyard|bridge|alley|coast|river|lake|desert|building|facade|exterior|outdoors|outside)\b",re.I)
 YAW = {"seen from behind":155, "seen from the side":90}  # degrees from the front of the 3D model
@@ -86,9 +86,10 @@ def place_words(e, new, sight, after=""):
         turn=side.startswith(OTHER) and sight.get("opposite")
         if not turn: return f"Another view of the place in image 1, the {what}: {side}. It shows what image 1 does not show, in the same building, with the same materials, colours, floor and style, and things that belong there. {change or 'The same light'}. Wide view, empty, no people"
         return (f"Another view of the {what} in image 1: the camera stands at {sight['far'] or 'the far end'} of image 1 and looks the opposite way{', into the back of the room' if inside else ''}: none of these things of image 1 are in the picture: {sight['seen'] or 'what stands at its far end'}. "
-            f"{sight['opposite']}. The same materials, colours, floor and style. The light comes from behind the camera. {change+'. ' if change else ''}Wide view, empty, no people")
-    same=f"The {'room' if inside else 'place'} in image 1, exactly the same: the same camera, walls, windows, furniture and things, the same floor pattern, nothing moved, added or taken away. "
-    if not inside: return same+f"Only the light and the weather are different now: {change}. No people"
+            f"{sight['opposite']}. The same materials, colours, {'ground' if inside is False else 'floor'} and style. {'It is in the open air. ' if inside is False else ''}The light comes from behind the camera. {change+'. ' if change else ''}Wide view, empty, no people")
+    fixed={True:"camera, walls, windows, furniture and things, the same floor pattern",False:"camera, ground, water, buildings and things"}.get(inside,"camera and things")  # None: nobody knows whether it is a room
+    same=f"The {'room' if inside else 'place'} in image 1, exactly the same: the same {fixed}, nothing moved, added or taken away. "
+    if not inside: return same+("It is in the open air. " if inside is False else "")+f"Only {'the light is' if set(new)=={'light'} else 'the light and the weather are' if weather else 'this is'} different now: {change}. No people"
     if weather: return (same+f"Only {'the light and ' if 'light' in new else ''}the weather behind the window panes {'are' if 'light' in new else 'is'} different: {change}. {'No window is added. ' if after else ''}"
         "The room itself is dry: dry floor, dry tables, no drops, no rain and no snow in the air of the room. No people")
     return same+f"Only this is different: {change}{', a clear dry night' if 'night' in change else ''}. No people"
