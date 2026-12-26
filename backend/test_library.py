@@ -2,7 +2,7 @@
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_film import *
-import library
+import faces, library
 
 def form(data, fail=None, **files):
     """POST /library; files: field=(file name, bytes)"""
@@ -20,6 +20,40 @@ def job(r,ok=True):
     assert ok==(not j["error"]),j; return j["result"] if ok else j["error"]
 def items(): return api("GET","/library")["items"]
 def files(e): return list((config.DATA/"library"/e["id"]).iterdir())
+
+def test_shape():
+    """What an entry holds beyond one picture and one voice. Only files, no server."""
+    config.DATA=TMP/"shape"; ready=faces.ready; faces.ready=lambda: False; box=config.DATA/"library"; a,b=TMP/"a.png",TMP/"b.png"; a.write_bytes(b"one"); b.write_bytes(b"two"); wav=TMP/"m.wav"; wav.write_bytes(b"RIFF")
+    names=lambda i: {f.relative_to(box/i).as_posix() for f in (box/i).rglob("*") if f.is_file()}; fails=lambda **k: next((str(e) for e in [caught(lambda: library.put(old,**k))] if e),"")
+    # an entry of an older Slate Studio opens as it is, and saving it loses none of its words or files
+    old="a"*12; (box/old).mkdir(parents=True); (box/old/"11111111.png").write_bytes(b"one"); (box/old/"22222222.wav").write_bytes(b"RIFF")
+    note={"id":old,"kind":"person","name":"Ayşe","look":"a woman, 34; long dark hair","image":"11111111.png","own":True,"voice":"","sample":{"wav":"22222222.wav","name":"me","sec":4.0},"speed":1.1,"face":None,"about":"Runs the kiosk.","at":5.0}
+    (box/old/"entry.json").write_text(json.dumps(note)); e=library.get(old); assert {k:e[k] for k in note}==note and e["looks"]==[] and e["facts"]=={} and library.entries()==[e],e
+    library.put(old,name="Ayşe D."); e=library.get(old); assert {**{k:e[k] for k in note},"name":"Ayşe","at":5.0}==note and names(old)=={"entry.json","11111111.png","22222222.wav"},e
+    # looks, pictures and samples keep their files through later changes, also by an older version, which deletes what it does not know but only files right in the folder
+    e=library.put(old,looks=[{"name":" Short  hair","words":"cut to the chin","changes":{"hair":"short","state":"well","evil":"x"},"how":"","of":"11111111.png","alike":.52,"file":b},{"name":"Ill"}],pictures=[{"role":"back","file":a},{"role":"evil","file":b}],samples=[{"mood":"sad","sec":3,"wav":wav}],tags=["Harbour","harbour "," lead"],liked=True)
+    look,ill=e["looks"]; assert (look["name"],look["changes"],look["alike"],ill["file"],e["tags"],[p["role"] for p in e["pictures"]])==("Short hair",{"hair":"short","state":"well"},.52,None,["harbour","lead"],["back",""]),e
+    assert len(names(old))==7 and library.file(old,look["file"]).read_bytes()==b"two" and library.file(old,"more/../entry.json") is None and library.file(old,"../../../a.png") is None and library.file(old,"more/x/../../entry.json") is None,names(old)
+    for f in (box/old).iterdir():
+        if f.name not in ("entry.json","11111111.png","22222222.wav"):
+            try: f.unlink()
+            except OSError: pass
+    library.put(old,about="New"); assert len(names(old))==7 and library.get(old)["looks"]==e["looks"]
+    # the same base picture keeps its name, so its looks still fit it; another one gets a new name, and a look says which it was drawn from
+    assert library.put(old,a)["image"]=="11111111.png"; e=library.put(old,b); assert e["image"]!="11111111.png"==e["looks"][0]["of"] and "11111111.png" not in names(old)
+    k=library.copy(old); assert names(k["id"])==names(old) and library.show(k)["looks"][0]["file"]==f"/library/{k['id']}/{look['file']}"
+    e=library.put(old,looks=e["looks"][1:],samples=[]); assert len(names(old))==5 and library.get(k["id"])["looks"]==[look,ill],names(old)  # only what nobody uses goes, and only here
+    assert "no such file" in fails(looks=[{"name":"x","file":"entry.json"}]) and "room for 12" in fails(samples=[{"wav":wav}]*13) and fails(tags=[5]) and library.get(old)==e
+    # a full disk: the entry stays as it was
+    was=names(old); real=shutil.copy; shutil.copy=lambda *x: (_ for _ in ()).throw(OSError(28,"No space left")); assert "No space" in fails(looks=[{"name":"x","file":a}]) and library.get(old)==e and names(old)==was; shutil.copy=real
+    # the fields make the look that films read; another look, written by a film or an older version, counts more than they do
+    e=library.put(old,facts={"hair":"long, dark.","age":"34","rest":"smiles","evil":"x"}); assert e["look"]=="age 34, hair long, dark, smiles" and list(e["facts"])==["age","hair","rest"],e
+    assert library.get(old)["facts"] and library.put(old,name="A")["facts"] and "1000 characters" in fails(facts={k:"x"*200 for k in library.FACTS["person"]})
+    library.put(old,look="a queen"); assert library.get(old)["facts"]=={} and library.put(old,facts={},look="a king")["look"]=="a king"; faces.ready=ready
+
+def caught(do):
+    try: do()
+    except (ValueError,OSError) as e: return e
 
 def test_library():
     config.DATA=TMP/"data"; fake_engines(); nobody="0"*12
@@ -43,6 +77,15 @@ def test_library():
     # it speaks wherever a voice can be chosen
     LIKE.clear(); job(api("POST","/voice/try",{"text":"Hello","voice":lib})); assert LIKE==[a["sample"]["wav"].split("/")[-1]], LIKE
     api("POST","/voice/try",{"text":"Hello","voice":"lib:"+nobody},fail=404)
+    # what stands in the fields, sorted by the writer, seen before it is kept; a small picture for the lists
+    chat=planner._llm_chat; planner._llm_chat=lambda m,**k: json.dumps({"age":34,"hair":["long","dark"],"evil":"x"}); got=job(api("POST","/library/sort",{"look":"a woman, 34"})); assert got=={"age":"34","hair":"long, dark"} and items()[0]["facts"]=={},got
+    planner._llm_chat=lambda m,**k: "no"; assert "did not answer" in job(api("POST","/library/sort",{"look":"a woman"}),False); planner._llm_chat=chat; api("POST","/library/sort",{"look":"x","kind":"voice"},fail=400); api("POST","/library/sort",{"look":" "},fail=400)
+    q=form({"id":a["id"],"name":"Ayşe","look":"a woman, 40s","speed":1.2,"more":json.dumps({"facts":got,"tags":["lead"],"liked":True})}); assert (q["look"],q["tags"],q["liked"])==("age 34, hair long, dark",["lead"],True),q
+    form({"id":a["id"],"name":"Ayşe","look":"a woman, 40s","speed":1.2}); q,=items(); assert (q["look"],q["facts"],q["tags"],q["liked"])==("a woman, 40s",{},["lead"],True),q  # a program that does not know the fields
+    for bad in ("{",'{"facts":5}','{"tags":[5]}'): form({"id":a["id"],"name":"Ayşe","more":bad},400)
+    big=form({"name":"Big","kind":"object"},photo=("b.png",media("b.png","-f","lavfi","-i","testsrc2=s=1600x1200","-frames:v","1"))); little=fetch(big["small"]); assert little[8:12]==b"WEBP" and len(little)<len(fetch(big["image"])) and fetch(big["small"])==little; api("DELETE","/library/"+big["id"])
+    assert api("GET","/deleted")["items"][0]["size"]>len(little) and api("DELETE","/deleted")["ok"]
+
     v=api("POST","/film",{"synopsis":"x","settings":{"fmt":"Custom","cw":64,"ch":64,"voice":lib}}); fid=v["fid"]
     assert v["narrator"]=="Ayşe" and v["settings"]["voice"]=="" and (OUT/film.load(fid)["narrator"]["wav"]).is_file(), v
     api("POST","/film",{"synopsis":"x","settings":{"voice":"lib:"+nobody}},fail=404); assert len(api("GET","/films")["items"])==1
@@ -108,4 +151,4 @@ def test_library():
     (config.DATA/"library"/thing["id"]/"entry.json").write_text("{"); assert len(items())==3 and len(files(thing))==2
 
 if __name__ == "__main__":
-    test_library(); shutil.rmtree(TMP,ignore_errors=True); print("library self-check OK")
+    test_shape(); test_library(); shutil.rmtree(TMP,ignore_errors=True); print("library self-check OK")

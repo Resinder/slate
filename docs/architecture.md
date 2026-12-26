@@ -113,6 +113,8 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
 - **library.py** (what it grows into: [library.md](library.md)): people, places, things and voices for every film, one folder each in `data/library/`, shaped like cast
   members. A film gets copies (`to_film`), so the library can change without changing a film. `lib:<id>` is a voice id
   wherever a voice can be chosen, except in a film's manifest.
+  `image`, `look` and `sample` are the base. `looks`, `pictures`, `samples` (with files in `more/`, which older versions leave alone), `facts` and `tags`
+  come on top; no page writes the first three yet. `facts` make the `look` that films read; a look written by a film wins over them (`get`). `small/` is a cache.
   A new film can start with some of them (`cast`): `planner` tells the writer their names, puts them first in the cast, so nothing the writer
   says of them counts, and adds them to every scene whose words name them.
 - **webpage.py**: what a page on the internet says about a product, for the brief of an ad (`read`), and whose page it is, for a brand (`owner`). The page is a stranger's: only addresses that were
