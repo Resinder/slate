@@ -6,7 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote, unquote, urlencode
 from awake import awake
-from suits import why, FITS, GB, WHOLE, day, fit, full_size, grade, load, paid, pick, rank, stem
+from suits import why, FITS, GB, WHOLE, day, fit, full_size, grade, load, paid, pick, rank, stem, base_of, unused
 from config import *
 
 CIVITAI, HUGGING = "https://civitai.com", "https://huggingface.co"
@@ -204,6 +204,8 @@ def search(site, q="", kind="picture", base="", cursor="", order="popular"):
     for c in items:
         c["kind"]=kind
         c["works"]=c.get("works",False) if site=="huggingface" else c["type"]=="Checkpoint" and (c["base"] in BASES or c["base"]==ANIMATES and any(f.get("mate") for f in c["versions"][c["pick"]]["files"]))
+        odd=not c["works"] if kind=="video" or site=="civitai" and c["type"]=="Checkpoint" else bool(c["base"]) and c["base"] not in BASES
+        if odd: c["unused"]=unused(kind,c["base"],c["name"])
     items.sort(key=lambda c:(FITS.index(c["fit"]) if c["fit"] else 0,site=="civitai" and kind=="picture" and not c["works"],bool(c.get("paid"))))  # what Slate cannot draw with comes after what it can, and what costs money last
     return {"items":items,"next":str(after or ""),"left":left}
 
@@ -317,19 +319,27 @@ def folder_of(keys):
     if any(re.search(r"lora_|\.lora\.|\.lokr_|\.hada_",k) for k in keys): return "loras"
     if any_("model.diffusion_model."): return "checkpoints" if any_("first_stage_model.","vae.","cond_stage_model.","conditioner.","text_encoders.") else "diffusion_models"
     if any_("model.layers.","encoder.block.","text_model.","language_model.","model.embed_tokens"): return "text_encoders"
-    if any_("decoder.") and all(k.startswith(("encoder.","decoder.","quant_conv.","post_quant_conv.","bn.","conv1.","conv2.")) for k in keys): return "vae"
+    if any_("decoder.") and sum(not k.startswith(("encoder.","decoder.","quant_conv.","post_quant_conv.","bn.","conv1.","conv2.")) for k in keys)<.1*len(keys): return "vae"  # some bring a few numbers of their own
     return "diffusion_models"
 
 def known(name, folders=MAIN):
     """What is known about a model, by its name: the path in its folder, with or without the extension."""
     n=name.replace("\\","/").removesuffix(".safetensors")
     return next((v for k,v in stored("models.json").items() if k.startswith(folders) and k.split("/",1)[1].removesuffix(".safetensors")==n),{})
+@lru_cache(4096)
+def _part(path, size, at):  # size and at: a changed file is looked at again
+    try: return folder_of(header(path)[0]) in ("vae","text_encoders")
+    except (OSError,ValueError): return False
+def is_part(f):
+    """Is this a VAE or a text encoder, wherever it lies?"""
+    try: st=f.stat(); return _part(str(f),st.st_size,st.st_mtime_ns)
+    except OSError: return False
 def kind(rel, info):
     top=rel.split("/")[0]; n=rel.lower(); base=info.get("base") or ""
     if top=="loras": return "lora"
-    if top not in MAIN: return "part"
+    if top not in MAIN or is_part(MODELS/rel): return "part"
     if "ace_step" in n: return "music"
-    return "video" if re.search(r"Wan|LTX|Video|SVD|MiniMax",base) or base not in BASES and re.search(r"wan2|wan_|ltx|hunyuan.?video|svd",n) else "picture"
+    return "video" if re.search(r"Wan|LTX|Video|SVD|MiniMax",base) or base not in BASES and re.search(r"wan2|wan_|ltx|hunyuan.?video|svd|minimax.?h3(?!.?image)",n) else "picture"
 WITH = {}  # model set that needs a program of its own -> (is that here, get it); setup.py fills it in
 def program(sid): return sid not in WITH or WITH[sid][0]()
 _looked=threading.local()

@@ -283,6 +283,8 @@ Newer versions are looked for once a day, or when you press “Look for newer ve
 
 A file that is longer or shorter than it should be is damaged, and gives broken pictures. Slate Studio does not use it: it stands at the top of Installed, where you download it again or delete it.
 
+Some models fit your card, and Slate Studio still cannot use them. They stand together at the end of Installed, and each group says why. In Find more, Only what works here leaves them out of a search; switch it off to see them with the reasons.
+
 A download goes on after a restart.
 
 ## Setup
