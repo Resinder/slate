@@ -1,7 +1,7 @@
 """Slate Studio — HTTP: what several pages need: files that come in, files that are there, and errors in words."""
 import http.client, json, re, shutil, time, uuid, urllib.error
 from urllib.parse import urlsplit
-import film
+import film, library
 import models as M
 import pipeline as P
 from config import OUTDIR, read_note, rid
@@ -39,6 +39,12 @@ KINDS = {"mp4":"video","webm":"video","wav":"audio","flac":"audio","mp3":"audio"
 def inside(folder, name):
     """The file, when it is right in this folder (on Windows a backslash in the name escapes it), or None."""
     f=(folder/name).resolve(); return f if f.parent==folder.resolve() and f.is_file() else None
+
+def picture_at(name):
+    """A picture as the page knows it: a name in outputs, or /library/<entry>/<name>."""
+    m=re.fullmatch("/library/([0-9a-f]{12})/(.+)",name); f=library.file(m[1],m[2]) if m else inside(OUTDIR,name)
+    if not f: raise HTTPException(404,"This picture is not there any more.")
+    return f
 
 def note_of(id):
     """The note of a logo or a poster; {} when there is none, or none that can be read."""

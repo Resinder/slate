@@ -324,6 +324,7 @@ function paintInfo(){ // the selected scene's takes and actions
     +tool("image","picture",s.image||done?"New picture":"Draw picture","Only draw a new first picture; quick")+tool("upload","upload","Use my file","Start from your own picture, or use your own video",` data-use="picture"`)
     +(s.own&&!(t?.source&&s.image===t.image)?tool("disown","x","Remove mine","Remove your picture from this scene"):"")
     +(thumb(s)&&!chained&&!t?.source&&can("references")?tool("retouch","pen","Change picture","Say what should be different; the rest stays"):"")
+    +(s.image&&!chained&&!t?.source&&can("references")?tool("paintscene","brush","Paint over a part","Only what you paint over is drawn anew"):"")
     +(done&&!pic&&!s.photo?tool("change","look","Change video","Another look, light or person; the movement stays"):"")
     +(done&&!pic&&after&&!s.broken?tool("rest","join","Redo the shot from here","This scene and those that go on from it, one after the other"):"")
     +tool("rewrite","spark","Ask the writer","Say what should be different in this scene; the writer changes the words")+tool("between","plus","Add scene after","The writer adds a scene that fits between this one and the next")+`</div>`;
@@ -466,7 +467,7 @@ function paintEngines(){
 
 // ================= events =================
 const together=(...parts)=>parts.reduce((all,p)=>{for(const k in p){if(k in all) throw new Error(`Two buttons are called ${k}`); all[k]=p[k];} return all;},{});
-const acts=together(finishActs,craftActs,brushActs,panelActs,mentionActs,getsActs,homeActs,worksActs,keptActs,quickActs,logoActs,posterActs,brandActs,solidActs,dubActs,flowActs,libraryActs,lookActs,trimActs,toneActs,channelActs,timelineActs,boardActs,insertActs,stretchActs,tidyActs,betterActs,writerActs,presetActs,namesActs,pictureActs,castActs,scriptActs,exportActs,reviewActs,postActs,fileActs,parcelActs,stageActs,tellActs,trashActs,{
+const acts=together(finishActs,craftActs,brushActs,panelActs,mentionActs,getsActs,homeActs,worksActs,keptActs,quickActs,logoActs,posterActs,brandActs,solidActs,dubActs,flowActs,libraryActs,lookActs,trimActs,toneActs,channelActs,timelineActs,boardActs,insertActs,stretchActs,tidyActs,betterActs,writerActs,presetActs,namesActs,pictureActs,castActs,scriptActs,exportActs,reviewActs,postActs,fileActs,parcelActs,stageActs,tellActs,trashActs,paintActs,{
   skip:intoPage, tryagain:()=>route(), example:b=>{DRAFT.synopsis=b.textContent.trim(); paintBrief(); $("#synopsis").focus();}, 
   penstop:b=>{b.disabled=true; if(pen) api("/cancel/"+pen,{}).catch(oops);},
   blank:()=>DRAFT.mode==="edit"?startEdit([]):newFilm(true),

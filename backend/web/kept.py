@@ -7,7 +7,7 @@ from config import OUTDIR
 import cv2, numpy as np
 from fastapi import APIRouter, Form, Body, File, UploadFile, HTTPException
 from fastapi.responses import FileResponse, Response, StreamingResponse
-from web.common import from_library, inside, let_go, no_room, picture_in, receive, swept
+from web.common import from_library, inside, let_go, no_room, picture_at, picture_in, receive, swept
 from web.films import get_film
 from web.jobs import start_job
 from web.logos import read_logo
@@ -191,8 +191,7 @@ def backup_open(file:UploadFile=File(...)):
 def describe(file:str=Body(...), kind:str=Body("person")):
     """Put a picture into words. file: as the UI knows it, a name in outputs or /library/<entry>/<name>."""
     if kind not in reviewer.LOOK: raise HTTPException(400,"unknown kind")
-    m=re.fullmatch("/library/([0-9a-f]{12})/(.+)",file); f=library.file(m[1],m[2]) if m else inside(OUTDIR,file)
-    if not f: raise HTTPException(404,"This picture is not there any more.")
+    f=picture_at(file)
     def work(j):
         j["step"]="Looking at the picture"; P.release("comfy")
         try: words=reviewer.describe(f,kind)
