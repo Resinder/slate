@@ -1,5 +1,5 @@
 """Self-check for film projects through the HTTP API, with fake engines and real ffmpeg clips. Run: python test_film.py"""
-import sys, os, base64, io, json, shutil, socket, subprocess, threading, time, urllib.request, urllib.error, zipfile, zlib
+import sys, os, base64, errno, io, json, shutil, socket, subprocess, threading, time, urllib.request, urllib.error, zipfile, zlib
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config, scratch
@@ -57,7 +57,7 @@ def wait(fid, ok=True):
         time.sleep(0.1)
     raise AssertionError("render hangs")
 def send(path, data, fail=None, **fields):
-    refs=fields.pop("refs",[]); called=fields.pop("_name","mine"); form="".join(f'--B\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{x}\r\n' for k,x in fields.items())+('' if data is None else f'--B\r\nContent-Disposition: form-data; name="file"; filename="{called}"\r\n\r\n')
+    refs=fields.pop("refs",[]); called=fields.pop("_name","mine"); field=fields.pop("_field","file"); form="".join(f'--B\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{x}\r\n' for k,x in fields.items())+('' if data is None else f'--B\r\nContent-Disposition: form-data; name="{field}"; filename="{called}"\r\n\r\n')
     more=b"".join(b'--B\r\nContent-Disposition: form-data; name="refs"; filename="r"\r\n\r\n'+x+b"\r\n" for x in refs)
     r=urllib.request.Request(f"http://127.0.0.1:{PORT}{path}",data=form.encode()+(b"" if data is None else data+b"\r\n")+more+b"--B--\r\n",headers={"Content-Type":"multipart/form-data; boundary=B"})
     try: d=json.loads(urllib.request.urlopen(r,timeout=30).read())
@@ -808,6 +808,18 @@ def test_small():
         assert len(made)==2 and len(used)>6 and used<=files, used-files
     finally: models.has,P.comfy_run,P.MODELS=has,run_,at
 
+def test_disk_full():
+    """A full disk is said as that, not as a file that cannot be read."""
+    fid=api("POST","/film",{"blank":True})["fid"]; photo=media("full.jpg","-f","lavfi","-i","testsrc=s=300x200","-frames:v","1")
+    def raising(e):
+        def f(*a,**k): raise e
+        return f
+    for e in (OSError(errno.ENOSPC,"No space left on device"),RuntimeError("ffmpeg: "+P.FULL)):
+        real=P.own_photo,film.prepare; P.own_photo=film.prepare=raising(e)
+        try:
+            send(f"/film/{fid}/upload",photo,507); send("/film/pictures",None,507,refs=[photo]); send("/library",photo,507,_field="photo",name="Ada")
+        finally: P.own_photo,film.prepare=real
+
 if __name__ == "__main__":
     stills.MP=0  # the films here are 64 pixels wide, and large pictures for them only take time; test_stills() has them
-    test_film(); test_stills(); test_small(); test_later(); test_media(); test_photos(); test_between(); test_uploads(); test_back(); test_direction(); test_talk(); test_again(); test_versions(); test_called(); test_cut_title(); test_trim(); test_motion(); test_match(); test_same(); test_leftovers(); test_quick(); test_migrate(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")
+    test_film(); test_stills(); test_small(); test_later(); test_media(); test_photos(); test_between(); test_uploads(); test_back(); test_direction(); test_talk(); test_again(); test_versions(); test_called(); test_cut_title(); test_trim(); test_motion(); test_match(); test_same(); test_leftovers(); test_quick(); test_migrate(); test_disk_full(); shutil.rmtree(TMP,ignore_errors=True); print("film self-check OK")

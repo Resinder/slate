@@ -234,7 +234,7 @@ def edit(ctx, e):
             if any(was[k]!=s[k] for k in MOVED) or motion.action(was)!=motion.action(s): outdate(s,picture=False)
             for k in ("imgmodel","vidmodel"):
                 if k in x: s[k]=str(x[k] or "")[:300]
-            if was["imgmodel"]!=s["imgmodel"] and not s["own"] and not s["continues"]: outdate(s)
+            if was["imgmodel"]!=s["imgmodel"] and not s["own"] and not (scenes and s["continues"]): outdate(s)  # the first one goes on from nothing, whatever it says
             if was["vidmodel"]!=s["vidmodel"] and not s["photo"]: outdate(s,picture=False)
             if x.get("follow") is False and s.get("follow"): lay_by(ctx,"follow",s["follow"]["clip"],s["follow"]); s["follow"]=None; outdate(s,picture=False)
             elif not s.get("follow") and (p:=put_back(ctx,"follow",x.get("follow"))): s["follow"]=p; outdate(s,picture=False)
@@ -429,6 +429,11 @@ def outdated(ctx, s):
     return want not in (made,t.get("kept"))
 def drawer(ctx, s): return s["imgmodel"] or ctx["settings"]["imgmodel"]
 def mover(ctx, s): return s["vidmodel"] or ctx["settings"]["vidmodel"]
+def addon(ctx, s):
+    """The film's style add-on, or "" where the scene's picture model, or the workflow that draws, does not go with it. One that fits nothing in the whole film is said when it draws."""
+    lora=ctx["settings"].get("lora",""); m=drawer(ctx,s)
+    if not lora or m.startswith(rig.MARK): return lora if rig.takes(m,lora) else ""
+    fits=P.draw.usable(lora) if s["imgmodel"] else []; return "" if s["imgmodel"] and (not fits or m!="auto" and m not in fits) else lora
 def with_klein(ctx, s=None):
     """Draw with the cast's pictures as references? One model draws the whole film, so that its scenes belong together, except for a scene (s) that has a model of its own."""
     st=ctx["settings"]; return bool(ctx["cast"] and st["consistent"] and (drawer(ctx,s) if s else st["imgmodel"])=="auto" and not st.get("lora") and models.has("references"))
@@ -1026,9 +1031,9 @@ def draw(j, ctx, s):
         try: pic,like=faces.likest(lambda: drawn(lambda w,h: P.klein(who+prompt(ctx,s,still=True),refs,w,h),*frame_size(ctx)),people)
         finally: plan and rid(plan)
         img=keep_picture(ctx,s["id"],pic); s["likeness"]={"image":img,"who":like}; return img
-    st=ctx["settings"]; mdl=drawer(ctx,s); lora=st.get("lora","")
-    if mdl.startswith(rig.MARK) or s["imgmodel"] not in ("","auto") and mdl not in P.draw.usable(lora): lora=""  # the film's add-on is made for the film's model
-    if mdl!="auto" and not lora: j["step"]="Drawing the first image"; return keep_picture(ctx,s["id"],COMFY_IN/_retry(lambda: P.first_frame(prompt(ctx,s,still=True),mdl,*frame_size(ctx),f"{ctx['fid']}{s['id']}")))
+    st=ctx["settings"]; mdl=drawer(ctx,s); lora=addon(ctx,s)
+    if mdl!="auto" and (not lora or mdl.startswith(rig.MARK)):
+        j["step"]="Drawing the first image"; return keep_picture(ctx,s["id"],COMFY_IN/_retry(lambda: P.first_frame(prompt(ctx,s,still=True),mdl,*frame_size(ctx),f"{ctx['fid']}{s['id']}",lora,st.get("lora_weight",0.8))))
     fits=P.image_models(lora) if lora or not ctx.get("auto_model") else [ctx["auto_model"]]
     if mdl=="auto":
         if ctx.get("auto_model") not in fits:
@@ -1205,7 +1210,7 @@ def workflows_ready(j, ctx, what, sid):
     for (model,as_),where in asks.items():
         if not model.startswith(rig.MARK): continue
         P.check_stop(); j["step"]="Checking your workflows"
-        try: rig.ready(model,as_)
+        try: rig.ready(model,as_,l if as_=="picture" and rig.takes(model,l:=ctx["settings"].get("lora","")) else "")
         except RuntimeError as e: raise RuntimeError(f"Scene {', '.join(map(str,where))}: {e}")
 
 def render(j, ctx, what="film", sid=None, text="", who=()):
