@@ -70,7 +70,7 @@ Under Voice, “Use my voice” sounds most natural. Or say how the film is told
 
 The cast holds people, places and things that come back. Slate Studio draws each one once and builds the scenes from that picture, so they stay the same. This needs the model FLUX.2 klein.
 
-“Do they look the same?”, under Cast, shows every person, thing and place that is seen in several scenes, side by side, and says where one looks different: another coat, another colour, a boy instead of a girl. Slate Studio checks this after each render. “Make scene 4 match” puts the right look into the cast and marks the scene; update the film to make it again. If the difference is meant, open the scene and press “It is fine like this”.
+“Do they look the same?”, under Cast, shows every person, thing and place that is seen in several scenes, side by side, and says where one looks different: another coat, another colour, a boy instead of a girl. Slate Studio checks this after each render. “Make scene 4 match” puts the right look into the cast and marks the scene; update the film to make it again. What comes from the library has “match the library” there: its picture counts. If the difference is meant, open the scene and press “It is fine like this”.
 
 ## An open edit
 <!-- timeline #/make/edit -->
@@ -223,7 +223,7 @@ The settings of one workflow, and what it made.
 
 ## Your work
 <!-- work #/work -->
-<!-- words: delete deleted restore trash bin recover project favourite folder sil çöp geri getir kurtar proje klasör sırala ara bul favori yaptıklarım işlerim -->
+<!-- words: delete deleted restore trash bin recover project series episode dizi bölüm favourite folder sil çöp geri getir kurtar proje klasör sırala ara bul favori yaptıklarım işlerim -->
 Everything you made, in one place.
 
 1. **Find something.** Search in the names, and in what you asked for or what a film is about. <!-- #seek -->
@@ -232,17 +232,21 @@ Everything you made, in one place.
 
 A project keeps together what belongs together, like the film, poster and music of one client. Put things in from their three dots. Open the project here to rename it, download it, or “Make something for it”: until you press Stop, all you make goes in.
 
+**A series.** Open a project and press “Make this a series”. It keeps who is in it, how each one looks now, the places and things, a preset and theme music. Whoever an episode shows comes in by itself, and into your library. “Episode 2” begins with all of that: hair that was cut in the last scene is still short. “What has happened so far” holds a few sentences for each episode. The writer adds them and reads them before the next one. What you write there yourself is never written over.
+
 To do one thing with many, click the round mark at the top left of a tile, then the others. Hold Shift to choose everything in between. The bar at the bottom works on all of them. Esc ends it.
 
 What you delete can be brought back for 30 days: press Undo at once, or open “Recently deleted” here. Until then it takes space on your disk; “Delete all for good” frees it. The same holds for the library, brands, presets and workflows.
 
 ## Library
 <!-- library #/library -->
-<!-- words: character person people place clothes hair older ill look reuse series karakter kişi insan mekan yer eşya kıyafet elbise saç yaşlı hasta görünüm kütüphane tekrar kullan dizi -->
+<!-- words: character person people place room night rain light side view back ambience clothes hair older ill look reuse series karakter kişi insan mekan yer oda gece yağmur ışık arka taraf ortam sesi eşya kıyafet elbise saç yaşlı hasta görünüm kütüphane tekrar kullan dizi -->
 People, places, things and voices to use again, in any film.
 
 1. **Add someone or something.** A photo and a description; for a voice, a recording. You can record up to 29 seconds here. <!-- [data-act=entry] -->
-2. **Use it again.** Open an entry to change it. “Sort this into fields” lets you change only the hair. “Another look” draws the same person with short hair, in a coat, ill or older; each scene says which. Tags help to find it. Choose “From your library” when you start a film or an ad. In an open film, choose “Add from the library” under Cast. The three dots rename, copy, delete or mark it, or choose several. <!-- #kept -->
+2. **Use it again.** Open an entry to change it. “Sort this into fields” lets you change only the hair. “Another look” draws the same person with short hair, in a coat, ill or older; a place at night, in the rain or from the other side; the back of a thing. Each scene says which, under Picture. Tags help to find it. Choose “From your library” when you start a film or an ad. In an open film, choose “Add from the library” under Cast. The three dots rename, copy, delete or mark it, or choose several. <!-- #kept -->
+
+A place can have a sound of its own, under “Sound of this place”: it runs on under every scene there. “Made up by Slate” marks a side that no picture shows; it is made once and then stays.
 
 One large, clear face works best. For a recorded voice you confirm that you have permission. Films get a copy, so a change here does not change films you already made.
 
@@ -288,7 +292,7 @@ What Slate Studio needs to work: the picture engine (ComfyUI), models, and the w
 2. **Go from top to bottom.** Each line says whether it is ready. Only Ollama you install yourself, from ollama.com; then Slate Studio gets its model. A film from sentences needs it. <!-- #sheet -->
 3. **Connect your accounts.** Paste the free keys of Civitai and Hugging Face here once. The page says whether they work, and then looks for more models that fit your card. Everything else works without them. <!-- #accounts -->
 4. **Use another disk.** Move your films to it here. Below you can say where programs and models are. <!-- #filmsat -->
-5. **Save a backup.** Your library, brands, presets, names and workflows as one file. Bring it back here, or drop it on any page: it only adds what is missing. <!-- #backup -->
+5. **Save a backup.** Your library, brands, presets, series, names and workflows as one file. Bring it back here, or drop it on any page: it only adds what is missing. <!-- #backup -->
 6. **Use your phone.** Scan the code, and these pages open on it. Off until you switch it on. <!-- #phones -->
 7. **Connect other tools.** Claude, Cursor, n8n, Make or your own scripts can order videos and films. <!-- #connect -->
 
@@ -370,7 +374,7 @@ The lips of a person follow the words when the model LTX-2 is installed. The per
 ## Music and sound effects in a film
 <!-- score #/make/film -->
 <!-- words: soundtrack effect volume loud quiet noise mute müzi efekt ses düzey gürültü kıs sustur fon -->
-Under Music, Slate Studio composes music that fits the scenes, or you upload your own. For sound effects, open a scene, choose Sound and say what is heard. When a scene continues the shot before it, its sound goes on too, and “Another version” changes it in all of these scenes. At a cut to another place the sound changes with the picture. Set how loud voices, music and effects are under Finish.
+Under Music, Slate Studio composes music that fits the scenes, or you upload your own. For sound effects, open a scene, choose Sound and say what is heard. When a scene continues the shot before it, its sound goes on too, and “Another version” changes it in all of these scenes. A place from the library can have a sound that runs on under all its scenes. At a cut to another place the sound changes with the picture. Set how loud voices, music and effects are under Finish.
 
 ## Exporting and downloading
 <!-- export #/work -->

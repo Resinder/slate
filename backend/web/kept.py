@@ -1,6 +1,7 @@
 """Slate Studio — HTTP: what is kept for every film: the library, brands, presets and how names are said, and all of it as one file."""
 import json, re, time, uuid
 import backup, brands, film, library, logo, looks, planner, poster, presets, reviewer, spoken, webpage
+import models as M
 import pipeline as P
 from config import OUTDIR
 import cv2, numpy as np
@@ -50,16 +51,39 @@ def library_sort(look:str=Body(...), kind:str=Body("person")):
     return start_job(uuid.uuid4().hex[:12],work)
 
 @router.post("/library/{id}/looks")
-def look_draw(id:str, ideas:list[str]=Body([]), words:str=Body(""), name:str=Body(""), look:str=Body("")):
-    """Draw a new look of a person from ready ideas (GET /options: look_ideas) and words, or draw one (look) again. A job; its result is the entry."""
-    words=" ".join(words.split())[:500]; from_library(looks.checked,id,look)
-    if any(i not in looks.IDEAS for i in ideas): raise HTTPException(400,"unknown choice")
+def look_draw(id:str, ideas:list[str]=Body([]), words:str=Body(""), name:str=Body(""), look:str=Body(""), after:str=Body("")):
+    """Draw a new look of a person, a place or a thing from ready ideas (GET /options: look_ideas, for each kind) and words, or draw one (look) again. after: of a place, the look with another side of it whose light this is.
+    A job; its result is the entry."""
+    words=" ".join(words.split())[:500]; from_library(looks.checked,id,look,ideas,after)
     if not (ideas or words or look): raise HTTPException(400,"Say first what is different.")
     def work(j):
         if words: P.release("comfy")  # the writer reads them first
-        try: return library.show(looks.make(j,id,ideas,words,name.strip(),look))
+        try: return library.show(looks.make(j,id,ideas,words,name.strip(),look,after))
         except KeyError: raise RuntimeError("This is not there any more.")
     return start_job(uuid.uuid4().hex[:12],work)
+@router.post("/library/{id}/ambience")
+def ambience_make(id:str, words:str=Body("",embed=True)):
+    """Record the sound of a place, one that runs on under every scene there: what is heard, or without words what it looks like. A job; its result is the entry."""
+    words=" ".join(words.split())[:200]; from_library(looks.heard,id)
+    if not M.has("effects"): raise HTTPException(400,"The sound of a place needs Stable Audio 3. You can download it on the Models page, or use a recording.")
+    def work(j):
+        try: return library.show(looks.ambience(j,id,words))
+        except KeyError: raise RuntimeError("This is not there any more.")
+    return start_job(uuid.uuid4().hex[:12],work)
+@router.post("/library/{id}/ambience/file")
+def ambience_file(id:str, file:UploadFile=File(...)):
+    """The user's own recording as the sound of a place."""
+    from_library(looks.heard,id); tag=f"lib_{uuid.uuid4().hex[:12]}"
+    try:
+        raw=receive(file,tag)
+        if not P.probe(raw)[1]: raise ValueError("There is no sound in this file.")
+        return library.show(from_library(looks.sound,id,raw,file.filename or "Recording"))
+    except ValueError as e: raise HTTPException(400,str(e))
+    except RuntimeError as e: print("ambience:",e); raise HTTPException(400,"Slate Studio cannot read this file. Save it as MP3 or WAV and try again.")
+    finally:
+        for f in OUTDIR.glob(f"{tag}*"): f.unlink(missing_ok=True)
+@router.delete("/library/{id}/ambience")
+def ambience_drop(id:str): from_library(looks.heard,id); return library.show(from_library(library.put,id,sample=False))
 @router.post("/library/{id}/looks/{look}")
 def look_change(id:str, look:str, change:dict=Body(...)):
     """Its name, how the voice changes, or agreed: the user says that this is them."""

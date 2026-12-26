@@ -12,7 +12,7 @@ backend/    (one short group per line: add a file to its group, so that two bran
             dub.py, split.py, spoken.py
             library.py, looks.py, faces.py
             webpage.py, screenplay.py, scriptfile.py
-            projects.py, presets.py, stars.py, trash.py
+            projects.py, series.py, presets.py, stars.py, trash.py
             filmfile.py, backup.py, report.py
             models.py, suits.py, room.py, finds.py
             setup.py, place.py, awake.py, fresh.py
@@ -31,7 +31,7 @@ frontend/   (plain JavaScript, no build step)
             dub.js, names.js
             library.js, looks.js
             writer.js, script.js, tell.js
-            presets.js, flow.js
+            presets.js, serial.js, flow.js
             export.js, review.js, post.js, filmfile.js, parcel.js
             models.js, freeing.js, finds.js
             setup.js, accounts.js, place.js, backup.js
@@ -151,6 +151,9 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   its note has `asked: {flow, values}`. shortcut: it reads the API format only; the editor's own format would need ComfyUI's page to convert it.
 - **looks.py**: other looks of a person in the library, always drawn from the base picture. `draw` tries up to three times: the close-up of the face joins in when it was somebody else,
   stronger words when nothing changed (`STILL`, measured in a trial). `library.mark` says what the page tells about it.
+  Places and things have them too (`view`): the light of a place comes from its picture, another side is made up once (`made`), and the light of that side is drawn from it (`after`). `sight` knows whether a place is a room (rain then stays behind the panes) and what stands on its other side: the writer looks at the
+  picture once (`reviewer.place`), and the answer stays with the entry until it has another picture. `turned` looks at a thing on
+  its 3D model, kept as `small/<picture>.glb`, a cache like the small pictures. A place has a sound (`ambience`, `pipeline.looped`): `film.air` finds it for a scene, and `film.tracks` lays one recording under all scenes there.
   In a film a member has copies (`library.dress`) and a scene says who wears what (`wears`). `film.members` hands out the member as the scene shows it (`dressed`),
   so drawing, words, face check and stage follow by themselves; `film.acted` adds how somebody speaks who looks like that. `planner.who_wears` asks the writer after the storyboard who looks how in which scene, and offers only looks that are still the person.
 - **library.py** (what it grows into: [library.md](library.md)): people, places, things and voices for every film, one folder each in `data/library/`, shaped like cast
@@ -188,6 +191,9 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   left, `comfy_run` interrupts its graph, lets ComfyUI give everything back and runs the same graph once more, so every kind of job
   profits. When that does not help, or no graph is running, the job stops and says which programs use the memory.
 - **place.py**: where the films are: `outputs/` with `deleted/` beside it, in `backend/` or in a folder that the user chose (`films` in the settings; `config.OUTDIR` is read once, so a new folder counts from the next start on). `move` copies while Slate runs, `finish` copies what has changed since when the server has ended, and only then the setting changes: whatever goes wrong before, the old folder still counts and `undo` takes the copy away. The old copy stays until the user deletes it. When the disk is not there, `config.AWAY` holds the folder, `OUTDIR` is an empty one in `data/`, and `server.py` refuses everything that could write a film; when it is back, Slate starts again by itself.
+- **series.py**: a project whose episodes have the same cast, in `DATA/series.json`. `cast` reads who is in it from the episodes, and how each person looks from the last scene that shows them, unless the
+  user said otherwise since. `keep` puts people that only an episode knows into the library, `begin` dresses a new episode. An ad, or a version of an episode, is none.
+  `tell` lets the writer sum up each episode, never over the user's words; `writers` gives a new episode at most 400 words of it and the cast as it looks now. The film's own synopsis does not hold them.
 - **trash.py**: what the user deletes moves to `deleted/<id>/` beside `outputs/`, all of its files or none, and is gone for good after 30 days. What is kept (library, brands, presets, workflows) goes there too: the name of the note in the folder says what it was, and its own module brings it back. **stars.py**: the ids of the favourites. **projects.py**: which project each id belongs to; a project is only a name. The page puts in what is new (`gather` in works.js, called wherever something is ordered); a copy, a poster of a film and a turntable follow their original (`projects.follow`).
 - **awake.py**: `awake(why)` keeps the computer from going to sleep by itself; the job queue and the downloads hold it while they work.
 - **report.py**: `data/slate.log`, which gets what Slate prints (without the page's own requests); `say()`, for the few lines that the user sees in Slate's window; and the report of a problem, without keys and the user's name.

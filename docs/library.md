@@ -77,16 +77,17 @@ One folder per entry, as now. `entry.json` gets fields; none is renamed or taken
 facts     {age, face, eyes, skin, height, build, hair, marks, clothes, rest}   short texts, all optional; others for places and things (library.FACTS)
 said      the look that the facts make
 pictures  [{id, file, role}]            role: face, front, side, back, body; for places and things: a side or view
-looks     [{id, name, words, changes: {hair, build, clothes, state, age, ...}, file, of, alike, agreed, still, how}]     still: hardly changed; of: the base picture it was drawn from
+looks     [{id, name, words, changes: {hair, build, clothes, state, age, ...}, file, of, after, made, alike, agreed, still, how}]     still: hardly changed; of: the picture it was drawn from; after: the side of a place it is the light of; made: a side that Slate made up
 samples   [{id, mood, wav, name, sec}]  more recordings of the same voice
+sight     {of, inside, light, far, seen, opposite}      only of a place: what the writer saw in its picture
 tags      [text]      liked  true/false      from  {fid, title}   only when a film made it
 ```
 
 `image`, `look` and `sample` stay what they are: the base. The facts make the `look`, so films need to know nothing about them. When a film or an older Slate writes another look, that one counts and the fields are empty again. A look whose `of` is not the present `image` was drawn from an earlier picture. An entry without the new fields is a character with one look.
 
-In a film, a cast member gets `looks`: copies `{id, name, look, how, of, file}`, with the words already put together and `of`, the file it was copied from. A scene gets `wears`: `{cast id: look id}`, for people, places and things alike; nothing there means the base.
+The sound of a place is its `sample`, with `air`: true, so that it is never taken for a voice. In a film, a cast member gets `looks`: copies `{id, name, look, how, of, file}`, with the words already put together and `of`, the file it was copied from. A scene gets `wears`: `{cast id: look id}`, for people, places and things alike; nothing there means the base.
 
-`DATA/series.json` holds, by the name of the project: the cast with each one's present look, the preset, the theme, and the story so far per episode, with who wrote it last.
+`DATA/series.json` holds, by the name of the project: the cast (`{id, look, after}`), whom the user took out, the preset, the theme and the order of the episodes. Whoever is in an episode belongs to it without being written there. A look that the user chose counts until a later episode than `after` shows something else. The story so far is `story`, `{episode: {title, text, by, of}}`: `by` says who wrote it last, and `of` what the writer had read, so that a changed episode is told again. `older` keeps the first episodes pulled together, as soon as all of them are more than 400 words.
 
 Three things to mind in the code of today:
 - `library.put` deletes every file in the folder that it does not know. It knows the new ones now (`library.extras`); a new list with files goes there.
@@ -103,8 +104,8 @@ Three things to mind in the code of today:
 ## Order of building
 
 1. **The shape**: new fields, files, backup, small pictures. Nothing new on the page yet. All the others need it.
-2. **Looks** in the library, and the scene says which one (done, for people).
+2. **Looks** in the library, and the scene says which one (done).
 3. **Kept by themselves**: what a film makes goes to the library.
-4. **Places and things**: light, views, ambience.
-5. **Series**: cast, state, story so far.
+4. **Places and things**: light, views, ambience (done).
+5. **Series**: cast and state and story so far (done); "newer in the library".
 6. **Voices**, and the **starter cast** with fields, tags and more ways in: both can run beside 2 to 5 once 1 is there.

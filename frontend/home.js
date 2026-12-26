@@ -64,7 +64,7 @@ document.addEventListener("keydown",e=>{
 });
 let work=[];                             // everything, the newest first
 async function loadWork(){
-  const [films,clips,dubs]=await Promise.all([api("/films"),api("/gallery"),api("/dubs")]);
+  const [films,clips,dubs]=await Promise.all([api("/films"),api("/gallery"),api("/dubs"),loadSerials()]);
   work=[...films.items.map(filmWork),...clips.items.filter(x=>x.kind!=="dub").map(clipWork),...dubs.items.map(dubWork)].sort((a,b)=>b.at-a.at);
 }
 async function paintWork(){

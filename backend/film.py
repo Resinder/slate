@@ -336,9 +336,14 @@ def speech(t, s):
     """The sound of the user's video when somebody speaks in it: it is mixed like narration, so the music goes down."""
     return clip_sound(t,s) if s.get("speech") else None
 def heard(s): return s["sound"] or s["visual"]
+AIR = .5  # how loud the sound of a place is beside the effects
+def air(ctx, s):
+    """The sound of the place that this scene shows, or None. A video that brings its own sound has that of its place in it."""
+    if clip_sound(take(ctx,s),s): return None
+    return next((x for i in s["cast"] for c in ctx["cast"] if c["id"]==i and c["kind"]=="place" and (x:=c["sample"] or {}).get("air") and (OUTDIR/x["wav"]).is_file()),None)
 def sounds(ctx, s):
-    """Does the scene need sound effects? Not when the user's video brings its own sound, or when nobody says what is heard."""
-    return bool(heard(s)) and not clip_sound(take(ctx,s),s)
+    """Does the scene need sound effects? Not when the user's video brings its own sound, or when nobody says what is heard. Where the place has a sound, none are guessed from the picture."""
+    return bool(s["sound"] if air(ctx,s) else heard(s)) and not clip_sound(take(ctx,s),s)
 def effect(ctx, s):
     """The sound effects made for this scene, if they still fit: made from the same words, and long enough."""
     x=s.get("sfx") or {}; return x if x.get("of")==heard(s) and x["sec"]>=(take(ctx,s) or {"sec":s["seconds"]})["sec"] and (OUTDIR/x["wav"]).is_file() else None
@@ -489,6 +494,7 @@ def signature(ctx):
     if st["match"] and len(ctx["scenes"])>1: more["match"]=[st["match_by"],*alike(ctx)]+["tone"]*st["match_tone"]
     if st["finish"]!="none": more["finish"]=st["finish"]
     if st["sfx"] and any(s["sound"] or (s.get("sfx") or {}).get("of") for s in ctx["scenes"]): more["heard"]=[[heard(s),(s.get("sfx") or {}).get("wav")] if sounds(ctx,s) else None for s in ctx["scenes"]]
+    if any(around:=[(air(ctx,s) or {}).get("wav") for s in ctx["scenes"]]): more["air"]=around
     # the only thing here that asks for a new mix of an older film: the sound of its scenes that go on was cut off
     if any(on:=[bool(i and s["continues"] and goes_on(ctx,i) and (st["sfx"] or clip_sound(take(ctx,ctx["scenes"][i-1]),ctx["scenes"][i-1]))) for i,s in enumerate(ctx["scenes"])]): more["goes_on"]=on
     return [[scene(s) for s in ctx["scenes"]],
@@ -522,7 +528,8 @@ def voice_of(ctx, s):
     is a voice of an engine from before: it has no sample, so it goes on like its first recording in the film."""
     st=ctx["settings"]; c=speaker(ctx,s); more={k:v for k,v in (("speed",round(st["speed"]*(c["speed"] if c else 1),2)),("effect_preset",st["voice_effect"]),("how",acted(ctx,s))) if v not in (1,"",None)}
     if not c: return None if st["voice"] else ctx.get("narrator") or teller(ctx), voice_key(ctx), more
-    return None if c["voice"] else c["sample"], c["voice"] or (c["sample"] or {}).get("wav") or "cast:"+c["id"], more
+    x=None if (c["sample"] or {}).get("air") else c["sample"]  # the sound of a place is no voice
+    return None if c["voice"] else x, c["voice"] or (x or {}).get("wav") or "cast:"+c["id"], more
 def narr_key(ctx, s):
     said=turns(s); lang=ctx["settings"]["lang"]
     if len(said)>1: return ["",lang,"",{"turns":[narr_key(ctx,x) for x in said]}]
@@ -611,7 +618,7 @@ def view(ctx, job=None, brief=False):
     for i,s in enumerate(ctx["scenes"]):
         t=take(ctx,s); n=s.get("narr"); x=have[i]
         scenes.append({**{k:v for k,v in s.items() if k not in ("narr","sfx","endkey","likeness","before")}, "recording":(recording(s) or {}).get("own"),
-            "line":n and {"wav":n["wav"],"sec":n["sec"],"fresh":bool(recording(s)) or n["key"]==narr_key(ctx,s),"parts":[{"at":p["at"],"sec":p["sec"]} for p in n.get("parts",[])]}, "on":goes_on(ctx,i), "effect":{"wav":x[0]["wav"],"at":x[1],"sec":x[0]["sec"],"fresh":True} if x else {"wav":s["sfx"]["wav"],"fresh":False} if (s.get("sfx") or {}).get("of") else None, "talks":bool(mouth(ctx,s)) and not own_take(s), "still":not glides(s) and s["motion"] not in ("static","handheld"), "strangers":strangers(ctx,s),
+            "line":n and {"wav":n["wav"],"sec":n["sec"],"fresh":bool(recording(s)) or n["key"]==narr_key(ctx,s),"parts":[{"at":p["at"],"sec":p["sec"]} for p in n.get("parts",[])]}, "on":goes_on(ctx,i), "effect":{"wav":x[0]["wav"],"at":x[1],"sec":x[0]["sec"],"fresh":True} if x else {"wav":s["sfx"]["wav"],"fresh":False} if (s.get("sfx") or {}).get("of") else None, "air":(x:=air(ctx,s)) and {k:x[k] for k in ("wav","sec","name")}, "talks":bool(mouth(ctx,s)) and not own_take(s), "still":not glides(s) and s["motion"] not in ("static","handheld"), "strangers":strangers(ctx,s),
             "state":"new" if not t else "stale" if s["stale"] or outdated(ctx,s) else "ok",
             "broken":jumps(ctx,i), "meets":meets(ctx,i), "lost":lost(ctx,i), "whole":whole(ctx,s)})
     states=[s["state"] for s in scenes]; f=ctx.get("file"); f=f if f and (OUTDIR/f).is_file() else None
@@ -1269,7 +1276,7 @@ def tracks(ctx, takes, secs, voices, starts, dur, out):
     """The voice and the effects of the whole film, each as one wav or None. out: name -> file."""
     back=(None,-sum(secs)); loud=[s["vol"]/100 for s in ctx["scenes"]]
     laid=lambda talk: [back]+[y for x in ctx.get("sounds",[]) if x["talk"]==talk for y in ((None,x["at"]),(OUTDIR/x["wav"],x["len"],x["from"],x["vol"]/100,any(ramps(x)) and tuple((max(SOFT/4,sec),"tri") for sec in ramps(x))),(None,-x["at"]-x["len"]))]
-    def scenes(found):
+    def scenes(found, level=1):
         """found: of each scene its sound, the second of it at which the scene begins and the seconds left of it after the scene, or None. What goes on
         crosses over, one recording that runs on is not heard to change, the old sound dies away under a transition, and at a cut both only stay clear of a click."""
         came=(SOFT,"tri")
@@ -1279,12 +1286,19 @@ def tracks(ctx, takes, secs, voices, starts, dur, out):
             if y and y[0]==x[0] and abs(x[1]+d-y[1])<=1/ctx["settings"]["fps"]+.001: on=SOFT; came=(on,how)
             elif i+1<len(secs) and (sec:=mixes(ctx)[i+1][1]): on=max(0,min(sec,secs[i+1],x[2]))
             elif i+1<len(secs) and goes_on(ctx,i+1) and found is not says and (sec:=min(CROSS,d/2,secs[i+1]/2,x[2]))>SOFT: on=sec; how="qsin"; came=(on,how)
-            yield OUTDIR/x[0],d+on,x[1],loud[i],(now,(on or SOFT,how)); yield None,-on
+            yield OUTDIR/x[0],d+on,x[1],loud[i]*level,(now,(on or SOFT,how)); yield None,-on
     own=lambda x,t: x and (x,*ends(t)); says=[own(speech(t,s),t) for s,t in zip(ctx["scenes"],takes)]
     voice=P.build_track([x for (wav,_),d,(at,skip) in zip(voices,secs,starts) for x in ((None,at),(wav,d-at,skip))]+[back,*scenes(says)]+laid(True), dur, out("voice.wav"))  # back to the start: both may speak in one scene
     made=recordings(ctx) if ctx["settings"]["sfx"] else [None]*len(takes)
     heard_in=[not speech(t,s) and own(clip_sound(t,s),t) or x and (x[0]["wav"],x[1],x[0]["sec"]-x[1]-d) for s,t,x,d in zip(ctx["scenes"],takes,made,secs)]
-    return voice, P.build_track([*scenes(heard_in),*laid(False)], dur, out("sfx.wav"))
+    # each place has one recording that runs on: where the film comes back to it, it goes on from where it stopped
+    places=[air(ctx,s) for s in ctx["scenes"]]; under=[None]*len(takes); long={}
+    for i,(x,d) in enumerate(zip(places,secs)):
+        if x: under[i]=[x["wav"],long.get(x["wav"],0),0]; long[x["wav"]]=long.get(x["wav"],0)+d
+    more=max([CROSS,*(sec for _,sec in mixes(ctx))]); files={}
+    for n,(wav,d) in enumerate(long.items()): files[wav]=out(f"air{n}.wav"); P.ff("-stream_loop","-1","-i",OUTDIR/wav,"-t",f"{d+more:.3f}",files[wav])
+    under=[x and (files[x[0]],x[1],long[x[0]]+more-x[1]-d) for x,d in zip(under,secs)]
+    return voice, P.build_track([*scenes(heard_in),*([back,*scenes(under,AIR)] if files else []),*laid(False)], dur, out("sfx.wav"))
 
 def mix(j, ctx):
     """Stitch the takes in the film and master narration, effects and music. Sound that still fits is reused."""

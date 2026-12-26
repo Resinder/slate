@@ -36,19 +36,19 @@ def with_json(raw, change, more=()):
     return out.getvalue()
 
 def test_backup():
-    here,there=TMP/"data",TMP/"other"; config.DATA=here; assert backup.kept()=={k:[] for k in ("library","brands","presets","names","flows")} and backup.unpack(io.BytesIO(saved()))["library"]==[0,0]
+    here,there=TMP/"data",TMP/"other"; config.DATA=here; assert backup.kept()=={k:[] for k in ("library","brands","presets","names","flows","series")} and backup.unpack(io.BytesIO(saved()))["library"]==[0,0]
     ada,cup,b=fill(); (here/"keys.json").write_text('{"civitai":"secret"}'); was=tree(); raw=saved(); assert b"secret" not in raw and tree()==was
     assert kept.backup_counts()=={"library":2,"brands":2,"presets":1,"names":2,"flows":1}
 
     # on another computer everything is as it was, under the same ids, and a second time nothing comes twice
-    config.DATA=there; assert backup.unpack(io.BytesIO(raw))=={"library":[2,0],"brands":[2,0],"presets":[1,0],"flows":[1,0],"names":[2,0]}
+    config.DATA=there; assert backup.unpack(io.BytesIO(raw))=={"library":[2,0],"brands":[2,0],"presets":[1,0],"flows":[1,0],"names":[2,0],"series":[0,0]}
     now=tree(); same=lambda x: {k:json.loads(v) if k.endswith(".json") else v for k,v in x.items() if k!="keys.json"}; assert same(now)==same(was),set(now)^set(was)
     assert library.get(ada["id"])["look"]=="age 34" and library.get(ada["id"])["facts"]=={"age":"34"} and library.file(ada["id"],library.get(ada["id"])["looks"][0]["file"]).is_file() and library.get(cup["id"])["about"]=="Keeps <tea> hot." and library.speaks(presets.entries()[0]["voice"])["like"].is_file() and brands.show(b)["palettes"] and spoken.as_said("Nguyen")=="win"
-    assert backup.unpack(io.BytesIO(raw))=={"library":[0,2],"brands":[0,2],"presets":[0,1],"flows":[0,1],"names":[0,2]} and tree()==now
+    assert backup.unpack(io.BytesIO(raw))=={"library":[0,2],"brands":[0,2],"presets":[0,1],"flows":[0,1],"names":[0,2],"series":[0,0]} and tree()==now
 
     # what is here stays as it is, also when it changed since; only what is missing comes
     library.put(cup["id"],name="My cup"); library.delete(ada["id"]); presets.write([{**presets.read()[0],"id":"c"*12,"style":"ink"}]); spoken.keep([{"write":"Nguyen","say":"nwin","lang":""}])
-    assert backup.unpack(io.BytesIO(raw))=={"library":[1,1],"brands":[0,2],"presets":[0,1],"flows":[0,1],"names":[1,1]}
+    assert backup.unpack(io.BytesIO(raw))=={"library":[1,1],"brands":[0,2],"presets":[0,1],"flows":[0,1],"names":[1,1],"series":[0,0]}
     assert library.get(cup["id"])["name"]=="My cup" and library.get(ada["id"])["name"]=="Ada & Söhne" and presets.read()[0]["style"]=="ink" and spoken.as_said("Nguyen")=="nwin"
 
     # damaged, made up, or from a newer Slate Studio
@@ -67,7 +67,7 @@ def test_backup():
     config.DATA=TMP/"hurt"; first=backup.unpack(io.BytesIO(raw)); assert first["library"]==[2,0] and first["flows"][0]
     hurt=[config.DATA/"library"/ada["id"]/"entry.json",next(config.DATA.glob("brands/*/brand.json")),next(config.DATA.glob("flows/*.json")),config.DATA/"presets.json",config.DATA/"names.json"]
     for f,bad in zip(hurt,(b"",b"\0"*200,b'{"id":',b"null",b"[")): f.write_bytes(bad)
-    again=backup.unpack(io.BytesIO(raw)); assert again=={"library":[1,1],"brands":[1,first["brands"][0]-1],"flows":[1,first["flows"][0]-1],"presets":first["presets"],"names":first["names"]},(first,again)
+    again=backup.unpack(io.BytesIO(raw)); assert again=={"library":[1,1],"brands":[1,first["brands"][0]-1],"flows":[1,first["flows"][0]-1],"presets":first["presets"],"names":first["names"],"series":[0,0]},(first,again)
     assert len(library.entries())==2 and all(config.read_note(f) for f in hurt[:3]) and len(list(config.DATA.glob("**/*.damaged-*")))==4 and backup.unpack(io.BytesIO(raw))["library"]==[0,2]
     config.DATA=TMP/"fourth"; assert kept.backup_open(UploadFile(io.BytesIO(raw)))["library"]==[2,0]
 

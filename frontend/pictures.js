@@ -10,7 +10,7 @@ function addPics(files){
 function clearPics(){pics.forEach(p=>URL.revokeObjectURL(p.url)); pics=[];}
 async function filmFromPics(){
   const fd=new FormData(); for(const p of pics) fd.append("refs",p.file);
-  for(const k of ["mode","synopsis","cta","style","brand"]) fd.set(k,DRAFT[k]); for(const e of stars()) fd.append("cast",e.id); fd.set("settings",JSON.stringify(DRAFT.settings));
+  for(const k of ["mode","synopsis","cta","style","brand","series"]) fd.set(k,DRAFT[k]); fd.set("looks",JSON.stringify(DRAFT.looks)); for(const e of stars()) fd.append("cast",e.id); fd.set("settings",JSON.stringify(DRAFT.settings));
   const v=await penned(await api("/film/pictures",fd)); clearPics(); return v;
 }
 function movePic(b,by){const i=+b.dataset.i; pics.splice(i+by,0,...pics.splice(i,1)); paintBrief(); (document.querySelector(`[data-act=${b.dataset.act}][data-i="${i+by}"]:enabled`)||$(`[data-act=nopic][data-i="${i+by}"]`)).focus();}

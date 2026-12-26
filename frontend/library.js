@@ -10,10 +10,10 @@ const READ={en:"I like this hour best, when the shops open and the street smells
   es:"Esta es la hora que más me gusta, cuando abren las tiendas y la calle huele a pan. ¿Has oído eso? Alguien se ríe arriba. Pasa, siéntate y cuéntamelo todo."};
 const TAKE_MAX=29; // seconds: the engine does not listen to more than 30
 let kept=[], sortBy="", keptSeek="", keptTag="", keptShown=60, E=null, taking=null; // the entries; the open filter (a kind, or * for favourites); the words looked for; the tag; how many are on the page; the entry in the dialog; the recording that is running
-const speaksUp=e=>!!e.sample, likely=e=>e.kind==="person"||e.kind==="voice";
+const speaksUp=e=>!!e.sample&&!e.sample.air, likely=e=>e.kind==="person"||e.kind==="voice";
 const keptWords=e=>[e.name,e.look,e.about,...e.tags,...e.looks.flatMap(l=>[l.name,l.words])].join(" ");
 const keptPic=e=>`<span class="pic">${e.image?`<img src="${esc(url(e.small))}" alt="" loading="lazy">`:icon(SORTS[e.kind][1])}</span>`;
-const keptLine=e=>[e.kind==="object"?"Thing":cap(e.kind),e.looks.length&&`${e.looks.length+1} looks`,e.kind==="person"&&(speaksUp(e)?"with a voice":"no voice yet")].filter(Boolean).join(", ");
+const keptLine=e=>[e.kind==="object"?"Thing":cap(e.kind),e.looks.length&&`${e.looks.length+1} ${e.kind==="person"?"looks":"views"}`,e.sample?.air&&"with its sound",e.kind==="person"&&(speaksUp(e)?"with a voice":"no voice yet")].filter(Boolean).join(", ");
 
 async function loadKept(){
   kept=(await api("/library")).items;
@@ -64,7 +64,7 @@ function paintEntry(){
     +field("Tags, with commas between them",`<input type="text" data-l="tagged" maxlength="300" value="${esc(E.tagged)}" placeholder="harbour, episode 1">`)
     +voice+(asks?`<label class="check"><input type="checkbox" required data-l="agreed"${E.agreed?" checked":""}><span>This is me, or this person agreed to it<small>Copying a face or a voice without permission can be against the law.</small></span></label>`:"")
     +(E.leaves?`<p class="note warn" role="alert">You changed something that is not saved yet.</p>`:"")+`<div class="end">${E.leaves?`<button type="button" data-act="staying">Keep editing</button><button type="button" class="stop" data-act="leavenow">Close without saving</button>`:E.id?`<button type="button" class="quiet" data-act="unkeep">${icon("trash")}Delete</button>`:""}<button class="primary"${off||(taking?" disabled":"")}>${E.working==="save"?"Saving…":E.id?"Save":"Add to the library"}</button></div></form>`
-    +(E.id&&E.sample&&!E.recording&&!taking?`<h3>Hear this voice say something</h3>${field("Any words",`<textarea data-l="say">${esc(E.say)}</textarea>`)}${can("speech")?"":needs("Speech","VoxCPM2")}<div class="btnrow"><button type="button" data-act="say"${off||(can("speech")?"":" disabled")}>${icon("play")}${E.working==="say"?"Speaking…":"Speak"}</button>${E.heard?listen(E.heard):""}</div>`:"");
+    +(E.id&&likely(E)&&E.sample&&!E.recording&&!taking?`<h3>Hear this voice say something</h3>${field("Any words",`<textarea data-l="say">${esc(E.say)}</textarea>`)}${can("speech")?"":needs("Speech","VoxCPM2")}<div class="btnrow"><button type="button" data-act="say"${off||(can("speech")?"":" disabled")}>${icon("play")}${E.working==="say"?"Speaking…":"Speak"}</button>${E.heard?listen(E.heard):""}</div>`:"");
   d.scrollTop=at; if(focus) d.querySelector(`[data-k="${focus}"]`)?.focus();
 }
 const working=async(what,fn)=>{ // one thing at a time; the dialog may be closed, or show another entry, when it is done

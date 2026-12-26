@@ -511,6 +511,18 @@ def own_sound(src, out, sec=None, loop=False):
     ff(*(["-stream_loop","-1"] if loop else []),"-i",src,"-map","0:a:0","-ac","2","-ar","44100",*(["-t",f"{sec:.3f}"] if sec else []),out)
     return out
 
+def looped(src, out, cross=2):
+    """A recording that can be played round and round: its last seconds cross into its first ones. Every one comes out equally loud and even, without single bangs.
+    Up to five minutes; ValueError when it is too short or silent."""
+    sec=min(300,ff_dur(src)); even=out.with_name(f"{out.stem}_even.wav")
+    if sec<4: raise ValueError("Slate Studio needs at least four seconds of it.")
+    if loudest(src)<-60: raise ValueError("There is nothing to hear in this recording.")
+    try:
+        ff("-i",src,"-map","0:a:0","-t",f"{sec:.3f}","-af","loudnorm=I=-30:LRA=5:TP=-9,aresample=48000,alimiter=limit=0.25:level=disabled","-ac","2","-c:a","pcm_s16le",even)  # 0.25: -12 dB; loudnorm itself takes no lower peak than -9
+        sec=min(sec,ff_dur(even)); ff("-i",even,"-i",even,"-filter_complex",f"[0:a]atrim={cross}:{sec},asetpts=PTS-STARTPTS[a];[1:a]atrim=0:{cross},asetpts=PTS-STARTPTS[b];[a][b]acrossfade=d={cross}:c1=qsin:c2=qsin[o]","-map","[o]",out)
+    finally: rid(even)
+    return out
+
 def own_voice(src, out):
     """A sample to copy a voice from: the first minute. ValueError when there is too little to hear in it."""
     own_sound(src,out,60); sec=ff_dur(out)
