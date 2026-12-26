@@ -87,7 +87,7 @@ tags      [text]      liked  true/false      from  {fid, title}   only when a fi
 
 The sound of a place is its `sample`, with `air`: true, so that it is never taken for a voice. In a film, a cast member gets `looks`: copies `{id, name, look, how, of, file}`, with the words already put together and `of`, the file it was copied from. A scene gets `wears`: `{cast id: look id}`, for people, places and things alike; nothing there means the base.
 
-`DATA/series.json` holds, by the name of the project: the cast with each one's present look, the preset, the theme, and the story so far per episode, with who wrote it last.
+`DATA/series.json` holds, by the name of the project: the cast (`{id, look, after}`), whom the user took out, the preset, the theme and the order of the episodes. Whoever is in an episode belongs to it without being written there. A look that the user chose counts until a later episode than `after` shows something else. The story so far comes here too, per episode, with who wrote it last.
 
 Three things to mind in the code of today:
 - `library.put` deletes every file in the folder that it does not know. It knows the new ones now (`library.extras`); a new list with files goes there.
@@ -107,5 +107,5 @@ Three things to mind in the code of today:
 2. **Looks** in the library, and the scene says which one (done).
 3. **Kept by themselves**: what a film makes goes to the library.
 4. **Places and things**: light, views, ambience (done).
-5. **Series**: cast, state, story so far.
+5. **Series**: cast and state (done); story so far; "newer in the library".
 6. **Voices**, and the **starter cast** with fields, tags and more ways in: both can run beside 2 to 5 once 1 is there.

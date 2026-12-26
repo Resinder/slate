@@ -21,7 +21,7 @@ def test_series():
     v=api("POST","/film",{"synopsis":"a robot","settings":small}); fid=v["fid"]; ctx=film.load(fid); ada=person(ctx,"Ada"); ctx["scenes"][0]["cast"].append(ada["id"]); ctx["scenes"][-1]["cast"].append(ada["id"])
     song=OUT/f"{fid}_song0.wav"; song.write_bytes(media("s.wav","-f","lavfi","-i","sine=d=2")); ctx["song"]={"wav":song.name,"name":"Theme","sec":2}; film.save(ctx)
     api("POST","/series",{"name":N},404); api("POST","/projects",{"ids":[fid],"name":N}); presets.from_film(ctx,N); mine=presets.read()[0]
-    s=api("POST","/series",{"name":N}); eid=next(e["id"] for e in library.entries() if e["name"]=="Ada"); assert [c["id"] for c in s["cast"]].count(eid)==1 and s["episodes"]==[fid] and s["theme"]["name"]=="Theme" and names()==[N],s
+    s=api("POST","/series",{"name":N}); eid=next(e["id"] for e in library.entries() if e["name"]=="Ada"); assert [c["id"] for c in s["cast"]].count(eid)==1 and s["episodes"]==[fid] and s["theme"]["name"]=="Theme" and names()==[N] and s["speaks"]=={"lang":"en","dialogue":False},s
     assert mine in presets.read() and len(presets.read())==2 and s["preset"]!=mine["id"]; n=len(library.entries()); assert api("POST","/series",{"name":N})==s and len(library.entries())==n
 
     # her hair is cut in the last scene: the next episode starts like that, says so in every scene that shows her, and has the theme
@@ -45,6 +45,7 @@ def test_series():
     projects.drop("Other"); assert serials.series_theme_file(was["theme"]["wav"]).status_code==200; api("GET","/series/theme/..%2Fseries.json",fail=404)
     # the backup has it whole, also the theme; an older backup has none
     raw=b"".join(backup.pack(backup.kept())); config.DATA=TMP/"second"; assert backup.unpack(io.BytesIO(raw))["series"]==[1,0]; s=series.get("Ferry"); assert (series.folder()/s["theme"]["wav"]).is_file() and eid in [c["id"] for c in s["cast"]] and backup.unpack(io.BytesIO(raw))["series"]==[0,1]
+    (series.folder()/"0000aaaa.html").write_text("<script>"); api("GET","/series/theme/0000aaaa.html",fail=404); assert series.clean({**s,"theme":{"wav":"0000aaaa.html","name":"x","sec":1}})["theme"] is None
     projects.save({}); assert one("Ferry")["episodes"]==[] and next(c["look"] for c in one("Ferry")["cast"] if c["id"]==eid)==cut
     got=serials.series_theme("Ferry",None); assert got["theme"] is None; planner.plan_film=old
 

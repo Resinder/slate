@@ -37,5 +37,5 @@ def series_theme(name:str=Form(...), file:UploadFile=File(None)):
 @router.get("/series/theme/{file}")
 def series_theme_file(file:str):
     f=series.folder()/file
-    if not re.fullmatch(r"[0-9a-f]{8}\.\w{2,4}",file) or not f.is_file(): raise HTTPException(404,"This is not there any more.")
-    return FileResponse(f)
+    if not re.fullmatch(series.THEME,file) or not f.is_file(): raise HTTPException(404,"This is not there any more.")
+    return FileResponse(f,headers={"X-Content-Type-Options":"nosniff"})

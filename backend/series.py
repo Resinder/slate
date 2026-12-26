@@ -4,6 +4,7 @@ Whoever is in an episode belongs to the series by itself. How somebody looks now
 import json, os, re, shutil, threading, time, uuid
 import config, film, library, presets, projects
 
+THEME = r"[0-9a-f]{8}\.(wav|mp3|flac|ogg|m4a|opus)"  # sounds only: a backup may come from a stranger, and a browser would run a page
 MOST = 200  # people, places and things in one series
 lock = threading.RLock()  # taken after film.lock, before those of presets, library and projects
 
@@ -48,7 +49,7 @@ def cast(s, films):
         out.append({"id":i,"look":look if any(l["id"]==look for l in e["looks"]) else "","after":told.get(i,{}).get("after") or ""})
     return out[:MOST]
 def show(name):
-    with lock: s=get(name); films=episodes(name,s["order"]); return {**s,"name":name,"cast":cast(s,films),"episodes":[ctx["fid"] for ctx in films]}
+    with lock: s=get(name); films=episodes(name,s["order"]); return {**s,"name":name,"cast":cast(s,films),"episodes":[ctx["fid"] for ctx in films],"last":[c["saved"] for c in films[-1]["cast"] if c.get("saved")] if films else [],"speaks":{k:films[-1]["settings"][k] for k in ("lang","dialogue")} if films else {}}  # a preset leaves these two to the film
 def whole():
     """All of them, each with everybody who is in it, for the backup."""
     with lock: return [{**(s:=show(n)),"cast":[{**c,"after":""} for c in s["cast"]]} for n in all_()]
@@ -121,6 +122,6 @@ def drop(name):
 def clean(s, there=lambda f: (folder()/f).is_file()):
     """A series from a page or a backup, every field read anew."""
     ids=lambda x: [i for i in x if re.fullmatch("[0-9a-f]{12}",i)][:1000]; t=s.get("theme")
-    t=t and isinstance(t["wav"],str) and re.fullmatch(r"[0-9a-f]{8}\.\w{2,4}",t["wav"]) and there(t["wav"]) and {"wav":t["wav"],"name":library.text(t["name"],120),"sec":max(0,min(36000,float(t["sec"])))}
+    t=t and isinstance(t["wav"],str) and re.fullmatch(THEME,t["wav"]) and there(t["wav"]) and {"wav":t["wav"],"name":library.text(t["name"],120),"sec":max(0,min(36000,float(t["sec"])))}
     return {"cast":[{"id":c["id"],"look":library.text(c.get("look") or "",12),"after":library.text(c.get("after") or "",12)} for c in s["cast"] if re.fullmatch("[0-9a-f]{12}",c["id"])][:MOST],"out":ids(s.get("out") or []),
         "preset":p if re.fullmatch("[0-9a-f]{12}",p:=s.get("preset") or "") else "","theme":t or None,"order":ids(s.get("order") or [])}

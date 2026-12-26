@@ -12,7 +12,7 @@ backend/    (one short group per line: add a file to its group, so that two bran
             dub.py, split.py, spoken.py
             library.py, looks.py, faces.py
             webpage.py, screenplay.py, scriptfile.py
-            projects.py, presets.py, stars.py, trash.py
+            projects.py, series.py, presets.py, stars.py, trash.py
             filmfile.py, backup.py, report.py
             models.py, suits.py, room.py, finds.py
             setup.py, place.py, awake.py, fresh.py
@@ -31,7 +31,7 @@ frontend/   (plain JavaScript, no build step)
             dub.js, names.js
             library.js, looks.js
             writer.js, script.js, tell.js
-            presets.js, flow.js
+            presets.js, serial.js, flow.js
             export.js, review.js, post.js, filmfile.js, parcel.js
             models.js, freeing.js, finds.js
             setup.js, accounts.js, place.js, backup.js
@@ -189,6 +189,8 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   left, `comfy_run` interrupts its graph, lets ComfyUI give everything back and runs the same graph once more, so every kind of job
   profits. When that does not help, or no graph is running, the job stops and says which programs use the memory.
 - **place.py**: where the films are: `outputs/` with `deleted/` beside it, in `backend/` or in a folder that the user chose (`films` in the settings; `config.OUTDIR` is read once, so a new folder counts from the next start on). `move` copies while Slate runs, `finish` copies what has changed since when the server has ended, and only then the setting changes: whatever goes wrong before, the old folder still counts and `undo` takes the copy away. The old copy stays until the user deletes it. When the disk is not there, `config.AWAY` holds the folder, `OUTDIR` is an empty one in `data/`, and `server.py` refuses everything that could write a film; when it is back, Slate starts again by itself.
+- **series.py**: a project whose episodes have the same cast, in `DATA/series.json`. `cast` reads who is in it from the episodes, and how each person looks from the last scene that shows them, unless the
+  user said otherwise since. `keep` puts people that only an episode knows into the library, `begin` dresses a new episode. An ad, or a version of an episode, is none.
 - **trash.py**: what the user deletes moves to `deleted/<id>/` beside `outputs/`, all of its files or none, and is gone for good after 30 days. What is kept (library, brands, presets, workflows) goes there too: the name of the note in the folder says what it was, and its own module brings it back. **stars.py**: the ids of the favourites. **projects.py**: which project each id belongs to; a project is only a name. The page puts in what is new (`gather` in works.js, called wherever something is ordered); a copy, a poster of a film and a turntable follow their original (`projects.follow`).
 - **awake.py**: `awake(why)` keeps the computer from going to sleep by itself; the job queue and the downloads hold it while they work.
 - **report.py**: `data/slate.log`, which gets what Slate prints (without the page's own requests); `say()`, for the few lines that the user sees in Slate's window; and the report of a problem, without keys and the user's name.

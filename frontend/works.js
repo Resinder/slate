@@ -28,25 +28,25 @@ const things=n=>n===1?"1 thing":n+" things";
 function workPage(){
   page="work"; document.title="Your work · Slate Studio"; handful.clear();
   app.innerHTML=`<div class="page"><div class="mhead"><h1>Your work</h1><div class="btnrow"><button type="button" class="quiet" data-act="trash" data-k="trash">${icon("trash")}Recently deleted</button><input type="search" id="seek" aria-label="Search your work" placeholder="Search" value="${esc(seeking)}"></div></div><div id="all"></div>${pickBar}</div>`;
-  $("#seek").oninput=e=>{seeking=e.target.value; tilesUpTo=STRETCH; paintAll();}; $("#all").onchange=e=>{tilesUpTo=STRETCH; if(e.target.id==="ofbrand") wearing=e.target.value; else if(e.target.id==="ofproject") inProject=e.target.value; else relist("work",e.target.value); paintAll();}; if(work.length) paintAll(); paintWork();
+  $("#seek").oninput=e=>{seeking=e.target.value; tilesUpTo=STRETCH; paintAll();}; $("#all").onchange=e=>{tilesUpTo=STRETCH; if(e.target.id==="ofbrand") wearing=e.target.value; else if(e.target.id==="ofproject") inProject=e.target.value; else relist("work",e.target.value); paintAll(); if(e.target.id==="ofproject") openSerial();}; if(work.length) paintAll(); paintWork().then(()=>{if(page==="work"&&inProject) openSerial();});
 }
 function paintAll(){
   const worn=brandList().filter(b=>work.some(x=>x.brand===b.id)); if(!worn.some(b=>b.id===wearing)) wearing="";
   const projects=projectNames(); if(!projects.includes(inProject)) inProject="";
   const here=work.filter(x=>(!wearing||x.brand===wearing)&&(!inProject||x.project===inProject)), found=here.filter(x=>hasWords(`${x.title} ${x.project||""} ${x.asked?.topic||""} ${x.about||""}`,seeking));
   const fits=(x,id)=>!id||(id==="*"?x.starred:x.room===id), n=id=>found.filter(x=>fits(x,id)).length, shown=inTurn(found.filter(x=>fits(x,showing)),ORDERS,"work");
-  put($("#all"),!work.length?`<div class="empty">${icon("work")}<h2>Nothing made yet</h2><p>Films, clips, pictures, music and voices are kept here.</p><a class="btn primary" href="#/">Make the first one</a></div>`
+  put($("#all"),!work.length&&!serials.length?`<div class="empty">${icon("work")}<h2>Nothing made yet</h2><p>Films, clips, pictures, music and voices are kept here.</p><a class="btn primary" href="#/">Make the first one</a></div>`
     :`<div class="chips" role="group" aria-label="Show">${[{id:"",name:"All"},{id:"*",name:"Favourites"},...ROOMS].filter(r=>!r.id||r.id===showing||here.some(x=>fits(x,r.id))).map(r=>`<button type="button" class="chip" data-act="show" data-k="s${r.id}" data-v="${r.id}" aria-pressed="${r.id===showing}">${r.id==="*"?icon("star"):""}${r.name} <span class="dust">${n(r.id)}</span></button>`).join("")}
       <span class="selects">${projects.length?`<select id="ofproject" data-k="ofproject" aria-label="Project">${opt("","All projects",inProject)}${projects.map(p=>opt(p,p,inProject)).join("")}</select>`:""}${worn.length?`<select id="ofbrand" data-k="ofbrand" aria-label="Brand">${opt("","All brands",wearing)}${worn.map(b=>opt(b.id,b.name,wearing)).join("")}</select>`:""}${orderPick("work",ORDERS)}</span></div>`
-    +(inProject?projectHead():"")+(shown.length?`${inProject?"":`<h2 class="sr">What you made</h2>`}${tilesOf(shown)}`:showing==="*"?`<p class="dust">No favourites yet. The three dots on a tile add one.</p>`:`<p class="dust">Nothing matches.</p>`));
+    +(inProject?projectHead()+serialPart():"")+(shown.length?`${inProject?"":`<h2 class="sr">What you made</h2>`}${tilesOf(shown)}`:showing==="*"?`<p class="dust">No favourites yet. The three dots on a tile add one.</p>`:inProject&&!here.length?`<p class="dust">No episode yet.</p>`:`<p class="dust">Nothing matches.</p>`));
   offerPicks(shown);
 }
 
 // ---- projects: what belongs together, by a name (projects.py) ----
-const projectNames=()=>[...new Set(work.map(x=>x.project).filter(Boolean))].sort(byName);
+const projectNames=()=>[...new Set([...work.map(x=>x.project).filter(Boolean),...serials])].sort(byName);
 function projectHead(){
   const ready=work.filter(x=>x.project===inProject&&kitOf(x));
-  return `<div class="shelf ofproject"><h2>${esc(inProject)}</h2><div class="btnrow"><button type="button" class="quiet" data-act="nameproject" data-k="nameproject">${icon("pen")}Rename</button>${gathering===inProject?"":`<button type="button" data-act="gatherin" data-k="gatherin">${icon("plus")}Make something for it</button>`}${ready.length?`<a class="btn" href="/works.zip?ids=${ready.map(x=>x.id)}" download>${icon("download")}Download the project</a>`:""}<button type="button" class="quiet" data-act="dropproject" data-k="dropproject">${icon("x")}Remove the project</button></div></div>`;
+  return `<div class="shelf ofproject"><h2>${esc(inProject)}</h2><div class="btnrow">${serialHead()}<button type="button" class="quiet" data-act="nameproject" data-k="nameproject">${icon("pen")}Rename</button>${gathering===inProject?"":`<button type="button" data-act="gatherin" data-k="gatherin">${icon("plus")}Make something for it</button>`}${ready.length?`<a class="btn" href="/works.zip?ids=${ready.map(x=>x.id)}" download>${icon("download")}Download the project</a>`:""}<button type="button" class="quiet" data-act="dropproject" data-k="dropproject">${icon("x")}Remove the project</button></div></div>`;
 }
 function openProject(name){inProject=name; showing=seeking=wearing=""; go("#/work");}
 // Making something for a project: until the user stops it, everything new goes in. It holds for this tab.
@@ -114,10 +114,10 @@ const worksActs={
   nameproject:async()=>{
     const was=inProject, name=await askText("Rename the project","","Rename",false,was); if(!name||name===was) return;
     const other=projectNames().find(p=>p!==was&&folded(p)===folded(name)); if(other&&!await ask("Put both projects together?",`There is already a project “${other}”. All that is in “${was}” goes there.`,"Put together","Cancel","primary")) return;
-    try{inProject=(await api("/projects/name",{was,name:other||name})).name; if(gathering===was) gatherFor(inProject); await loadWork(); toast("Renamed."); paintAll();}catch(e){inProject=was; oops(e);}
+    try{inProject=(await api("/projects/name",{was,name:other||name})).name; if(gathering===was) gatherFor(inProject); await loadWork(); toast("Renamed."); paintAll(); openSerial();}catch(e){inProject=was; oops(e);}
   },
   dropproject:async()=>{
-    const name=inProject; try{disbanded={name,...await api("/projects?name="+encodeURIComponent(name),undefined,"DELETE")}; if(gathering===name) gatherFor(""); inProject=""; await loadWork(); paintAll(); intoPage(); toast(`“${name}” is no project any more. Everything in it is still here.`,"backproject","Undo");}catch(e){oops(e);}
+    const name=inProject; try{disbanded={name,...await api("/projects?name="+encodeURIComponent(name),undefined,"DELETE")}; if(gathering===name) gatherFor(""); inProject=""; await loadWork(); paintAll(); intoPage(); toast(`“${name}” is no ${disbanded.was?"series":"project"} any more. Everything in it is still here.`,"backproject","Undo");}catch(e){oops(e);}
   },
   backproject:async()=>{$("#toast").hidden=true; try{await api("/projects",disbanded); toast("It is back."); openProject(disbanded.name);}catch(e){oops(e);}},
   removeall:async b=>{
