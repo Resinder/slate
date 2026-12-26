@@ -338,6 +338,8 @@ Picture is ComfyUI, which makes pictures, videos, music and effects. Voice speak
 
 “Low on memory: making room, then going on”: Slate Studio empties the memory of its picture and video models and starts the step it was at once more. You do not have to do anything.
 
+“ComfyUI lost the graphics card”: this can happen after sleep or when the driver of the card starts again. Slate Studio has already started ComfyUI again and tried once more. Try again; if it stays, stop the engines with a click on the engine lights, then restart the computer.
+
 “This computer was almost out of memory”: making room did not help. The message names the programs that use the most memory. Close them, or choose a smaller format or shorter scenes, and render again. What is finished is kept.
 
 A note such as “needs FLUX.2 klein” means that a model is missing. Get it on the Models page.

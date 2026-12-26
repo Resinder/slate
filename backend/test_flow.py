@@ -85,6 +85,11 @@ def test_errors():
             P.jget=lambda *a: {"p":{"status":{"status_str":"error","messages":[["execution_start",{}],["execution_error",{"node_type":"KSampler","exception_message":"bad size\n","exception_type":kind}]]}}}
             try: P.run_graph({},9,False); assert False
             except RuntimeError as e: assert want in str(e),e
+        for said in ("CUDA error: unknown error","CUDA driver error: device not ready","cuDNN error: CUDNN_STATUS_INTERNAL_ERROR","HIP error: invalid device context","GPU device instance has been suspended","The device was removed"): assert P.LOST.search(said),said
+        for said in ("Torch not compiled with CUDA enabled","Expected all tensors to be on the same device, but found two","bad size"): assert not P.LOST.search(said),said
+        P.jget=lambda *a: {"p":{"status":{"status_str":"error","messages":[["execution_error",{"node_type":"KSampler","exception_message":"CUDA error: out of memory","exception_type":"torch.AcceleratorError"}]]}}}
+        try: P.run_graph({},9,False); assert False
+        except RuntimeError as e: assert not isinstance(e,P.engines.Fell),e  # a full card is not a lost one
     finally: P.jpost,P.jget=real
 
 def post(path, fail=None, file=(), **fields):
