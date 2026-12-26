@@ -43,7 +43,7 @@ Your own videos, photos and music on a timeline. No model is needed.
 
 ## The open film
 <!-- storyboard #/make/film -->
-The storyboard and the timeline of a film or an ad. What you change is saved by itself, and undo takes it back (Ctrl+Z).
+The storyboard and the timeline of a film or an ad. Changes are saved by themselves; Ctrl+Z takes them back.
 
 1. **Watch and read.** Switch between the film and its storyboard. <!-- #vtabs -->
 2. **Choose a scene.** Click it on the timeline. Drag it to move it, pull its edges to trim it. On a phone it opens in a sheet, with the rest under More. <!-- #strip -->
@@ -70,20 +70,16 @@ The cast holds people, places and things that come back. Slate Studio draws each
 <!-- timeline #/make/edit -->
 The timeline of the Edit room.
 
-1. **Arrange your clips.** Drag to move, pull the edges to trim. Slide a clip a little over the one beside it, and the two blend. The + between two clips adds something exactly there. <!-- #time -->
-2. **Cut at the play head.** Split, freeze the picture for a moment, duplicate, delete, and put words on a clip. “?” lists the keys. On a phone, the rest is under Tools. <!-- #tools -->
+1. **Arrange your clips.** Drag to move, pull the edges to trim. Slide a clip a little over the one beside it, and the two blend. <!-- #time -->
+2. **Cut at the play head.** Split, freeze the picture, duplicate, delete, put words on a clip. “?” lists the keys. On a phone, the rest is under Tools. <!-- #tools -->
 3. **Set each clip.** With a clip chosen: speed, loudness, text, and how it fits the frame. Without one: format, music, voice, captions and title. <!-- #side -->
 4. **Finish the film.** This makes one video file. After that you can export it. <!-- #acts -->
 
-The + adds a new scene from one sentence, your own video or photo, something you made here before, a title on black, or a black moment.
+The + adds a scene from one sentence, a file, a title or a black moment.
 
-A sound can last longer than its file: pull its end to the right, or choose it and press “Until the film ends”. Music goes on in time with its beat, wind and rain go on without a gap. A voice never repeats; Slate Studio asks before it speaks slower, at most a quarter, at the same pitch. “Listen” plays the place where it goes on. With a sound chosen, pull its line up or down to make it louder or softer, and the two dots at its top to fade it in and out. The same is in its settings, for a phone.
+Pull the end of a sound to make it longer than its file: music goes on in time, wind without a gap, and a voice speaks slower. Its line sets how loud it is, its two dots fade it; so do its settings. Sounds move with their clips, unless you turn that off beside “T” or under Tools.
 
-Sounds move with their clips: add, move, trim or delete a clip, and the sounds after it stay with their pictures. The button beside “T” turns that off. On a phone it is under Tools.
-
-J plays backwards, K stops, L plays; press J or L again to go faster.
-
-A right click on a clip or a sound opens a menu with what you can do to it. Drop more files on the timeline at any time. A photo stands still, or the camera glides over it. A finished clip can also be changed with AI if the model Bernini-R is installed.
+A right click on a clip or a sound opens its menu. Drop files on the timeline at any time. A photo stands still, or the camera glides over it. The model Bernini-R can change a finished clip.
 
 ## Video
 <!-- video #/make/video -->

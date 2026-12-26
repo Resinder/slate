@@ -33,7 +33,7 @@ for p in ps:
     ats=[s["at"] for s in p["steps"]]; assert len(set(ats))==len(ats), f"two steps of {p['id']} point at the same element"  # help.js knows a step by its element
     for s in p["steps"]: assert there(s["at"]), f"{p['id']}: nothing on the pages is {s['at']}"
 assert not there("#nothinglikeit") and not there("[data-act=nothinglikeit]")
-assert sum(len(p["text"]) for p in ps)<30000, "too long for the writer to read at once"
+assert sum(len(p["text"]) for p in ps)<32000, "too long for the writer to read at once"  # about 8000 tokens, half of planner.LLM_CONTEXT
 
 # ---- the parts that fit a question ----
 assert help.matching("How do I put my logo on something?")[0]=="logo"

@@ -54,7 +54,7 @@ def longer(src, out, sec):
 
 def fit(sound, upto, speed, new):
     """What changes in a sound of the film so that it plays up to this second of itself, at this speed. new: makes the name of a file. The file it came with stays: every change starts from that one."""
-    first=sound.get("base") or {k:sound[k] for k in ("wav","sec")}; was=sound.get("speed",1); speed=round(max(SPEED[0],min(SPEED[1],speed or was)),2); src=P.OUTDIR/first["wav"]; sec=first["sec"]; k=was/speed; more={}; on=sound["sec"]>sec/was+.05  # on: it goes on already
+    first=sound.get("base") or {k:sound[k] for k in ("wav","sec")}; was=sound.get("speed",1); speed=round(max(SPEED[0],min(SPEED[1],speed or was)),2); src=P.OUTDIR/first["wav"]; sec=first["sec"]; k=was/speed; more={}; on=sound["from"]+sound["len"]>sec/was+.05  # on: more is heard than the file has
     if k!=1: more["from"]=round(sound["from"]*k,3)
     if speed!=1: src=P.paced(src,speed,new()); sec=P.ff_dur(src)
     if k!=1: upto=more["from"]+sound["len"]*(1 if on else k)
