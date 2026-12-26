@@ -1,7 +1,7 @@
 """Slate Studio — which version of a model, and which of its files, suits this computer. The user need not know what "fp8" means: the page gets one answer and the reason for it."""
 import re, time
 from datetime import datetime
-from config import BASES
+from families import BASES, FAMILIES
 
 GB = 2**30
 FITS = ["fits","slow","large","unknown"]
@@ -17,8 +17,8 @@ def fit(size, hw):
 GRADES = [(g,re.compile(rx,re.I)) for g,rx in (("nvfp4",r"nv[-_ ]?fp4"),("mxfp8",r"mx[-_ ]?fp8"),("nf4",r"nf4|bnb|svdq|nunchaku|df11|dfloat11"),("int4",r"int4|w4a\d"),("int8",r"int8"),
     ("fp8",r"fp8|(?<![a-z0-9])f8(?!\d)|e4m3|e5m2|float8"),("fp32",r"(fp|float)32"),("full",r"(bf|fp|float)16"))]
 LIGHT, TINY = ("fp8","mxfp8","int8"), ("nvfp4","int4")
-WHOLE = {"SDXL 1.0","Illustrious","Pony","NoobAI","SD 1.5"}  # families whose files hold everything, so a file with the model alone is of no use
-SIZES = (("ZImage",12.3e9),("Flux.2 Klein 4B",7.75e9),("Flux.2 Klein 9B",18.2e9),("Flux.1",23.8e9),("Krea 2",26e9),("Wan Video 2.2 I2V-A14B",28.6e9),("Wan Video 2.2 T2V-A14B",28.6e9),("SD 1.5",2.1e9),*((b,6.9e9) for b in WHOLE-{"SD 1.5"}))  # of a file in full quality
+WHOLE = {b for f in FAMILIES.values() if "text" not in f for b in f["bases"]}  # families whose files hold everything, so a file with the model alone is of no use
+SIZES = (*((b,f["size"]) for f in FAMILIES.values() for b in f["bases"]),("Flux.1",23.8e9),("Krea 2",26e9),("Wan Video 2.2 I2V-A14B",28.6e9),("Wan Video 2.2 T2V-A14B",28.6e9))  # of a file in full quality; Flux.1 has relatives that Slate does not draw with
 full_size = lambda base: next((n for b,n in SIZES if (base or "").startswith(b)),0)
 def load(name, size, base=""):
     """The bytes of a model file that sit on the card while it draws. Text encoders in the file work before that and leave, and the engine halves fp32."""

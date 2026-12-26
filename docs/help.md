@@ -239,7 +239,7 @@ Everything you made, in one place.
 
 A project keeps together what belongs together, like the film, poster and music of one client. Put things in from their three dots. Open the project here to rename it, download it, or “Make something for it”: until you press Stop, all you make goes in.
 
-**A series.** Open a project and press “Make this a series”. It keeps who is in it, how each one looks now, the places and things, a preset and theme music. Whoever an episode shows comes in by itself, and into your library. “Episode 2” begins with all of that: hair that was cut in the last scene is still short. “What has happened so far” holds a few sentences for each episode. The writer adds them and reads them before the next one. What you write there yourself is never written over.
+**A series.** Open a project and press “Make this a series”. It keeps who is in it, how each one looks now, the places and things, a preset and theme music. Whoever an episode shows comes in by itself, and into your library. “Episode 2” begins with all of that: hair that was cut in the last scene is still short. “What has happened so far” holds a few sentences for each episode. The writer adds them and reads them before the next one. What you write there yourself is never written over. A film keeps its own copies: when somebody is newer in the library, Cast in the film says so, and you compare, take it over or leave it.
 
 To do one thing with many, click the round mark at the top left of a tile, then the others. Hold Shift to choose everything in between. The bar at the bottom works on all of them. Esc ends it.
 
@@ -342,6 +342,8 @@ Picture is ComfyUI, which makes pictures, videos, music and effects. Voice speak
 “Slate Studio has stopped”: start it again with `start-slate.bat` or its shortcut. The page connects again and saves what you typed. The window that opens with it belongs to Slate Studio: closing it ends the program.
 
 “Low on memory: making room, then going on”: Slate Studio empties the memory of its picture and video models and starts the step it was at once more. You do not have to do anything.
+
+“ComfyUI lost the graphics card”: this can happen after sleep or when the driver of the card starts again. Slate Studio has already started ComfyUI again and tried once more. Try again; if it stays, stop the engines with a click on the engine lights, then restart the computer.
 
 “This computer was almost out of memory”: making room did not help. The message names the programs that use the most memory. Close them, or choose a smaller format or shorter scenes, and render again. What is finished is kept.
 

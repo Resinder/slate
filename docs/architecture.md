@@ -3,7 +3,7 @@
 ## Layout
 ```
 backend/    (one short group per line: add a file to its group, so that two branches seldom meet on a line)
-            config.py, engines.py, draw.py, stills.py, animate.py, pipeline.py
+            config.py, engines.py, families.py, draw.py, stills.py, animate.py, pipeline.py
             planner.py, props.py, pens.py, writer.py, reviewer.py
             film.py, motion.py, stage.py, posed.py
             titles.py, grade.py, finish.py, export.py, review.py (with review.html)
@@ -53,9 +53,11 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   `tidy()` removes what Slate sent to ComfyUI and got back when a job ends, and what a crash left behind at the start: only files
   with the names Slate gives (`OURS`; a new file name or `filename_prefix` belongs there too).
   `asked(id)` goes around a request: when the connection breaks off it raises `Fell`, a sentence with the exit code and the last words. `comfy_run` and `_say` then ask once more,
-  after `ready` has started the engine again; `film._retry` does not repeat a `Fell`. The log of the last run that fell at work stays as `<name>.old.log`, also for the report.
+  after `ready` has started the engine again; `film._retry` does not repeat a `Fell`. A ComfyUI that still answers but lost the graphics card (sleep, a driver reset; `LOST` in pipeline.py) is stopped by `lost` and goes the same way. The log of the last run that fell at work stays as `<name>.old.log`, also for the report.
   An engine that ends three times in a row stays off, and the page shows its last words. Nothing starts before `start()`,
   so tests and scripts can import everything.
+- **families.py**: the kinds of picture models Slate can draw with, as data: how a file and an add-on are told, the parts, the settings, the words on the page. A new kind
+  is one entry there and one line in `test_draw.py`.
 - **draw.py**: ComfyUI graphs for pictures from words. Knows which family a model file belongs to, which text encoders and
   VAE it still needs, and which style add-ons go with it.
 - **stills.py**: how large a film's pictures are drawn: at about 1.6 megapixels in the film's shape (`size`), because at 832x480 faces and hands get too few
@@ -210,6 +212,7 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
 - **series.py**: a project whose episodes have the same cast, in `DATA/series.json`. `cast` reads who is in it from the episodes, and how each person looks from the last scene that shows them, unless the
   user said otherwise since. `keep` puts people that only an episode knows into the library, `begin` dresses a new episode. An ad, or a version of an episode, is none.
   `tell` lets the writer sum up each episode, never over the user's words; `writers` gives a new episode at most 400 words of it and the cast as it looks now. The film's own synopsis does not hold them.
+  `library.newer` compares a film's copies with the library (`base`, and `of` of looks and sounds); `take_newer` and `leave_newer` do what the user decides.
 - **trash.py**: what the user deletes moves to `deleted/<id>/` beside `outputs/`, all of its files or none, and is gone for good after 30 days. What is kept (library, brands, presets, workflows) goes there too: the name of the note in the folder says what it was, and its own module brings it back. **stars.py**: the ids of the favourites. **projects.py**: which project each id belongs to; a project is only a name. The page puts in what is new (`gather` in works.js, called wherever something is ordered); a copy, a poster of a film and a turntable follow their original (`projects.follow`).
 - **awake.py**: `awake(why)` keeps the computer from going to sleep by itself; the job queue and the downloads hold it while they work.
 - **report.py**: `data/slate.log`, which gets what Slate prints (without the page's own requests); `say()`, for the few lines that the user sees in Slate's window; and the report of a problem, without keys and the user's name.
@@ -296,6 +299,8 @@ memory.
   Long clips are drawn in pieces of about 49 frames, because all frames of a piece are in memory at once.
 - **Sound effects**: made once from what is heard in a scene (`sound`, or its picture's description), so they do not follow the
   action to the moment. A new take keeps them while the words are the same and they are long enough.
+  Another version keeps the ones before it (`noises` of the scene, the last `VERSIONS` made from the same words). The view offers those that are
+  long enough (`effect.versions`; `effect.from`: the scene they were made for), and an edit with `noise` in that scene puts one back into the film.
   The sound goes on where the picture does (`goes_on`: the scene continues, or both are parts of one split clip). Scenes in a row that go on and
   sound the same share one recording (`shares_sound`), up to a minute long, made for the first of them; `recordings` says which one a scene has and
   where in it the scene begins, and nothing of that is stored. Other words: the old sound goes on under the new one and they cross with equal power

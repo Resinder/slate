@@ -8,7 +8,7 @@ const BRUSHES={
   lora:{name:"Style add-on (LoRA)",ask:"Which style?",none:"",icon:"spark",plain:"No add-on",list:()=>M.loras},
 };
 const brushIn=(k,one)=>app.querySelector(one?`.brush [data-f=${k}]`:`.brush [name=${k}],.brush [data-s=${k}]`)  /* one: that of the open scene, where nothing chosen means as in the film */, brushNow=(k,v)=>BRUSHES[k].list().find(x=>x.id===v);
-const goodAt=base=>GOODAT[base]||GOODAT[{ZImageBase:"ZImageTurbo"}[base]||(base||"").replace(/-base$/,"")]||"";
+const goodAt=base=>{const g=goods(); return g[base]||g[{ZImageBase:"ZImageTurbo"}[base]||(base||"").replace(/-base$/,"")]||"";};
 const matches=(lora,model)=>!lora?.family||!model?.family||lora.family===model.family;
 const sample=(x,pic)=>icon(pic)+(x?.image?`<img src="${esc(x.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:"");  // the icon stays behind it, in case the picture does not load
 function brushFace(k,v,model){
@@ -24,11 +24,11 @@ function takeBrush(what,one){ // one step, so that one undo takes back all of it
 }
 function brushDialog(k,one){
   const b=BRUSHES[k], cur=brushIn(k,one).value, model=one?null:brushNow("imgmodel",brushIn("imgmodel").value), lora=one?null:brushNow("lora",brushIn("lora").value), d=$("#dialog"), auto=M.image_titles[M.image_auto];
-  const all=b.list(), here=k==="lora"?all.filter(x=>matches(x,model)):all, away=all.length-here.length, first=(k==="lora"?model:brushNow(k,cur))?.base, order=[first,...Object.keys(GOODAT)], at=x=>(order.indexOf(x)+1||99);
+  const all=b.list(), here=k==="lora"?all.filter(x=>matches(x,model)):all, away=all.length-here.length, first=(k==="lora"?model:brushNow(k,cur))?.base, order=[first,...Object.keys(goods())], at=x=>(order.indexOf(x)+1||99);
   const groups=Object.entries(Object.groupBy(here.sort((x,y)=>at(x)-at(y)||byName(x.base||"",y.base||"")||byName(x.name,y.name)).sort((x,y)=>!!x.as-!!y.as),x=>x.as?"flow":k==="lora"&&x.base||""));
   const kind=x=>x.as?"from ComfyUI":[baseName(x.base)!==x.name&&baseName(x.base),goodAt(x.base)].filter(Boolean).join(": ");
   const tile=x=>`<div class="tile"><button class="open" data-act="chosen" data-v="${esc(x.id)}" aria-pressed="${x.id===cur}"><span class="pic">${sample(x,x.as?"flow":b.icon)}</span><h3>${esc(x.name)}</h3>${k==="lora"?"":`<p class="dust small">${esc(cap(kind(x)))}</p>`}</button></div>`;
-  const none=k==="lora"?"The model draws in its own way":k==="vidmodel"?`Slate Studio chooses. Now: ${esc(M.video_auto)}${GOODAT[M.video_auto]?`, ${GOODAT[M.video_auto]}`:""}`:lora?`One that works with ${esc(lora.name)}`:auto?`Slate Studio chooses. Now: ${esc(auto)}`:"Slate Studio chooses by your words";
+  const none=k==="lora"?"The model draws in its own way":k==="vidmodel"?`Slate Studio chooses. Now: ${esc(M.video_auto)}${goodAt(M.video_auto)?`, ${goodAt(M.video_auto)}`:""}`:lora?`One that works with ${esc(lora.name)}`:auto?`Slate Studio chooses. Now: ${esc(auto)}`:"Slate Studio chooses by your words";
   sifts.brush=""; d.className="choices"; d.onclose=()=>{d.innerHTML=""; d.className="";};
   d.innerHTML=`<div class="shead"><h2>${b.ask}</h2>${siftBox("brush",all.length,{lora:"style add-ons",vidmodel:"video models"}[k]||"picture models","#dialog .rack .tile")}<form method="dialog"><button class="icon quiet" aria-label="Close">${icon("x")}</button></form></div>
     <div class="racks"><p class="dust sifted" role="status"></p>${one?`<button type="button" class="choice" data-act="chosen" data-v="" aria-pressed="${!cur}"><span class="ex">${icon("scenes")}</span><span class="txt">As in the film<small>${esc(F.settings[k]==="auto"?"Automatic":brushNow(k,F.settings[k])?.name||F.settings[k])}</small></span></button>`:""}<button type="button" class="choice" data-act="chosen" data-v="${b.none}" aria-pressed="${cur===b.none}"><span class="ex">${icon(k==="lora"?"x":"spark")}</span><span class="txt">${b.plain}<small>${none}</small></span></button>

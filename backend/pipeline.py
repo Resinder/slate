@@ -74,7 +74,7 @@ def image_models(lora=""):
 def comfy_run(graph, timeout=1200, every=False):
     """Run a graph and return the file it saved (every: a list of all), which stays in COMFY_OUT until the job ends.
     timeout: seconds without a sign of life. A slow card may take as long as it needs.
-    When the memory runs out, ComfyUI gives everything back and the same graph gets one more try. It also gets one when ComfyUI ends meanwhile."""
+    When the memory runs out, ComfyUI gives everything back and the same graph gets one more try. It also gets one when ComfyUI ends meanwhile or loses the graphics card."""
     check_stop(); release("voice"); LOW.clear(); YIELDS.set(); fell=False
     try:
         while True:
@@ -90,6 +90,8 @@ def comfy_run(graph, timeout=1200, every=False):
             LOW.clear()
     finally: YIELDS.clear(); LOW.clear()
 
+# what CUDA, ROCm and Windows say when the card is gone for this program: every later graph fails too
+LOST = re.compile(r"\b(CUDA|HIP)( \w+)? error|(CUDA|HIP)_ERROR|cudnn|illegal state|\bdevice\b.{0,40}\b(lost|removed|suspended)",re.I)
 def run_graph(graph, timeout, every):
     engines.ready("comfy",check_stop); program=engines.ALL["comfy"].proc
     with engines.asked("comfy"): pid = jpost(COMFY+"/prompt", {"prompt":graph}, timeout=120)["prompt_id"]
@@ -116,7 +118,9 @@ def run_graph(graph, timeout, every):
             if st.get("status_str")=="error":
                 e=next((m[1] for m in st.get("messages",[]) if m[0]=="execution_error"),None)
                 if e and "OutOfMemory" in str(e.get("exception_type")): raise stills.Full(f"The memory of the graphics card is too small for this ({e.get('node_type')}). Try a smaller picture, a shorter video or a smaller model.")
-                raise RuntimeError(f"ComfyUI stopped at {e.get('node_type')}: {str(e.get('exception_message')).strip()[:400]}" if e else "ComfyUI: "+json.dumps(st)[:300])
+                why=str(e.get("exception_message")).strip() if e else ""
+                if LOST.search(why) and "out of memory" not in why.lower(): raise engines.lost("comfy",program,why)
+                raise RuntimeError(f"ComfyUI stopped at {e.get('node_type')}: {why[:400]}" if e else "ComfyUI: "+json.dumps(st)[:300])
             if st.get("completed") or st.get("status_str")=="success":
                 saved=[COMFY_OUT/it.get("subfolder","")/it["filename"] for o in h[pid].get("outputs",{}).values() for v in o.values() if isinstance(v,list)
                        for it in v if isinstance(it,dict) and it.get("filename") and it.get("type")=="output"]  # LoadVideo shows its input here

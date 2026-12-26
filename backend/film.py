@@ -98,7 +98,7 @@ def new_member(cid=None, **fields):
 
 def twin(s, sid):
     """A copy of a scene with its takes. A new recording replaces the old file, so the copy has sound files of its own."""
-    s={**copy.deepcopy(s),"id":sid}; s.pop("before",None)
+    s={**copy.deepcopy(s),"id":sid}; s.pop("before",None); s.pop("noises",None)  # its earlier versions stay with the first one
     for sound,k in [(n,k) for n in recorded(s) for k in ("wav","plain")]+[(s.get("sfx"),"wav")]:
         if sound and (f:=OUTDIR/(sound.get(k) or "?")).is_file(): sound[k]=shutil.copy(f,f.with_name(f"{f.name[:12]}_{sid}_{uuid.uuid4().hex[:6]}_{k}{f.suffix}")).name
     return s
@@ -259,6 +259,7 @@ def edit(ctx, e):
             for t,ends in zip(s["takes"],x.get("trims") or []): trim(t,ends)
             scenes.append(s)
         ctx["scenes"]=scenes; ctx["removed"]=list(old.values())  # kept, so undo brings a scene back with its takes
+    chosen={s["id"]:x["noise"] for s,x in zip(ctx["scenes"],e.get("scenes") or []) if isinstance(x.get("noise"),str)}
     for s in ctx["scenes"]:
         here=[c for c in s["cast"] if c in known]
         if style!=ctx["style"] or here!=s["cast"] or fresh&set(here): s["cast"]=here; outdate(s)
@@ -267,6 +268,7 @@ def edit(ctx, e):
         for p in s["stage"]+s["stage_end"]:
             if p["who"] not in known: p["who"]=""
         if size!=frame_size(ctx) and not s["own"]: s["image"]=None
+        if wav:=chosen.get(s["id"]): choose_noise(s,wav)
         if s["id"] in before and not fresh&set(here): taken_back(s,*before[s["id"]],told(ctx,s))
     return ctx
 
@@ -285,7 +287,8 @@ def go_back(ctx, was):
             s.update(image=s["image"] or n["image"],end=s["end"] or n["end"])
             if n["take"] is not None: s.update(take=[t["clip"] for t in s["takes"]].index(n["takes"][n["take"]]["clip"]),stale=n["stale"])
         for k in ("narr","sfx"):  # a new recording replaces the old file
-            if n.get(k) and not (n[k].get("own") or (s.get(k) or {}).get("own")): s[k]=n[k]
+            if n.get(k) and not (n[k].get("own") or (s.get(k) or {}).get("own")) and not (k=="sfx" and any(x["wav"]==(s.get(k) or {}).get("wav") for x in noises(n))): s[k]=n[k]  # a version that is still kept can come back
+        if n.get("noises"): s["noises"]=n["noises"]
     for c in x["cast"]:
         n=people.get(c["id"])
         if n and not c["image"] and not n["own"] and n["look"]==c["look"]: c["image"]=n["image"]
@@ -352,6 +355,20 @@ def sounds(ctx, s):
 def effect(ctx, s):
     """The sound effects made for this scene, if they still fit: made from the same words, and long enough."""
     x=s.get("sfx") or {}; return x if x.get("of")==heard(s) and x["sec"]>=(take(ctx,s) or {"sec":s["seconds"]})["sec"] and (OUTDIR/x["wav"]).is_file() else None
+VERSIONS = 8  # of one sound that are kept, with the one in the film
+def noises(s):
+    """Every version of the scene's sound effects, the oldest first; one of them is in the film (s["sfx"])."""
+    return s.get("noises") or ([s["sfx"]] if s.get("sfx") else [])
+def choose_noise(s, wav):
+    """Another version of the scene's effects goes into the film. A name that is not one of them, or was made from other words, changes nothing."""
+    s["sfx"]=next((x for x in noises(s) if x["wav"]==wav and x.get("of")==heard(s) and (OUTDIR/wav).is_file()),s.get("sfx"))
+def long_enough(ctx, have):
+    """{number of a scene: the versions of its effects that last as long as they are heard}. have: recordings()"""
+    need={}; long=[b-a for a,b in spans(ctx).values()]
+    for i,x in enumerate(have):
+        if x: need[x[2]]=max(need.get(x[2],0),x[1]+long[i],(take(ctx,ctx["scenes"][x[2]]) or {"sec":0})["sec"])
+    fits=lambda s,sec: [{"wav":x["wav"],"sec":x["sec"]} for x in noises(s) if x.get("of")==heard(s) and x["sec"]>=sec and (OUTDIR/x["wav"]).is_file()]
+    return {n:fits(ctx["scenes"][n],sec) for n,sec in need.items()}
 JUMP = .02    # seconds: how long one recording crosses over to a later place of itself
 SOFT = .04    # seconds: how a sound comes and goes at a cut, so that it does not click
 CROSS = .8    # seconds in which the effects of a scene that goes on take the place of those before it
@@ -501,6 +518,7 @@ def signature(ctx):
     if any(sec not in (0,P.BLEND) for _,sec in mixes(ctx)): more["enter_sec"]=[sec for _,sec in mixes(ctx)]
     if st["music"] and len(ctx.get("tunes",[]))>1: more["tune"]=ctx["score"]["wav"]
     if text:=titles.key(st,logo(ctx),written(ctx)): more["text"]=text
+    if nar and any(again:=[(n:=s.get("narr") or {}).get("again") and n["wav"] for s in ctx["scenes"]]): more["again"]=again  # the same words, another recording
     if any(s["vol"]!=100 for s in ctx["scenes"]): more["vol"]=[s["vol"] for s in ctx["scenes"]]
     if ctx.get("sounds"): more["sounds"]=[[x[k] for k in ("wav","at","from","len","vol","talk","fade")]+([list(ramps(x))] if ramps(x)!=ramps({**x,"fade_in":None,"fade_out":None}) else []) for x in ctx["sounds"]]
     if finer(ctx): more["detail"]=True
@@ -642,11 +660,11 @@ def one_look(j, ctx, name, sid):
 
 def view(ctx, job=None, brief=False):
     """What the UI shows. The status is derived, never stored, so it cannot be wrong after a crash. brief: without the times, which take longest to find out."""
-    scenes=[]; have=recordings(ctx)
+    scenes=[]; have=recordings(ctx); kept_=long_enough(ctx,have) if not brief else {}
     for i,s in enumerate(ctx["scenes"]):
         t=take(ctx,s); n=s.get("narr"); x=have[i]
-        scenes.append({**{k:v for k,v in s.items() if k not in ("narr","sfx","endkey","likeness","before")}, "recording":(recording(s) or {}).get("own"),
-            "line":n and {"wav":n["wav"],"sec":n["sec"],"fresh":bool(recording(s)) or n["key"]==narr_key(ctx,s),"parts":[{"at":p["at"],"sec":p["sec"]} for p in n.get("parts",[])]}, "on":goes_on(ctx,i), "effect":{"wav":x[0]["wav"],"at":x[1],"sec":x[0]["sec"],"fresh":True} if x else {"wav":s["sfx"]["wav"],"fresh":False} if (s.get("sfx") or {}).get("of") else None, "air":(x:=air(ctx,s)) and {k:x[k] for k in ("wav","sec","name")}, "talks":bool(mouth(ctx,s)) and not own_take(s), "still":not glides(s) and s["motion"] not in ("static","handheld"), "strangers":strangers(ctx,s),
+        scenes.append({**{k:v for k,v in s.items() if k not in ("narr","sfx","noises","endkey","likeness","before")}, "recording":(recording(s) or {}).get("own"),
+            "line":n and {"wav":n["wav"],"sec":n["sec"],"fresh":bool(recording(s)) or n["key"]==narr_key(ctx,s),"parts":[{"at":p["at"],"sec":p["sec"]} for p in n.get("parts",[])]}, "on":goes_on(ctx,i), "effect":{"wav":x[0]["wav"],"at":x[1],"sec":x[0]["sec"],"fresh":True,"from":ctx["scenes"][x[2]]["id"],"versions":kept_.get(x[2],[])} if x else {"wav":s["sfx"]["wav"],"fresh":False} if (s.get("sfx") or {}).get("of") else None, "air":(x:=air(ctx,s)) and {k:x[k] for k in ("wav","sec","name")}, "talks":bool(mouth(ctx,s)) and not own_take(s), "still":not glides(s) and s["motion"] not in ("static","handheld"), "strangers":strangers(ctx,s),
             "state":"new" if not t else "stale" if s["stale"] or outdated(ctx,s) else "ok",
             "broken":jumps(ctx,i), "meets":meets(ctx,i), "lost":lost(ctx,i), "whole":whole(ctx,s), "films":None if brief else filmed(ctx,s)})
     states=[s["state"] for s in scenes]; f=ctx.get("file"); f=f if f and (OUTDIR/f).is_file() else None
@@ -824,36 +842,50 @@ def record(j, ctx, s, just):
     return {"key":key,"wav":wav.name,"sec":P.ff_dur(wav),**{k:f.name for k,f in plain.items()}}
 
 ANSWER = 0.35  # seconds between two lines of a scene
-def narration(j, ctx, s):
-    """(wav, seconds) of what is said in a scene, each line made once per text, language and voice; (None, 0) if nothing is."""
+def shorter(made, most):
+    """Recordings that together are longer than most seconds are said a little faster: the picture they belong to stays."""
+    rest=ANSWER*(len(made)-1); sec=sum(n["sec"] for n in made)
+    if sec+rest<=most: return
+    for n in made: f=OUTDIR/n["wav"]; fast=f.with_name(f"{f.stem}_fast.wav"); P.ff("-i",f,"-af",f"atempo={sec/max(.5,most-rest)+.01:.4f}",fast); os.replace(fast,f); n["sec"]=P.ff_dur(f)
+def narration(j, ctx, s, again=False):
+    """(wav, seconds) of what is said in a scene, each line made once per text, language and voice; (None, 0) if nothing is. again: say it once more, although it fits."""
     n=recording(s); said=turns(s)
     if not ctx["settings"]["narrate"] or not (n or said): return None,0
     if n: return OUTDIR/n["wav"], n["sec"]
     key=narr_key(ctx,s); n=s.get("narr")
-    if not current(ctx,s):
-        old=[] if n and n.get("own") else recorded(s); made={}; just=[]
+    if again or not current(ctx,s):
+        old=[] if again or n and n.get("own") else recorded(s); made={}; just=[]
         for i,x in sorted(enumerate(said),key=lambda x: bool(acted(ctx,x[1]))):  # acted lines last, see narrations
             k=narr_key(ctx,x); made[i]=next((o for o in old if o["key"]==k and (OUTDIR/o["wav"]).is_file()),None)
             if not made[i]: made[i]=record(j,ctx,x,just); just.append(made[i])
-        parts=[made[i] for i in range(len(said))]; n=parts[0]
+        parts=[made[i] for i in range(len(said))]
+        if again:  # who has no sample speaks like their first recording: it stays when that is the one said again, or each time would be a copy of a copy
+            mine={x[k] for x in recorded(s) for k in ("wav","plain") if x.get(k)}
+            for x,o in zip(said,parts):
+                a=None if voice_of(ctx,x)[0] else first_said(ctx,o["key"])
+                if a and a["wav"] in mine:
+                    if o.get("plain"): discard(o["plain"])
+                    o["plain"]=a["wav"]
+            t=take(ctx,s) or {"sec":s["seconds"]}; shorter(parts,max(n["sec"],t["sec"]-(t.get("lead") or 0)))
+        n=parts[0]
         if len(parts)>1:
             at=0; laid=[]
             for p in parts: laid.append({**p,"at":round(at,3)}); at+=p["sec"]+ANSWER
             wav=voice_file(ctx,s); P.build_track([x for p in parts for x in ((OUTDIR/p["wav"],p["sec"]),(None,ANSWER))], at-ANSWER, wav)
             n={"key":key,"wav":wav.name,"sec":P.ff_dur(wav),"parts":laid}
-        put_voice(ctx,s,n)
+        put_voice(ctx,s,{**n,"again":True} if again else n)
     return OUTDIR/n["wav"], n["sec"]
 
 def discard(name):
     rid(OUTDIR/name)  # still open in a player: removed with the film
 
-def narrations(j, ctx, scenes):
+def narrations(j, ctx, scenes, again=False):
     """narration() of several scenes; the voice engine leaves the memory once they are recorded."""
     old=[s.get("narr") for s in scenes]; out={}; st=ctx["settings"]
     first=next((s for s in scenes if st["narrate"] and not recording(s) and not current(ctx,s) and any(not x["speaker"] for x in turns(s))),None)
     if first and not (st["voice"] or ctx.get("narrator") or teller(ctx) or first_said(ctx,narr_key(ctx,{**first,"speaker":"","replies":[]}))): tell(j,ctx,first)
     for all_,new in list(breaths(ctx,scenes)): in_one_breath(j,ctx,all_,new)
-    for s in sorted(scenes,key=lambda s: any(acted(ctx,x) for x in turns(s))): j["scene"]=s["id"]; out[s["id"]]=narration(j,ctx,s)  # the acted lines last: they may need the other voice engine, and copy the calm ones
+    for s in sorted(scenes,key=lambda s: any(acted(ctx,x) for x in turns(s))): j["scene"]=s["id"]; out[s["id"]]=narration(j,ctx,s,again)  # the acted lines last: they may need the other voice engine, and copy the calm ones
     if any(s.get("narr") is not o for s,o in zip(scenes,old)): P.release("voice")
     return [out[s["id"]] for s in scenes]
 
@@ -1107,13 +1139,13 @@ def workflows_ready(j, ctx, what, sid):
 def render(j, ctx, what="film", sid=None, text="", who=()):
     """film: render what is missing or edited, check, mix. take (new image) / animate (same image) / image: one scene.
     rest: this scene and those that continue its shot. stills: preview images. end: the picture a scene arrives at.
-    voice: record one scene's line. sound: other sound effects for one scene. score: compose another version of the music. cast: draw a cast member anew, or all that have no
+    voice: record one scene's line, or say it again when there is a recording that fits. sound: other sound effects for one scene. score: compose another version of the music. cast: draw a cast member anew, or all that have no
     picture. same: compare who and what is seen in several scenes. alike: see one_look(), text is the name and sid the scene. retouch: change the picture of a scene or cast member as the text says. change: change a scene's take, see alter(). speed, fit: see recut()."""
     scenes=ctx["scenes"]
     if what in ("cast","retouch","end","voice","sound","score","speed","fit","same","alike"):
         j["eta"]=time.time()+15; s=next((s for s in scenes if s["id"]==sid),None); j["scene"]=s and sid
         if what=="score": compose(j,ctx,sum(length(take(ctx,x) or {"sec":x["seconds"]}) for x in scenes)+1+titles.card_sec(ctx["settings"]))
-        elif what=="voice": narrations(j,ctx,[s])
+        elif what=="voice": narrations(j,ctx,[s],again=current(ctx,s))
         elif what=="same": j["eta"]=time.time()+10+2*len(scenes); same(j,ctx,asked=True)
         elif what=="alike": one_look(j,ctx,text,sid)
         elif what in ("speed","fit"): recut(j,ctx,s,what,float(text) if what=="speed" else text)
@@ -1184,10 +1216,11 @@ def effects(j, ctx, again=None):
         for n in range(i+1,len(scenes)):
             if not shares_sound(ctx,n) or sec+full[n]>LONGEST: break
             sec+=full[n]
-        P.check_stop(); j["scene"]=s["id"]; j["step"]="Making sound effects"; old=s.get("sfx")
+        P.check_stop(); j["scene"]=s["id"]; j["step"]="Making sound effects"; old=noises(s)
         src=P.g_sfx(heard(s),sec); dst=OUTDIR/f"{ctx['fid']}_{s['id']}_{uuid.uuid4().hex[:6]}_sfx{src.suffix}"; shutil.copy(src,dst)
-        s["sfx"]={"of":heard(s),"wav":dst.name,"sec":P.ff_dur(dst)}; save(ctx)
-        if old: discard(old["wav"])
+        s["sfx"]={"of":heard(s),"wav":dst.name,"sec":P.ff_dur(dst)}; s["noises"]=[x for x in [*old,s["sfx"]] if x.get("of")==heard(s)][-VERSIONS:]; save(ctx)  # those made from other words go
+        for x in old:
+            if x not in s["noises"]: discard(x["wav"])
     j["scene"]=None
 
 def compose(j, ctx, dur):
