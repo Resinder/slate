@@ -19,7 +19,7 @@ const isHere=c=>!!I?.own?.includes(`${c.site}:${c.id}`);
 // what the sites say of a model, in short
 const compact=n=>new Intl.NumberFormat("en",{notation:"compact",maximumFractionDigits:1}).format(n), monthOf=at=>new Date(at).toLocaleDateString("en",{month:"short",year:"numeric"});
 // the terms of the sites, for somebody who does not know them
-const GOODAT={ZImageTurbo:"lifelike and quick","Flux.2 Klein 4B":"quick, for smaller cards","Flux.2 Klein 9B":"lifelike","Flux.1 D":"lifelike, slower","SDXL 1.0":"all styles",Illustrious:"anime",NoobAI:"anime",Pony:"cartoon and anime","SD 1.5":"older, for small cards","Wan 2.2":"closest to your picture","LTX-2":"less than half the time and sharp in HD, strays more from your picture"};
+const VIDEOGOOD={"Wan 2.2":"closest to your picture","LTX-2":"less than half the time and sharp in HD, strays more from your picture"}, goods=()=>({...O.good,...VIDEOGOOD});  // what each kind of model is good at; the picture models tell it themselves (families.py)
 const BASENAME={ZImageTurbo:"Z-Image Turbo",ZImageBase:"Z-Image Base","Wan Video 2.2 I2V-A14B":"Wan 2.2 from a picture","Wan Video 2.2 T2V-A14B":"Wan 2.2 from words","Wan Video 2.2 TI2V-5B":"Wan 2.2 small",LTXV2:"LTX-2","LTXV 2.3":"LTX-2.3"}, baseName=b=>BASENAME[b]||(/, /.test(b)?"":(b||"").split("/").pop());  // on Hugging Face a base is an address, or several
 const SMALLER="Compressed, looks almost the same", TINY="Strongly compressed, loses some detail", GRADE={full:"Full quality",fp32:"Full quality, but twice as large as needed",fp8:SMALLER,mxfp8:SMALLER,int8:SMALLER,nvfp4:TINY,int4:TINY};
 const freeFrom=p=>new Date(p).toLocaleDateString("en",{day:"numeric",month:"long"});
@@ -107,7 +107,7 @@ function paintMine(){
 // ---- search ----
 const VIDEOS=["Wan Video 2.2 I2V-A14B","Wan Video 2.2 T2V-A14B","Wan Video 2.2 TI2V-5B","LTXV 2.3","LTXV2","Hunyuan Video","MiniMax H3"];
 function paintFind(){
-  const has=bases(), all=Z.kind==="video"?VIDEOS:I?.families||[], mine=all.filter(b=>has.has(b)), list=(title,bs)=>bs.length?`<optgroup label="${title}">${bs.map(b=>opt(b,baseName(b)+(GOODAT[b]?`: ${GOODAT[b]}`:""),Z.base)).join("")}</optgroup>`:"";
+  const has=bases(), good=goods(), all=Z.kind==="video"?VIDEOS:I?.families||[], mine=all.filter(b=>has.has(b)), list=(title,bs)=>bs.length?`<optgroup label="${title}">${bs.map(b=>opt(b,baseName(b)+(good[b]?`: ${good[b]}`:""),Z.base)).join("")}</optgroup>`:"";
   $("#find").innerHTML=field("Search",`<input type="search" data-z="q" value="${esc(Z.q)}" placeholder="film grain, or a model's web address">`)
     +field("What",`<select data-z="kind">${["picture","lora","video"].map(k=>opt(k,TYPES[k].replace(/ \(|$/,"s$&"),Z.kind)).join("")}</select>`)
     +field("Made for",`<select data-z="base">${opt("","Any base model",Z.base)}${list("You have a model of these",mine)}${list(Z.kind==="video"?"Video models":mine.length?"Others":"Slate Studio works with",all.filter(b=>!has.has(b)))}</select>`)

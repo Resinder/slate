@@ -4,6 +4,7 @@ import json, os, sys, time
 os.environ.setdefault("OPENCV_IO_MAX_IMAGE_PIXELS",str(2**28))  # before cv2 is loaded: a small file can hold a picture that fills the memory. Phones make 200 million
 from pathlib import Path
 import imageio_ffmpeg
+from families import BASES, HF_BASES, PARTS, _ZIT
 
 # --- paths ---
 HERE       = Path(__file__).resolve().parent    # backend/
@@ -91,27 +92,7 @@ QC_MAX_RETRIES = 3  # upper bound for auto-regenerate attempts per scene (each o
 NEG_WAN = "色调艳丽，过曝，静态，细节模糊不清，字幕，风格，作品，画作，画面，静止，整体发灰，最差质量，低质量，JPEG压缩残留，丑陋的，残缺的，多余的手指，画得不好的手部，画得不好的脸部，畸形的，毁容的，形态畸形的肢体，手指融合，静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走"
 
 # --- models ---
-SDXL = {"steps":28,"cfg":6,"sampler":"dpmpp_2m","scheduler":"karras"}
-KLEIN, KLEIN_BASE = {"steps":4,"cfg":1}, {"steps":25,"cfg":4}  # base: the one that was not taught to be fast
-BASES = {  # base model, as Civitai names it -> how draw.py draws with it, where that is not euler, simple and no guidance
-    "ZImageTurbo": {"steps":8,"cfg":1,"sampler":"res_multistep"}, "ZImageBase": {"steps":30,"cfg":4},
-    "Flux.2 Klein 4B": KLEIN, "Flux.2 Klein 9B": KLEIN, "Flux.2 Klein 4B-base": KLEIN_BASE, "Flux.2 Klein 9B-base": KLEIN_BASE,
-    "Flux.1 D": {"steps":20,"cfg":1,"guidance":3.5}, "Flux.1 S": {"steps":4,"cfg":1},
-    "SDXL 1.0": SDXL, "Illustrious": SDXL, "Pony": SDXL, "NoobAI": SDXL, "SD 1.5": {**SDXL,"steps":25,"cfg":7},
-}
-HF_BASES = (  # the same, for the repository names Hugging Face uses
-    (r"z-?_?image-?_?turbo","ZImageTurbo"), (r"flux\.?2-klein-(base-)?4b","Flux.2 Klein 4B"), (r"flux\.?2-klein-(base-)?9b","Flux.2 Klein 9B"),
-    (r"flux\.?1-dev","Flux.1 D"), (r"flux\.?1-schnell","Flux.1 S"), (r"illustrious","Illustrious"), (r"pony","Pony"), (r"noobai","NoobAI"),
-    (r"stable-diffusion-xl|sdxl","SDXL 1.0"), (r"stable-diffusion-v1-5","SD 1.5"))
-_ZIT, _WAN, _ACE, _SA, _LTX, _CV = "Comfy-Org/Z-Image-Turbo", "Comfy-Org/Wan-2.2", "Comfy-Org/ACE-Step-1.5", "Comfy-Org/stable-audio-3", "Lightricks/LTX-2", "opencv/face_recognition_sface"
-PARTS = {  # text encoders and VAEs that picture models share: repository, path in it, model folder, bytes
-    "qwen_3_4b": (_ZIT,"split_files/text_encoders/qwen_3_4b.safetensors","text_encoders",8044982048),
-    "qwen_3_8b": ("Comfy-Org/flux2-klein-9B","split_files/text_encoders/qwen_3_8b_fp8mixed.safetensors","text_encoders",8664848742),
-    "t5xxl": ("comfyanonymous/flux_text_encoders","t5xxl_fp8_e4m3fn_scaled.safetensors","text_encoders",5157348688),
-    "clip_l": ("comfyanonymous/flux_text_encoders","clip_l.safetensors","text_encoders",246144152),
-    "ae": (_ZIT,"split_files/vae/ae.safetensors","vae",335304388),
-    "flux2-vae": ("Comfy-Org/flux2-dev","split_files/vae/flux2-vae.safetensors","vae",336213556),
-}
+_WAN, _ACE, _SA, _LTX, _CV = "Comfy-Org/Wan-2.2", "Comfy-Org/ACE-Step-1.5", "Comfy-Org/stable-audio-3", "Lightricks/LTX-2", "opencv/face_recognition_sface"
 SMOOTH = "film_net_fp16.safetensors"  # draws the pictures between two frames
 _WAN_PARTS = [(_WAN,"split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors","text_encoders",6735906897),
     (_WAN,"split_files/vae/wan_2.1_vae.safetensors","vae",253815318),

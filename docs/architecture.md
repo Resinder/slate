@@ -3,7 +3,7 @@
 ## Layout
 ```
 backend/    (one short group per line: add a file to its group, so that two branches seldom meet on a line)
-            config.py, engines.py, draw.py, stills.py, animate.py, pipeline.py
+            config.py, engines.py, families.py, draw.py, stills.py, animate.py, pipeline.py
             planner.py, props.py, pens.py, writer.py, reviewer.py
             film.py, motion.py, stage.py, posed.py
             titles.py, grade.py, finish.py, export.py, review.py (with review.html)
@@ -56,6 +56,8 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   after `ready` has started the engine again; `film._retry` does not repeat a `Fell`. The log of the last run that fell at work stays as `<name>.old.log`, also for the report.
   An engine that ends three times in a row stays off, and the page shows its last words. Nothing starts before `start()`,
   so tests and scripts can import everything.
+- **families.py**: the kinds of picture models Slate can draw with, as data: how a file and an add-on are told, the parts, the settings, the words on the page. A new kind
+  is one entry there and one line in `test_draw.py`.
 - **draw.py**: ComfyUI graphs for pictures from words. Knows which family a model file belongs to, which text encoders and
   VAE it still needs, and which style add-ons go with it.
 - **stills.py**: how large a film's pictures are drawn: at about 1.6 megapixels in the film's shape (`size`), because at 832x480 faces and hands get too few
