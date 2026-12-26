@@ -466,7 +466,7 @@ def signature(ctx):
     """Everything the finished file depends on; differs from ctx['built'] -> the file is out of date."""
     st=ctx["settings"]; nar=st["narrate"]
     def said(s): n=recording(s); k=narr_key(ctx,s); x=turns(s); return n["wav"] if n else k if x and (x[0]["speaker"] or len(k)>3) else x[0]["narration"] if x else ""
-    def scene(s): t=take(ctx,s) or {}; return [t.get("clip"), said(s) if nar else ""]+(["mute"] if t.get("sound") and s.get("mute") else ["speech"] if speech(t,s) else [])+([t["trim"]] if t.get("trim") else [])
+    def scene(s): t=take(ctx,s) or {}; return [t.get("clip"), said(s) if nar else ""]+(["mute"] if t.get("sound") and s.get("mute") else ["speech"] if speech(t,s) else [])+([t["trim"]] if t.get("trim") else [])+(["better",t.get("sound")] if t.get("better") else [])
     # only what differs from how films used to be, so that an older film is still up to date
     more={k:st[k] for k,old in (("fps",32),("fade",False),("vol_voice",100),("vol_music",100),("vol_sfx",100)) if st[k]!=old}
     if any(come:=["" if s["continues"] else s["enter"] for s in ctx["scenes"]]): more["enter"]=come
@@ -660,7 +660,7 @@ def still(ctx, sid, at, out):
 def fit(ctx, t, src, sec=0):
     """(Re)make the clip of an uploaded video in the film's format, at its speed, at least sec long."""
     w,h=frame_size(ctx); t["blur"]=shown_whole(ctx,t.get("fit"),t.get("shape")); name=f"{ctx['fid']}_{uuid.uuid4().hex[:6]}_own"
-    fps=ctx["settings"]["fps"]; clip=P.own_clip(src, w, h, OUTDIR/f"{name}.mp4", sec, fps, t.get("speed",1), t["blur"]); d=P.ff_dur(clip)
+    fps=ctx["settings"]["fps"]; clip=P.own_clip(src, w, h, OUTDIR/f"{name}.mp4", sec, fps, t.get("speed",1), t["blur"], t.get("aim",(.5,.5))); d=P.ff_dur(clip)
     old=t.get("clip"); t.update(clip=clip.name, thumb=P.frame_at(clip, d/2, OUTDIR/f"{name}.jpg").name, size=[w,h], sec=d, fps=fps); trim(t,t.get("trim"))
     for s in ctx["scenes"]:  # the same picture under a new name: what continues it still does
         for x in s["takes"]:
@@ -669,7 +669,7 @@ def fit(ctx, t, src, sec=0):
 
 def recut(j, ctx, s, what, value):
     """Another take of the user's video: faster or slower (speed), or seen whole or filling the frame (fit). One that was made before is used again. What is trimmed off stays off."""
-    t=s["takes"][s["take"]]; new={**t,what:value}; made=lambda x: [x.get("source"),x.get("speed",1),x.get("fit",""),x["size"],x.get("fps",32)]; k=t.get("speed",1)/new.get("speed",1)
+    t=s["takes"][s["take"]]; new={**t,what:value}; made=lambda x: [x.get("source"),x.get("better"),x.get("speed",1),x.get("fit",""),x["size"],x.get("fps",32)]; k=t.get("speed",1)/new.get("speed",1)
     n=next((n for n,x in enumerate(s["takes"]) if made(x)==made(new) and x["size"]==frame_size(ctx) and (OUTDIR/x["clip"]).is_file()),None)
     if n is None:
         P.check_stop(); j["step"]="Fitting your video"
@@ -1248,7 +1248,7 @@ def enlarge(j, ctx, takes):
         P.check_stop(); step=f"{'Fine detail' if redraws(ctx,t) else 'Enlarging'}, scene {n}"; j["step"]=step; part=dst.with_name(dst.stem+"_part.mp4"); fps=t.get("fps",32); src=original(t)
         if redraws(ctx,t): P.detail(OUTDIR/t["clip"],part,fps,lambda more:j.__setitem__("step",step+(f", {more}" if more else "")))
         elif src and t.get("photo"): P.photo(OUTDIR/src,part,w,h,t["sec"]-1/fps,fps,t["move"],t.get("blur",False))
-        else: P.own_clip(OUTDIR/(src or t["clip"]),w,h,part,t["sec"],fps,*((t.get("speed",1),t.get("blur",False)) if src else ()))
+        else: P.own_clip(OUTDIR/(src or t["clip"]),w,h,part,t["sec"],fps,*((t.get("speed",1),t.get("blur",False),t.get("aim",(.5,.5))) if src else ()))
         os.replace(part,dst); save(ctx)  # save: the time that is left counts from it
     return [large(ctx,t) for t in takes]
 def join(ctx, takes, clips, gains, out):
