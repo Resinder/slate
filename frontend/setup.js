@@ -8,7 +8,7 @@ let adding=false, sought=false;      // adding: the button was pressed; sought: 
 
 function setupPage(){
   page="setup"; document.title="Setup · Slate Studio"; if(FAR) return farSetup();
-  app.innerHTML=`<div class="page"><div class="mhead"><h1>Setup</h1></div><p id="pc" class="dust">Looking at what this computer has…</p><div id="lacks"></div><div id="locked"></div><div id="version"></div><div id="loads" aria-live="polite"></div><div id="start"></div><div id="sheet"></div><div id="accounts"></div><div id="filmsat"></div><div id="where"></div><div id="backup"></div><div id="phones"></div><div id="connect"></div><div id="ondesk"></div></div>`;
+  app.innerHTML=`<div class="page"><div class="mhead"><h1>${tr("Setup")}</h1>${langPick()}</div><p id="pc" class="dust">Looking at what this computer has…</p><div id="lacks"></div><div id="locked"></div><div id="version"></div><div id="loads" aria-live="polite"></div><div id="start"></div><div id="sheet"></div><div id="accounts"></div><div id="filmsat"></div><div id="where"></div><div id="backup"></div><div id="phones"></div><div id="connect"></div><div id="ondesk"></div></div>`;
   links=null; loadSetup(true); watchLoads(); loadVersion(); loadLinks();
 }
 async function loadSetup(all){

@@ -39,7 +39,7 @@ function paintPhones(){
 }
 document.addEventListener("change",e=>{if(e.target.id==="network"){network=e.target.value; paintPhones();}});
 // The Setup page of a device that is not the computer itself.
-const farSetup=()=>{app.innerHTML=`<div class="page"><div class="mhead"><h1>Setup</h1></div><p style="max-width:60ch;margin:0 0 14px">Folders, keys, updates and connected devices are set up on the computer that Slate Studio runs on. Open this page there.</p><p class="dust" style="max-width:60ch;margin:0 0 24px">Everything else works here too: write, order, watch, download, and add files from this device.</p><a class="btn primary" href="#/">Start making something</a></div>`;};
+const farSetup=()=>{app.innerHTML=`<div class="page"><div class="mhead"><h1>${tr("Setup")}</h1>${langPick()}</div><p style="max-width:60ch;margin:0 0 14px">${tr("Folders, keys, updates and connected devices are set up on the computer that Slate Studio runs on. Open this page there.")}</p><p class="dust" style="max-width:60ch;margin:0 0 24px">${tr("Everything else works here too: write, order, watch, download, and add files from this device.")}</p><a class="btn primary" href="#/">${tr("Start making something")}</a></div>`;};
 Object.assign(acts,together(acts,{
   phonesopen:async b=>{
     if(b.checked&&!linked.phones.length&&!await ask("Open Slate Studio on other devices?","A device that you connect sees your films and your library, changes them, orders new ones, and stops what is being made. Only your own devices can delete. One film is made at a time, for all together. Folders, keys and updates stay on this computer.","Open it","Cancel","primary")){b.checked=false; return;}
