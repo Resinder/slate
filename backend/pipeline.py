@@ -734,7 +734,7 @@ def tint(gain):
     """The filter that multiplies red, green and blue, and then sets contrast and black when gain has them (see grade.gains). setpts: the change to RGB loses how long the last frame lasts, and a later fps would drop that frame."""
     return "format=gbrp10le,colorchannelmixer=rr={:.4f}:gg={:.4f}:bb={:.4f}".format(*gain)+(",lutrgb="+":".join(f"{c}='clip(val*{gain[3]:.4f}+{gain[4]:.4f}*maxval,0,maxval)'" for c in "rgb") if len(gain)>3 else "")+",format=yuv420p,setpts=N/FR/TB"
 def nearer(clip, by): w,h=ff_size(clip); W,H=(round(x*(1+by/100)/2)*2 for x in (w,h)); return f",scale={W}:{H}:flags=lanczos,crop={w}:{h}:{(W-w)//2}:{round((H-h)*.4)},setsar=1"
-GROUP = 12  # clips one ffmpeg joins: it decodes ahead in all of them at once, which takes about 0.1 GB for each in 4K
+GROUP = 6  # clips one ffmpeg joins: it decodes ahead in all of them at once. 12 in 4K took over 5 GB, and 7 GB with 16 threads for each, as many as a large processor would start
 def concat_clips(clips, out, fps=32, enter=(), fade=False, hold=0, cuts=(), gains=(), long=(), look="none", last=False, closer=(), late=0):
     """Concat clips; drop the first (shared/duplicate) frame of every clip after the first. enter: per clip the xfade transition it
     comes in with, or "", and long: the seconds it takes. Meanwhile the clip before it goes on with what was cut off its end, and then holds its last
@@ -749,10 +749,10 @@ def concat_clips(clips, out, fps=32, enter=(), fade=False, hold=0, cuts=(), gain
     durs=[ff_dur(c) for c in clips]; secs=[d-a-b-(1/fps if i else 0) for i,(d,(a,b)) in enumerate(zip(durs,cuts))]
     mix=[min(long[i] if long else BLEND,max(0.1,sec-0.1)) if i and i<len(enter) and enter[i] else 0 for i,sec in enumerate(secs)]+[0]
     if (n:=len(clips))>GROUP:
-        count=-(-n//GROUP); made=[]; a=0; enter=[*enter,*[""]*n]; cuts=list(cuts); names=out.with_name(out.stem+"_parts.txt")
+        count=-(-(n-1)//(GROUP-1)); made=[]; a=0; enter=[*enter,*[""]*n]; cuts=list(cuts); names=out.with_name(out.stem+"_parts.txt")
         try:
             for k in range(1,count+1):
-                b=n*k//count; i=b-1; some=cuts[a:b]; off=sum(map(ff_dur,made))-(sum(secs[:a])+at-start if made else 0)
+                b=1+(n-1)*k//count; i=b-1; some=cuts[a:b]; off=sum(map(ff_dur,made))-(sum(secs[:a])+at-start if made else 0)
                 if k<count:  # the last clip of a part goes on in the next one, from a picture in the middle of what no transition covers
                     start=cuts[i][0]+1/fps; at=(round((durs[i]-cuts[i][1])*fps)-max(1,int((secs[i]-mix[i])*fps/2)))/fps; some[-1]=(some[-1][0],durs[i]-at); cuts[i]=(at,cuts[i][1])
                 made.append(out.with_name(f"{out.stem}_part{k}.mp4"))
@@ -763,7 +763,7 @@ def concat_clips(clips, out, fps=32, enter=(), fade=False, hold=0, cuts=(), gain
         return out
     for i,(c,d,(a,b),gain) in enumerate(zip(clips,durs,cuts,gains)):
         first=bool(i)+round(a*fps); stop=f":end_frame={round((d-b+min(b,mix[i+1]))*fps)}" if b else ""
-        cmd+=["-i",c]; parts.append(f"[{i}:v]{f'fps={fps},trim=start_frame={first}{stop},' if first or stop else ''}setpts=PTS-STARTPTS,{same}"
+        cmd+=["-threads",2,"-i",c]; parts.append(f"[{i}:v]{f'fps={fps},trim=start_frame={first}{stop},' if first or stop else ''}setpts=PTS-STARTPTS,{same}"
             +(nearer(c,closer[i]) if closer[i] else "")+(","+tint(gain) if set(gain)!={1} else "")+f"[v{i}]")
         if mix[i] or not i: groups.append([enter[i] if i else "","",0.0,mix[i]])
         groups[-1][1]+=f"[v{i}]"; groups[-1][2]+=secs[i]
