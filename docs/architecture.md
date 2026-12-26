@@ -53,7 +53,7 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   `tidy()` removes what Slate sent to ComfyUI and got back when a job ends, and what a crash left behind at the start: only files
   with the names Slate gives (`OURS`; a new file name or `filename_prefix` belongs there too).
   `asked(id)` goes around a request: when the connection breaks off it raises `Fell`, a sentence with the exit code and the last words. `comfy_run` and `_say` then ask once more,
-  after `ready` has started the engine again; `film._retry` does not repeat a `Fell`. The log of the last run that fell at work stays as `<name>.old.log`, also for the report.
+  after `ready` has started the engine again; `film._retry` does not repeat a `Fell`. A ComfyUI that still answers but lost the graphics card (sleep, a driver reset; `LOST` in pipeline.py) is stopped by `lost` and goes the same way. The log of the last run that fell at work stays as `<name>.old.log`, also for the report.
   An engine that ends three times in a row stays off, and the page shows its last words. Nothing starts before `start()`,
   so tests and scripts can import everything.
 - **draw.py**: ComfyUI graphs for pictures from words. Knows which family a model file belongs to, which text encoders and
