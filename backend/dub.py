@@ -17,6 +17,7 @@ LONG = 10                 # seconds after which a line may also end at a comma
 AIR = 0.12                # seconds that stay free before the next line
 FAST = 1.15               # a line may be sped up by this much before its words are shortened, ...
 FASTEST = 1.35            # ... and by this much when that did not help
+DTW = "large.v3.turbo"    # which model whisper.cpp runs: it finds the times of words in another place of each
 FADE = 0.05               # seconds in which the old voice goes and comes
 SAMPLE = (10,25)          # seconds of a voice to copy it from; the engine does not listen to more than 30
 lock = threading.RLock()  # hold it around load -> change -> save
@@ -142,7 +143,7 @@ def listen(wav, lang, tell, before=""):
     """before: words that seem to come before it, for the way it is written down. (language, [(word, seconds at which it begins, ... ends)]) of a mono wav at 16000 Hz. The times are rough at pauses: lines() mends them."""
     out=wav.with_suffix(".words")
     # -nfa: whisper.cpp only finds the times of words (dtw) without flash attention
-    run([tool("whisper"),"-m",MODELS/"dub/ggml-large-v3-turbo-q5_0.bin","-l",lang or "auto","-ojf","-nfa","--dtw","large.v3.turbo","-t",max(1,(os.cpu_count() or 4)//2),"-pp",*(["--prompt",before] if before else []),"-of",out.name,"-f",wav.name],tell,r"progress =\s*(\d+)%")
+    run([tool("whisper"),"-m",MODELS/"dub/ggml-large-v3-turbo-q5_0.bin","-l",lang or "auto","-ojf","-nfa","--dtw",DTW,"-t",max(1,(os.cpu_count() or 4)//2),"-pp",*(["--prompt",before] if before else []),"-of",out.name,"-f",wav.name],tell,r"progress =\s*(\d+)%")
     f=Path(f"{out}.json"); d=json.loads(f.read_bytes().decode("latin-1")); f.unlink()  # latin-1: a token may be half a letter
     return d["result"]["language"],words([(t["text"],t["t_dtw"]/100) for s in d["transcription"] for t in s["tokens"] if t["t_dtw"]>=0 and not re.fullmatch(r"\[_.*\]",t["text"])],d["result"]["language"])
 def words(tokens, lang):
