@@ -68,6 +68,7 @@ said[:]=[json.dumps({"answer":" Müzik odasını aç. ","known":True,"part":"mus
 assert help.answer("Nasıl müzik yaparım?","home")=={"answer":"Müzik odasını aç.","known":True,"id":"music"}
 assert "[music] Music" in heard[0][0]["content"] and heard[0][1]["content"].endswith("Nasıl müzik yaparım?") and "[home]" in heard[0][1]["content"]
 sent=lambda m: re.findall(r"(?m)^\[(\w+)\] ",m[0]["content"]); assert len(heard)==1 and 1<len(sent(heard[0]))<=help.SENT+1 and "home" in sent(heard[0]) and "setup" not in sent(heard[0])  # only what fits, and the page
+said[:]=[json.dumps({"answer":"Müzik odasını aç.","known":True})]; assert help.answer("Nasıl müzik yaparım?","home")["id"]==help.matching("Nasıl müzik yaparım?")[0]  # no part named: the best fit
 heard.clear(); said[:]=['{"words":["music","song"]}',json.dumps({"answer":"Öffne Music.","known":True,"part":"music"})]
 assert help.answer("Wie komponiere ich?")["id"]=="music" and len(heard)==2 and sent(heard[1])[0]=="music"  # another language: the writer finds the words first
 heard.clear(); said[:]=['{"answer":"Not covered.","known":false}','{"words":["phone"]}','{"answer":"Scan the code.","known":true,"part":"setup"}']
