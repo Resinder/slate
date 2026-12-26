@@ -17,7 +17,7 @@ CONTINUES=('"continues":"true ONLY if this is the same uninterrupted shot as the
 # No example of a style here: a local writer copies it into the film, whatever the story is.
 # The picture model draws whatever the text names, so a character described in the style turns up in every scene, also instead of another one.
 STYLE=('"style":"the visual style only, 6-14 words: the medium, two or three colours and the mood that suit THIS story, in colour unless the synopsis asks for black and white. NO time of day, weather, person, animal, object or place here, it is added to every scene"')
-CAST=('"cast":[{"name":"short English name as the scenes use it, one entry per character even if the story reveals who they are later","kind":"person, place or object (an animal counts as person)","look":"what it looks like in every scene: age, build, hair, clothes, material, colours; under 20 words"}]')
+CAST=('"cast":[{"name":"short English name as the scenes use it, one entry per character even if the story reveals who they are later","kind":"person, place or object (an animal counts as person)","look":"what it looks like in every scene: age, build, hair, clothes, material, colours; under 20 words","manner":"only for a person or an animal: how their VOICE sounds, sex and age first, then two or three words that fit them, such as male, elderly, deep and hoarse"}]')
 FINISH=f'"finish":"the grade that goes over the whole finished film and suits the style, one of: {", ".join(finish.LOOKS)}. none for everything that is drawn or animated"'
 LOOK=STYLE+","+FINISH+","+CAST
 MANNER='"manner":"how a narrator tells this story, for a voice actor, English, 2 to 6 words, such as warm storyteller or dry documentary, whatever suits THIS one"'
@@ -110,7 +110,7 @@ def normalize_plan(plan):
     cast={}; out=[]
     for c in plan.get("cast") or []:
         c=c if isinstance(c,dict) else {}; name=str(c.get("name") or "").strip()[:60]; look=str(c.get("look") or "").strip(" .")
-        if name and look: cast.setdefault(known_as(name),{"id":uuid.uuid4().hex[:6],"kind":c["kind"] if c.get("kind") in KINDS else "person","name":name[:1].upper()+name[1:],"look":look})
+        if name and look: cast.setdefault(known_as(name),{"id":uuid.uuid4().hex[:6],"kind":c["kind"] if c.get("kind") in KINDS else "person","name":name[:1].upper()+name[1:],"look":look,"manner":" ".join(str(c.get("manner") or "").split()).strip(" .")[:120]*(c.get("kind") not in ("place","object"))})
     who=lambda name: cast.get(known_as(name),{}).get("id","")
     for raw in plan.get("scenes") or []:
         s=normalize_scene(raw)
@@ -166,7 +166,7 @@ def _with(known, plan):
     cast=[]; whose={}; drawn={}; given=[{**c,"name":str(c.get("name") or ""),"kind":c["kind"] if c.get("kind") in KINDS else "person"} for c in plan.get("cast") or [] if isinstance(c,dict)]
     others=[c for c in given if not same_one(c["name"],c["kind"],known)]
     for c in given:  # a second "Elif" beside the "Elif Arslan" of the library would be drawn as a stranger
-        k=same_one(c["name"],c["kind"],known); drawn.setdefault(known_as((k or c)["name"]),c.get("look"))  # how the writer imagines them
+        k=same_one(c["name"],c["kind"],known); drawn.setdefault(known_as((k or c)["name"]),c)  # how the writer imagines them
         if k and known_as(k["name"])!=known_as(c["name"]) and not same_one(c["name"],c["kind"],others): whose[known_as(c["name"])]=k["name"]
         else: cast.append(c)
     here={known_as(c["name"]) for c in cast}
@@ -175,7 +175,8 @@ def _with(known, plan):
         return whose.get(known_as(name)) or (same_one(name,"",known) or {"name":name})["name"]
     if known: plan["scenes"]=[{**s,**({"cast":[real(n) for n in s["cast"]]} if isinstance(s.get("cast"),list) else {}),**({"speaker":real(s["speaker"])} if "speaker" in s else {}),
         **({"replies":[{**r,"speaker":real(r.get("speaker"))} if isinstance(r,dict) else r for r in s["replies"]]} if isinstance(s.get("replies"),list) else {})} if isinstance(s,dict) else s for s in plan.get("scenes") or []]
-    plan["cast"]=[{**k,"look":k["look"] or (not k.get("image") and drawn.get(known_as(k["name"]))) or k["name"]} for k in known]+cast  # the first of a name counts
+    his=lambda k,what: drawn.get(known_as(k["name"]),{}).get(what)
+    plan["cast"]=[{**k,"look":k["look"] or (not k.get("image") and his(k,"look")) or k["name"],"manner":k.get("manner") or his(k,"manner")} for k in known]+cast  # the first of a name counts
     plan=normalize_plan(plan); names={known_as(k["name"]) for k in known}
     for s in plan["scenes"] if plan else []:  # it sometimes writes about somebody and forgets to say that they are in the scene
         s["cast"]=[*s["cast"],*(c["id"] for c in plan["cast"] if known_as(c["name"]) in names and c["id"] not in s["cast"] and named(c,s["visual"],plan["cast"]))][:8]
@@ -409,6 +410,12 @@ def in_english(words):
     """A description of a voice, of how somebody speaks, of sounds or of a change to a video, in English. None when the writer does not answer."""
     try: return " ".join(_llm_chat([{"role":"system","content":"You translate short descriptions of a voice, of a way to speak, of sounds or of a change to a video into plain English. Keep the meaning and names like image 1, and add nothing. Output ONLY the translation, in lower case."},{"role":"user","content":words}],timeout=120).split()).strip(' ."“”')[:600] or None
     except Exception as e: print("in_english:", repr(e)[:200])
+
+def voice_for(name, look, line):
+    """How the voice of somebody in a film sounds, in English: "male, elderly, deep and hoarse". Empty when the writer does not answer."""
+    try: return " ".join(_llm_chat([{"role":"system","content":"You cast voices for a film. Say how the voice of this character sounds: male or female, then child, teenager, young adult, middle-aged or elderly, then two or three words that fit them. When nothing says the sex, decide by the name. Output ONLY that, in English, in lower case, such as: male, elderly, deep and hoarse"},
+        {"role":"user","content":f"Name: {name}\nLook: {look}\nSays: {line}"}],timeout=120).split()).strip(" .\"")[:120]
+    except Exception as e: print("voice_for:", repr(e)[:200]); return ""
 
 def pick_model(hint, candidates):
     """Pick the best image model for the given style/brief from candidates. The writer chooses only when several are equally good (draw.best)."""
