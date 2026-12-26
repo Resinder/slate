@@ -222,6 +222,9 @@ The settings of one workflow, and what it made.
 1. **Fill in the form.** What matters most stands first: words, pictures, models, sizes. “All settings” has the rest. When a model of the workflow is not on this computer, choose another one or get it on the Models page. <!-- #flowform -->
 2. **Run it.** The seed is a new one each time, so every run looks different; type a number to get the same result again. <!-- #flowform .send -->
 3. **Go on with the result.** Download it, or choose “Go on with it” to take it into another room or a film. The pen gives it a name. “Reuse settings” puts its settings back into the form. <!-- #result -->
+4. **Use it as a model.** Say whether the workflow draws pictures or animates a picture. Slate Studio finds the fields for the words, the pictures, the size and the length; correct what is wrong. “Try it” makes one picture or a clip of about two seconds and shows what came out. Only what worked is kept. <!-- #flowrig -->
+
+One of the next updates lets you choose such a workflow in films, and under Picture and Video. The licence of the model in it is yours to read before you use the result for paid work. A workflow with a field that leads to a folder outside ComfyUI's own does not run.
 
 ## Your work
 <!-- work #/work -->
