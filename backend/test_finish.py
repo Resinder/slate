@@ -55,9 +55,15 @@ def test_tone():
     assert not any(len(g)==5 for g in grade.gains(looks,[1,1],["dawn","moonlight"],[False,False],1,tones)) and not any(len(g)==5 for g in grade.gains(looks,[1,1],["",""],[False,False],0,tones))
     g=np.log2([x[:3] for x in grade.gains([np.array([-1,-1.35,-1.]),np.array([-1,-.95,-1.])],[1,1],["",""],[False,False],1)]); assert (g[:,1]-g[:,0]).max()<=grade.GREEN+1e-6 and g[1,1]<g[1,0], g
 
+def test_hold():
+    """The last picture stays for the end card with a look too: some ffmpegs forget the frame rate at setpts, and tpad then adds nothing."""
+    c=clip("hold.mp4","geq=r=205:g=150:b=120")
+    for look in ("none","warm film"):
+        for gains in ((),[(1,1,1),(1.1,1,.9)]): f=P.concat_clips([c,c],TMP/"held.mp4",24,hold=2,gains=gains,look=look); assert abs(P.ff_dur(f)-(4-1/24))<.05, (look,gains,P.ff_dur(f))
+
 def test_encode():
     busy=clip("busy.mp4","geq=lum='random(1)*255':cb=128:cr=128"); assert finish.encode(last=False)!=finish.encode(last=True); size=lambda last: P.concat_clips([busy,busy],TMP/f"e{last}.mp4",24,last=last).stat().st_size; assert size(False)>size(True)
 
 if __name__=="__main__":
-    try: test_looks(); test_choice(); test_before(); test_tone(); test_encode(); print("ok: looks, the choice, films from before, contrast, encoding")
+    try: test_looks(); test_choice(); test_before(); test_tone(); test_hold(); test_encode(); print("ok: looks, the choice, films from before, contrast, the end card's time, encoding")
     finally: shutil.rmtree(TMP,ignore_errors=True)

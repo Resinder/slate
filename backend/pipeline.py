@@ -733,7 +733,7 @@ def concat_clips(clips, out, fps=32, enter=(), fade=False, hold=0, cuts=(), gain
         parts.append(labels+f"concat=n={labels.count('[')}:v=1,{same}"+(f",tpad=stop_mode=clone:stop_duration={groups[n+1][3]+0.2:.3f}" if n+1<len(groups) else "")+f"[g{n}]")
         if n: parts.append(f"{now}[g{n}]xfade=transition={blend}:duration={took:.3f}:offset={end:.3f}[x{n}]")
         now=f"[{'x' if n else 'g'}{n}]"; end+=sec
-    if graded:=finish.graph(look,*ff_size(clips[0]),now,"[look]"): parts.append(graded); now="[look]"
+    if graded:=finish.graph(look,*ff_size(clips[0]),now,"[look]"): parts.append(graded+f";[look]{same}[seen]"); now="[seen]"  # same: setpts forgets the frame rate in some ffmpegs, and tpad then adds nothing
     parts.append(now+",".join([f"tpad=stop_mode=clone:stop_duration={hold}"]*bool(hold)+["fade=t=in:d=0.8"]*fade+[f"fade=t=out:st={max(0,end-1):.3f}:d=1"]*(fade and not hold) or ["null"])+"[o]")
     ff(*cmd,"-filter_complex",";".join(parts),"-map","[o]",*finish.encode(last),"-r",fps,out)
     return out
