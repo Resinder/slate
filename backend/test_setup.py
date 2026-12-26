@@ -4,7 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent)); import config, scratch
 TMP=scratch.folder(); HOME=TMP/"slate"; HOME.mkdir()
-config.HERE=HOME/"backend"; config.DATA=HOME/"data"; config.ENGINE=config.DATA/"engine"; config.MODELS=config.DATA/"models"; config.COMFY_APP=None; config.SPEECH=config.DATA/"speech/llama-server.exe"; config.DUB=config.DATA/"dub"; config.NATURAL_HOME=config.DATA/"natural"; config.SETTINGS.clear()
+config.HERE=HOME/"backend"; config.STATE=HOME; config.DATA=HOME/"data"; config.ENGINE=config.DATA/"engine"; config.MODELS=config.DATA/"models"; config.COMFY_APP=None; config.SPEECH=config.DATA/"speech/llama-server.exe"; config.DUB=config.DATA/"dub"; config.NATURAL_HOME=config.DATA/"natural"; config.SETTINGS.clear()
 import dub, engines, pens, planner, reviewer, setup
 import models as M
 

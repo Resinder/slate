@@ -1,0 +1,48 @@
+# The container image: built, started as docs/docker.md says, and checked. It is not published anywhere.
+name: docker
+on:
+  pull_request:
+    paths: [Dockerfile, .dockerignore, "compose*.yml", requirements.txt, "backend/**", .github/workflows/docker.yml]
+  push:
+    branches: [main]
+concurrency:
+  group: docker-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  image:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose -f compose.yml config -q && docker compose -f compose.remote.yml config -q
+      - run: docker build --build-arg COMMIT=$(git rev-parse HEAD) -t slate-studio .
+      - name: Start, become healthy, keep what is made, stop
+        run: |
+          up="docker compose -f compose.remote.yml"; here=http://127.0.0.1:7860
+          $up up -d --no-build; id=$($up ps -q slate)
+          for i in $(seq 60); do [ "$(docker inspect -f '{{.State.Health.Status}}' $id)" = healthy ] && break; sleep 2; done
+          [ "$(docker inspect -f '{{.State.Health.Status}}' $id)" = healthy ] || { $up logs; exit 1; }
+          [ "$(docker exec $id id -u)" = 1000 ]
+          curl -sf $here/setup; echo
+          curl -sf $here/health | grep "$(git rev-parse HEAD)"
+          # from another address: only with the code from the log
+          [ "$(curl -s -o /dev/null -w '%{http_code}' http://$(hostname -I | cut -d' ' -f1):7860/health)" = 403 ]
+          docker logs $id 2>&1 | grep "type this code"
+          docker exec $id touch /slate/outputs/stays
+          $up down && $up up -d --no-build
+          $up exec -T slate test -f /slate/outputs/stays
+          $up down -v
+      # what works without any engine, with the image's own Python, ffmpeg and libraries
+      - name: Self-checks inside the image
+        run: |
+          bad=0
+          for t in edit poster logo enhance improve export remote; do
+            echo "::group::$t"; docker run --rm -v "$PWD:/src:ro" -e SLATE_IMAGE= slate-studio python -X utf8 /src/backend/test_$t.py || { bad=1; echo "::error::$t failed"; }; echo "::endgroup::"
+          done
+          exit $bad

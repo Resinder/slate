@@ -6,7 +6,7 @@ import cv2, psutil
 import numpy as np
 from pathlib import Path
 from config import *
-import animate, draw, engines, finish, grade, models, motion, planner, spoken, stills
+import animate, draw, engines, finish, grade, models, motion, planner, remote, spoken, stills
 from draw import N
 
 # ---- HTTP helpers ----
@@ -75,7 +75,7 @@ def comfy_run(graph, timeout=1200, every=False):
     """Run a graph and return the file it saved (every: a list of all), which stays in COMFY_OUT until the job ends.
     timeout: seconds without a sign of life. A slow card may take as long as it needs.
     When the memory runs out, ComfyUI gives everything back and the same graph gets one more try. It also gets one when ComfyUI ends meanwhile or loses the graphics card."""
-    check_stop(); release("voice"); LOW.clear(); YIELDS.set(); fell=False
+    check_stop(); release("voice"); LOW.clear(); remote.far() or YIELDS.set(); fell=False  # far: its memory is not the one that runs out here
     try:
         while True:
             try: return run_graph(graph,timeout,every)
@@ -94,12 +94,12 @@ def comfy_run(graph, timeout=1200, every=False):
 LOST = re.compile(r"\b(CUDA|HIP)( \w+)? error|(CUDA|HIP)_ERROR|cudnn|illegal state|\bdevice\b.{0,40}\b(lost|removed|suspended)",re.I)
 def run_graph(graph, timeout, every):
     engines.ready("comfy",check_stop); program=engines.ALL["comfy"].proc
-    with engines.asked("comfy"): pid = jpost(COMFY+"/prompt", {"prompt":graph}, timeout=120)["prompt_id"]
+    with engines.asked("comfy"): remote.send(graph); pid = jpost(COMFY+"/prompt", {"prompt":graph}, timeout=120)["prompt_id"]
     log=engines.ALL["comfy"].log; size=quiet=lost=0; last=time.monotonic()
     while True:
         now=time.monotonic(); quiet+=min(10,now-last); last=now  # a night asleep is no work
         try:
-            if size!=(size:=log.stat().st_size): quiet=0  # ComfyUI writes every step there
+            if size!=(size:=remote.pulse(log)): quiet=0  # ComfyUI writes every step there
         except OSError: pass
         if STOP.is_set() or LOW.is_set() or quiet>timeout:
             for url,body in (("/queue",{"delete":[pid]}),("/interrupt",{"prompt_id":pid})):
@@ -122,7 +122,7 @@ def run_graph(graph, timeout, every):
                 if LOST.search(why) and "out of memory" not in why.lower(): raise engines.lost("comfy",program,why)
                 raise RuntimeError(f"ComfyUI stopped at {e.get('node_type')}: {why[:400]}" if e else "ComfyUI: "+json.dumps(st)[:300])
             if st.get("completed") or st.get("status_str")=="success":
-                saved=[COMFY_OUT/it.get("subfolder","")/it["filename"] for o in h[pid].get("outputs",{}).values() for v in o.values() if isinstance(v,list)
+                with engines.asked("comfy"): saved=[remote.fetch(it) for o in h[pid].get("outputs",{}).values() for v in o.values() if isinstance(v,list)
                        for it in v if isinstance(it,dict) and it.get("filename") and it.get("type")=="output"]  # LoadVideo shows its input here
                 if not saved: raise RuntimeError("ComfyUI finished without producing a file")
                 return saved if every else saved[0]
@@ -656,7 +656,7 @@ def talk(start, wav, prompt, sec, w, h, out, fps=32):
 def smooth(g, images, times):
     """Add to a graph what draws the pictures between its frames: times as many of them -> the link to take instead."""
     if times==1: return images
-    if not (MODELS/"frame_interpolation"/SMOOTH).is_file(): raise RuntimeError("Smooth motion needs one more file (70 MB), which belongs to Slate Studio's video model. Download it on the Models page.")
+    if not models.there(MODELS/"frame_interpolation"/SMOOTH): raise RuntimeError("Smooth motion needs one more file (70 MB), which belongs to Slate Studio's video model. Download it on the Models page.")
     g|={"fm":N("FrameInterpolationModelLoader",model_name=SMOOTH),"fi":N("FrameInterpolate",interp_model=["fm",0],images=images,multiplier=times)}
     return ["fi",0]
 

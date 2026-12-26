@@ -4,8 +4,8 @@ import os, random, re
 from functools import lru_cache
 from pathlib import Path
 from config import *
-from families import FAMILIES, OF_BASE
-import models, stills
+from families import FAMILIES, HF_BASES, OF_BASE
+import models, remote, stills
 
 N = lambda kind,**inputs: {"class_type":kind,"inputs":inputs}
 
@@ -34,12 +34,17 @@ def _look(path, size, at, lora):  # size and at: a changed file is looked at aga
     try: t=models.header(path)[0]
     except (OSError,ValueError): t={}
     return recognise_lora(t) if lora else recognise(t)
-def look(f, lora=False): st=f.stat(); return _look(str(f),st.st_size,st.st_mtime_ns,lora)
+# a file in the ComfyUI of another computer cannot be looked into: of those Slate knows only its own, by name
+NAMED = {Path(p).name:OF_BASE[b] for s in MODEL_SETS for repo,p,folder,_ in s["files"] if folder in models.MAIN for b in [next((b for rx,b in HF_BASES if re.search(rx,repo,re.I)),None)] if b}
+def look(f, lora=False):
+    if remote.has(f): return None if lora else (NAMED.get(f.name),False)
+    st=f.stat(); return _look(str(f),st.st_size,st.st_mtime_ns,lora)
 
 # ---------------- what is installed ----------------
 def files(*folders):
     """Every safetensors file in these model folders that is not damaged: [(folder, path in it, file)]."""
-    return [(d,f.relative_to(MODELS/d).as_posix(),f) for d in folders if (MODELS/d).is_dir() for f in sorted((MODELS/d).rglob("*.safetensors")) if models.whole(f)]
+    return [(d,f.relative_to(MODELS/d).as_posix(),f) for d in folders if (MODELS/d).is_dir() for f in sorted((MODELS/d).rglob("*.safetensors")) if models.whole(f)]\
+        +[(d,n,MODELS/d/n) for d in folders for n in remote.names(d) if n.endswith(".safetensors") and not (MODELS/d/n).is_file()]
 def plain(name): return name.replace("\\","/").removesuffix(".safetensors")
 
 def all_models():

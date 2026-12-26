@@ -5,10 +5,11 @@ import functools, hashlib, hmac, json, os, platform, re, secrets, shutil, socket
 from pathlib import Path
 import animate, config, draw, dub, engines, pens, planner
 import models as M
+import remote
 from config import *
 import psutil
 
-HOME = HERE.parent  # ComfyUI comes here, where config.find_comfy looks
+HOME = STATE  # ComfyUI comes here, where config.find_comfy looks
 RELEASE = "https://api.github.com/repos/Comfy-Org/ComfyUI/releases/latest"
 LLAMA = "https://github.com/ggml-org/llama.cpp/releases/download/b13642/"  # one version that was tried, for every graphics card with Vulkan
 SPEECH_BUILDS = {  # (system, processor): file, bytes, SHA-256
@@ -53,7 +54,8 @@ def writer():
     pens.settle(have); return {"running":True,"has":planner.LLM_MODEL in have or planner.LLM_MODEL+":latest" in have,"model":planner.LLM_MODEL}
 def needs():
     """What no film can be made without, and is missing."""
-    return [k for k,there in (("comfyui",COMFY_APP),("picture",M.has("picture") or draw.usable()),("video",M.has("video") or animate.usable())) if not there]
+    if remote.unknown(): return []
+    return [k for k,there in (("comfyui",COMFY_APP or remote.far()),("picture",M.has("picture") or draw.usable()),("video",M.has("video") or animate.usable())) if not there]
 def disk(folder):
     """The free space where this folder is, or will be."""
     folder=Path(folder)
@@ -84,8 +86,8 @@ def shortcut(*to):
     except (OSError,subprocess.TimeoutExpired) as e: raise M.Problem(f"The shortcut could not be made: {e}")
     if r.returncode: raise M.Problem("Windows did not let Slate Studio make the shortcut: "+r.stderr.strip()[:200])
 def status():
-    return {"lacks":[{"what":w,"get":g} for w,g in windows()],"windows":os.name=="nt","cannot":"" if COMFY_APP else cannot(),"home":str(HOME),"comfyui":str(COMFY_APP or ""),"models":str(MODELS),"writer":{**(w:=writer()),"ollama":OLLAMA.endswith(":11434"),"choices":pens.choices() if w["running"] and not pens.fixed() else []},
-        "found":bool(not COMFY_APP and config.find_comfy()),  # installed since Slate started
+    return {"lacks":[{"what":w,"get":g} for w,g in windows()],"windows":os.name=="nt","cannot":"" if COMFY_APP or remote.far() else cannot(),"home":str(HOME),"comfyui":COMFY if remote.far() else str(COMFY_APP or ""),"afar":sorted(AFAR),"models":str(MODELS),"writer":{**(w:=writer()),"ollama":OLLAMA.endswith(":11434"),"choices":pens.choices() if w["running"] and not pens.fixed() else []},
+        "found":bool(not COMFY_APP and not remote.far() and config.find_comfy()),  # installed since Slate started
         "own":{k:SETTINGS.get(k,"") for k in ("comfyui","models")},"free":disk(MODELS),"disks":disks()}
 
 # ---------------- where things are ----------------
@@ -165,7 +167,7 @@ def fast_here(): return any(SPEECH.parent.glob("*ggml-cuda*"))
 def get(what):
     """Put it on the download list."""
     if what=="comfyui":
-        if COMFY_APP: raise M.Problem("ComfyUI is already here.")
+        if COMFY_APP or remote.far(): raise M.Problem("ComfyUI is already here.")
         if cannot(): raise M.Problem(cannot())
         if disk(HOME)<UNPACKED: raise M.Problem(f"ComfyUI needs {UNPACKED//M.GB} GB on the disk that Slate Studio is on. Make room, or install it elsewhere and tell Slate Studio the folder.")
         if os.name!="nt": tag=newest(); return M.add("ComfyUI",SOURCE.format(tag),0,"","",None,tag,"comfyui")

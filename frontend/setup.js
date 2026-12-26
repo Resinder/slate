@@ -31,6 +31,8 @@ async function loadVersion(){ // asks GitHub, only when this page is opened
 }
 const LACKS={runtime:["Windows needs one more part from Microsoft","The engines for pictures and speech do not start without Microsoft’s C++ runtime. Open the file that you get and press Install; Slate Studio notices it by itself.","Get it from Microsoft"],
   driver:["The driver of your graphics card is too old","The picture engine needs a newer one. Install it from NVIDIA, then start the computer again.","Get the driver"]};
+// the files without which no film is made, when they have to be put into the ComfyUI of another computer
+const farNeeds=()=>S.afar.includes("comfy")&&H?.needs.length?[...new Set(I.sets.filter(s=>s.needed&&H.needs.includes(s.id==="video"?"video":"picture")).flatMap(s=>s.files).filter(f=>!f.here).map(f=>f.path))]:[];
 const onWay=how=>loads.some(d=>d.how===how&&(d.status==="waiting"||d.status==="running"));
 // what the button gets: [what to ask the server for, bytes]
 function toGet(ids=wanted){
@@ -48,7 +50,7 @@ function packsHtml(){
   const on=packs.find(([,,left])=>left.length===open.length&&left.every(s=>wanted.has(s.id)))?.[0];
   const says={first:["For my first film",`Picture, video${packs[0][1].some(s=>s.id==="music")?", voice and music":" and voice"}. You can add the rest at any time.`],all:["Everything","Every model set that suits your graphics card."]};
   return `<div class="packs" role="radiogroup" aria-label="What to download">${packs.map(([k,all,left])=>{const n=sumOf(toGet(new Set(all.map(s=>s.id))));
-    return `<label><input type="radio" name="pack" value="${k}" data-act="pack" data-k="pack${k}"${on===k?" checked":""}><span><b>${says[k][0]}</b><small>${says[k][1]}</small></span><span class="size">${n?gb(n):left.length?"On its way":"Ready"}</span></label>`;}).join("")}</div>`;
+    return `<label><input type="radio" name="pack" value="${k}" data-act="pack" data-k="pack${k}"${on===k?" checked":""}><span><b>${says[k][0]}</b><small>${says[k][1]}</small></span><span class="size">${n?gb(n):left.length?"On its way":k==="first"&&farNeeds().length?"See step 2":"Ready"}</span></label>`;}).join("")}</div>`;
 }
 // the models that can write: which one does, what fits, and what can go
 const penComing=name=>loads.some(d=>d.how==="writer"&&d.file===name&&(d.status==="waiting"||d.status==="running"));
@@ -62,14 +64,15 @@ function paintSetup(){
   const link=(to,name)=>`<a class="btn" href="${to}" target="_blank" rel="noopener noreferrer">${name}</a>`, way="On its way";
   const row=(n,done,name,what,text,state,more="")=>`<li${done?` class="done"`:""}><span class="num">${done?icon("check"):n}</span><div><h2>${name}</h2><p class="dust">${what}</p>${text?`<p class="small path">${text}</p>`:""}</div><div class="state small">${done?"Ready":state}</div>${more}</li>`;
   const base=s=>s.needed, need=I.sets.filter(s=>base(s)&&s.missing&&H?.needs.includes(s.id==="video"?"video":"picture")), sets=[...I.sets].sort((a,b)=>base(b)-base(a)), got=sets.filter(s=>!lacks(s)), first=sets.filter(s=>base(s)&&lacks(s)).length;
+  const far=farNeeds();
   const set=s=>{const text=`<span>${esc(s.job)}<small>${esc(s.name)}${s.why&&lacks(s)?". "+esc(s.why):""}</small></span>${tags(s,s.fit==="fits"?"":s.fit)}<span class="size small">${gb(s.missing||s.size)}</span>`;
     return !lacks(s)?`<div class="row"><span class="got">${icon("check")}</span>${text}</div>`:coming(s)?`<div class="row"><span class="got">${icon("download")}</span>${text}</div>`
       :`<label class="check"><input type="checkbox" data-act="want" data-id="${s.id}" data-k="want${s.id}"${wanted.has(s.id)?" checked":""}>${text}</label>`;};
-  put($("#pc"),`${h.vram?`${esc(h.gpu)} with ${Math.round(h.vram/2**30)} GB, ${Math.round(h.ram/2**30)} GB of system memory. `:""}Everything runs on this computer.${list.length||active()?" Slate Studio downloads what you choose, one after the other, and goes on after a restart.":""}`);
+  put($("#pc"),`${h.vram?`${esc(h.gpu)} with ${Math.round(h.vram/2**30)} GB, ${Math.round(h.ram/2**30)} GB of system memory. `:""}${S.afar.length?"Some of the engines run on another computer.":"Everything runs on this computer."}${list.length||active()?" Slate Studio downloads what you choose, one after the other, and goes on after a restart.":""}`);
   put($("#lacks"),S.lacks.map(({what,get})=>`<section class="newer"><div><h2>${LACKS[what][0]}</h2><p class="dust">${LACKS[what][1]}</p></div><a class="btn primary" href="${esc(get)}" target="_blank" rel="noopener noreferrer">${icon("download")}${LACKS[what][2]}</a></section>`).join(""));
   put($("#sheet"),`<ol class="sheet">`
     +row(1,!!S.comfyui,"Picture engine","ComfyUI runs the models for pictures, video, music and effects.",S.comfyui?esc(S.comfyui):S.cannot?`${esc(S.cannot)} If you have ComfyUI already, enter its folder below.`:"Slate Studio installs it in its own folder.",onWay("comfyui")?way:!S.cannot?"Needed":link("https://docs.comfy.org/installation/manual_install","How to install"))
-    +row(2,!need.length,"Models",got.length<sets.length?"Your choice at the top says which."+(first?` No film is made without the first ${first===1?"one":first}; the others add what they say.`:""):"All the model sets that Slate Studio recommends for its work are here.","",need.length?"Needed":"",`<div class="sets">${got.length<sets.length?`<details${$("[data-k=picks]")?.parentElement.open?" open":""}><summary data-k="picks">Choose single sets</summary>${sets.filter(lacks).map(set).join("")}</details>`:""}${got.length?`<details><summary data-k="gotsets">${got.length===1?"1 set is":got.length+" sets are"} installed</summary>${got.map(set).join("")}</details>`:""}</div>`)
+    +row(2,!need.length,"Models",far.length?"The ComfyUI on the other computer does not have all that a film needs. Slate Studio cannot put files there, but it notices when they are there.":got.length<sets.length?"Your choice at the top says which."+(first?` No film is made without the first ${first===1?"one":first}; the others add what they say.`:""):"All the model sets that Slate Studio recommends for its work are here.",far.length?`Put these files into the folder models of that ComfyUI: ${far.map(esc).join(", ")}`:"",need.length?"Needed":"",`<div class="sets">${got.length<sets.length?`<details${$("[data-k=picks]")?.parentElement.open?" open":""}><summary data-k="picks">Choose single sets</summary>${sets.filter(lacks).map(set).join("")}</details>`:""}${got.length?`<details><summary data-k="gotsets">${got.length===1?"1 set is":got.length+" sets are"} installed</summary>${got.map(set).join("")}</details>`:""}</div>`)
     +row(3,w.has,"Writer","Ollama turns your sentences into a film: it writes the storyboard. It also compares the pictures with your script. Without it you start with a blank storyboard.",w.has?esc(w.model):w.running?w.ollama?`Ollama is running. Its model ${esc(w.model)} is missing.`:`The service you chose does not offer the model ${esc(w.model)}.`:"Install it and leave this page open: Slate Studio notices. If it is installed, open it.",
       w.running?penComing(w.model)?way:"Needed":link("https://ollama.com/download","Get Ollama"),pensHtml(w))
     +`</ol>`);

@@ -20,10 +20,11 @@ def version():
     except (M.Problem,OSError,TypeError): return "",""
 
 OWN="This copy has changes of its own, so Slate Studio does not update it. Do it yourself with git."
+IMAGE="This Slate Studio came as a container image, which does not change itself. Build or get the new image, then start the container again: docs/docker.md says how."
 def news():
     """What this version is, and the titles of what came after it, the newest first. note: why it cannot be updated from here."""
     v,how=version(); out={"date":"","new":[],"note":"","source":SOURCE}
-    if not v: return {**out,"note":"This copy does not know which version it is. Get the newest one from GitHub and move your folders data and backend/outputs into it."}
+    if not v: return {**out,"note":IMAGE if os.environ.get("SLATE_IMAGE") else "This copy does not know which version it is. Get the newest one from GitHub and move your folders data and backend/outputs into it."}
     try: c,_=M.fetch_json(NEWS+v+"...main")
     except urllib.error.HTTPError as e:
         if e.code==404: return {**out,"note":OWN}
@@ -31,6 +32,7 @@ def news():
     said=[x["commit"]["message"].strip().splitlines() for x in reversed(c["commits"])]
     out["date"]=c["base_commit"]["commit"]["committer"]["date"]; out["new"]=[m[-1] for m in said if m[0].startswith("Merge pull request")] or [m[0] for m in said]
     if c["status"] not in ("ahead","identical") or c["status"]=="ahead" and how=="git" and (git("rev-parse","--abbrev-ref","HEAD")!="main" or git("status","--porcelain","--untracked-files=no")): out["note"]=OWN
+    if os.environ.get("SLATE_IMAGE") and out["new"]: out["note"]=IMAGE
     return out
 
 def packages(wanted):
@@ -41,6 +43,7 @@ def packages(wanted):
 
 def get(step=lambda s:None):
     """Bring this copy to the newest version. When something goes wrong, it stays what it was. Slate has to start again afterwards."""
+    if os.environ.get("SLATE_IMAGE"): raise M.Problem(IMAGE)
     how=version()[1]; step("Getting the new version")
     if how=="git": git("fetch",SOURCE+".git","main"); packages(git("show","FETCH_HEAD:requirements.txt")); git("merge","--ff-only","FETCH_HEAD"); return
     if how!="zip": raise M.Problem("This copy does not know which version it is.")

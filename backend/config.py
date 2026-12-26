@@ -10,7 +10,8 @@ from families import BASES, HF_BASES, PARTS, _ZIT
 HERE       = Path(__file__).resolve().parent    # backend/
 FRONTEND   = HERE.parent / "frontend"           # frontend/ (UI)
 INDEX_HTML = FRONTEND / "index.html"
-DATA = HERE.parent / "data"                     # settings, what is known about models, API keys; never inside OUTDIR, which is served
+STATE = Path(os.environ.get("SLATE_HOME") or HERE.parent)  # SLATE_HOME: a folder for all that Slate keeps and installs, when its own cannot be written to (docs/docker.md)
+DATA = STATE / "data"                     # settings, what is known about models, API keys; never inside OUTDIR, which is served
 BROKEN = {}  # the files of ours that could not be read, for the page to tell of
 def read_note(p, *need):
     """One thing that Slate keeps: a dict in which none of need is missing. ValueError when the file is damaged: a power cut can leave it empty, half or full of zeros."""
@@ -36,7 +37,8 @@ def read_own(p, new):
 def broken(): return sorted(str(p) for p in {*list(BROKEN),*DATA.glob("*.damaged-*.json")} if p.is_file() and not p.name.startswith("found."))  # found.json is only looked up again
 try: SETTINGS = read_own(DATA/"settings.json",{})
 except OSError: SETTINGS = {}
-OUTDIR = Path(SETTINGS.get("films") or HERE)/"outputs"; AWAY = None  # AWAY: the user's folder for films, when its disk is not connected (place.py)
+FILMS = STATE if os.environ.get("SLATE_HOME") else HERE  # where the films are when the user chose no folder
+OUTDIR = Path(SETTINGS.get("films") or FILMS)/"outputs"; AWAY = None  # AWAY: the user's folder for films, when its disk is not connected (place.py)
 if SETTINGS.get("films") and not OUTDIR.is_dir(): AWAY,OUTDIR = OUTDIR.parent,DATA/"away"
 OUTDIR.mkdir(parents=True,exist_ok=True)
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
@@ -70,19 +72,24 @@ def comfy_in(folder):
 def find_comfy():
     """Where the user says it is, else beside Slate, beside the Python that runs Slate, or in the home folder."""
     if SETTINGS.get("comfyui"): return comfy_in(SETTINGS["comfyui"])
-    return next(filter(None,map(comfy_in,(HERE.parent,HERE.parent.parent,Path(sys.executable).parent.parent,Path.home()))),None)
+    return next(filter(None,map(comfy_in,(STATE,HERE.parent,HERE.parent.parent,Path(sys.executable).parent.parent,Path.home()))),None)
 COMFY_APP = find_comfy()
 COMFY_PORT = 17860                              # Slate's own: a ComfyUI that the user runs keeps its port, folders and add-ons
-COMFY = f"http://127.0.0.1:{COMFY_PORT}"        # pictures, video, music, effects
-VOICE = "http://127.0.0.1:17861"                # speech: llama.cpp's server, which setup.py gets
-STEADY = "http://127.0.0.1:17862"               # the same program with the model for calm lines
-ACTED = "http://127.0.0.1:17863"                # and with the model that acts
-NATURAL = "http://127.0.0.1:17864"              # the most natural voice, see natural.py
+AFAR = {}                                        # engine -> its address on another computer, or what else the user starts themselves: Slate only uses it. See remote.py
+def _at(id, port):
+    if at:=os.environ.get("SLATE_"+id.upper(),"").strip().rstrip("/"): AFAR[id]=at if "://" in at else "http://"+at
+    return AFAR.get(id) or f"http://127.0.0.1:{port}"
+COMFY = _at("comfy",COMFY_PORT)                  # pictures, video, music, effects
+VOICE = _at("voice",17861)                # speech: llama.cpp's server, which setup.py gets
+STEADY = _at("steady",17862)               # the same program with the model for calm lines
+ACTED = _at("acting",17863)                # and with the model that acts
+NATURAL = _at("natural",17864)              # the most natural voice, see natural.py
+WHISPER = os.environ.get("SLATE_WHISPER","").strip().rstrip("/")  # a server that writes down speech, by OpenAI's API: http://.../v1. Without it whisper.cpp does it here
 NATURAL_HOME = DATA/"natural"                    # its makers' code, which setup.py gets
 SPEECH = DATA/"speech"/("llama-server.exe" if os.name=="nt" else "llama-server")
 DUB = DATA/"dub"                                 # the programs that listen to a video, see dub.py; setup.py gets them
 ENGINE = DATA / "engine"; COMFY_IN, COMFY_OUT = ENGINE/"input", ENGINE/"output"  # what goes to ComfyUI and comes from it; engines.py empties them
-MODELS = Path(SETTINGS["models"]) if SETTINGS.get("models") else COMFY_APP/"models" if COMFY_APP else DATA/"models"  # one folder per kind: checkpoints, loras, vae, ...
+MODELS = Path(os.environ["SLATE_MODELS"]) if os.environ.get("SLATE_MODELS") else Path(SETTINGS["models"]) if SETTINGS.get("models") else COMFY_APP/"models" if COMFY_APP else DATA/"models"  # one folder per kind: checkpoints, loras, vae, ...
 
 # --- generation constants ---
 MAX_CLIP_FRAMES = 81  # ~5s @16fps base; safe single Wan clip on 16 GB VRAM. Lower if OOM.

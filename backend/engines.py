@@ -24,7 +24,7 @@ def comfy_command():
     (ENGINE/"user").mkdir(parents=True,exist_ok=True)
     return [comfy_python(),"-s","main.py","--port",COMFY_PORT,"--disable-auto-launch","--input-directory",COMFY_IN,"--output-directory",COMFY_OUT,"--temp-directory",ENGINE,
         "--user-directory",ENGINE/"user","--database-url",f"sqlite:///{(ENGINE/'comfy.db').as_posix()}","--disable-metadata","--fast","fp16_accumulation","cublas_ops",
-        *(["--models-directory",MODELS] if SETTINGS.get("models") else []),"--disable-all-custom-nodes"]
+        *(["--models-directory",MODELS] if MODELS!=COMFY_APP/"models" else []),"--disable-all-custom-nodes"]
 
 def speech(name, url, sid, more=lambda: ()):
     """llama.cpp's server with the two files of a model set. It rests until somebody speaks. more: arguments that depend on this computer."""
@@ -117,9 +117,20 @@ class Engine:
         try: return [psutil.Process(c.pid) for c in psutil.net_connections("tcp") if c.pid and c.status==psutil.CONN_LISTEN and c.laddr.port==port]
         except psutil.AccessDenied: return [p for p in psutil.process_iter() if listens(p)]  # macOS tells only about our own programs, one by one
 
+class Away(Engine):
+    """One on another computer, or one that the user starts: Slate asks whether it answers, and never starts or stops it."""
+    def __init__(self, name, url): super().__init__(name,None,url,None,None); self.state="starting"  # until the first look
+    def there(self): return True
+    def look(self):
+        if answers(self.url): self.state,self.error,self.seen="ready","",time.time()
+        elif time.time()-self.seen>30: self.state="failed"; self.error=f"{self.name} does not answer at {self.url}. Start it on that computer, or check the address: Slate Studio notices by itself."  # sooner: it is only busy
+    def wake(self): pass
+    def stop(self): pass
+
 ALL = {"comfy":Engine("ComfyUI",COMFY_APP,COMFY+"/system_stats",comfy_command,COMFY_APP),
        "voice":speech("Speech",VOICE,"speech"), "steady":speech("Steady speech",STEADY,"steady"),
        "acting":speech("Acted speech",ACTED,"acting",lambda: ("-fit","off","-ngl",99) if models.hardware()["vram"]>=15*models.GB else ()), "natural":natural()}  # it needs 12.5 GB, and would leave some of it out to be careful
+ALL|={id:Away(ALL[id].name,at+ALL[id].url.removeprefix(at)) for id,at in AFAR.items()}
 VOICES = ("voice","steady","acting","natural")  # voice (VoxCPM2) can say everything and make up a voice; when they are installed, natural (FireRedTTS3) or steady (ZONOS3-Mini) says what is calm and acting (Drama 3) what is not
 MISSING = {"comfy":"Slate Studio needs ComfyUI for pictures, video, music and effects, and did not find it on this computer.",
            "voice":"Slate Studio has no voice yet. Get it on the Setup page.",
@@ -151,6 +162,11 @@ def ready(id, check=lambda: None):
     """Wait until an engine answers; start it when it is stopped. Raises when that does not work out. check: may raise to stop waiting."""
     e=ALL[id]; e.used=time.time()
     if not watching.is_set() or answers(e.url): return
+    if isinstance(e,Away):
+        for _ in range(60):  # it may be busy for a moment, or start again
+            time.sleep(.5); check()
+            if answers(e.url): return
+        raise RuntimeError(f"{e.name} does not answer at {e.url}. Start it on that computer, then try again.")
     e.wake(); until=time.time()+WAIT
     while time.time()<until:
         check(); e.used=time.time(); e.look()

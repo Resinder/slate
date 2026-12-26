@@ -57,6 +57,10 @@ docs/       roadmap, needs analysis and design docs; help.md, which the program 
   after `ready` has started the engine again; `film._retry` does not repeat a `Fell`. A ComfyUI that still answers but lost the graphics card (sleep, a driver reset; `LOST` in pipeline.py) is stopped by `lost` and goes the same way. The log of the last run that fell at work stays as `<name>.old.log`, also for the report.
   An engine that ends three times in a row stays off, and the page shows its last words. Nothing starts before `start()`,
   so tests and scripts can import everything.
+- **remote.py**: engines on another computer ([docker.md](docker.md)). `config.py` reads their addresses (`SLATE_COMFY`, `SLATE_VOICE`, ...) into `AFAR`; `engines.Away` stands in for each, which
+  is only asked whether it answers. Files go through `COMFY_IN` and `COMFY_OUT` as always: `run_graph` calls `send`, which uploads those that the graph names, and `fetch`, which brings the results. On this
+  computer both do nothing. `models.there` also counts what the other ComfyUI lists; Slate knows only its own models there, because it cannot look into the files (with `SLATE_MODELS` it can).
+  `SLATE_WHISPER` replaces whisper.cpp in `dub.listen`. `SLATE_HOME` moves everything that Slate keeps and installs (`config.STATE`).
 - **families.py**: the kinds of picture models Slate can draw with, as data: how a file and an add-on are told, the parts, the settings, the words on the page. A new kind
   is one entry there and one line in `test_draw.py`. `tools/compare_models.py` draws the same eight pictures with several models, for judging a new one.
 - **draw.py**: ComfyUI graphs for pictures from words. Knows which family a model file belongs to, which text encoders and

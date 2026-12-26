@@ -121,7 +121,7 @@ def clean(src, out, found, strength, tell=lambda s:None):
         if af: run(*af)
         if "noise" in found:
             tell("Taking the noise out"); n=found["noise"]
-            if n["heavy"] and models.has("dub"):  # the voice alone, and as much of the room as is asked for
+            if n["heavy"] and models.has("dub") and dub.engines.comfy_python():  # the voice alone, and as much of the room as is asked for
                 a,b=(out.with_name(f"{out.stem}_{x}.raw") for x in "ab"); tmp+=[a,b]; P.ff("-i",now,"-f","f32le","-ar",RATE,"-ac","2",a); dub.separate(a,b,lambda part: tell(f"Taking the voice out of the noise, {min(99,int(part*100))}%")); dst=new(); raw=("-f","f32le","-ar",RATE,"-ac","2","-i")
                 P.ff(*raw,a,*raw,b,"-filter_complex",f"[0:a]volume={1-.95*strength:.3f}[x];[1:a]volume={.95*strength:.3f}[y];[x][y]amix=inputs=2:duration=first:normalize=0","-c:a","pcm_f32le",dst); now=dst
                 found={k:v for k,v in found.items() if k!="noise"}

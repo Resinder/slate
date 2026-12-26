@@ -8,7 +8,7 @@ import models as M
 import pipeline as P
 from config import OUTDIR, SETTINGS
 
-PARTS=("outputs","deleted"); OWN=config.HERE; HOME=config.AWAY or OUTDIR.parent
+PARTS=("outputs","deleted"); OWN=config.FILMS; HOME=config.AWAY or OUTDIR.parent
 HALF=".moving"         # a file that is not complete yet
 to=None; job=""        # the folder that counts after the next start; the id of the job that copies
 sent={}; added=set()   # what the source was like when a file was copied; the files that the new folder did not have before
@@ -48,7 +48,7 @@ def wish(folder):
     folder=str(folder).strip().strip('"'); where=Path(os.path.abspath(folder)) if folder else OWN
     if folder and not Path(folder).is_absolute(): raise M.Problem("Give the whole path, for example D:\\Slate films." if os.name=="nt" else "Give the whole path, for example /home/you/slate-films.")
     if same(where,HOME): raise M.Problem("This is the folder that your films are in already.")
-    if where!=OWN and OWN.parent in (where,*where.parents): raise M.Problem("This is inside the folder of Slate Studio itself. Choose another one, or leave the field empty.")
+    if where!=OWN and config.HERE.parent in (where,*where.parents): raise M.Problem("This is inside the folder of Slate Studio itself. Choose another one, or leave the field empty.")
     if any(HOME/p in (where,*where.parents) for p in PARTS): raise M.Problem("This is inside the folder that your films are in now. Choose another one.")
     if not gone() and any(same(where,p) for p in old()): raise M.Problem("Your films were in this folder before, and the old copy is still there. Delete that copy first.")  # what was deleted since would come back
     for p in PARTS:
