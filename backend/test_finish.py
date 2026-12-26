@@ -1,5 +1,5 @@
 """Self-check for the look of the whole film and for matching contrast: what the filters do to real pictures. Run: python backend/test_finish.py"""
-import json, pathlib, shutil, sys
+import colorsys, json, pathlib, shutil, sys
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import config, scratch; TMP=scratch.folder(); config.DATA=TMP/"data"; config.OUTDIR=TMP/"out"; config.COMFY_IN=TMP/"in"; config.OUTDIR.mkdir(); config.COMFY_IN.mkdir()
 import numpy as np
@@ -21,6 +21,9 @@ def test_looks():
         # the page shows the same: its tables against the film, in the middle of the picture, where no corner is darker
         table=finish.shown()[name]; x=np.array([205,150,120])/255; x=np.clip(np.array(table["matrix"])@x,0,1); page=[np.interp(v,np.linspace(0,1,len(t)),t)*255 for v,t in zip(x,table["tables"])]
         assert abs(np.array(page)-[r,g,b]).max()<9, (name,page,(r,g,b))
+    # warm is golden, not pink: grey turns yellowish, and a blue sky stays blue and does not go towards green
+    hue=lambda name,*c: (lambda t: colorsys.rgb_to_hsv(*(np.interp(v/255,np.linspace(0,1,len(k)),k) for v,k in zip(c,t))))(finish.shown()[name]["tables"])[0]*360
+    for name in ("warm film","vintage"): assert 25<hue(name,128,128,128)<42 and 192<hue(name,150,180,215)<220, (name,hue(name,128,128,128),hue(name,150,180,215))
     r,g,b=seen(P.concat_clips([skin],TMP/"s.mp4",24,look="black and white")).mean((0,1)); assert max(r,g,b)-min(r,g,b)<2
     for old in ("",None,"none","no such look"): assert not finish.graph(old,160,96)
     finish.ON=False; assert not finish.graph("vintage",160,96) and finish.encode(last=False)[-1]=="18"; finish.ON=True
