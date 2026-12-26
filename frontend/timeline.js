@@ -39,7 +39,7 @@ function paintRuler(){
   put($("#ruler"),h); $("#ruler").setAttribute("aria-valuemax",all.toFixed(1));
 }
 function paintStrip(){
-  const box=$("#lanes"); if(!box||grab?.on) return; const written=F.scenes.some(s=>s.text);
+  const box=$("#lanes"); if(!box||grab?.on||onBoard()) return; const written=F.scenes.some(s=>s.text);
   const run=busy(), st=F.settings, all=planned(), edit=F.mode==="edit", wide=$("#time").clientWidth, fits=(wide-(edit?250:170))/all;
   pps=zoom>0?zoom:Math.max(zoom?1:edit&&wide>600?14:26,Math.min(120,fits)); box.style.setProperty("--z",pps); box.style.setProperty("--all",Math.max(all,tonesEnd())); box.style.setProperty("--film",all);
   const words=(s,i)=>says(s), lane=(cls,act,k,s,text,title,label,on)=>`<button class="say${cls}${on?" on":""}" data-act="${act}" data-id="${s.id}" data-k="${k}${s.id}" title="${title}"${text?"":` aria-label="${label}"`}>${text?`<span class="sr">${label}: </span>${text}`:""}</button>`;
@@ -108,7 +108,7 @@ async function freeze(){ // the picture under the play head stands still for 2 s
 }
 function place(ids,n){ // the clips go to the gap before clip n
   const is=s=>ids.includes(s.id), list=[...F.scenes.slice(0,n).filter(s=>!is(s)),...F.scenes.filter(is),...F.scenes.slice(n).filter(s=>!is(s))];
-  if(list.every((s,i)=>s===F.scenes[i])) return; change(()=>{F.scenes=list;}); if(sel) T=starts()[F.scenes.findIndex(s=>s.id===sel)]; paintStrip(); if(onFilm()) show();
+  if(list.every((s,i)=>s===F.scenes[i])) return; change(()=>{F.scenes=list;}); if(sel) T=starts()[F.scenes.findIndex(s=>s.id===sel)]; paintStrip(); if(onFilm()) show(); else if(onBoard()) showCard(ids[0]);
 }
 const half=x=>{const n=Math.round(x*2)/2; return Math.abs(n-x)*pps<6?n:Math.round(x*10)/10;};  // it sticks at half seconds
 function overlap(n,want,slides){ // clip n over the one before it: {n, sec: of the transition, cut: seconds that leave the end of the one before}; null: there is no room
@@ -125,7 +125,7 @@ function blend(m){
   T=starts()[m.n]+m.sec/2; if(onFilm()) seek(T); else follow(true);  // the middle of it is on show
 }
 function shift(by){if(heldTone()) return nudgeTone(by); const ids=held(), at=ids.map(id=>F.scenes.findIndex(s=>s.id===id)); if(!ids.length||busy()) return; const n=by<0?Math.min(...at)-1:Math.max(...at)+2; if(n>=0&&n<=F.scenes.length) place(ids,n);}
-function insert(list,n){change(()=>{F.scenes.splice(n,0,...list); also.clear(); if(list.length>1) list.forEach(s=>also.add(s.id)); sel=list[0].id;}); seek(starts()[n]);}
+function insert(list,n){change(()=>{F.scenes.splice(n,0,...list); also.clear(); if(list.length>1) list.forEach(s=>also.add(s.id)); sel=list[0].id;}); if(onBoard()){T=starts()[n]; showCard(sel);} else seek(starts()[n]);}
 const copies=()=>held().map(id=>JSON.stringify(F.scenes.find(s=>s.id===id)));
 function take2(){const list=copies(); if(!list.length) return false; clipped={fid:F.fid,list}; return true;}
 function paste(){
@@ -218,12 +218,13 @@ document.addEventListener("contextmenu",e=>{
 document.addEventListener("click",e=>{if(e.target.closest?.("#menu [data-act]")) $("#menu")?.hidePopover();});
 
 // ---------------- keys ----------------
-const HELP=[["Space","Play, pause"],["← →","One picture back, forward; with Shift one second"],["↑ ↓","To the cut before, after"],["Home End","To the start, the end"],["J K L","Play backwards, stop, play; J or L again is faster"],["S","Split at the play head"],["Q W","Cut away what is before, after the play head"],["H","Freeze the picture at the play head for 2 seconds"],["T","Words on the clip at the play head"],["Del","Delete the selected clips or sound"],["Ctrl+C X V","Copy, cut, paste"],["Ctrl+D","Duplicate"],["Ctrl+A","Select all clips"],["Ctrl+← →","Move the selected clips or sound"],["Ctrl+Z Y","Undo, redo"],["+ −","Zoom; also Ctrl with the wheel"],["F","Full screen"],["Ctrl+K","Search everything, also in this film"]];
+const HELP=[["Space","Play, pause"],["← →","One picture back, forward; with Shift one second"],["↑ ↓","To the cut before, after"],["Home End","To the start, the end"],["J K L","Play backwards, stop, play; J or L again is faster"],["S","Split at the play head"],["Q W","Cut away what is before, after the play head"],["H","Freeze the picture at the play head for 2 seconds"],["T","Words on the clip at the play head"],["Del","Delete the selected clips or sound"],["Ctrl+C X V","Copy, cut, paste"],["Ctrl+D","Duplicate"],["Ctrl+A","Select all clips"],["Ctrl+← →","Move the selected clips or sound"],["Alt+← →","On the storyboard: move the scenes; the arrows alone go from card to card"],["Ctrl+Z Y","Undo, redo"],["+ −","Zoom; also Ctrl with the wheel"],["F","Full screen"],["Ctrl+K","Search everything, also in this film"]];
 function keyHelp(){const d=$("#dialog"); d.className="keylist"; d.onclose=()=>{d.className="";}; d._html=null;
   d.innerHTML=`<h2>Keys and gestures</h2><p class="dust">Drag a clip to move it, pull its edges to trim it. Slide it a little over the clip beside it and the two blend; slide it back for a cut. ${keysHere("Ctrl")} or Shift and a click selects several. Drop files where they should go. With a sound selected, S, Q and W cut the sound instead of the clip; pull its end and it goes on, pull its line to make it louder or softer, and its corners to fade it.</p><dl>${HELP.map(([k,v])=>`<div><dt>${k.split(" ").map(x=>`<kbd>${keysHere(x)}</kbd>`).join(" ")}</dt><dd>${keysHere(v)}</dd></div>`).join("")}</dl><form method="dialog" class="end"><button class="primary">Close</button></form>`; d.showModal();}
 document.addEventListener("keydown",e=>{
   const el=e.target, k=e.key, low=k.toLowerCase(), ctrl=e.ctrlKey||e.metaKey, typing=el.matches?.("input,textarea,select,video,audio");
   if(page!=="film"||!F||$("#dialog").open) return;
+  if(boardKey(e)) return;
   if(grab?.on){if(k==="Escape"){e.preventDefault(); letGo(true);} return;}
   if(el.closest?.("#menu")){const list=[...$("#menu").querySelectorAll("button:enabled")], n=list.indexOf(el); if(k==="ArrowDown"||k==="ArrowUp"){e.preventDefault(); list.at((n+(k==="ArrowDown"?1:-1))%list.length).focus();} return;}
   if(k==="Escape"&&onSheet()&&!e.defaultPrevented&&!guide.open&&!$(":is(#menu,#deeds):popover-open")){e.preventDefault(); return pick(null);}
