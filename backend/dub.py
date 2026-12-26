@@ -2,7 +2,7 @@
 the sound, writes down what is said, by whom and when, and translates it; the user corrects the lines; make() says them and
 puts them in the place of the old ones. Where nobody gets a new voice, the sound stays the original.
 One dub is <id>_dub.json in OUTDIR with files beside it; the finished video is <id>.mp4, a recording .mp3 or .wav, like everything else in the library."""
-import copy, json, os, re, shutil, subprocess, threading, time, traceback, uuid
+import contextlib, copy, json, os, re, shutil, subprocess, threading, time, traceback, uuid
 import numpy as np
 from pathlib import Path
 import config, engines, planner, reviewer
@@ -118,10 +118,10 @@ TOOLS = {"whisper":"whisper-cli"+EXE,"sherpa":"sherpa-onnx-offline-speaker-diari
 def tool(folder, at=None):
     """The program or the small model that setup.py unpacked, or None."""
     return next((f for f in ((at or config.DUB)/folder).rglob(TOOLS[folder]) if f.is_file()),None)
-def run(cmd, tell=lambda part:None, part=r"^([\d.]+)$"):
-    """Run a program beside the job: it says how far it is (part finds the number, 0-1 or per cent), and stops with the job. Returns all it said."""
+def run(cmd, tell=lambda part:None, part=r"^([\d.]+)$", home=OUTDIR):
+    """Run a program in the folder home, beside the job: it says how far it is (part finds the number, 0-1 or per cent), and stops with the job. Returns all it said."""
     P.check_stop(); said=[]
-    p=subprocess.Popen([*map(str,cmd)],cwd=OUTDIR,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
+    p=subprocess.Popen([*map(str,cmd)],cwd=home,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
     def read():
         for raw in p.stdout:
             line=raw.decode("utf-8","replace").strip(); said.append(line)
@@ -135,16 +135,28 @@ def run(cmd, tell=lambda part:None, part=r"^([\d.]+)$"):
     if p.returncode: raise RuntimeError(f"{Path(cmd[0]).stem} ended with an error: {text[-300:]}")
     return text
 
+@contextlib.contextmanager
+def lent(wav, home):
+    """A copy of a sound beside the models of a program that runs there. On Windows these programs cannot open a path with letters that the system's code page
+    lacks (tools/check_letters.py), and the films, the models and the programs may be on three disks: so they get only plain names, all in one folder."""
+    f=home/wav.name; shutil.copy(wav,f)
+    try: yield f
+    finally: config.rid(f)
+
 def separate(src, out, tell):
     """Only the voices of a file of raw stereo sound at 44100 Hz, as another. ComfyUI's Python does it: it has torch."""
     P.release("voice"); P.release("comfy")
     run([engines.comfy_python(),"-I",HERE/"split.py",MODELS/"dub/MelBandRoformer.ckpt",src,out],tell)
 def listen(wav, lang, tell, before=""):
     """before: words that seem to come before it, for the way it is written down. (language, [(word, seconds at which it begins, ... ends)]) of a mono wav at 16000 Hz. The times are rough at pauses: lines() mends them."""
-    out=wav.with_suffix(".words")
-    # -nfa: whisper.cpp only finds the times of words (dtw) without flash attention
-    run([tool("whisper"),"-m",MODELS/"dub/ggml-large-v3-turbo-q5_0.bin","-l",lang or "auto","-ojf","-nfa","--dtw",DTW,"-t",max(1,(os.cpu_count() or 4)//2),"-pp",*(["--prompt",before] if before else []),"-of",out.name,"-f",wav.name],tell,r"progress =\s*(\d+)%")
-    f=Path(f"{out}.json"); d=json.loads(f.read_bytes().decode("latin-1")); f.unlink()  # latin-1: a token may be half a letter
+    home=MODELS/"dub"; out=home/f"{wav.stem}.words.json"; told=home/f"{wav.stem}.args"
+    try:
+        with lent(wav,home):
+            # -nfa: whisper.cpp only finds the times of words (dtw) without flash attention
+            told.write_bytes("\n".join(map(str,["-m","ggml-large-v3-turbo-q5_0.bin","-l",lang or "auto","-ojf","-nfa","--dtw",DTW,"-t",max(1,(os.cpu_count() or 4)//2),"-pp",*(["--prompt",before] if before else []),"-of",out.stem,"-f",wav.name])).encode())
+            run([tool("whisper"),"@"+told.name],tell,r"progress =\s*(\d+)%",home)  # from a file: the letters of before would not survive the command line
+        d=json.loads(out.read_bytes().decode("latin-1"))  # latin-1: a token may be half a letter
+    finally: config.rid(told); config.rid(out)
     return d["result"]["language"],words([(t["text"],t["t_dtw"]/100) for s in d["transcription"] for t in s["tokens"] if t["t_dtw"]>=0 and not re.fullmatch(r"\[_.*\]",t["text"])],d["result"]["language"])
 def words(tokens, lang):
     """Tokens are parts of words, as bytes, with the second at which they end. A space begins a word; where a language has none, every letter is one."""
@@ -164,8 +176,10 @@ def words(tokens, lang):
     close(); return out
 def speakers(wav, people, tell):
     """[(start, end, number of the speaker)], in order."""
-    said=run([tool("sherpa"),*([f"--clustering.num-clusters={people}"] if people else ["--clustering.cluster-threshold=0.7"]),"--segmentation.num-threads=4","--embedding.num-threads=4",
-        f"--segmentation.pyannote-model={tool('segmentation')}",f"--embedding.model={tool('embedding')}",wav.name],tell,r"progress ([\d.]+)%")
+    model=lambda what: tool(what).relative_to(config.DUB)
+    with lent(wav,config.DUB):
+        said=run([tool("sherpa"),*([f"--clustering.num-clusters={people}"] if people else ["--clustering.cluster-threshold=0.7"]),"--segmentation.num-threads=4","--embedding.num-threads=4",
+            f"--segmentation.pyannote-model={model('segmentation')}",f"--embedding.model={model('embedding')}",wav.name],tell,r"progress ([\d.]+)%",config.DUB)
     return sorted((float(a),float(b),int(n)) for a,b,n in re.findall(r"^([\d.]+) -- ([\d.]+) speaker_(\d+)",said,re.M))
 
 # ---------------- lines ----------------
@@ -220,7 +234,7 @@ def analyse(j, did, to=""):
         if not turns: raise RuntimeError("Slate Studio hears nobody speak here.")
         step("Writing down what is said"); lang,heard=listen(mono,d["lang"],part("Writing down what is said"))
     finally:
-        for f in (a,b,mono,Path(f"{mono.with_suffix('.words')}.json")): f.unlink(missing_ok=True)
+        for f in (a,b,mono): f.unlink(missing_ok=True)
     found=lines(heard,turns)
     if not found: raise RuntimeError("Slate Studio hears somebody speak, but does not understand a word.")
     order=list(dict.fromkeys(l[0] for l in found)); d.update(lang=lang,voices=voices)
